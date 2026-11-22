@@ -62,10 +62,10 @@ const LEAF_LIT = '#c3c6a8';
  * wash, a pale lit half, a cooler shaded half and a dark pool at the base, then the midrib and
  * the wrinkles lifted.
  */
-export function paintLeaves(p: Painter, marks: readonly LeafMark[], reserves: readonly Reserve[]): void {
+export function paintLeaves(p: Painter, marks: readonly LeafMark[], reserves: readonly Reserve[], group = 6): void {
   const live = marks.filter((m) => m.alpha > 0.02);
   if (!live.length) return;
-  const GROUP = 6;
+  const GROUP = group;
   for (let i = 0; i < live.length; i += GROUP) {
     const part = live.slice(i, i + GROUP);
     const L = p.layer(padRect(bounds(part.flatMap((m) => m.geom.outline)), 3));
@@ -182,6 +182,12 @@ export interface WhorlMark {
   R: number;
   /** 0 a ball of green calyces … 1 every flower open */
   open: number;
+  /** 0 in bloom … 1 faded, some flowers fallen */
+  over: number;
+  /** how unevenly its flowers follow its opening */
+  lagK: number;
+  /** the whorl's squash seen from above, 0.58 … 0.82 */
+  flat: number;
   alpha: number;
   flowers: WhorlFlower[];
   seed: number;
@@ -194,9 +200,10 @@ const MOUTH = '#9a6a2c';
 const BUD = '#b9b45e';
 const CALYX = '#8f9a6a';
 const CALYX_DEEP = '#66724f';
-const FLAT = 0.7;
 
-const flowerOpen = (m: WhorlMark, f: WhorlFlower) => Math.min(1, Math.max(0, m.open * 1.3 - f.lag));
+const flowerOpen = (m: WhorlMark, f: WhorlFlower) => Math.min(1, Math.max(0, m.open * 1.3 - f.lag * m.lagK));
+const DRY = '#a98f58';
+const fallen = (m: WhorlMark, f: WhorlFlower) => f.tone < m.over * 0.4;
 
 interface Hood {
   hood: Pt[];
@@ -212,10 +219,10 @@ interface Hood {
 function hoodGeometry(m: WhorlMark, f: WhorlFlower): Hood {
   const fo = flowerOpen(m, f);
   const vx = Math.cos(f.phi);
-  const vy = Math.sin(f.phi) * FLAT;
+  const vy = Math.sin(f.phi) * m.flat;
   const vl = Math.hypot(vx, vy);
   const ang = Math.atan2(vy, vx);
-  const L = f.len * m.R * (0.45 + 0.55 * fo);
+  const L = f.len * m.R * (0.45 + 0.55 * fo) * (1 - 0.3 * m.over);
   const Ls = L * Math.max(0.6, vl);
   const base = { x: m.at.x + vx * m.R * 0.26, y: m.at.y + vy * m.R * 0.26 };
   const ca = Math.cos(ang);
@@ -285,17 +292,17 @@ export function paintWhorls(p: Painter, whorls: readonly WhorlMark[]): void {
     for (const w of live) {
       const L = p.layer(padRect(bounds(ellipse(w.at, w.R * 1.5, w.R * 1.5, 0, 8)), 3));
       for (const f of w.flowers) {
-        if (Math.sin(f.phi) > 0 !== front) continue;
+        if (Math.sin(f.phi) > 0 !== front || fallen(w, f)) continue;
         const fo = flowerOpen(w, f);
-        const a = w.alpha;
+        const a = w.alpha * (1 - 0.25 * w.over);
         const rng = createRng(f.seed);
         const h = hoodGeometry(w, f);
         const back = front ? 0 : 0.35 + 0.3 * -Math.sin(f.phi);
-        const body = jitter(mix(mix(BUD, mix(YELLOW, YELLOW_LIGHT, f.tone), Math.min(1, fo * 1.4)), OCHRE, back), rng, 0.035);
+        const body = jitter(mix(mix(mix(BUD, mix(YELLOW, YELLOW_LIGHT, f.tone), Math.min(1, fo * 1.4)), OCHRE, back), DRY, w.over * 0.85), rng, 0.035);
         L.fill(deformPolygon(h.hood, rng, { depth: 1, variance: 0.06 }), body, 0.5 * a);
         L.fill(deformPolygon(h.baseHalf, rng, { depth: 1, variance: 0.08 }), mix(OCHRE, BUD, 1 - fo), 0.22 * a);
         L.fill(deformPolygon(h.shade, rng, { depth: 1, variance: 0.06 }), mix(OCHRE, BUD, 1 - fo), 0.26 * a);
-        if (fo > 0.25) L.fill(deformPolygon(h.lip, rng, { depth: 1, variance: 0.08 }), mix(YELLOW_LIGHT, OCHRE, back * 0.6), 0.5 * a * Math.min(1, (fo - 0.25) * 3));
+        if (fo > 0.25 && w.over < 0.5) L.fill(deformPolygon(h.lip, rng, { depth: 1, variance: 0.08 }), mix(YELLOW_LIGHT, OCHRE, back * 0.6), 0.5 * a * Math.min(1, (fo - 0.25) * 3));
         if (front && fo > 0.4) L.lift(ribbon(smoothPath(h.crest, 0.6), () => Math.max(0.3, h.len * 0.06)), 0.4 * a);
       }
       L.dry({ ...dry, opacity: 0.88, edge: 0.4, flow: 0.5, flowScale: 4 });
@@ -307,12 +314,12 @@ export function paintWhorls(p: Painter, whorls: readonly WhorlMark[]): void {
   for (const w of live) {
     const rng = createRng(w.seed);
     const k = 1 - 0.3 * w.open;
-    K.fill(deformPolygon(ellipse({ x: w.at.x, y: w.at.y + w.R * 0.12 }, w.R * 0.52 * k, w.R * 0.46 * k, 0, 12), rng, { depth: 2, variance: 0.12 }), jitter(CALYX, rng, 0.02), 0.55 * w.alpha * (1 - 0.5 * w.open));
-    K.fill(ellipse({ x: w.at.x + w.R * 0.12 * k, y: w.at.y + w.R * 0.18 * k }, w.R * 0.32 * k, w.R * 0.22 * k, 0, 10), CALYX_DEEP, 0.3 * w.alpha * (1 - 0.6 * w.open));
+    K.fill(deformPolygon(ellipse({ x: w.at.x, y: w.at.y + w.R * 0.12 }, w.R * 0.52 * k, w.R * 0.46 * k, 0, 12), rng, { depth: 2, variance: 0.12 }), jitter(mix(CALYX, '#7a6a45', w.over * 0.7), rng, 0.02), (0.55 * (1 - 0.5 * w.open) + 0.3 * w.over) * w.alpha);
+    K.fill(ellipse({ x: w.at.x + w.R * 0.12 * k, y: w.at.y + w.R * 0.18 * k }, w.R * 0.32 * k, w.R * 0.22 * k, 0, 10), CALYX_DEEP, (0.3 * (1 - 0.6 * w.open) + 0.2 * w.over) * w.alpha);
     for (let i = 0; i < 7; i++) {
       const t = (i / 7) * TAU + rng.range(-0.2, 0.2);
       const at = { x: w.at.x + Math.cos(t) * w.R * 0.46 * k, y: w.at.y + Math.sin(t) * w.R * 0.38 * k };
-      K.fill(ellipse(at, w.R * 0.1, w.R * 0.1, 0, 6), CALYX_DEEP, 0.35 * w.alpha * (1 - w.open * 0.6));
+      K.fill(ellipse(at, w.R * 0.1, w.R * 0.1, 0, 6), CALYX_DEEP, (0.35 * (1 - w.open * 0.6) + 0.2 * w.over) * w.alpha);
     }
   }
   K.dry({ ...dry, granulation: 0.4 });
@@ -322,7 +329,7 @@ export function paintWhorls(p: Painter, whorls: readonly WhorlMark[]): void {
   for (const w of live) {
     for (const f of w.flowers) {
       const fo = flowerOpen(w, f);
-      if (fo < 0.3) continue;
+      if (fo < 0.3 || fallen(w, f) || w.over > 0.6) continue;
       const h = hoodGeometry(w, f);
       M.fill(ellipse(h.mouth, h.len * 0.12, h.len * 0.07, 0, 6), MOUTH, 0.28 * w.alpha * Math.min(1, (fo - 0.3) * 3));
     }
