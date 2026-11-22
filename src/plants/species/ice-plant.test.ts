@@ -34,6 +34,32 @@ describe('ice plant', () => {
     }
   });
 
+  it('gathers its daisies in drifts, some half open, some edge on, over tufts of fingers', () => {
+    let half = 0;
+    let edge = 0;
+    let all = 0;
+    const cv: number[] = [];
+    for (let s = 1; s <= 20; s++) {
+      const p = plan(s);
+      const main = p.lobes.find((l) => l.lobe.rx > 16)!;
+      expect(main.fingers.length, `seed ${s}`).toBeGreaterThan(80);
+      const fs = main.flowers;
+      const cells = new Array<number>(25).fill(0);
+      for (const f of fs) cells[Math.min(4, Math.floor((f.a + 1) * 2.5)) * 5 + Math.min(4, Math.floor((f.b + 1) * 2.5))]!++;
+      const inside = cells.filter((_, i) => Math.hypot(((i / 5) | 0) * 0.4 - 0.8, (i % 5) * 0.4 - 0.8) < 0.9);
+      const mean = inside.reduce((a, b) => a + b, 0) / inside.length;
+      cv.push(inside.reduce((a, b) => a + (b - mean) ** 2, 0) / inside.length / mean);
+      for (const f of p.lobes.flatMap((l) => l.flowers)) {
+        all++;
+        if (f.maxOpen < 0.8) half++;
+        if (f.tilt < 0.22) edge++;
+      }
+    }
+    expect(half / all).toBeGreaterThan(0.2);
+    expect(edge / all).toBeGreaterThan(0.1);
+    expect(cv.reduce((a, b) => a + b, 0) / cv.length, 'drifts: counts per patch vary more than chance').toBeGreaterThan(1.2);
+  });
+
   it('opens flowers smoothly: no step bigger than a few percent per 1/400 of growth', () => {
     const p = plan(4);
     for (const f of p.lobes.flatMap((l) => l.flowers).slice(0, 80)) {
