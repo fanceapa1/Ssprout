@@ -22,6 +22,7 @@ import {
 } from './layout';
 import { coastSteps } from './painters';
 import { coastMarginField, marginX } from './margins';
+import { PINE_BRANCHES, PINE_TRUNK } from './pine';
 import { HEADLANDS } from './distance';
 import { marginField } from '../../scene/paint-land';
 import { createSimplex2D } from '../../paint';
@@ -500,6 +501,12 @@ describe('the coast’s paper margins and far headland (GA1, ADR 0387)', () => {
       for (const x of [560, 900, 1400, 1550, 1600]) expect(coast(x, y)).toBeCloseTo(shared(x, y), 6);
     }
     for (let x = 0; x < 560; x += 5) expect(marginX(x + 5)).toBeGreaterThan(marginX(x));
+  });
+
+  it('holds the pine’s trunk and limbs out of the margin, letting go only at the picture’s edge (GO7)', () => {
+    for (const q of PINE_TRUNK) expect(coast(q.x, q.y), `trunk ${q.x},${q.y}`).toBe(0);
+    for (const l of PINE_BRANCHES) for (const q of l) if (q.x >= 24) expect(coast(q.x, q.y), `limb ${q.x},${q.y}`).toBe(0);
+    expect(coast(PINE_TRUNK[4]!.x - 40, PINE_TRUNK[4]!.y)).toBeGreaterThan(0);
   });
 
   it('shows the far headland only over the far hill’s left end, tucked a little under its crest', () => {
