@@ -3,7 +3,7 @@
  * transparent canvas (a `Sprite`) and composed per frame with plain `drawImage` transforms.
  */
 import { createRng, type Rng } from '../core/rng';
-import { createPainter, makeCanvas, PIGMENTS, type AnyCanvas, type Painter, type Pigment } from '../paint';
+import { createPainter, drain, makeCanvas, PIGMENTS, type AnyCanvas, type Painter, type Pigment } from '../paint';
 
 export interface Sprite {
   img: AnyCanvas;
@@ -68,6 +68,12 @@ export function drawSprite(ctx: CanvasRenderingContext2D, s: Sprite, x: number, 
   ctx.restore();
 }
 
+/** A queued part: how it is made, and whether `make` returns its pieces (a generator). */
+interface Queued {
+  make: (res: number) => unknown;
+  parts: boolean;
+}
+
 /**
  * Painted parts cached per key and resolution. The resolution follows the view: the overview's
  * pixel scale, or a resting close view's (ADR 0188). A part missing at the current resolution is
@@ -75,11 +81,15 @@ export function drawSprite(ctx: CanvasRenderingContext2D, s: Sprite, x: number, 
  * resolution keeps drawing and the sharp one is queued for idle time (`paintPending`), so a
  * camera coming to rest never stalls a frame. Two resolutions are kept at most (the current one
  * and the one before it), so memory stays bounded and a return to the overview repaints nothing.
+ * A part made in pieces (`getParts`) is painted at once when it must be, and a piece at a time
+ * from the queue, so a big set of sprites spreads over idle callbacks (ADR 0391).
  */
 export class ArtCache {
   private maps = new Map<number, Map<string, unknown>>();
   private _res = 2;
-  private queue = new Map<string, (res: number) => unknown>();
+  private queue = new Map<string, Queued>();
+  /** the queued part being painted in pieces, and what is left of it */
+  private piece: { key: string; parts: Generator<void, unknown, undefined> } | null = null;
   /** number of parts painted since creation (perf / tests) */
   painted = 0;
 
@@ -99,10 +109,20 @@ export class ArtCache {
     const prev = this._res;
     this._res = r;
     this.queue.clear();
+    this.piece = null;
     for (const k of [...this.maps.keys()]) if (k !== r && k !== prev) this.maps.delete(k);
   }
 
   get<T>(key: string, make: (res: number) => T): T {
+    return this.lookup(key, { make, parts: false });
+  }
+
+  /** `get` for a part made in pieces: `make` pauses between them (each sprite of a set, ADR 0391). */
+  getParts<T>(key: string, make: (res: number) => Generator<void, T, undefined>): T {
+    return this.lookup(key, { make, parts: true });
+  }
+
+  private lookup<T>(key: string, q: Queued): T {
     const map = this.mapFor(this._res);
     let v = map.get(key) as T | undefined;
     if (v !== undefined) return v;
@@ -110,34 +130,53 @@ export class ArtCache {
       if (res === this._res) continue;
       const old = other.get(key) as T | undefined;
       if (old !== undefined) {
-        this.queue.set(key, make);
+        if (this.piece?.key !== key) this.queue.set(key, q);
         return old;
       }
     }
-    v = make(this._res);
+    const made = q.make(this._res);
+    v = (q.parts ? drain(made as Generator<void, T, undefined>) : made) as T;
     map.set(key, v);
     this.painted++;
     return v;
   }
 
-  /** parts waiting to be painted at the current resolution */
+  /** parts waiting to be painted at the current resolution (one being painted in pieces included) */
   get pending(): number {
-    return this.queue.size;
+    return this.queue.size + (this.piece ? 1 : 0);
   }
 
-  /** Paint queued parts until `budgetMs` has passed; returns how many are left. */
+  /** Paint queued parts (or pieces of them) until `budgetMs` has passed; returns how many are left. */
   paintPending(budgetMs: number, now: () => number = () => performance.now()): number {
     const t0 = now();
     const map = this.mapFor(this._res);
-    for (const [key, make] of this.queue) {
-      this.queue.delete(key);
-      if (!map.has(key)) {
-        map.set(key, make(this._res));
-        this.painted++;
+    for (;;) {
+      if (!this.piece) {
+        const next = this.queue.entries().next();
+        if (next.done) break;
+        const [key, q] = next.value;
+        this.queue.delete(key);
+        if (map.has(key)) continue;
+        if (q.parts) this.piece = { key, parts: q.make(this._res) as Generator<void, unknown, undefined> };
+        else {
+          map.set(key, q.make(this._res));
+          this.painted++;
+        }
+      }
+      const piece = this.piece;
+      if (piece) {
+        const r = piece.parts.next();
+        if (r.done) {
+          this.piece = null;
+          if (!map.has(piece.key)) {
+            map.set(piece.key, r.value);
+            this.painted++;
+          }
+        }
       }
       if (now() - t0 >= budgetMs) break;
     }
-    return this.queue.size;
+    return this.pending;
   }
 
   private mapFor(res: number): Map<string, unknown> {

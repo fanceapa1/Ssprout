@@ -5,7 +5,7 @@
  * first into a gap between the stones from the cat or a big bird. docs/devlog/207-green-lizard.md
  */
 import type { Rng } from '../../core/rng';
-import { mix, PIGMENTS, smoothPolygon, type Painter } from '../../paint';
+import { drain, mix, PIGMENTS, smoothPolygon, type Painter } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt, Rect } from '../../render/viewport';
 import { wallTopAt, type WallFace } from '../targets';
@@ -235,16 +235,22 @@ export interface GreenLizardParts {
 }
 
 export function paintGreenLizard(res: number, seed: number): GreenLizardParts {
+  return drain(paintGreenLizardParts(res, seed));
+}
+
+/** `paintGreenLizard` a sprite at a time: it pauses after each (ADR 0391), the same sprites in the same order. */
+export function* paintGreenLizardParts(res: number, seed: number): Generator<void, GreenLizardParts, undefined> {
   const box = { w: 40 * k, h: 19 * k, ox: 27 * k, oy: 9.5 * k };
   const headBox = { w: 6.4 * k, h: 5.6 * k, ox: 1.4 * k, oy: 2.3 * k };
-  return {
-    body: [
-      paintSprite(res, box, seed, (p) => paintBody(p, 0)),
-      paintSprite(res, box, seed + 1, (p) => paintBody(p, 1)),
-      paintSprite(res, box, seed + 2, (p) => paintBody(p, -1)),
-    ],
-    head: [paintSprite(res, headBox, seed + 4, (p) => paintHead(p, false)), paintSprite(res, headBox, seed + 5, (p) => paintHead(p, true))],
-  };
+  const flat = paintSprite(res, box, seed, (p) => paintBody(p, 0));
+  yield;
+  const one = paintSprite(res, box, seed + 1, (p) => paintBody(p, 1));
+  yield;
+  const other = paintSprite(res, box, seed + 2, (p) => paintBody(p, -1));
+  yield;
+  const head = paintSprite(res, headBox, seed + 4, (p) => paintHead(p, false));
+  yield;
+  return { body: [flat, one, other], head: [head, paintSprite(res, headBox, seed + 5, (p) => paintHead(p, true))] };
 }
 
 export interface GreenLizardPose {
@@ -576,7 +582,7 @@ export class GreenLizard extends BaseCreature {
 
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     if (layer !== 'entities' || this.state === 'hidden' || this.alpha <= 0.01) return;
-    const parts = w.art.get('green-lizard', (res) => paintGreenLizard(res, 7310));
+    const parts = w.art.getParts('green-lizard', (res) => paintGreenLizardParts(res, 7310));
     ctx.save();
     ctx.globalAlpha *= this.alpha;
     ctx.translate(this.x, this.y);

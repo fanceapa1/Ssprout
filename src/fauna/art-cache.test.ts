@@ -57,6 +57,60 @@ describe('fauna art cache across resolutions (ADR 0188)', () => {
   });
 });
 
+describe('a part made in pieces (GO5, ADR 0391)', () => {
+  /** a set of three sprites, one per piece; `log` records what was painted */
+  const log: string[] = [];
+  function* set(res: number): Generator<void, { res: number; n: number }, undefined> {
+    for (let i = 0; i < 3; i++) {
+      log.push(`${res}:${i}`);
+      yield;
+    }
+    return { res, n: 3 };
+  }
+
+  it('paints a part made in pieces at once when no other resolution has it', () => {
+    log.length = 0;
+    const c = new ArtCache();
+    c.setRes(2);
+    expect(c.getParts('cat', set)).toEqual({ res: 2, n: 3 });
+    expect(log).toEqual(['2:0', '2:1', '2:2']);
+    expect(c.pending).toBe(0);
+  });
+
+  it('paints the sharp copy a piece at a time in idle time, the old copy drawing meanwhile', () => {
+    log.length = 0;
+    const c = new ArtCache();
+    c.setRes(2);
+    c.getParts('cat', set);
+    c.setRes(4);
+    expect(c.getParts('cat', set)).toEqual({ res: 2, n: 3 });
+    expect(c.pending).toBe(1);
+    // a budget of 0 ms: one piece per call
+    expect(c.paintPending(0, () => 0)).toBe(1);
+    expect(c.getParts('cat', set)).toEqual({ res: 2, n: 3 });
+    expect(c.pending).toBe(1);
+    c.paintPending(0, () => 0);
+    c.paintPending(0, () => 0);
+    expect(c.paintPending(0, () => 0)).toBe(0);
+    expect(c.getParts('cat', set)).toEqual({ res: 4, n: 3 });
+    expect(log).toEqual(['2:0', '2:1', '2:2', '4:0', '4:1', '4:2']);
+    expect(c.painted).toBe(2);
+  });
+
+  it('drops a piece under way when the resolution changes again', () => {
+    log.length = 0;
+    const c = new ArtCache();
+    c.setRes(2);
+    c.getParts('cat', set);
+    c.setRes(4);
+    c.getParts('cat', set);
+    c.paintPending(0, () => 0);
+    c.setRes(2);
+    expect(c.pending).toBe(0);
+    expect(c.getParts('cat', set)).toEqual({ res: 2, n: 3 });
+  });
+});
+
 describe('fauna resolution follows a resting camera', () => {
   const overview = createViewport(1440, 900, 2);
   const cam = (zoom: number, overviewPose: boolean): CameraView => {
