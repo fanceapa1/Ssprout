@@ -5,22 +5,22 @@
  * units, in parts (ADR 0226, 0238). docs/systems/scenery.md › Coast › Vegetation.
  */
 import { createRng, type Rng } from '../../core/rng';
-import { blob, bounds, darken, jitter, layerAlpha, lighten, mix, padRect, ribbon, shade, type DryOptions, type Painter, type Pigment } from '../../paint';
+import { blob, bounds, lighten, mix, padRect, ribbon, type DryOptions, type Painter, type Pigment } from '../../paint';
 import { pathNormals } from '../../paint/geometry';
-import { dryBrush, stroke } from '../../paint/primitives';
 import { paintOliveLeaves, paintOliveTrunk, scaffoldLimbs, trunkOutline } from '../../plants/lib/olive-paint';
-import { paintPineBark, paintPineCones, paintPineNeedles, paintPineWash, toneOf } from '../../plants/lib/aleppo-pine-paint';
-import { paintSkeleton, softRes, stableLayer, stableTarget, visibleBranches, type BarkStyle } from '../../plants/lib/tree-paint';
-import { branchProgress, treeView, viewPt, type Branch, type Tree, type TreeView } from '../../plants/lib/tree-structure';
-import { ALEPPO_COLOURS, ALEPPO_TIMING, aleppoArrivals, planAleppoPine, type AleppoPinePlan } from '../../plants/species/aleppo-pine';
+import { paintSkeleton, softRes, stableLayer, visibleBranches } from '../../plants/lib/tree-paint';
+import { branchProgress, treeView, viewPt } from '../../plants/lib/tree-structure';
+import { ALEPPO_COLOURS } from '../../plants/species/aleppo-pine';
 import { oliveArrivals, planOlive, type OlivePlan } from '../../plants/species/olive';
 import type { Pt, Rect } from '../../render/viewport';
 import type { Strokes } from '../../scene/paint-land';
 import { batchLayer } from '../oasis/paint-batch';
 import { pacer } from '../oasis/paint-pace';
+import { PINE } from './layout';
 import { EARTH, inView } from './paint-land';
+import { fillUnder, liftBatch, mixBatch, tinted, type Mark, type Wash } from './rock-kit';
 import {
-  CLIFF_TOP_SLOT, GRASS, MAQUIS, OLIVE_SHADOW, OLIVE_TREE, PHRYGANA, PINE_ROCK, PINE_TREE, PROMONTORY_PINE_SHAPES, SHORE_CLUMPS, type WoodPt,
+  CLIFF_TOP_SLOT, GRASS, MAQUIS, OLIVE_SHADOW, OLIVE_TREE, PHRYGANA, PINE_FORM, PINE_ROCK, PROMONTORY_PINE_SHAPES, SHORE_CLUMPS, type PineClump, type PineWood, type WoodPt,
 } from './shapes';
 
 /** The vegetation's palette: dark maquis, Aleppo pine, phrygana, straw. */
@@ -82,7 +82,34 @@ function lobes(c: Clump, rng: Rng): Pt[][] {
  * a crescent on every lobe read as cut paper).
  */
 function* clumps(p: Painter, list: readonly Clump[], rng: Rng, sample: Rect, dry: DryOptions): Strokes {
-  const all = list.map((c) => ({ c, lobes: lobes(c, rng) })).filter((x) => inView(p, padRect(bounds(x.lobes.flat()), 6)));
+  const live = list.map((c) => ({ c, lobes: lobes(c, rng) })).filter((x) => inView(p, padRect(bounds(x.lobes.flat()), 6)));
+  for (const all of near(live, (x) => bounds(x.lobes.flat()))) yield* clumpGroup(p, all, rng, sample, dry);
+}
+
+const union = (a: Rect, b: Rect): Rect => {
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
+};
+
+/** Items in groups that lie close together, so a batched layer covers each group's box and not the land between (GO2). */
+function near<T>(items: readonly T[], box: (t: T) => Rect, max = 320): T[][] {
+  const groups: { items: T[]; r: Rect }[] = [];
+  for (const it of [...items].sort((a, b) => box(a).x - box(b).x)) {
+    const b = box(it);
+    const g = groups.find((q) => {
+      const u = union(q.r, b);
+      return u.w <= max && u.h <= max * 0.6;
+    });
+    if (g) {
+      g.items.push(it);
+      g.r = union(g.r, b);
+    } else groups.push({ items: [it], r: b });
+  }
+  return groups.map((g) => g.items);
+}
+
+function* clumpGroup(p: Painter, all: readonly { c: Clump; lobes: Pt[][] }[], rng: Rng, sample: Rect, dry: DryOptions): Strokes {
   if (!all.length) return;
   const area = padRect(bounds(all.flatMap((x) => x.lobes.flat())), 6);
   const B = batchLayer(p, area, sample, 4);
@@ -136,10 +163,11 @@ export function* paintMaquis(p: Painter, rng: Rng): Strokes {
   yield* clumps(p, maquis, rng.fork('maquis'), { x: 0, y: 0, w: 30, h: 18 }, CLUMP_DRY);
   yield* paintPromontoryPines(p, rng.fork('pines'));
   // phrygana: low domes, grey-green or summer-rust, with a short shadow to the right
-  const shadows = PHRYGANA.map((c) => blob(c.x + c.r * 0.5, c.y + 1, c.r * 1.1, c.r * 0.18, rng, { irregularity: 0.3 }));
-  const S = batchLayer(p, padRect(bounds(shadows.flat()), 4), { x: 0, y: 0, w: 30, h: 6 }, 3);
-  if (!S.empty) {
-    for (const s of shadows) S.fill(s, mix(EARTH.shadow, EARTH.gravelShade, 0.3), 0.45);
+  const shadows = PHRYGANA.map((c) => blob(c.x + c.r * 0.5, c.y + 1, c.r * 1.1, c.r * 0.18, rng, { irregularity: 0.3 })).filter((q) => inView(p, padRect(bounds(q), 4)));
+  for (const group of near(shadows, bounds)) {
+    const S = batchLayer(p, padRect(bounds(group.flat()), 4), { x: 0, y: 0, w: 30, h: 6 }, 3);
+    if (S.empty) continue;
+    for (const q of group) S.fill(q, mix(EARTH.shadow, EARTH.gravelShade, 0.3), 0.45);
     yield* S.dryParts({ opacity: 0.6, edge: 0.05, edgeWidth: 2, sharpness: 0.2, centreLift: 0.05, granulation: 0.2, flow: 0.4, flowScale: 12 });
   }
   const cushions = [
@@ -286,6 +314,7 @@ export function* paintOlive(p: Painter, rng: Rng): Strokes {
   inOlive(p, plan, () => paintOliveTrunk(p, trunk, plan.trunk, view, branchProgress(trunk, view.tau), arrive.age, pr.fork('trunk'), OLIVE_COLOURS, plan.tree.branches.filter((b) => b.parent === trunk.id)));
   p.ctx.restore();
   yield;
+  yield* paintOliveAge(p, plan, rng.fork('olive-age'));
   const sc = view.scale;
   inOlive(p, plan, () => {
     const tufts = plan.tufts.map((t) => ({ t, at: viewPt(view, t) }));
@@ -298,6 +327,7 @@ export function* paintOlive(p: Painter, rng: Rng): Strokes {
     W.dry({ opacity: 0.7, edge: 0.12, edgeWidth: 2, sharpness: 0.35, centreLift: 0.15, granulation: 0.15, flow: 0.5, flowScale: 14 });
   });
   yield;
+  yield* paintOliveMasses(p, plan, view.scale, rng.fork('olive-masses'));
   const leaves = plan.leaves.map((l) => ({ l, k: arrive.leaf(l), at: viewPt(view, l) }));
   const leafDry = { opacity: 0.85, edge: 0.45, edgeWidth: 0.6, sharpness: 0.75, centreLift: 0.25, granulation: 0.12, flow: 0.35, flowScale: 10, darken: 0.2 };
   // each layer in two halves, left and right of the trunk, so no part dries the whole crown at once
@@ -311,102 +341,89 @@ export function* paintOlive(p: Painter, rng: Rng): Strokes {
     inOlive(p, plan, () => paintOliveLeaves(p, leaves.filter((x) => x.l.tone === 2 && half(x)), view, () => OLIVE_LEAF[2], pr.fork(`leaves-silver-${h}`), { ...leafDry, opacity: 0.92, edge: 0.3, blend: 'source-over' }, olives.filter(half), []));
     yield;
   }
+  yield* paintOliveSheen(p, plan, view.scale, rng.fork('olive-sheen'));
 }
 
-// ── the leaning pine ─────────────────────────────────────────────────────────────────────
-
-/** The pruned plan, planned once: the species' tree for `PINE_TREE.seed`, bare below its fork. */
-let pinePlanned: { plan: AleppoPinePlan; paint: Rng } | null = null;
-export function scenePine(): { plan: AleppoPinePlan; paint: Rng } {
-  if (!pinePlanned) {
-    const r = createRng(PINE_TREE.seed);
-    const plan = planAleppoPine(r, { lean: PINE_TREE.lean });
-    pinePlanned = { plan: pruneBelowFork(plan), paint: r.fork('paint') };
-  }
-  return pinePlanned;
-}
-
-/** Drop the side branches below the limbs' fork, with the needles and cones they carry: a cliff pine's bare stem. */
-function pruneBelowFork(plan: AleppoPinePlan): AleppoPinePlan {
-  const all = plan.tree.branches.filter((b) => b.tag !== 'whorl');
-  const byId = new Map(all.map((b) => [b.id, b]));
-  const fork = Math.min(...all.filter((b) => b.tag === 'limb').map((b) => b.attach));
-  const root = (b: Branch): Branch => (b.order > 1 ? root(byId.get(b.parent)!) : b);
-  const keep = (b: Branch) => b.order === 0 || root(b).attach >= fork - 0.02;
-  const owner = (q: Pt): Branch => {
-    let best = all[0]!;
-    let d = Infinity;
-    for (const b of all) {
-      for (const s of b.pts) {
-        const e = (s.x - q.x) ** 2 + (s.y - q.y) ** 2;
-        if (e < d) [d, best] = [e, b];
-      }
-    }
-    return best;
-  };
-  return { ...plan, tree: { base: plan.tree.base, branches: all.filter(keep) }, tufts: plan.tufts.filter((t) => keep(owner(t))), cones: plan.cones.filter((c) => keep(owner(c))) };
-}
-
-/** A point of the plan (box units) in the world: its base on `PINE_TREE.base`, `scale` × its units. */
-function pineWorld(plan: AleppoPinePlan, q: Pt): Pt {
-  const b = plan.tree.base;
-  return { x: PINE_TREE.base.x + (q.x - b.x) * PINE_TREE.scale, y: PINE_TREE.base.y + (q.y - b.y) * PINE_TREE.scale };
-}
-
-function inPine(p: Painter, plan: AleppoPinePlan, fn: () => void): void {
-  const k = PINE_TREE.scale;
-  const b = plan.tree.base;
-  p.ctx.save();
-  p.ctx.transform(k, 0, 0, k, PINE_TREE.base.x - b.x * k, PINE_TREE.base.y - b.y * k);
-  try {
-    fn();
-  } finally {
-    p.ctx.restore();
-  }
-}
-
-/** `inPine` for a part generator: the tree's transform holds across its pauses (nothing else paints, ADR 0330). */
-function* inPineParts(p: Painter, plan: AleppoPinePlan, parts: Strokes): Strokes {
-  const k = PINE_TREE.scale;
-  const b = plan.tree.base;
-  p.ctx.save();
-  p.ctx.transform(k, 0, 0, k, PINE_TREE.base.x - b.x * k, PINE_TREE.base.y - b.y * k);
-  try {
-    yield* parts;
-  } finally {
-    p.ctx.restore();
-  }
+/** A point of the olive's plan (box units, at growth 1) in the world. */
+function oliveWorld(plan: OlivePlan, q: Pt): Pt {
+  const k = OLIVE_TREE.scale;
+  return { x: OLIVE_TREE.base.x + (q.x - plan.tree.base.x) * k, y: OLIVE_TREE.base.y + (q.y - plan.tree.base.y) * k };
 }
 
 /**
- * The pine's crown clouds the eager code reads (`PINE_PADS` in `shapes.ts`), from the plan:
- * `veg.test.ts` checks the literals against this (its wood: `treeWood`).
+ * The crown in masses (GO2): the tufts gathered into clouds, each dark in its lower right and
+ * its heart (the inner shade the leaves sit on), so the leaves read as foliage and not a spray.
  */
-export function pineShapes(): { pads: { x: number; y: number; rx: number; ry: number }[] } {
-  const { plan } = scenePine();
-  // the crown's clouds: tufts gathered round running centres
-  const groups: { x: number; y: number; m: { q: Pt; r: number }[] }[] = [];
-  for (const t of plan.tufts) {
-    const q = pineWorld(plan, t);
-    const r = t.r * PINE_TREE.scale;
-    const g = groups.find((c) => Math.hypot(c.x - q.x, (c.y - q.y) * 1.3) < 52);
-    if (!g) groups.push({ x: q.x, y: q.y, m: [{ q, r }] });
-    else {
-      g.m.push({ q, r });
-      g.x = g.m.reduce((a, o) => a + o.q.x, 0) / g.m.length;
-      g.y = g.m.reduce((a, o) => a + o.q.y, 0) / g.m.length;
-    }
+function* paintOliveMasses(p: Painter, plan: OlivePlan, sc: number, rng: Rng): Strokes {
+  const view = treeView(1, plan.tree.base);
+  const tufts = plan.tufts.map((t) => ({ t, at: oliveWorld(plan, viewPt(view, t)), r: t.r * sc * OLIVE_TREE.scale }));
+  const body: Mark[] = [];
+  const shade: Mark[] = [];
+  const heart: Mark[] = [];
+  for (const { t, at, r } of tufts) {
+    body.push({ poly: blob(at.x, at.y, r * 1.05, r * 0.72, rng, { points: 12, irregularity: 0.4, scallop: 0.3, scallops: 6 }), alpha: 0.22 });
+    if (t.lit < 0.35) shade.push({ poly: blob(at.x + r * 0.2, at.y + r * 0.3, r * 0.85, r * 0.45, rng, { points: 10, irregularity: 0.45, flatBottom: 0.3 }), alpha: 0.22 + 0.16 * Math.max(0, -t.lit) });
+    if (t.lit < -0.3) heart.push({ poly: blob(at.x + r * 0.1, at.y + r * 0.2, r * 0.5, r * 0.3, rng, { points: 8, irregularity: 0.5 }), alpha: 0.28 });
   }
-  const pads = groups
-    .filter((g) => g.m.length >= 3)
-    .map((g) => ({
-      x: Math.round(g.x),
-      y: Math.round(g.y),
-      rx: Math.round(Math.max(...g.m.map((o) => Math.abs(o.q.x - g.x) + o.r))),
-      ry: Math.round(Math.max(...g.m.map((o) => Math.abs(o.q.y - g.y) + o.r * 0.6))),
-    }))
-    .filter((d) => d.x + d.rx > 0);
-  return { pads };
+  yield* mixBatch(p, [...tinted(body, mix(OLIVE_WASH, OLIVE_SHADE, 0.35)), ...tinted(shade, OLIVE_SHADE), ...tinted(heart, mix(OLIVE_SHADE, OLIVE_COLOURS.groove, 0.4))], { edge: 0.12, edgeWidth: 1.5, sharpness: 0.38, granulation: 0.32, flow: 0.45, flowScale: 13 });
+}
+
+/** The sun on the crown's upper left (GO2): a silver sheen lifted over the lit tufts' tops. */
+function* paintOliveSheen(p: Painter, plan: OlivePlan, sc: number, rng: Rng): Strokes {
+  const view = treeView(1, plan.tree.base);
+  const lit: Mark[] = [];
+  for (const t of plan.tufts) {
+    if (t.lit < 0.4) continue;
+    const at = oliveWorld(plan, viewPt(view, t));
+    const r = t.r * sc * OLIVE_TREE.scale;
+    lit.push({ poly: blob(at.x - r * 0.25, at.y - r * 0.3, r * 0.6, r * 0.32, rng, { points: 10, irregularity: 0.45 }), alpha: 0.32 * t.lit });
+  }
+  yield* liftBatch(p, lit, OLIVE_LEAF[2], { edge: 0.1, sharpness: 0.35, granulation: 0.2 });
+}
+
+/**
+ * The old trunk's age (GO2): hollows weathered into it, dark pockets with a lit lower lip and a
+ * shaded rim, and its foot set into the earth so the roots grip the ground.
+ */
+function* paintOliveAge(p: Painter, plan: OlivePlan, rng: Rng): Strokes {
+  const trunk = plan.tree.branches[0]!;
+  const view = treeView(1, plan.tree.base);
+  const o = trunkOutline(trunk, plan.trunk, view, branchProgress(trunk, view.tau), oliveArrivals(1).age);
+  const n = o.c.length;
+  const k = OLIVE_TREE.scale;
+  const pocket: Mark[] = [];
+  const deep: Mark[] = [];
+  const lip: Mark[] = [];
+  // narrow, along the flutes, the deepest dark under the upper rim: weathered, not punched
+  for (const [t, u, w, h] of [[0.2, -0.3, 0.17, 15], [0.5, 0.32, 0.13, 10]] as const) {
+    const i = Math.round(t * (n - 1));
+    const c = oliveWorld(plan, o.c[i]!);
+    const hw = ((o.left[i]! + o.right[i]!) / 2) * k;
+    const x = c.x + u * hw;
+    const rx = hw * w;
+    const ry = h * k;
+    pocket.push({ poly: blob(x, c.y, rx * 1.3, ry, rng, { points: 16, irregularity: 0.4, rotation: 0.12 }), alpha: 0.38 });
+    deep.push({ poly: blob(x + rx * 0.15, c.y - ry * 0.25, rx * 0.7, ry * 0.55, rng, { points: 12, irregularity: 0.45, rotation: 0.12 }), alpha: 0.42 });
+    lip.push({ poly: ribbon([{ x: x - rx * 1.1, y: c.y + ry * 0.4 }, { x: x - rx * 0.6, y: c.y + ry * 0.85 }, { x: x + rx * 0.3, y: c.y + ry * 1.02 }], (v) => Math.sin(Math.PI * v) * Math.max(0.8, rx * 0.22)), alpha: 0.5 });
+  }
+  yield* mixBatch(p, [...tinted(pocket, OLIVE_COLOURS.shade), ...tinted(deep, mix(OLIVE_COLOURS.groove, OLIVE_COLOURS.shade, 0.3))], { edge: 0.2, sharpness: 0.45, granulation: 0.4 });
+  yield* liftBatch(p, lip, OLIVE_COLOURS.lit, { edge: 0.1, sharpness: 0.6 });
+  // the foot in a patch of dug earth that runs into the beds either side, a dark contact under the roots, grass
+  const b = OLIVE_TREE.base;
+  const earth: Mark[] = [
+    { poly: blob(b.x + 8, b.y + 2, 118, 11, rng, { points: 20, irregularity: 0.35, flatBottom: 0.2 }), alpha: 0.5 },
+    { poly: blob(b.x + 4, b.y + 4, 70, 6, rng, { points: 16, irregularity: 0.4 }), alpha: 0.4 },
+  ];
+  const contact: Mark[] = [
+    { poly: blob(b.x + 14, b.y + 1.5, 64, 3.6, rng, { points: 16, irregularity: 0.4 }), alpha: 0.5 },
+    { poly: blob(b.x - 40, b.y + 2.5, 26, 2.6, rng, { points: 10, irregularity: 0.4 }), alpha: 0.4 },
+    { poly: blob(b.x + 74, b.y + 3, 30, 2.6, rng, { points: 10, irregularity: 0.4 }), alpha: 0.4 },
+  ];
+  yield* mixBatch(p, [...tinted(earth, mix(EARTH.soil, EARTH.earthDark, 0.5)), ...tinted(contact, mix(EARTH.soilDark, EARTH.shadow, 0.4))], { edge: 0.07, sharpness: 0.32, granulation: 0.6, granules: 0.25 });
+  for (const [dx, h] of [[-96, 12], [-62, 9], [104, 11], [128, 8]] as const) {
+    p.grassTuft({ x: b.x + dx, y: b.y + 4 }, { rng: rng.fork(`foot-grass-${dx}`), height: h, blades: 8, spread: h * 0.8, lean: 0.15, pigments: [EARTH.straw, EARTH.strawDark, VEG.phryganaDark], ground: false, opacity: 0.7 });
+  }
+  yield;
 }
 
 /** A ribbon's painted centreline and half widths (box units, per path point) as `n` world samples, each with the leaves over it. */
@@ -430,11 +447,10 @@ function wobbled(v: { path: Pt[]; hw: (t: number) => number; off: (t: number) =>
 }
 
 /**
- * The trees' painted wood as the perches read it (`OLIVE_LIMBS`, `PINE_TRUNK`, `PINE_BRANCHES` in
- * `shapes.ts`): the olive's trunk, scaffold limbs and thick boughs, the pine's trunk and branches,
- * with the leaves or needle tufts round a bird's body above each sample; `veg.test.ts` checks them.
+ * The olive's painted wood as the perches read it (`OLIVE_LIMBS` in `shapes.ts`): its trunk,
+ * scaffold limbs and thick boughs, with the leaves round a bird's body above each sample.
  */
-export function treeWood(): { olive: WoodPt[][]; pineTrunk: WoodPt[]; pine: WoodPt[][] } {
+export function treeWood(): { olive: WoodPt[][] } {
   const { plan } = olivePlan();
   const view = treeView(1, plan.tree.base);
   const k = OLIVE_TREE.scale;
@@ -455,138 +471,217 @@ export function treeWood(): { olive: WoodPt[][]; pineTrunk: WoodPt[]; pine: Wood
       return sampleWood(w.centre, w.hw, ow, k, crowd);
     }),
   ];
-  const { plan: pp } = scenePine();
-  const pv = treeView(1, pp.tree.base, ALEPPO_TIMING);
-  const pk = PINE_TREE.scale;
-  const pw = (q: Pt) => pineWorld(pp, q);
-  const tufts = pp.tufts.map((t) => ({ ...pineWorld(pp, t), r: t.r * pk }));
-  const needles = (top: Pt) => tufts.filter((t) => Math.hypot(t.x - top.x, t.y - top.y + 9) < t.r * 0.8 + 6).length;
-  const vis = visibleBranches(pp.tree, pv, { wobble: 0.3, flare: 0.3, skipTags: ['whorl'] });
-  const sample = (v: (typeof vis)[number]) => {
-    const w = wobbled(v);
-    return sampleWood(w.centre, w.hw, pw, pk, needles);
-  };
-  const pine = vis.filter((v) => v.b.order === 1 || (v.b.order === 2 && v.b.len * pk > 60)).map(sample);
-  return { olive, pineTrunk: sample(vis.find((v) => v.b.order === 0)!), pine };
+  return { olive };
 }
+
+// ── the leaning pine ─────────────────────────────────────────────────────────────────────
+
+/** The pine's own colours: flaking grey bark over rust plates, needle clumps from lit yellow-green to deep shade. */
+const PINE_BARK = { under: '#c9b6a4', body: '#7a6256', grey: '#b6aea6', rust: '#94461f', rustLit: '#cc7f48', fissure: '#2e2024', shade: '#46363f', lit: '#e6d8c4' } satisfies Record<string, Pigment>;
+const NEEDLES = { lit: '#b9c06c', mid: '#5c7a45', shade: '#2e4a39', deep: '#1d2f27' } satisfies Record<string, Pigment>;
 
 /** Everything the pine paints, crown, trunk, rock and shadow, with room to spare. */
-const PINE_BOX = { x: -240, y: 0, w: 620, h: 840 };
+const PINE_BOX = { x: -140, y: 200, w: 420, h: 620 };
 
-/** Every 6th point of a path, keeping the last (the tree painter's own thinning). */
-function thin(path: readonly Pt[]): Pt[] {
-  const out: Pt[] = [];
-  for (let i = 0; i < path.length; i += 6) out.push(path[i]!);
-  if (out[out.length - 1] !== path[path.length - 1]) out.push(path[path.length - 1]!);
-  return out.length >= 2 ? out : path.slice();
+/** The unit vector pointing away from the light (upper left): the shaded side of a limb. */
+const AWAY = { x: 0.75, y: 0.66 };
+
+/** A band along one side of a piece of wood: `from`..`to` across it (-1 the lit edge, 1 the shaded edge). */
+function side(w: PineWood, from: number, to: number, i0 = 0, i1 = w.path.length - 1, wob?: (i: number) => number): Pt[] {
+  const nm = pathNormals(w.path);
+  const a: Pt[] = [];
+  const b: Pt[] = [];
+  for (let i = i0; i <= i1; i++) {
+    const q = w.path[i]!;
+    const s = nm[i]!.x * AWAY.x + nm[i]!.y * AWAY.y >= 0 ? 1 : -1;
+    const n = { x: nm[i]!.x * s, y: nm[i]!.y * s };
+    const h = w.hw[i]!;
+    const d = wob ? wob(i) : 0;
+    a.push({ x: q.x + n.x * h * (from + d), y: q.y + n.y * h * (from + d) });
+    b.push({ x: q.x + n.x * h * to, y: q.y + n.y * h * to });
+  }
+  return [...a, ...b.reverse()];
 }
 
-/** `paintSkeleton` (plants/lib/tree-paint.ts) with a pause after the fills, inside its drying and after each limb's bark. */
-function* skeletonParts(p: Painter, tree: Tree, view: TreeView, rng: Rng, style: BarkStyle): Strokes {
-  const vis = visibleBranches(tree, view, style);
-  if (!vis.length) return;
-  const dark = style.dark ?? shade(style.pigment, 0.3);
-  const maxW = vis.reduce((m, v) => Math.max(m, v.hw(0)), 1);
-  const L = stableLayer(p, padRect(bounds(vis.flatMap((v) => v.path)), maxW * 2 + 4), rng.fork('skeleton-dry'));
-  const a = layerAlpha(2, 0.92);
-  for (const v of vis) {
-    const r = rng.fork(`br-${v.b.id}`);
-    for (let k = 0; k < 2; k++) {
-      const wk = 1 + r.gaussian(0, 0.06);
-      L.fill(ribbon(v.path, (t) => v.hw(t) * wk, v.off), jitter(style.pigment, r, 0.025), a);
-    }
-  }
-  yield;
-  yield* L.dryParts({ opacity: style.opacity ?? 0.92, edge: 0.45, edgeWidth: 1.1, sharpness: 0.82, centreLift: 0.2, granulation: 0.25, flow: 0.4, flowScale: 26, darken: 0.25 });
-  const texMin = style.textureMin ?? 3;
-  const tex = style.texture ?? 0.6;
-  const mod = style.modelling ?? 0.5;
-  for (const v of vis) {
-    const w0 = v.hw(0.15) * 2;
-    if (w0 < texMin) continue;
-    const r = rng.fork(`bark-${v.b.id}`);
-    const t = stableTarget(p, r);
-    const n = v.path.length;
-    if (mod > 0) {
-      const side = v.path.map((q, i) => ({ x: q.x + v.hw(i / (n - 1)) * 0.45, y: q.y }));
-      stroke(t, thin(side), { rng: r, pigment: dark, width: w0 * 0.5, pressure: (tt) => v.hw(tt) / Math.max(0.01, v.hw(0.15)), taper: [0.02, 0.25], wobble: 0.15, wetness: 0.55, opacity: 0.45 * mod, edge: 0.3 });
-    }
-    if (tex > 0) {
-      const strokes = w0 > 7 ? 2 : 1;
-      for (let s = 0; s < strokes; s++) {
-        const shift = (s === 0 ? 0.15 : -0.35) * w0;
-        const seg = v.path.map((q, i) => ({ x: q.x + shift * (v.hw(i / (n - 1)) / Math.max(0.01, v.hw(0.15))), y: q.y }));
-        const cut = Math.max(2, Math.round(n * r.range(0.65, 0.95)));
-        dryBrush(t, thin(seg.slice(0, cut)), { rng: r, pigment: s === 0 ? dark : darken(style.pigment, 0.15), width: w0 * (s === 0 ? 0.7 : 0.45), pressure: (tt) => Math.max(0.2, v.hw(tt * (cut / n)) / Math.max(0.01, v.hw(0.15))), dryness: 0.75, opacity: 0.55 * tex });
-      }
-    }
-    yield;
-  }
-}
+/** The roots gripping the rock: short tapering wood out of the flared foot. */
+const ROOTS: readonly PineWood[] = [
+  [{ x: 158, y: 758 }, { x: 138, y: 768 }, { x: 116, y: 776 }],
+  [{ x: 174, y: 758 }, { x: 196, y: 767 }, { x: 222, y: 774 }],
+  [{ x: 164, y: 762 }, { x: 160, y: 774 }, { x: 150, y: 784 }],
+].map((ctrl) => ({ path: ctrl, hw: [7, 4, 1.2] }));
 
 /**
- * The Aleppo pine on its rock at the beach's west end (ADR 0380): the species' own tree, bare
- * below its fork, leaning out over the left edge. Its shadow and rock, then the species' layers
- * (limbs, the reddish bark, cloud washes, cones, needles), each in parts of its own.
+ * The Aleppo pine on its rock at the beach's west end (GO2, ADR 0389): its shadow and rock, the
+ * flared foot and roots, a trunk of flaking grey and rust plates lit on the left and shaded on the
+ * right, bare limbs and dead stubs, twigs, then the umbrella crown's needle clumps in tiers.
  */
 export function* paintPine(p: Painter, rng: Rng): Strokes {
   if (!inView(p, PINE_BOX)) return;
-  const foot = PINE_TREE.base;
-  yield* p.parts.glaze(blob(foot.x + 96, foot.y + 7, 120, 9, rng, { irregularity: 0.35 }), mix(EARTH.shadow, EARTH.gravelShade, 0.3), { rng, opacity: 0.38, deform: 0.3, spread: 0.3, edge: 0.04, fade: { angle: 0, start: 0.4, amount: 1, ragged: 0.7 } });
+  const foot = PINE.base;
+  yield* p.parts.glaze(blob(foot.x + 96, foot.y + 7, 120, 9, rng, { irregularity: 0.35 }), mix(EARTH.shadow, EARTH.gravelShade, 0.3), { rng, opacity: 0.42, deform: 0.3, spread: 0.3, edge: 0.04, fade: { angle: 0, start: 0.4, amount: 1, ragged: 0.7 } });
   yield* p.parts.stone(PINE_ROCK, { rng, pigment: mix(EARTH.stone, EARTH.stoneWarm, 0.3), warm: 0.4, moss: 0.05, ink: 0.2, light: LIGHT });
-  const { plan, paint } = scenePine();
-  const pr = paint.fork('scenery');
-  const view = treeView(1, plan.tree.base, ALEPPO_TIMING);
-  const arrive = aleppoArrivals(1);
-  const style = { pigment: ALEPPO_COLOURS.silver, texture: 0.45, modelling: 0.5, textureMin: 4, flare: 0.3, wobble: 0.3, skipTags: ['whorl'] };
-  const trunk = visibleBranches(plan.tree, view, style).find((v) => v.b.order === 0)!;
-  // paper under the trunk, so the sea and the far hill do not show through its washes
-  inPine(p, plan, () => {
-    p.ctx.beginPath();
-    ribbon(trunk.path, (t) => trunk.hw(t) * 0.85).forEach((q, i) => (i ? p.ctx.lineTo(q.x, q.y) : p.ctx.moveTo(q.x, q.y)));
-    p.ctx.closePath();
-    p.ctx.fillStyle = '#fffdf8';
-    p.ctx.fill();
-  });
-  yield* inPineParts(p, plan, skeletonParts(p, plan.tree, view, pr.fork('limbs'), style));
-  inPine(p, plan, () => paintPineBark(p, trunk.path, trunk.hw, arrive.age, ALEPPO_COLOURS, pr.fork('bark'), 0.62));
+  yield* paintPineWood(p, rng.fork('wood'));
+  yield* paintPineCrown(p, rng.fork('crown'));
+}
+
+function* paintPineWood(p: Painter, rng: Rng): Strokes {
+  const { trunk, limbs, stubs, twigs } = PINE_FORM;
+  const big = [trunk, ...limbs, ...stubs, ...ROOTS];
+  const shapes = big.map((w) => ribbon(w.path, (_, i) => w.hw[i]!));
+  // opaque underneath, so the sea and the far hill never show through the bark
+  for (const s of shapes) fillUnder(p, s, PINE_BARK.under);
   yield;
-  // the scenery's accent through the margin's lift: the lower trunk warmer, its right flank shaded
-  const low = trunk.path.slice(0, Math.round(trunk.path.length * 0.62)).map((q) => pineWorld(plan, q));
-  const hw = (t: number) => trunk.hw(t * 0.62) * PINE_TREE.scale;
-  const A = batchLayer(p, padRect(bounds(low), hw(0) + 6), { x: 0, y: 0, w: 20, h: 40 }, 4);
-  if (!A.empty) {
-    // staggered washes, so the red fades up the stem without a band
-    for (let k = 0; k < 5; k++) A.fill(ribbon(low.slice(0, Math.max(3, Math.round(low.length * (0.4 + k * 0.15)))), (t) => hw(t) * 0.92), VEG.bark, 0.24);
-    A.fill(ribbon(low, (t) => -hw(t) * 0.15, (t) => hw(t) * 0.92), VEG.barkDark, 0.42);
-    // scaly plates: short dark fissures across the lower trunk
-    const r = rng.fork('plates');
-    for (let k = 0; k < 70; k++) {
-      const i = r.int(0, Math.round(low.length * 0.8));
-      const q = low[i]!;
-      const w = hw(i / (low.length - 1));
-      A.fill(blob(q.x + r.range(-0.75, 0.75) * w, q.y, r.range(1.4, 3.4), r.range(0.6, 1.2), r, { points: 6, irregularity: 0.4, rotation: r.range(-0.3, 0.3) }), VEG.barkDark, 0.55);
+  const n = trunk.path.length - 1;
+  const nm = pathNormals(trunk.path);
+  const across = (i: number, u: number): Pt => ({ x: trunk.path[i]!.x + nm[i]!.x * trunk.hw[i]! * u, y: trunk.path[i]!.y + nm[i]!.y * trunk.hw[i]! * u });
+  // the body: grey-brown, then rust where the outer bark has flaked off in plates, warmer low
+  const body: Wash[] = shapes.map((poly) => ({ poly, alpha: 0.62, pigment: PINE_BARK.body }));
+  const lifts: Wash[] = [];
+  const darks: Wash[] = [];
+  const rust: Mark[] = [];
+  for (let k = 0; k < 200; k++) {
+    const t = Math.pow(rng.next(), 1.25) * 0.95;
+    const i = Math.round(t * n);
+    const u = rng.range(-0.85, 0.75);
+    const c = across(i, u);
+    const len = rng.range(5, 13) * (1 - t * 0.4);
+    const wid = Math.max(1.4, trunk.hw[i]! * rng.range(0.18, 0.34)) * Math.sqrt(1 - u * u);
+    const q = trunk.path[i]!;
+    const nx = trunk.path[Math.min(n, i + 1)]!;
+    const rot = Math.atan2(nx.y - q.y, nx.x - q.x);
+    const plate = blob(c.x, c.y, len, wid, rng, { points: 8, irregularity: 0.35, rotation: rot });
+    if (rng.chance(0.72 - t * 0.4)) rust.push({ poly: plate, alpha: rng.range(0.4, 0.65) * (1 - t * 0.45) });
+    else if (u < 0.2) lifts.push({ poly: blob(c.x, c.y, len * 0.8, wid * 0.7, rng, { points: 8, irregularity: 0.4, rotation: rot }), alpha: rng.range(0.3, 0.5), pigment: PINE_BARK.grey });
+  }
+  for (const w of [...limbs, ...stubs]) {
+    const m = w.path.length - 1;
+    for (let k = Math.round(m * 0.4); k > 0; k--) {
+      const j = rng.int(0, Math.round(m * 0.7));
+      const q = w.path[j]!;
+      const h = w.hw[j]!;
+      rust.push({ poly: blob(q.x + rng.range(-0.4, 0.4) * h, q.y + rng.range(-0.4, 0.4) * h, rng.range(2, 5), Math.max(0.8, h * 0.4), rng, { points: 7, irregularity: 0.35, rotation: rng.range(-0.6, 0.6) }), alpha: rng.range(0.25, 0.45) });
     }
-    A.flush();
-    yield;
-    yield* A.dryParts({ opacity: 0.85, edge: 0.2, edgeWidth: 1, sharpness: 0.5, centreLift: 0.1, granulation: 0.45, granules: 0.2, flow: 0.4, flowScale: 9 });
   }
-  // the crown's marks at `marks` × the species' size on the scaled tree: finer, with sky between the tufts
-  const m = PINE_TREE.marks;
-  const tufts = plan.tufts.map((t) => ({ t, k: arrive.tuft(t), at: pineWorld(plan, t) }));
-  const xs = tufts.map((x) => x.at.x).sort((a, b) => a - b);
-  const cut = [xs[Math.floor(xs.length / 3)]!, xs[Math.floor((xs.length * 2) / 3)]!] as const;
-  const thirds = [(x: { at: Pt }) => x.at.x < cut[0], (x: { at: Pt }) => x.at.x >= cut[0] && x.at.x < cut[1], (x: { at: Pt }) => x.at.x >= cut[1]];
-  for (const [i, third] of thirds.entries()) {
-    paintPineWash(p, tufts.filter(third), m, ALEPPO_COLOURS, pr.fork(`wash-${i}`), 0.85);
-    yield;
+  yield* mixBatch(p, [...body, ...tinted(rust, PINE_BARK.rust)], { edge: 0.25, edgeWidth: 1, sharpness: 0.6, granulation: 0.45, granules: 0.15 });
+  // fissures along the stem between the plates, and short breaks across them
+  for (let l = 0; l < 6; l++) {
+    const u = -0.75 + (l / 5) * 1.45 + rng.range(-0.08, 0.08);
+    for (let i = rng.int(0, 6); i < n * 0.88; ) {
+      const j = Math.min(Math.round(n * 0.9), i + rng.int(4, 12));
+      const seg: Pt[] = [];
+      for (let k = i; k <= j; k++) seg.push(across(k, u + 0.1 * Math.sin(k * 0.9 + l)));
+      const hw = Math.max(0.45, trunk.hw[i]! * 0.07);
+      if (seg.length > 1 && rng.chance(0.75)) darks.push({ poly: ribbon(seg, (tt) => hw * Math.sin(Math.PI * Math.min(1, tt * 1.05 + 0.04)) ** 0.6), alpha: rng.range(0.55, 0.8) * (1 - (i / n) * 0.5), pigment: PINE_BARK.fissure });
+      i = j + rng.int(1, 4);
+    }
   }
-  const cones = plan.cones.map((c) => ({ c, k: arrive.cone(c), at: pineWorld(plan, c) }));
-  paintPineCones(p, cones, m * 0.8, ALEPPO_COLOURS, pr.fork('cones'));
-  yield;
-  const dry = { opacity: 0.92, edge: 0.4, edgeWidth: 0.5, sharpness: 0.8, centreLift: 0.2, granulation: 0.12, flow: 0.35, flowScale: 10, darken: 0.25 };
-  for (const [i, third] of thirds.entries()) {
-    paintPineNeedles(p, tufts.filter(third), m, (t) => ALEPPO_COLOURS.needle[toneOf(t.lit)], pr.fork(`needles-${i}`), dry);
-    yield;
+  for (let k = 0; k < 40; k++) {
+    const i = rng.int(2, Math.round(n * 0.8));
+    const u0 = rng.range(-0.8, 0.5);
+    const b = across(i, u0 + rng.range(0.2, 0.45));
+    darks.push({ poly: ribbon([across(i, u0), { x: b.x, y: b.y + rng.range(-1.5, 1.5) }], () => 0.5), alpha: rng.range(0.4, 0.7), pigment: PINE_BARK.fissure });
   }
+  // the turned side: a shade plane away from the light on every piece of wood, deepest at its edge;
+  // the limbs and the trunk's top in the crown's shade
+  for (const w of big) {
+    const wob = (i: number) => 0.12 * Math.sin(i * 0.45 + w.path[0]!.x);
+    darks.push({ poly: side(w, -0.05, 1.02, 0, w.path.length - 1, wob), alpha: 0.5, pigment: PINE_BARK.shade });
+    darks.push({ poly: side(w, 0.5, 1.02), alpha: 0.4, pigment: PINE_BARK.shade });
+    if (w.hw[0]! > 3) lifts.push({ poly: side(w, -0.92, -0.7, 0, w.path.length - 1, (i) => 0.08 * Math.sin(i * 0.7)), alpha: 0.4, pigment: PINE_BARK.lit });
+  }
+  for (const w of limbs) darks.push({ poly: ribbon(w.path, (_, i) => w.hw[i]!), alpha: 0.22, pigment: PINE_BARK.shade });
+  darks.push({ poly: side(trunk, -1, 1.02, Math.round(n * 0.84), n), alpha: 0.3, pigment: PINE_BARK.shade });
+  // the foot's dark grip on the rock, and the twigs into the clumps
+  for (const r of ROOTS) darks.push({ poly: ribbon(r.path.map((q) => ({ x: q.x + 2, y: q.y + 3 })), (_, i) => r.hw[i]! * 0.9), alpha: 0.35, pigment: PINE_BARK.fissure });
+  darks.push({ poly: blob(PINE.base.x + 6, PINE.base.y + 2, 30, 4, rng, { irregularity: 0.3 }), alpha: 0.4, pigment: PINE_BARK.fissure });
+  for (const w of twigs) darks.push({ poly: ribbon(w.path, (_, i) => w.hw[i]!), alpha: 0.7, pigment: mix(PINE_BARK.body, PINE_BARK.shade, 0.5) });
+  yield* mixBatch(p, darks, { edge: 0.25, edgeWidth: 0.8, sharpness: 0.7, granulation: 0.45, granules: 0.15 });
+  // warm light on the lit plates
+  for (const [k, m] of rust.entries()) if (k % 3 === 0) lifts.push({ poly: m.poly, alpha: 0.2, pigment: PINE_BARK.rustLit });
+  yield* mixBatch(p, lifts, { edge: 0.15, sharpness: 0.55 }, true);
+}
+
+/** A clump as a cluster of needle tufts over its ellipse, top to bottom: centre, size, and how low in the clump (0 top, 1 bottom). */
+function clumpTufts(c: PineClump, rng: Rng): { x: number; y: number; r: number; v: number }[] {
+  const n = Math.max(5, Math.round((c.rx * c.ry) / 70));
+  const out = Array.from({ length: n }, () => {
+    const a = rng.range(0, Math.PI * 2);
+    const d = Math.sqrt(rng.next());
+    const x = c.x + Math.cos(a) * c.rx * d * 0.85;
+    const y = c.y + Math.sin(a) * c.ry * d * 0.75;
+    return { x, y, r: rng.range(6, 9.5) * Math.min(1.2, c.ry / 16), v: (y - c.y + c.ry) / (2 * c.ry) };
+  });
+  return out.sort((p, q) => p.y - q.y);
+}
+
+/** A needle-fringed outline: an ellipse, its bottom flattened, edged unevenly with needles standing up on top and drooping beneath. */
+function fringe(cx: number, cy: number, rx: number, ry: number, rng: Rng, spike: number, flat = 0.55): Pt[] {
+  const n = Math.max(12, Math.round((Math.PI * (rx + ry)) / 2.8));
+  const step = (Math.PI * 2) / n;
+  const ph = [rng.range(0, 6.3), rng.range(0, 6.3), rng.range(0, 6.3)];
+  const rim = (a: number): { x: number; y: number; s: number; c: number } => {
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    const wob = 1 + 0.1 * Math.sin(a * 3 + ph[0]!) + 0.07 * Math.sin(a * 5 + ph[1]!) + 0.05 * Math.sin(a * 8 + ph[2]!);
+    return { x: cx + rx * c * wob, y: cy + ry * (s > 0 ? s * flat : s) * wob, s, c };
+  };
+  const out: Pt[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i + rng.range(-0.3, 0.3)) * step;
+    const q = rim(a);
+    out.push({ x: q.x, y: q.y });
+    if (rng.chance(0.25)) continue;
+    const w = rng.range(0.22, 0.48);
+    const tip = rim(a + step * w * 0.5);
+    const nx = tip.c / rx;
+    const ny = (tip.s > 0 ? tip.s * flat : tip.s) / ry;
+    const d = Math.hypot(nx, ny) || 1;
+    const turn = Math.atan2(ny / d + (tip.s < 0 ? -0.35 : 0.5), nx / d) + rng.range(-0.35, 0.35);
+    const len = spike * rng.range(0.3, 1.5);
+    out.push({ x: tip.x + Math.cos(turn) * len, y: tip.y + Math.sin(turn) * len });
+    const b = rim(a + step * w);
+    out.push({ x: b.x, y: b.y });
+  }
+  return out;
+}
+
+/** A single needle from `(x, y)` at angle `a`. */
+const needle = (x: number, y: number, a: number, len: number, w: number): Pt[] =>
+  ribbon([{ x, y }, { x: x + Math.cos(a) * len * 0.5, y: y + Math.sin(a) * len * 0.5 + 0.3 }, { x: x + Math.cos(a) * len, y: y + Math.sin(a) * len }], (t) => w * (1 - t * 0.85));
+
+/**
+ * The umbrella crown: each clump a dense mass of needle tufts with needle-fringed edges, a dark
+ * flat underside with drooping needles, the upper tufts lit yellow-green on the sun's side.
+ */
+function* paintPineCrown(p: Painter, rng: Rng): Strokes {
+  const wet: Wash[] = [];
+  const lit: Wash[] = [];
+  for (const c of PINE_FORM.clumps) {
+    const r = rng.fork(`clump-${c.x}-${c.y}`);
+    const tufts = clumpTufts(c, r);
+    const tone = mix(NEEDLES.mid, r.chance(0.5) ? NEEDLES.lit : NEEDLES.shade, r.range(0, 0.2));
+    // the clump's dense middle hides what is behind it; its broken edges keep the sky
+    fillUnder(p, blob(c.x + c.rx * 0.04, c.y + c.ry * 0.12, c.rx * 0.7, c.ry * 0.5, r, { points: 14, irregularity: 0.3, flatBottom: 0.4 }), '#e9eadb');
+    wet.push({ poly: fringe(c.x, c.y + c.ry * 0.05, c.rx * 0.86, c.ry * 0.7, r, 4), alpha: 0.5, pigment: tone });
+    for (const t of tufts) wet.push({ poly: fringe(t.x, t.y, t.r * r.range(1.1, 1.4), t.r * 0.75, r, 3.6), alpha: 0.32, pigment: tone });
+    wet.push({ poly: fringe(c.x + c.rx * 0.05, c.y + c.ry * 0.36, c.rx * 0.86, c.ry * 0.5, r, 5, 0.8), alpha: 0.7, pigment: NEEDLES.shade });
+    wet.push({ poly: fringe(c.x + c.rx * 0.1, c.y + c.ry * 0.52, c.rx * 0.68, c.ry * 0.26, r, 5, 1), alpha: 0.5, pigment: NEEDLES.deep });
+    for (const t of tufts) {
+      if (t.v > 0.5 && r.chance(0.6)) wet.push({ poly: blob(t.x + t.r * 0.4, t.y + t.r * 0.45, t.r * 0.7, t.r * 0.3, r, { points: 8, irregularity: 0.4 }), alpha: 0.6, pigment: NEEDLES.deep });
+      const litHere = c.lit * (1 - t.v) * (t.x < c.x + c.rx * 0.3 ? 1 : 0.5);
+      // needles standing from the upper tufts, drooping from the lower ones
+      const up = t.v < 0.45;
+      const k = r.int(3, 6);
+      for (let i = 0; i < k; i++) {
+        const a = (up ? -Math.PI / 2 : Math.PI / 2) + (i / (k - 1) - 0.5) * 2.2 + r.gaussian(0, 0.12);
+        const at = { x: t.x + Math.cos(a) * t.r * 0.5, y: t.y + Math.sin(a) * t.r * 0.35 };
+        const m = { poly: needle(at.x, at.y, a, t.r * r.range(0.6, 1.1), r.range(0.45, 0.7)), alpha: r.range(0.5, 0.8) };
+        if (up && litHere > 0.35) lit.push({ ...m, pigment: mix(NEEDLES.lit, NEEDLES.mid, 0.25) });
+        else wet.push({ ...m, pigment: up ? NEEDLES.mid : NEEDLES.shade });
+      }
+      if (t.v < 0.42 && litHere > 0.3) lit.push({ poly: fringe(t.x - t.r * 0.15, t.y - t.r * 0.3, t.r * 0.9, t.r * 0.4, r, 3, 0.3), alpha: Math.min(0.55, litHere * 0.6), pigment: NEEDLES.lit });
+    }
+  }
+  yield* mixBatch(p, wet, { edge: 0.3, edgeWidth: 1, sharpness: 0.65, centreLift: 0.08, granulation: 0.35, granules: 0.12, flow: 0.4, flowScale: 12, opacity: 0.92 });
+  yield* mixBatch(p, lit, { edge: 0.2, sharpness: 0.6 }, true);
 }

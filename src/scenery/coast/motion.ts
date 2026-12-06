@@ -206,7 +206,7 @@ function baseAt(r: RockShape, x: number): number {
 /** The pine's trunk where it stands on the beach: the waves run behind it. */
 const TRUNK_FOOT: Pt[] = (() => {
   const run = PINE_TRUNK.filter((q) => q.y > 600);
-  const hw = (q: Pt) => 11 - (PINE_TRUNK[0]!.y - q.y) * 0.015;
+  const hw = (q: (typeof run)[number]) => q.hw;
   return [...run.map((q) => ({ x: q.x - hw(q), y: q.y })), ...run.slice().reverse().map((q) => ({ x: q.x + hw(q), y: q.y })), { x: run[0]!.x, y: run[0]!.y + 4 }];
 })();
 

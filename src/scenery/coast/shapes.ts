@@ -10,8 +10,9 @@ import { pointInPolygon, resample, smoothPath } from '../../paint/geometry';
 import { createSimplex2D } from '../../paint/noise';
 import type { Pt, Rect } from '../../render/viewport';
 import {
-  copingAt, LAND, OLIVE, PINE, PROMONTORY, PROMONTORY_PINES, SHORE_BOULDERS, SPLASH_ROCKS, STEPS, VILLAGE, WALLS, WALL_TERRACE, type Terrace, type Wall,
+  copingAt, LAND, OLIVE, PROMONTORY, PROMONTORY_PINES, SHORE_BOULDERS, SPLASH_ROCKS, STEPS, VILLAGE, WALLS, WALL_TERRACE, type Terrace, type Wall,
 } from './layout';
+import type { WoodPt } from './pine';
 import { COAST_SLOTS } from './slots';
 
 /** One column of a boulder's profile: its silhouette's top, the dry top's front edge, its foot. */
@@ -274,11 +275,7 @@ export const JARS: readonly { x: number; y: number; h: number; lean: number }[] 
  */
 export const OLIVE_TREE = { seed: 4, scale: 1.12, base: OLIVE.base } as const;
 
-/** A sample of a tree's painted wood: the centreline, its half width and the leaves round a bird's body above it. */
-export interface WoodPt extends Pt {
-  hw: number;
-  leaves: number;
-}
+export type { WoodPt } from './pine';
 
 /**
  * Its trunk, scaffold limbs and thick boughs as painted (the cicada's bark, the perches), nine samples a limb from
@@ -300,36 +297,9 @@ export const OLIVE_LIMBS: readonly (readonly WoodPt[])[] = [
 /** The olive's shadow on the gravel, cast right and a little toward the viewer (light from the left). */
 export const OLIVE_SHADOW = { cx: OLIVE.base.x + 70, cy: OLIVE.base.y + 8, rx: 170, ry: 18 } as const;
 
-// ── the leaning pine ─────────────────────────────────────────────────────────────────────
+// ── the leaning pine: its own data module (GO2, ADR 0389) ──────────────────────────────
 
-/**
- * The Aleppo pine at the beach's west end: the `aleppo-pine` species' tree planned from `seed`
- * leaning `lean`, bare below its fork, drawn `scale` × its box units with its foot on `PINE.base`
- * (ADR 0380). The literals below come from that plan; `veg.test.ts` checks them.
- */
-export const PINE_TREE = { seed: 101, scale: 1.8, marks: 1.3, lean: -1, base: PINE.base } as const;
-/** Its trunk as painted, foot to top (the cicada's bark). */
-export const PINE_TRUNK: readonly WoodPt[] = [{ x: 166, y: 762, hw: 18.4, leaves: 0 }, { x: 155, y: 698, hw: 11.9, leaves: 0 }, { x: 140, y: 630, hw: 10.2, leaves: 0 }, { x: 125, y: 567, hw: 8.7, leaves: 0 }, { x: 111, y: 504, hw: 7.3, leaves: 0 }, { x: 98, y: 441, hw: 6, leaves: 0 }, { x: 88, y: 372, hw: 4.6, leaves: 0 }, { x: 77, y: 308, hw: 3.4, leaves: 8 }, { x: 57, y: 247, hw: 2.3, leaves: 13 }];
-/** Its limbs and big branches as painted, nine samples each (the perches). */
-export const PINE_BRANCHES: readonly (readonly WoodPt[])[] = [
-  [{ x: 94, y: 412, hw: 3.3, leaves: 0 }, { x: 86, y: 394, hw: 2.8, leaves: 0 }, { x: 70, y: 379, hw: 2.5, leaves: 0 }, { x: 53, y: 370, hw: 2.2, leaves: 0 }, { x: 35, y: 356, hw: 1.9, leaves: 1 }, { x: 23, y: 341, hw: 1.7, leaves: 5 }, { x: 9, y: 327, hw: 1.5, leaves: 10 }, { x: -6, y: 310, hw: 1.2, leaves: 4 }, { x: -18, y: 294, hw: 1, leaves: 4 }],
-  [{ x: 91, y: 395, hw: 2.9, leaves: 0 }, { x: 89, y: 377, hw: 2.5, leaves: 0 }, { x: 86, y: 361, hw: 2.2, leaves: 0 }, { x: 84, y: 343, hw: 1.9, leaves: 2 }, { x: 83, y: 326, hw: 1.7, leaves: 5 }, { x: 80, y: 310, hw: 1.5, leaves: 6 }, { x: 78, y: 293, hw: 1.3, leaves: 10 }, { x: 76, y: 275, hw: 1.1, leaves: 10 }, { x: 75, y: 258, hw: 0.9, leaves: 14 }],
-  [{ x: 87, y: 367, hw: 2.8, leaves: 0 }, { x: 91, y: 354, hw: 2.4, leaves: 0 }, { x: 98, y: 339, hw: 2.1, leaves: 0 }, { x: 103, y: 326, hw: 1.9, leaves: 0 }, { x: 107, y: 313, hw: 1.6, leaves: 1 }, { x: 110, y: 300, hw: 1.4, leaves: 4 }, { x: 113, y: 283, hw: 1.2, leaves: 7 }, { x: 115, y: 270, hw: 1, leaves: 9 }, { x: 118, y: 257, hw: 0.8, leaves: 10 }],
-  [{ x: 48, y: 366, hw: 1.3, leaves: 0 }, { x: 44, y: 359, hw: 1.1, leaves: 1 }, { x: 40, y: 352, hw: 1, leaves: 1 }, { x: 34, y: 346, hw: 0.9, leaves: 2 }, { x: 27, y: 341, hw: 0.8, leaves: 5 }, { x: 20, y: 337, hw: 0.8, leaves: 7 }, { x: 12, y: 333, hw: 0.7, leaves: 8 }, { x: 5, y: 329, hw: 0.6, leaves: 10 }, { x: -3, y: 325, hw: 0.5, leaves: 8 }],
-  [{ x: 33, y: 354, hw: 1.1, leaves: 1 }, { x: 26, y: 357, hw: 1, leaves: 1 }, { x: 18, y: 359, hw: 0.9, leaves: 3 }, { x: 10, y: 358, hw: 0.8, leaves: 7 }, { x: 2, y: 358, hw: 0.7, leaves: 9 }, { x: -5, y: 359, hw: 0.7, leaves: 12 }, { x: -13, y: 360, hw: 0.6, leaves: 11 }, { x: -21, y: 361, hw: 0.5, leaves: 11 }, { x: -29, y: 361, hw: 0.4, leaves: 10 }],
-  [{ x: 5, y: 322, hw: 0.8, leaves: 11 }, { x: 0, y: 315, hw: 0.7, leaves: 6 }, { x: -5, y: 308, hw: 0.7, leaves: 4 }, { x: -11, y: 303, hw: 0.6, leaves: 2 }, { x: -16, y: 296, hw: 0.6, leaves: 4 }, { x: -20, y: 289, hw: 0.5, leaves: 3 }, { x: -25, y: 282, hw: 0.5, leaves: 4 }, { x: -29, y: 275, hw: 0.4, leaves: 5 }, { x: -34, y: 268, hw: 0.4, leaves: 8 }],
-  [{ x: 68, y: 285, hw: 1.8, leaves: 11 }, { x: 86, y: 270, hw: 1.6, leaves: 10 }, { x: 99, y: 253, hw: 1.4, leaves: 12 }, { x: 106, y: 231, hw: 1.3, leaves: 5 }, { x: 113, y: 208, hw: 1.2, leaves: 0 }, { x: 123, y: 190, hw: 1.1, leaves: 0 }, { x: 135, y: 169, hw: 0.9, leaves: 1 }, { x: 145, y: 150, hw: 0.8, leaves: 2 }, { x: 156, y: 130, hw: 0.7, leaves: 4 }],
-  [{ x: 63, y: 268, hw: 1.6, leaves: 11 }, { x: 46, y: 259, hw: 1.4, leaves: 16 }, { x: 30, y: 248, hw: 1.3, leaves: 18 }, { x: 16, y: 235, hw: 1.2, leaves: 8 }, { x: 2, y: 220, hw: 1, leaves: 10 }, { x: -8, y: 204, hw: 0.9, leaves: 3 }, { x: -19, y: 188, hw: 0.8, leaves: 6 }, { x: -32, y: 175, hw: 0.7, leaves: 5 }, { x: -46, y: 162, hw: 0.6, leaves: 7 }],
-];
-/** Its crown's needle clouds that reach into the frame. */
-export const PINE_PADS: readonly { x: number; y: number; rx: number; ry: number }[] = [
-  { x: -66, y: 316, rx: 67, ry: 44 }, { x: -41, y: 250, rx: 65, ry: 39 }, { x: 163, y: 270, rx: 69, ry: 39 },
-  { x: 82, y: 250, rx: 73, ry: 49 }, { x: 12, y: 229, rx: 59, ry: 39 }, { x: 53, y: 193, rx: 34, ry: 13 },
-  { x: -22, y: 352, rx: 60, ry: 47 }, { x: 157, y: 87, rx: 62, ry: 45 }, { x: 134, y: 100, rx: 52, ry: 27 },
-  { x: 36, y: 304, rx: 65, ry: 37 }, { x: 76, y: 317, rx: 30, ry: 31 }, { x: 176, y: 172, rx: 57, ry: 40 },
-];
-/** The low rock its foot grips (centre x, foot y, width, height). */
-export const PINE_ROCK = { x: 160, y: 778, w: 84, h: 26 } as const;
+export { PINE_BRANCHES, PINE_FORM, PINE_PADS, PINE_ROCK, PINE_TRUNK, type PineClump, type PineWood } from './pine';
 
 // ── the promontory's back ────────────────────────────────────────────────────────────────
 
