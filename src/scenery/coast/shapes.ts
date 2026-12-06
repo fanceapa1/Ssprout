@@ -115,40 +115,88 @@ export const CLIFF_STONES: readonly RockShape[] = [
 });
 
 export interface Cube extends Rect {
-  /** the shade side's share of the width */
+  /** the depth of the side face, as a share of the width: the side (shade) and the roof recede up and to the right */
   side: number;
+  /** windows */
   holes: Rect[];
+  /** the ground-floor door, when it shows */
+  door?: Rect & { blue: boolean };
+  /** blue shutters beside the windows */
+  shutters: Rect[];
+  roof: 'flat' | 'vault' | 'tile';
+  /** a storey set back on a lower house's roof */
+  upper: boolean;
+  tint?: 'ochre' | 'rose';
 }
 
-/** The village's houses: each layout house as one to three white cubes, an upper storey on some; back rows first. */
+/** The harbour row's baseline and the height between rows: every house stands on a row of this grid. */
+export const VILLAGE_BASE = 397;
+export const VILLAGE_STEP = 4.7;
+/** The harbour's bell tower, its foot's centre, width and height: the houses leave a lane round it. */
+export const CAMPANILE = { x: 302.5, y: 395, w: 4.6, h: 17 } as const;
+
+/**
+ * The village's houses (GO3): each block of `VILLAGE` filled with cubes on the row grid, bigger
+ * and closer at the harbour, sparser uphill, some with an upper storey set back; lanes where a
+ * gap is left. Back rows (highest) first, each row left to right.
+ */
 export const VILLAGE_CUBES: readonly Cube[][] = (() => {
-  const rng = createRng('coast-village');
+  const rng = createRng('coast-village-3');
   const rows = new Map<number, Cube[]>();
-  const add = (row: number, x: number, y: number, w: number, h: number) => {
+  const room = (x: number, y: number, w: number, h: number) => x < CAMPANILE.x + 3.4 && x + w > CAMPANILE.x - 3.4 && y + h > CAMPANILE.y - 21;
+  const house = (x: number, bottom: number, w: number, h: number, upper: boolean): Cube => {
     const holes: Rect[] = [];
-    const n = rng.chance(0.3) ? 0 : rng.chance(0.6) ? 1 : 2;
-    for (let k = 0; k < n; k++) {
-      const hw = rng.range(1.4, 2.4);
-      const hh = rng.chance(0.4) ? h * rng.range(0.4, 0.55) : rng.range(1.8, 2.8);
-      holes.push({ x: x + rng.range(1.5, w * 0.6 - hw), y: y + h - hh - (hh > 4 ? 0 : rng.range(2, h - hh - 2)), w: hw, h: hh });
+    const shutters: Rect[] = [];
+    const storeys = h > 8 ? 2 : 1;
+    const cols = Math.max(1, Math.floor((w - 1) / 3.6));
+    for (let s = 0; s < storeys; s++) {
+      const wy = bottom - h + 1.2 + (h / storeys) * s + rng.range(0, 0.8);
+      for (let c = 0; c < cols; c++) {
+        if (rng.chance(0.28)) continue;
+        const ww = rng.range(1.0, 1.5);
+        const wx = x + ((c + 0.5) / cols) * (w - 1) + 0.5 - ww / 2 + rng.range(-0.3, 0.3);
+        holes.push({ x: wx, y: wy, w: ww, h: rng.range(1.5, 2.1) });
+        if (rng.chance(0.3)) shutters.push({ x: wx - 0.7, y: wy - 0.1, w: ww + 1.4, h: 2.2 });
+      }
     }
-    const list = rows.get(row) ?? [];
-    list.push({ x, y, w, h, side: rng.range(0.28, 0.42), holes });
-    rows.set(row, list);
+    const door = !upper && rng.chance(0.5) ? { x: x + w * rng.range(0.2, 0.7), y: bottom - 2.9, w: 1.5, h: 2.9, blue: rng.chance(0.72) } : undefined;
+    const roll = rng.next();
+    const roof = upper ? 'flat' : roll < 0.02 ? 'tile' : roll < 0.13 && w > 7 ? 'vault' : 'flat';
+    const tint = rng.chance(0.06) ? 'ochre' : rng.chance(0.05) ? 'rose' : undefined;
+    return { x, y: bottom - h, w, h, side: rng.range(0.28, 0.4), holes, door, shutters, roof, upper, tint };
+  };
+  const put = (k: number, c: Cube) => {
+    const list = rows.get(k) ?? [];
+    list.push(c);
+    rows.set(k, list);
   };
   for (const v of VILLAGE) {
-    const row = Math.round(v.y / 6);
-    add(row, v.x + rng.range(-1, 1), v.y, v.w * rng.range(0.8, 1), v.h);
-    if (rng.chance(0.55)) {
-      const w = v.w * rng.range(0.45, 0.65);
-      add(row - 1, v.x + (rng.chance(0.5) ? 0 : v.w * 0.35), v.y - v.h * rng.range(0.45, 0.6), w, v.h * 0.6);
-    }
-    if (rng.chance(0.45)) {
-      const w = rng.range(9, 14);
-      add(row + 1, v.x + v.w * rng.range(0.6, 0.9), v.y + v.h * rng.range(0.3, 0.5), w, v.h * rng.range(0.6, 0.8));
+    for (let k = 0; ; k++) {
+      const b = VILLAGE_BASE - VILLAGE_STEP * k;
+      if (b < v.y + 5) break;
+      if (b > v.y + v.h + 0.5) continue;
+      const near = Math.min(1, 1.3 - (VILLAGE_BASE - b) / 70);
+      for (let x = v.x + rng.range(0, 2.5); x < v.x + v.w - 5; ) {
+        const f = 1 + (b - 300) / 420;
+        const w = rng.range(7, 12.5) * f;
+        if (x + w > v.x + v.w + 1.5) break;
+        const h = rng.range(5, 7.4) * f;
+        const bottom = b + rng.range(-0.7, 0.7);
+        if (rng.chance(0.07)) x += rng.range(5, 10);
+        if (!rng.chance(near) || room(x, bottom - h, w, h)) {
+          x += rng.range(3, 7);
+          continue;
+        }
+        put(k, house(x, bottom, w, h, false));
+        if (rng.chance(0.4)) {
+          const uw = w * rng.range(0.45, 0.65);
+          put(k, house(x + (rng.chance(0.5) ? 0.5 : w - uw - 0.5), bottom - h, uw, rng.range(3.4, 4.6), true));
+        }
+        x += w + (rng.chance(0.8) ? rng.range(-0.6, 1) : rng.range(2.6, 4.6));
+      }
     }
   }
-  return [...rows.keys()].sort((a, b) => a - b).map((k) => rows.get(k)!);
+  return [...rows.keys()].sort((a, b) => b - a).map((k) => rows.get(k)!.sort((p, q) => p.x - q.x));
 })();
 
 // ── walls ────────────────────────────────────────────────────────────────────────────────

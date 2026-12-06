@@ -7,8 +7,10 @@
 import { createRng } from '../../core/rng';
 import { pointInPolygon, smoothPath } from '../../paint/geometry';
 import type { Pt, Rect } from '../../render/viewport';
-import { FAR_HILL, HORIZON } from './layout';
-import { VILLAGE_CUBES } from './shapes';
+import { FAR_HILL, HORIZON, VILLAGE } from './layout';
+import { CAMPANILE, VILLAGE_CUBES } from './shapes';
+
+export { CAMPANILE };
 
 /** The far hill's top at x (its outline's highest crossing), or the horizon past its ends. */
 export function hillTop(x: number): number {
@@ -49,13 +51,15 @@ export const GULLIES: readonly (readonly Pt[])[] = [
 
 /** Where the village stands, so the field walls, groves and wild patches keep their distance. */
 const HOUSES: readonly Rect[] = VILLAGE_CUBES.flat();
+const inBlock = (x: number, y: number, pad: number): boolean => VILLAGE.some((v) => x > v.x - pad && x < v.x + v.w + pad && y > v.y - pad && y < v.y + v.h + pad);
 const nearHouse = (x: number, y: number, pad: number): boolean => HOUSES.some((c) => x > c.x - pad && x < c.x + c.w + pad && y > c.y - pad && y < c.y + c.h + pad);
 
-/** The road from the harbour up the bare right slope in hairpins, then along the crest to the chapel. */
+/** The road from the harbour up the bare right slope in hairpins, then along the crest past the windmills to the chapel's steps. */
 export const CHAPEL_ROAD: readonly Pt[] = smoothPath(
   [
-    { x: 404, y: 398 }, { x: 392, y: 390 }, { x: 378, y: 383 }, { x: 392, y: 376 }, { x: 414, y: 368 }, { x: 400, y: 358 }, { x: 378, y: 349 },
-    { x: 362, y: 342 }, { x: 374, y: 333 }, { x: 386, y: 327 }, { x: 362, y: 318 }, { x: 330, y: 313 }, { x: 296, y: 312 }, { x: 266, y: 314 }, { x: 246, y: 315 },
+    { x: 404, y: 398 }, { x: 392, y: 391 }, { x: 385, y: 385 }, { x: 399, y: 378 }, { x: 419, y: 371 }, { x: 405, y: 362 }, { x: 387, y: 354 },
+    { x: 372, y: 347 }, { x: 382, y: 340 }, { x: 392, y: 336 }, { x: 374, y: 331 }, { x: 352, y: 325 }, { x: 330, y: 318 }, { x: 312, y: 316 },
+    { x: 294, y: 317 }, { x: 278, y: 319 }, { x: 268, y: 318 },
   ],
   3,
 );
@@ -67,18 +71,18 @@ export const CHAPEL_ROAD: readonly Pt[] = smoothPath(
 export const FIELD_TERRACES: readonly (readonly Pt[])[] = (() => {
   const rng = createRng('coast-far-terraces');
   const out: Pt[][] = [];
-  const levels = [0.9, 0.8, 0.71, 0.62, 0.54, 0.46, 0.38, 0.3, 0.22, 0.14];
+  const levels = [0.93, 0.86, 0.79, 0.72, 0.66, 0.6, 0.54, 0.48, 0.42, 0.36, 0.3, 0.24, 0.18, 0.13, 0.08];
   for (const f of levels) {
     const wave = rng.range(0, 6);
     for (let x = 30 + rng.range(0, 30); x < 500; ) {
       const len = rng.range(18, 64);
-      const open = x < 118 || x > 330;
+      const open = x < 222 || x > 380 || f > 0.8;
       if (rng.chance(open ? 0.82 : 0.22)) {
         const run: Pt[] = [];
         for (let q = x; q <= Math.min(x + len, 506); q += 3) {
           const top = hillTop(q);
           const y = HORIZON - (HORIZON - top) * f + Math.sin(q / 23 + wave) * 1.1;
-          if (y < top + 3 || y > HORIZON - 2 || nearHouse(q, y, 2) || roadNear(q, y, 2.4)) {
+          if (y < top + 3 || y > HORIZON - 2 || nearHouse(q, y, 3) || inBlock(q, y, 2) || roadNear(q, y, 2.4)) {
             if (run.length > 3) out.push(run.splice(0));
             run.length = 0;
             continue;
@@ -102,9 +106,9 @@ export const FAR_OLIVES: readonly { x: number; y: number; r: number }[] = (() =>
   const rng = createRng('coast-far-olives');
   const groves: readonly Rect[] = [
     { x: 34, y: 352, w: 62, h: 44 },
-    { x: 122, y: 376, w: 120, h: 20 },
-    { x: 380, y: 352, w: 104, h: 44 },
-    { x: 300, y: 318, w: 60, h: 18 },
+    { x: 100, y: 330, w: 126, h: 66 },
+    { x: 384, y: 352, w: 100, h: 44 },
+    { x: 384, y: 330, w: 40, h: 20 },
   ];
   const out: { x: number; y: number; r: number }[] = [];
   for (const line of FIELD_TERRACES) {
@@ -121,34 +125,42 @@ export const FAR_OLIVES: readonly { x: number; y: number; r: number }[] = (() =>
   return out;
 })();
 
-/** Cypresses standing up among the houses and beside the road: foot, height, half-width. */
+/** Cypresses standing up among the houses, by the chapel and beside the road: foot, height, half-width. */
 export const FAR_CYPRESSES: readonly { x: number; y: number; h: number; w: number }[] = [
-  { x: 150, y: 360, h: 17, w: 1.9 },
-  { x: 199, y: 349, h: 14, w: 1.7 },
-  { x: 233, y: 372, h: 16, w: 1.8 },
-  { x: 317, y: 361, h: 19, w: 2 },
-  { x: 372, y: 381, h: 13, w: 1.6 },
-  { x: 96, y: 371, h: 12, w: 1.6 },
-  { x: 292, y: 329, h: 11, w: 1.5 },
-  { x: 410, y: 366, h: 11, w: 1.5 },
-];
+  { x: 251, y: 318, h: 14, w: 1.8 },
+  { x: 285, y: 318, h: 12, w: 1.6 },
+  { x: 302.5, y: 392, h: 14, w: 1.7 },
+  { x: 338.5, y: 391, h: 13, w: 1.7 },
+  { x: 284.5, y: 378, h: 15, w: 1.8 },
+  { x: 270.5, y: 361, h: 14, w: 1.7 },
+  { x: 328.5, y: 360, h: 16, w: 1.9 },
+  { x: 313, y: 345, h: 12, w: 1.6 },
+  { x: 393, y: 376, h: 13, w: 1.6 },
+  { x: 411, y: 366, h: 11, w: 1.5 },
+  { x: 376, y: 352, h: 12, w: 1.6 },
+  { x: 148, y: 362, h: 15, w: 1.8 },
+  { x: 94, y: 371, h: 12, w: 1.6 },
+  { x: 221, y: 372, h: 14, w: 1.7 },
+].filter((c) => !nearHouse(c.x, c.y - 1, 0.6));
 
 /** The settled ground under the village: walls, yards and garden plots, a little warmer than the hill. */
 export const VILLAGE_GROUND: readonly Pt[] = [
-  { x: 110, y: 334 }, { x: 150, y: 318 }, { x: 186, y: 311 }, { x: 214, y: 318 }, { x: 262, y: 326 }, { x: 300, y: 328 }, { x: 330, y: 348 },
-  { x: 372, y: 372 }, { x: 378, y: 396 }, { x: 250, y: 397 }, { x: 160, y: 386 }, { x: 96, y: 390 }, { x: 94, y: 360 },
+  { x: 94, y: 360 }, { x: 116, y: 336 }, { x: 150, y: 318 }, { x: 196, y: 320 }, { x: 226, y: 328 }, { x: 250, y: 314 }, { x: 300, y: 314 }, { x: 338, y: 318 },
+  { x: 356, y: 332 }, { x: 376, y: 356 }, { x: 384, y: 378 }, { x: 384, y: 397 }, { x: 250, y: 398 }, { x: 160, y: 392 }, { x: 96, y: 388 },
+];
+
+/** Lanes and stairs between the blocks, from the harbour up: each a zigzag through the gaps. */
+export const LANES: readonly (readonly Pt[])[] = [
+  [{ x: 302.5, y: 397 }, { x: 302.5, y: 384 }, { x: 295, y: 381 }, { x: 285.5, y: 377 }, { x: 285.5, y: 368 }, { x: 283, y: 364 }, { x: 283, y: 355 }, { x: 281, y: 352 }, { x: 281, y: 341 }, { x: 286, y: 338 }, { x: 301, y: 334 }, { x: 301, y: 327 }],
+  [{ x: 338.5, y: 395 }, { x: 338.5, y: 384 }, { x: 334, y: 380 }, { x: 329, y: 376 }, { x: 329, y: 369 }, { x: 321, y: 362 }, { x: 321, y: 356 }, { x: 315, y: 352 }, { x: 315, y: 343 }, { x: 309, y: 338 }],
+  [{ x: 230, y: 396 }, { x: 231, y: 384 }, { x: 234, y: 376 }, { x: 238, y: 368 }, { x: 238, y: 356 }, { x: 242, y: 348 }, { x: 250, y: 340 }],
+  [{ x: 252, y: 330 }, { x: 262, y: 322 }],
 ];
 
 /** Houses (indices into the flat `VILLAGE_CUBES`) under a low tiled roof, the Ionian way, and pastel walls. */
-export const TILED_ROOFS: readonly number[] = [2, 12, 18, 24];
-export const PASTEL_WALLS: readonly { cube: number; tint: 'ochre' | 'rose' }[] = [
-  { cube: 6, tint: 'ochre' },
-  { cube: 14, tint: 'rose' },
-  { cube: 25, tint: 'ochre' },
-];
-
-/** A small bell tower in the lower village: its foot's centre, width and height. */
-export const CAMPANILE = { x: 318, y: 394, w: 4.6, h: 17 } as const;
+const FLAT = VILLAGE_CUBES.flat();
+export const TILED_ROOFS: readonly number[] = FLAT.flatMap((c, i) => (c.roof === 'tile' ? [i] : []));
+export const PASTEL_WALLS: readonly { cube: number; tint: 'ochre' | 'rose' }[] = FLAT.flatMap((c, i) => (c.tint ? [{ cube: i, tint: c.tint }] : []));
 
 /**
  * The harbour at the hill's foot: a stone quay along the water under the lower houses, a mole
@@ -159,11 +171,11 @@ export const HARBOUR = {
   quay: [{ x: 252, y: 398.2 }, { x: 300, y: 398.6 }, { x: 348, y: 398.8 }, { x: 392, y: 399.4 }, { x: 392, y: 402.2 }, { x: 348, y: 401.6 }, { x: 300, y: 401.4 }, { x: 252, y: 401.2 }] as readonly Pt[],
   mole: [{ x: 388, y: 399.6 }, { x: 408, y: 400.6 }, { x: 428, y: 401.8 }, { x: 446, y: 403.2 }, { x: 452, y: 404.2 }, { x: 452, y: 406.2 }, { x: 444, y: 405.6 }, { x: 426, y: 404.2 }, { x: 406, y: 402.8 }, { x: 388, y: 402.4 }] as readonly Pt[],
   light: { x: 449, y: 403.6 } as Pt,
+  lamp: { x: 372, y: 399.4 } as Pt,
   shingle: [{ x: 214, y: 398.6 }, { x: 236, y: 397.8 }, { x: 252, y: 398.4 }, { x: 252, y: 401 }, { x: 232, y: 401.4 }, { x: 212, y: 401 }] as readonly Pt[],
   boats: [
     { x: 404, y: 404.4, w: 7, colour: 'white' },
     { x: 418, y: 405.4, w: 5.6, colour: 'blue' },
-    { x: 432, y: 406.4, w: 6.4, colour: 'white' },
     { x: 312, y: 403.4, w: 6, colour: 'blue' },
     { x: 362, y: 403.8, w: 6.6, colour: 'white' },
     { x: 224, y: 399.6, w: 5.6, colour: 'white', beached: true },
