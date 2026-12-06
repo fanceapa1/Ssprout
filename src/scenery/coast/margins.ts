@@ -9,6 +9,7 @@ import { createSimplex2D, type Painter } from '../../paint';
 import { MARGIN, marginField, type Strokes } from '../../scene/paint-land';
 import { WORLD_H, WORLD_W } from '../../render/viewport';
 import { createRng } from '../../core/rng';
+import { PINE_FORM } from './pine';
 
 /** How wide the left side's lift is here (the shared field's sides are `MARGIN.side`). */
 export const COAST_LEFT_SIDE = 140;
@@ -26,7 +27,44 @@ export function marginX(x: number): number {
 /** The coast's margin lift (0..1) at a world point; the noise is world-anchored, so every painting agrees. */
 export function coastMarginField(rng: Rng): (x: number, y: number) => number {
   const field = marginField(createSimplex2D(rng.fork('margin')));
-  return (x, y) => field(marginX(x), y);
+  return (x, y) => {
+    const a = field(marginX(x), y);
+    return a > 0 ? a * (1 - pineHold(x, y)) : a;
+  };
+}
+
+/** The pine's wood held out of the margins (GO7): a 2-unit mask, 1 on the wood and a unit past its edge, gone 5 units out. */
+const HOLD = { x0: -40, y0: 290, cell: 2, w: 125, h: 275 } as const;
+let hold: Float32Array | null = null;
+function holdMask(): Float32Array {
+  if (hold) return hold;
+  const g = new Float32Array(HOLD.w * HOLD.h);
+  for (const w of [PINE_FORM.trunk, ...PINE_FORM.limbs, ...PINE_FORM.stubs]) {
+    w.path.forEach((q, i) => {
+      const hw = w.hw[i]!;
+      const r = hw + 5;
+      const cx0 = Math.max(0, Math.floor((q.x - r - HOLD.x0) / HOLD.cell));
+      const cx1 = Math.min(HOLD.w - 1, Math.ceil((q.x + r - HOLD.x0) / HOLD.cell));
+      const cy0 = Math.max(0, Math.floor((q.y - r - HOLD.y0) / HOLD.cell));
+      const cy1 = Math.min(HOLD.h - 1, Math.ceil((q.y + r - HOLD.y0) / HOLD.cell));
+      for (let cy = cy0; cy <= cy1; cy++) {
+        for (let cx = cx0; cx <= cx1; cx++) {
+          const d = Math.hypot(HOLD.x0 + cx * HOLD.cell - q.x, HOLD.y0 + cy * HOLD.cell - q.y);
+          const v = Math.min(1, Math.max(0, (r - d) / 4));
+          if (v > g[cy * HOLD.w + cx]!) g[cy * HOLD.w + cx] = v;
+        }
+      }
+    });
+  }
+  return (hold = g);
+}
+
+/** How far the pine's wood holds out the margin at a world point; it lets go only at the picture's very edge. */
+export function pineHold(x: number, y: number): number {
+  const cx = Math.round((x - HOLD.x0) / HOLD.cell);
+  const cy = Math.round((y - HOLD.y0) / HOLD.cell);
+  if (cx < 0 || cy < 0 || cx >= HOLD.w || cy >= HOLD.h) return 0;
+  return holdMask()[cy * HOLD.w + cx]! * Math.min(1, Math.max(0, x / 24));
 }
 
 /** The lift the landscape's margins step lays, for the plates: the same seed and noise. */
