@@ -1306,7 +1306,7 @@ Steps `maquis`, `olive` and `pine` (element `trees`), in parts. Palette `VEG`, l
   wall's at the same load.
 - **Cost after GO2** (devlog 232; dev server, 1470 × 694 at DPR 1, overview, `main` alternated in
   one session; total / longest part, ms): `maquis` 113–115 / 6.9 → 71–77 / 6.8, `pine` 46–51 /
-  7.2 → 37–45 / 10.1, `olive` 43–49 / 10.4 → about 60 / 9.6, `promontory` 130–133 / 8.0 → 129–142 /
+  7.2 → 37–45 / 10.1, `olive` 43–49 / 10.4 → 62–68 / 10.5, `promontory` 130–133 / 8.0 → 129–142 /
   8.4: the four about 300 ms against 335.
 
 ### Wildlife (GK0, ADR 0373)

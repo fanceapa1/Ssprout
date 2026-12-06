@@ -63,7 +63,7 @@ this branch alternated in one session (five paints each, first-paint outliers le
 | `promontory` | 130–133 / 6.4–8.0 / 542 | 129–142 / 6.5–8.4 / 423 |
 | `maquis` | 113–115 / 6.3–6.9 / 204 | 71–77 / 5.6–6.8 / 275 |
 | `pine` | 46–51 / 6.3–7.2 / 134 | 37–45 / 8.0–10.1 / 175 |
-| `olive` | 43–49 / 8.5–10.4 / 29 | 61–69 / 8.8–9.6 / 92 (before merging the hollows and the earth) |
+| `olive` | 43–49 / 8.5–10.4 / 29 | 62–68 / 8.6–10.5 / 81 |
 
 The four steps cost about 300 ms against 335 on `main`. Where the cost went:
 - `mixBatch` (`rock-kit.ts`) wets marks of several pigments into one layer and dries it once.
