@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createViewport } from '../render/viewport';
 import type { CameraView } from '../render/camera';
-import { ArtCache } from './sprite';
+import { ArtCache, paintSet } from './sprite';
 import { faunaResolution } from './system';
 
 const part = (res: number) => ({ res });
@@ -108,6 +108,19 @@ describe('a part made in pieces (GO5, ADR 0391)', () => {
     c.setRes(2);
     expect(c.pending).toBe(0);
     expect(c.getParts('cat', set)).toEqual({ res: 2, n: 3 });
+  });
+});
+
+describe('a set painted an entry at a time (GO5b, ADR 0392)', () => {
+  it('pauses after each entry, in order, and returns them all', () => {
+    const order: string[] = [];
+    const parts = paintSet<{ a: number; b: string }>({ a: () => (order.push('a'), 1), b: () => (order.push('b'), 'x') });
+    expect(parts.next().done).toBe(false);
+    expect(order).toEqual(['a']);
+    expect(parts.next().done).toBe(false);
+    const end = parts.next();
+    expect(end.done).toBe(true);
+    expect(end.value).toEqual({ a: 1, b: 'x' });
   });
 });
 

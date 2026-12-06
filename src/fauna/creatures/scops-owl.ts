@@ -2,11 +2,11 @@
  * At night on the olive, a wall coping or the pine: sits round, turns its head, blinks, calls (the throat
  * puffs), stretches tall and thin when something large comes near, swoops silently to another perch. */
 import { createRng, type Rng } from '../../core/rng';
-import { blob, smoothPolygon, type Painter } from '../../paint';
+import { blob, drain, smoothPolygon, type Painter } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt } from '../../render/viewport';
 import { clamp, cubic, cubicLength, cubicTangent, dist, easeInOut, lerp, rangeOf, smoothstep } from '../math';
-import { paintSprite, type Sprite } from '../sprite';
+import { paintSet, paintSprite, type Sprite } from '../sprite';
 import { perchY, type Perch } from '../targets';
 import { BaseCreature, type Ctx, type FaunaWorld } from '../types';
 import { heldSpots } from './bird';
@@ -339,34 +339,47 @@ function paintFlight(p: Painter, r: number, stroke: Stroke): void {
 }
 
 export function paintOwl(res: number, seed: number): OwlParts {
+  return drain(paintOwlParts(res, seed));
+}
+
+/** `paintOwl` a sprite at a time: it pauses after each (ADR 0391), the same sprites in the same order. */
+export function* paintOwlParts(res: number, seed: number): Generator<void, OwlParts, undefined> {
   const r = R;
   const bbox = { w: 12 * r, h: 19 * r, ox: 6 * r, oy: 15.5 * r };
   const body = paintSprite(res, bbox, seed, (p) => paintBody(p, r, false));
+  yield;
   const tallBody = paintSprite(res, { w: 9 * r, h: 22 * r, ox: 4.5 * r, oy: 18.5 * r }, seed + 1, (p) => paintBody(p, r, true));
+  yield;
   const hbox = { w: 12 * r, h: 10.5 * r, ox: 6 * r, oy: 8.2 * r };
   const marks = seed * 7 + 3;
   const head = (yaw: number, eyes: Eyes, k: number) => paintSprite(res, hbox, seed + 2 + k, (p) => paintHead(p, r, yaw, eyes, marks));
-  const heads = Array.from({ length: HEAD_STEPS }, (_, i) => head((TURN_MAX * i) / (HEAD_STEPS - 1), 'open', i));
+  const heads: Sprite[] = [];
+  for (let i = 0; i < HEAD_STEPS; i++) {
+    heads.push(head((TURN_MAX * i) / (HEAD_STEPS - 1), 'open', i));
+    yield;
+  }
   const tuft = paintSprite(res, { w: 2.4 * r, h: 4 * r, ox: 1.2 * r, oy: 3.4 * r }, seed + 20, (p) => paintTuft(p, r));
+  yield;
   const throat = paintSprite(res, { w: 5 * r, h: 3.6 * r, ox: 2.5 * r, oy: 1.8 * r }, seed + 21, (p) => {
     p.wash(blob(0, 0, 2.0 * r, 1.25 * r, p.rng, { irregularity: 0.15 }), C.breast, { rng: p.rng, opacity: 0.9, edge: 0.18, edgeWidth: 0.25 * r, sharpness: 0.25, deform: 0.04, spread: 0.04, blend: 'source-over' });
     for (let i = 0; i < 4; i++) p.inkLine([{ x: (i - 1.5) * 0.8 * r, y: -0.3 * r }, { x: (i - 1.5) * 0.85 * r, y: 0.6 * r }], { rng: p.rng, width: 0.12 * r, opacity: 0.35, breaks: 0.3, pigment: C.streak });
   });
+  yield;
   const fbox = { w: 34 * r, h: 34 * r, ox: 16 * r, oy: 17 * r };
   const fly = (s: Stroke, k: number) => paintSprite(res, fbox, seed + 30 + k, (p) => paintFlight(p, r, s));
-  return {
-    body,
-    tallBody,
-    heads,
-    blink: head(0, 'shut', 10),
-    narrow: head(0, 'slit', 11),
-    tuft,
-    throat,
-    flyUp: fly('up', 0),
-    flyDown: fly('down', 1),
-    glide: fly('glide', 2),
-    size: OWL_SIZE,
-  };
+  return yield* paintSet<OwlParts>({
+    body: () => body,
+    tallBody: () => tallBody,
+    heads: () => heads,
+    blink: () => head(0, 'shut', 10),
+    narrow: () => head(0, 'slit', 11),
+    tuft: () => tuft,
+    throat: () => throat,
+    flyUp: () => fly('up', 0),
+    flyDown: () => fly('down', 1),
+    glide: () => fly('glide', 2),
+    size: () => OWL_SIZE,
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -641,7 +654,7 @@ export class ScopsOwl extends BaseCreature {
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     const air = this.leg !== null;
     if (air ? layer !== 'air' : layer !== 'entities') return;
-    const parts = w.art.get('scops-owl', (res) => paintOwl(res, 4210));
+    const parts = w.art.getParts('scops-owl', (res) => paintOwlParts(res, 4210));
     ctx.save();
     ctx.translate(this.x, this.y);
     const k = Math.max(this.scale, OWL_TUNING.minDraw);

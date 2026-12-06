@@ -2,7 +2,7 @@
  * Hops the copings, rim and stones, pecks, drinks, dips from wall to wall; a pair by day. Facing right.
  * docs/devlog/128-house-bunting.md; docs/systems/fauna.md › Creatures and behaviour. */
 import type { Rng } from '../../core/rng';
-import { blob, mix, PIGMENTS, smoothPolygon, type Painter, type Pigment } from '../../paint';
+import { blob, drain, mix, smoothPolygon, PIGMENTS, type Painter, type Pigment } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt, Rect } from '../../render/viewport';
 import { clamp, cubic, cubicLength, cubicTangent, dist, easeInOut, lerp, rangeOf } from '../math';
@@ -244,10 +244,16 @@ function paintTail(p: Painter, r: number, c: Colours, spread = 1): void {
 }
 
 export function paintBunting(res: number, seed: number, sex: BuntingSex): BuntingParts {
+  return drain(paintBuntingParts(res, seed, sex));
+}
+
+/** `paintBunting` a sprite at a time: it pauses after each (ADR 0391), the same sprites in the same order. */
+export function* paintBuntingParts(res: number, seed: number, sex: BuntingSex): Generator<void, BuntingParts, undefined> {
   const S = BUNTING_SIZE;
   const r = R;
   const c = colours(sex);
   const body = paintSprite(res, { w: 21 * r, h: 15 * r, ox: 9.5 * r, oy: 14 * r }, seed, (p) => paintBody(p, r, c, sex, 'fold'));
+  yield;
   const legs = paintSprite(res, { w: 9 * r, h: 6 * r, ox: 4.4 * r, oy: 5 * r }, seed + 1, (p, rng) => {
     // slender pinkish legs from the belly feathers, the far one greyer; three toes forward, one back
     for (const [hx, fx, far] of [
@@ -267,7 +273,9 @@ export function paintBunting(res: number, seed: number, sex: BuntingSex): Buntin
       }
     }
   });
+  yield;
   const tail = paintSprite(res, { w: 9.5 * r, h: 4 * r, ox: 7.8 * r, oy: 2 * r }, seed + 2, (p) => paintTail(p, r, c));
+  yield;
   const flyBox = { w: 28 * r, h: 27 * r, ox: 14 * r, oy: 15 * r };
   const fly = (wing: Wing, k: number) =>
     paintSprite(res, flyBox, seed + 3 + k, (p) => {
@@ -284,7 +292,13 @@ export function paintBunting(res: number, seed: number, sex: BuntingSex): Buntin
       paintBody(p, r, c, sex, wing);
       p.ctx.restore();
     });
-  return { body, legs, tail, flyUp: fly('up', 0), flyMid: fly('mid', 1), flyDown: fly('down', 2), glide: fly('fold', 3), size: S };
+  const flyUp = fly('up', 0);
+  yield;
+  const flyMid = fly('mid', 1);
+  yield;
+  const flyDown = fly('down', 2);
+  yield;
+  return { body, legs, tail, flyUp, flyMid, flyDown, glide: fly('fold', 3), size: S };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -591,7 +605,7 @@ export class Bunting extends BaseCreature {
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     const air = this.leg !== null;
     if (air ? layer !== 'air' : layer !== 'entities') return;
-    const parts = w.art.get(`bunting:${this.sex}`, (res) => paintBunting(res, this.sex === 'male' ? 2810 : 2830, this.sex));
+    const parts = w.art.getParts(`bunting:${this.sex}`, (res) => paintBuntingParts(res, this.sex === 'male' ? 2810 : 2830, this.sex));
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.scale(this.scale * this.facing, this.scale);

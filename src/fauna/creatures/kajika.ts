@@ -6,11 +6,11 @@
  * now and then. Three-quarter side view, painted facing right. docs/systems/fauna.md.
  */
 import type { Rng } from '../../core/rng';
-import { blob, mix, smoothPolygon, type Painter } from '../../paint';
+import { blob, drain, mix, smoothPolygon, type Painter } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt, Rect } from '../../render/viewport';
 import { clamp, closestOnPolygon, dist, distanceToPolygon, easeInOut, insideWithMargin, lerp, pointInPolygon, polygonBounds, rangeOf } from '../math';
-import { deepCopy, paintSprite, type Sprite } from '../sprite';
+import { paintSet, deepCopy, paintSprite, type Sprite } from '../sprite';
 import { perchesOf, perchY } from '../targets';
 import { BaseCreature, type Ctx, type FaunaWorld } from '../types';
 import type { CreatureDef } from './lib/def';
@@ -216,18 +216,24 @@ function paintSwim(p: Painter, L: number): void {
 }
 
 export function paintKajika(res: number, seed: number): KajikaParts {
+  return drain(paintKajikaParts(res, seed));
+}
+
+/** `paintKajika` a sprite at a time: it pauses after each (ADR 0391), the same sprites in the same order. */
+export function* paintKajikaParts(res: number, seed: number): Generator<void, KajikaParts, undefined> {
   const L = KAJIKA_SIZE;
   const box = { w: L * 1.3, h: L * 0.66, ox: L * 0.64, oy: L * 0.52 };
   const leap = paintSprite(res, { w: L * 1.8, h: L * 0.5, ox: L * 1.1, oy: L * 0.26 }, seed + 3, (p) => paintLeap(p, L));
-  return {
-    sit: paintSprite(res, box, seed, (p) => paintBody(p, L, 0)),
+  yield;
+  return yield* paintSet<KajikaParts>({
+    sit: () => paintSprite(res, box, seed, (p) => paintBody(p, L, 0)),
     // the same seed: the same mottling, lifted
-    raised: paintSprite(res, box, seed, (p) => paintBody(p, L, 1)),
-    sac: paintSprite(res, { w: L * 0.32, h: L * 0.3, ox: L * 0.16, oy: L * 0.02 }, seed + 2, (p) => paintSac(p, L)),
-    leap,
-    swim: paintSprite(res, { w: L * 0.5, h: L * 0.16, ox: L * 0.14, oy: L * 0.12 }, seed + 4, (p) => paintSwim(p, L)),
-    deep: deepCopy(leap, res, '#5b9a91', 0.3, 3),
-  };
+    raised: () => paintSprite(res, box, seed, (p) => paintBody(p, L, 1)),
+    sac: () => paintSprite(res, { w: L * 0.32, h: L * 0.3, ox: L * 0.16, oy: L * 0.02 }, seed + 2, (p) => paintSac(p, L)),
+    leap: () => leap,
+    swim: () => paintSprite(res, { w: L * 0.5, h: L * 0.16, ox: L * 0.14, oy: L * 0.12 }, seed + 4, (p) => paintSwim(p, L)),
+    deep: () => deepCopy(leap, res, '#5b9a91', 0.3, 3),
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -784,7 +790,7 @@ export class Kajika extends BaseCreature {
 
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     if (this.state === 'under' || this.alpha <= 0.01) return;
-    const parts = w.art.get('kajika', (res) => paintKajika(res, 2600));
+    const parts = w.art.getParts('kajika', (res) => paintKajikaParts(res, 2600));
     const s = this.scale;
     if (this.state === 'swim') {
       if (layer === 'underwater') {

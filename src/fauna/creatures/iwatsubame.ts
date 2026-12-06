@@ -3,11 +3,11 @@
  * cups under the ledges. Plan view, facing right. docs/systems/fauna.md › Creatures and behaviour.
  */
 import type { Rng } from '../../core/rng';
-import { blob, darken, lighten, mix, PIGMENTS, smoothPolygon, type Painter, type Pigment } from '../../paint';
+import { blob, darken, drain, lighten, mix, smoothPolygon, PIGMENTS, type Painter, type Pigment } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt, Rect } from '../../render/viewport';
 import { angleDiff, approach, clamp, cubic, cubicLength, cubicTangent, dist, isOffscreen, lerp, offscreenPoint, polygonBounds, rangeOf, TAU } from '../math';
-import { paintSprite, type Sprite } from '../sprite';
+import { paintSet, paintSprite, type Sprite } from '../sprite';
 import type { Perch } from '../targets';
 import { FAUNA_TUNING } from '../tuning';
 import { BaseCreature, type Ctx, type FaunaWorld } from '../types';
@@ -231,18 +231,23 @@ function paintCup(p: Painter, c: Colours, rng: Rng): void {
 }
 
 export function paintMartin(res: number, seed: number): MartinParts {
+  return drain(paintMartinParts(res, seed));
+}
+
+/** `paintMartin` a sprite at a time: it pauses after each (ADR 0391), the same sprites in the same order. */
+export function* paintMartinParts(res: number, seed: number): Generator<void, MartinParts, undefined> {
   const c = colours();
   const box = { w: 26 * K, h: 27 * K, ox: 13 * K, oy: 13.5 * K };
   let k = 2;
   const wing = (pose: Pose, below: boolean) => paintSprite(res, box, seed + k++, (p) => paintWings(p, c, pose, below));
   const wings = (below: boolean): MartinWings => ({ beat: wing(BEAT, below), glide: wing(GLIDE, below), swept: wing(SWEPT, below) });
-  return {
-    back: paintSprite(res, { w: 14 * K, h: 6 * K, ox: 7.8 * K, oy: 3 * K }, seed, (p) => paintBack(p, c)),
-    belly: paintSprite(res, { w: 14 * K, h: 6 * K, ox: 7.8 * K, oy: 3 * K }, seed + 1, (p) => paintBelly(p, c)),
-    backWings: wings(false),
-    bellyWings: wings(true),
-    cling: paintSprite(res, { w: 6 * K, h: 13 * K, ox: 3 * K, oy: 0.5 * K }, seed + 5, (p) => paintCling(p, c)),
-  };
+  return yield* paintSet<MartinParts>({
+    back: () => paintSprite(res, { w: 14 * K, h: 6 * K, ox: 7.8 * K, oy: 3 * K }, seed, (p) => paintBack(p, c)),
+    belly: () => paintSprite(res, { w: 14 * K, h: 6 * K, ox: 7.8 * K, oy: 3 * K }, seed + 1, (p) => paintBelly(p, c)),
+    backWings: () => wings(false),
+    bellyWings: () => wings(true),
+    cling: () => paintSprite(res, { w: 6 * K, h: 13 * K, ox: 3 * K, oy: 0.5 * K }, seed + 5, (p) => paintCling(p, c)),
+  });
 }
 
 /** The bird at the origin facing +x: wings foreshortened to `span`, the body narrowing as it rolls edge-on (`bank`). */
@@ -260,8 +265,18 @@ export function drawMartin(ctx: Ctx, parts: MartinParts, belly: boolean, wing: k
 }
 
 export function paintCups(res: number, seed: number): Sprite[] {
+  return drain(paintCupsParts(res, seed));
+}
+
+/** `paintCups` a sprite at a time: it pauses after each (ADR 0391), the same sprites in the same order. */
+export function* paintCupsParts(res: number, seed: number): Generator<void, Sprite[], undefined> {
   const c = colours();
-  return [0, 1, 2].map((i) => paintSprite(res, { w: 12 * K, h: 9.5 * K, ox: 5.8 * K, oy: 0.8 * K }, seed + i, (p, rng) => paintCup(p, c, rng)));
+  const cups: Sprite[] = [];
+  for (const i of [0, 1, 2]) {
+    cups.push(paintSprite(res, { w: 12 * K, h: 9.5 * K, ox: 5.8 * K, oy: 0.8 * K }, seed + i, (p, rng) => paintCup(p, c, rng)));
+    yield;
+  }
+  return cups;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -665,7 +680,7 @@ export class Martin extends BaseCreature {
     if (layer !== 'air' || this.state === 'wait') return;
     if (this.flock.leader() === this) this.drawCups(ctx, w);
     const look = this.id % 2;
-    const parts = w.art.get(`iwatsubame:${look}`, (res) => paintMartin(res, 2500 + look * 11));
+    const parts = w.art.getParts(`iwatsubame:${look}`, (res) => paintMartinParts(res, 2500 + look * 11));
     const ps = this.ps;
     ctx.save();
     ctx.translate(this.x, this.y);
@@ -693,7 +708,7 @@ export class Martin extends BaseCreature {
 
   private drawCups(ctx: Ctx, w: FaunaWorld): void {
     const fl = this.flock;
-    const cups = w.art.get('iwatsubame:cups', (res) => paintCups(res, 2600));
+    const cups = w.art.getParts('iwatsubame:cups', (res) => paintCupsParts(res, 2600));
     const a = ctx.globalAlpha;
     ctx.globalAlpha = a * fl.cups;
     for (const n of fl.nests) {

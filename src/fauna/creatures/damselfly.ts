@@ -6,11 +6,11 @@
  * makes short sallies out over the water and back. Side view, painted facing right.
  */
 import type { Rng } from '../../core/rng';
-import { blob, lighten, mix, PIGMENTS, smoothPolygon, type Painter, type Pigment } from '../../paint';
+import { blob, drain, lighten, mix, smoothPolygon, PIGMENTS, type Painter, type Pigment } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt } from '../../render/viewport';
 import { approach, clamp, closestOnPolygon, dist, insideWithMargin, isOffscreen, lerp, offscreenPoint, randomPointInside, springStep, TAU } from '../math';
-import { paintSprite, type Sprite } from '../sprite';
+import { paintSet, paintSprite, type Sprite } from '../sprite';
 import { perchY } from '../targets';
 import { FAUNA_TUNING } from '../tuning';
 import { BaseCreature, type Ctx, type FaunaWorld } from '../types';
@@ -236,14 +236,19 @@ function along(line: readonly Pt[], u: number): Pt {
 }
 
 export function paintDamselfly(res: number, seed: number, sex: DamselflySex): DamselflyParts {
+  return drain(paintDamselflyParts(res, seed, sex));
+}
+
+/** `paintDamselfly` a sprite at a time: it pauses after each (ADR 0391), the same sprites in the same order. */
+export function* paintDamselflyParts(res: number, seed: number, sex: DamselflySex): Generator<void, DamselflyParts, undefined> {
   const c = colours(sex);
   const box = { w: 36 * K, h: 10 * K, ox: 29.5 * K, oy: 3.5 * K };
-  return {
-    perched: paintSprite(res, box, seed, (p) => paintBody(p, c, sex, 'grip')),
-    flying: paintSprite(res, box, seed + 1, (p) => paintBody(p, c, sex, 'tuck')),
-    wing: paintSprite(res, { w: 21.4 * K, h: 7 * K, ox: 0.7 * K, oy: 3.4 * K }, seed + 2, (p) => paintWing(p, c, sex)),
-    sex,
-  };
+  return yield* paintSet<DamselflyParts>({
+    perched: () => paintSprite(res, box, seed, (p) => paintBody(p, c, sex, 'grip')),
+    flying: () => paintSprite(res, box, seed + 1, (p) => paintBody(p, c, sex, 'tuck')),
+    wing: () => paintSprite(res, { w: 21.4 * K, h: 7 * K, ox: 0.7 * K, oy: 3.4 * K }, seed + 2, (p) => paintWing(p, c, sex)),
+    sex: () => sex,
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -666,7 +671,7 @@ export class Damselfly extends BaseCreature {
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     if (layer !== 'air') return;
     const v = this.id % 2;
-    const parts = w.art.get(`damselfly:${this.sex}:${v}`, (res) => paintDamselfly(res, 2100 + v * 7 + (this.sex === 'male' ? 0 : 3), this.sex));
+    const parts = w.art.getParts(`damselfly:${this.sex}:${v}`, (res) => paintDamselflyParts(res, 2100 + v * 7 + (this.sex === 'male' ? 0 : 3), this.sex));
     const ps = w.perspective(this.g, this.x);
     const perched = this.state === 'perch';
     const fs = Math.abs(this.turn) < 0.12 ? 0.12 * Math.sign(this.turn || 1) : this.turn;

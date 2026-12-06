@@ -2,11 +2,11 @@
  * bark (`bark-*` regions), seen from behind, head up, clear veined wings held like a roof; it sings in
  * bouts, shuffles along the bark, flattens when a bird comes near. By day only. docs/devlog/201-cicada.md */
 import type { Rng } from '../../core/rng';
-import { blob, mix, PIGMENTS, smoothPolygon, type Painter } from '../../paint';
+import { blob, drain, mix, smoothPolygon, PIGMENTS, type Painter } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt, Rect } from '../../render/viewport';
 import { approach, clamp, dist, lerp, polygonBounds, rangeOf, TAU } from '../math';
-import { paintSprite, type Sprite } from '../sprite';
+import { paintSet, paintSprite, type Sprite } from '../sprite';
 import { regionScale, type Region } from '../targets';
 import { BaseCreature, type Ctx, type FaunaWorld } from '../types';
 import type { CreatureDef } from './lib/def';
@@ -135,11 +135,16 @@ function paintWing(p: Painter): void {
 }
 
 export function paintCicada(res: number, seed: number): CicadaParts {
-  return {
-    body: paintSprite(res, { w: 14 * K, h: 33 * K, ox: 6.5 * K, oy: 11 * K }, seed, paintBody),
-    abdomen: paintSprite(res, { w: 10 * K, h: 15 * K, ox: 5 * K, oy: 0 }, seed + 1, paintAbdomen),
-    wing: paintSprite(res, { w: 7 * K, h: 24 * K, ox: 6.2 * K, oy: 2.4 * K }, seed + 2, paintWing),
-  };
+  return drain(paintCicadaParts(res, seed));
+}
+
+/** `paintCicada` a sprite at a time: it pauses after each (ADR 0391), the same sprites in the same order. */
+export function* paintCicadaParts(res: number, seed: number): Generator<void, CicadaParts, undefined> {
+  return yield* paintSet<CicadaParts>({
+    body: () => paintSprite(res, { w: 14 * K, h: 33 * K, ox: 6.5 * K, oy: 11 * K }, seed, paintBody),
+    abdomen: () => paintSprite(res, { w: 10 * K, h: 15 * K, ox: 5 * K, oy: 0 }, seed + 1, paintAbdomen),
+    wing: () => paintSprite(res, { w: 7 * K, h: 24 * K, ox: 6.2 * K, oy: 2.4 * K }, seed + 2, paintWing),
+  });
 }
 
 /** How it is held: `throb` the abdomen's pulse (0..1), wing angles out from the roof (rad), `flat` pressed to the bark (0..1). */
@@ -540,7 +545,7 @@ export class Cicada extends BaseCreature {
 
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     if (layer !== this.layer) return;
-    const parts = w.art.get('cicada', (res) => paintCicada(res, 7210));
+    const parts = w.art.getParts('cicada', (res) => paintCicadaParts(res, 7210));
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.scale(this.scale, this.scale);

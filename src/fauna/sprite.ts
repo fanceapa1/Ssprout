@@ -68,6 +68,16 @@ export function drawSprite(ctx: CanvasRenderingContext2D, s: Sprite, x: number, 
   ctx.restore();
 }
 
+/** A set of parts painted an entry at a time, pausing after each: what `ArtCache.getParts` takes (ADR 0392). */
+export function* paintSet<T extends object>(plan: { [K in keyof T]: () => T[K] }): Generator<void, T, undefined> {
+  const out = {} as T;
+  for (const k of Object.keys(plan) as (keyof T)[]) {
+    out[k] = plan[k]();
+    yield;
+  }
+  return out;
+}
+
 /** A queued part: how it is made, and whether `make` returns its pieces (a generator). */
 interface Queued {
   make: (res: number) => unknown;

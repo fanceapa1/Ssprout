@@ -5,7 +5,7 @@
  * docs/systems/fauna.md › Creatures and behaviour.
  */
 import type { Rng } from '../../core/rng';
-import { blob, mix, PIGMENTS, smoothPolygon, type Painter, type Pigment } from '../../paint';
+import { blob, drain, mix, smoothPolygon, PIGMENTS, type Painter, type Pigment } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt } from '../../render/viewport';
 import type { Rock } from '../../scene/geometry';
@@ -246,20 +246,32 @@ export function drawSawagani(ctx: Ctx, parts: SawaganiParts, pose: SawaganiPose)
 }
 
 export function paintSawagani(res: number, seed: number, morph: SawaganiMorph = 'red'): SawaganiParts {
+  return drain(paintSawaganiParts(res, seed, morph));
+}
+
+/** `paintSawagani` a sprite at a time: it pauses after each (ADR 0391), the same sprites in the same order. */
+export function* paintSawaganiParts(res: number, seed: number, morph: SawaganiMorph = 'red'): Generator<void, SawaganiParts, undefined> {
   const S = SAWAGANI_SIZE;
   const k = S / 10;
   const c = colours(morph);
   const body = paintSprite(res, { w: 12 * k, h: 9 * k, ox: 6 * k, oy: 4.8 * k }, seed, (p) => paintCarapace(p, k, c));
+  yield;
   const eyes = paintSprite(res, { w: 6.5 * k, h: 3.4 * k, ox: 3.25 * k, oy: 0.8 * k + 0.0 }, seed + 1, (p) => paintEyes(p, k, c));
+  yield;
   const legBox = { w: 24 * k, h: 10.5 * k, ox: 12 * k, oy: 5.8 * k };
   const legs = ([0, 1, 2] as const).map((g) => paintSprite(res, legBox, seed + 2 + g, (p) => paintLegs(p, k, c, g))) as SawaganiParts['legs'];
+  yield;
   const clawBox = { w: 6.5 * k, h: 6.2 * k, ox: 3.3 * k, oy: 0.9 * k };
   const claw = paintSprite(res, clawBox, seed + 6, (p) => paintClaw(p, k, c, true, false));
+  yield;
   const clawOpen = paintSprite(res, clawBox, seed + 6, (p) => paintClaw(p, k, c, true, true));
+  yield;
   const small = paintSprite(res, clawBox, seed + 7, (p) => paintClaw(p, k, c, false, false));
+  yield;
   const shadow = paintSprite(res, { w: 20 * k, h: 5 * k, ox: 10 * k, oy: 2.5 * k }, seed + 8, (p, rng) => {
     p.glaze(blob(0, 0, 7.5 * k, 1.5 * k, rng, { irregularity: 0.1 }), mix(PIGMENTS.shadow, PIGMENTS.sumi, 0.3), { rng, opacity: 0.3, edge: 0, sharpness: 0.1, deform: 0.15, fade: { angle: -Math.PI / 2, start: 0.1, amount: 0.7 } });
   });
+  yield;
   return { shadow, body, eyes, legs, claw, clawOpen, small, size: S };
 }
 
@@ -638,7 +650,7 @@ export class Sawagani extends BaseCreature {
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     if (layer !== 'entities' || this.state === 'hidden' || this.alpha <= 0.01) return;
     const id = this.id % 2;
-    const parts = w.art.get(`sawagani:${this.morph}:${id}`, (res) => paintSawagani(res, 2300 + id * 13, this.morph));
+    const parts = w.art.getParts(`sawagani:${this.morph}:${id}`, (res) => paintSawaganiParts(res, 2300 + id * 13, this.morph));
     ctx.save();
     ctx.globalAlpha *= this.alpha;
     ctx.translate(this.x, this.y);

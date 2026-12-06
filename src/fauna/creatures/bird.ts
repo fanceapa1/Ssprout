@@ -3,7 +3,7 @@
  * stone, hop about, peck, bob the tail (wagtail), and fly off again. On the ground they are
  * depth-sorted entities; in flight they are on the air layer. Side view, painted facing right.
  */
-import { blob, lighten, mix, PIGMENTS, smoothPolygon, type Painter, type Pigment } from '../../paint';
+import { blob, drain, lighten, mix, smoothPolygon, PIGMENTS, type Painter, type Pigment } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt } from '../../render/viewport';
 import { clamp, cubic, cubicLength, cubicTangent, easeInOut, isOffscreen, lerp, TAU } from '../math';
@@ -130,10 +130,16 @@ function paintTail(p: Painter, S: number, c: Colours, species: BirdSpecies): voi
 }
 
 export function paintBird(res: number, seed: number, species: BirdSpecies): BirdParts {
+  return drain(paintBirdParts(res, seed, species));
+}
+
+/** `paintBird` a sprite at a time: it pauses after each (ADR 0391), the same sprites in the same order. */
+export function* paintBirdParts(res: number, seed: number, species: BirdSpecies): Generator<void, BirdParts, undefined> {
   const S = species === 'wagtail' ? SIZES.wagtail * 0.78 : SIZES.sparrow;
   const c = colours(species);
   const box = { w: S * 1.3, h: S * 1.2, ox: S * 0.55, oy: S * 0.85 };
   const body = paintSprite(res, box, seed, (p) => paintBody(p, S, c, species, { pitch: -0.12, wing: 'fold' }));
+  yield;
   const legs = paintSprite(res, { w: S * 0.5, h: S * 0.4, ox: S * 0.2, oy: S * 0.36 }, seed + 1, (p, rng) => {
     const r = S / 17;
     const leg = mix(PIGMENTS.sumi, PIGMENTS.wood, 0.4);
@@ -145,7 +151,9 @@ export function paintBird(res: number, seed: number, species: BirdSpecies): Bird
       p.inkLine([{ x: fx * r - 1.1 * r, y: 0 }, { x: fx * r + 1.4 * r, y: 0.1 }], { rng, width: 0.25 * r, opacity: 0.6, pigment: leg, breaks: 0 });
     }
   });
+  yield;
   const tail = paintSprite(res, { w: S * 0.65, h: S * 0.3, ox: S * 0.58, oy: S * 0.15 }, seed + 2, (p) => paintTail(p, S, c, species));
+  yield;
   const flyBox = { w: S * 1.8, h: S * 1.6, ox: S * 0.85, oy: S * 0.8 };
   const fly = (wing: 'up' | 'down' | 'fold', k: number) =>
     paintSprite(res, flyBox, seed + 3 + k, (p) => {
@@ -159,7 +167,11 @@ export function paintBird(res: number, seed: number, species: BirdSpecies): Bird
       paintBody(p, S, c, species, { pitch: 0.18, wing });
       p.ctx.restore();
     });
-  return { body, legs, tail, flyUp: fly('up', 0), flyDown: fly('down', 1), fold: fly('fold', 2), size: S };
+  const flyUp = fly('up', 0);
+  yield;
+  const flyDown = fly('down', 1);
+  yield;
+  return { body, legs, tail, flyUp, flyDown, fold: fly('fold', 2), size: S };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -334,7 +346,7 @@ export class Bird extends BaseCreature {
     const ground = this.state === 'ground';
     if ((ground && layer !== 'entities') || (!ground && layer !== 'air')) return;
     const variant = this.id % 2;
-    const parts = w.art.get(`bird:${this.species}:${variant}`, (res) => paintBird(res, 800 + variant * 7 + (this.species === 'wagtail' ? 3 : 0), this.species));
+    const parts = w.art.getParts(`bird:${this.species}:${variant}`, (res) => paintBirdParts(res, 800 + variant * 7 + (this.species === 'wagtail' ? 3 : 0), this.species));
     const ps = w.perspective(ground ? this.perch!.depth : this.y + 80, this.x);
     ctx.save();
     ctx.translate(this.x, this.y);

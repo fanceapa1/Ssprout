@@ -2,7 +2,7 @@
  * temple, the copings, the cliff ledges). Flicks its tail, sings from its perch, drops for an insect and
  * flies straight back, slips away low from the cat. By day. docs/devlog/205-rock-thrush.md */
 import type { Rng } from '../../core/rng';
-import { blob, mix, PIGMENTS, smoothPolygon, type Painter } from '../../paint';
+import { blob, drain, mix, PIGMENTS, smoothPolygon, type Painter } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt } from '../../render/viewport';
 import { clamp, cubic, cubicLength, cubicTangent, dist, easeInOut, lerp, rangeOf } from '../math';
@@ -212,11 +212,19 @@ function paintFlightBody(p: Painter, r: number): void {
 }
 
 export function paintThrush(res: number, seed: number): ThrushParts {
+  return drain(paintThrushParts(res, seed));
+}
+
+/** `paintThrush` a sprite at a time: it pauses after each (ADR 0391), the same sprites in the same order. */
+export function* paintThrushParts(res: number, seed: number): Generator<void, ThrushParts, undefined> {
   const r = R;
   const box = { w: 15 * r, h: 18 * r, ox: 4.5 * r, oy: 17 * r };
   const body = paintSprite(res, box, seed, (p) => paintBody(p, r, 0, true));
+  yield;
   const half = paintSprite(res, box, seed, (p) => paintBody(p, r, 1, true));
+  yield;
   const open = paintSprite(res, box, seed, (p) => paintBody(p, r, 2, true));
+  yield;
   const legs = paintSprite(res, { w: 9 * r, h: 6 * r, ox: 4.4 * r, oy: 5 * r }, seed + 1, (p, rng) => {
     // dark legs from the belly feathers, the far one greyer; three toes forward, one back
     for (const [hx, fx, far] of [
@@ -235,7 +243,9 @@ export function paintThrush(res: number, seed: number): ThrushParts {
       }
     }
   });
+  yield;
   const tail = paintSprite(res, { w: 10 * r, h: 4 * r, ox: 8.2 * r, oy: 2 * r }, seed + 2, (p) => paintTail(p, r));
+  yield;
   const flyBox = { w: 30 * r, h: 30 * r, ox: 15 * r, oy: 16 * r };
   const fly = (wing: Wing, k: number) =>
     paintSprite(res, flyBox, seed + 3 + k, (p) => {
@@ -262,7 +272,13 @@ export function paintThrush(res: number, seed: number): ThrushParts {
       else paintOpenWing(p, r, Math.PI / 2 - 0.3, 8, 4.6, 0.9, 1);
       p.ctx.restore();
     });
-  return { body, half, open, legs, tail, flyUp: fly('up', 0), flyMid: fly('mid', 1), flyDown: fly('down', 2), glide: fly('fold', 3), size: THRUSH_SIZE };
+  const flyUp = fly('up', 0);
+  yield;
+  const flyMid = fly('mid', 1);
+  yield;
+  const flyDown = fly('down', 2);
+  yield;
+  return { body, half, open, legs, tail, flyUp, flyMid, flyDown, glide: fly('fold', 3), size: THRUSH_SIZE };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -582,7 +598,7 @@ export class RockThrush extends BaseCreature {
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     const air = this.leg !== null;
     if (air ? layer !== 'air' : layer !== 'entities') return;
-    const parts = w.art.get('rock-thrush', (res) => paintThrush(res, 3910));
+    const parts = w.art.getParts('rock-thrush', (res) => paintThrushParts(res, 3910));
     ctx.save();
     ctx.translate(this.x, this.y);
     const k = Math.max(this.scale, THRUSH_TUNING.minDraw);

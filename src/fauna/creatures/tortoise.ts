@@ -1,11 +1,11 @@
 /** Hermann's tortoise: the coast's slow walker, plodding along one terrace and grazing by the scrub and the flower mats. Side view, facing right.
  * docs/devlog/193-hermanns-tortoise.md; docs/systems/fauna.md › Creatures and behaviour. */
 import type { Rng } from '../../core/rng';
-import { makeCanvas, mix, PIGMENTS, smoothPolygon, type AnyCanvas, type Painter } from '../../paint';
+import { drain, makeCanvas, mix, smoothPolygon, PIGMENTS, type AnyCanvas, type Painter } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt, Rect } from '../../render/viewport';
 import { clamp, dist, easeInOut, lerp, pointInPolygon, rangeOf, TAU } from '../math';
-import { paintSprite, type Sprite } from '../sprite';
+import { paintSet, paintSprite, type Sprite } from '../sprite';
 import type { GroundSpot } from '../targets';
 import { BaseCreature, type Ctx, type FaunaWorld } from '../types';
 import { heldSpots } from './bird';
@@ -343,25 +343,30 @@ export const FORE_LEN = 4.6;
 export const HIND_LEN = 4.4;
 
 export function paintTortoise(res: number, seed: number): TortoiseParts {
+  return drain(paintTortoiseParts(res, seed));
+}
+
+/** `paintTortoise` a sprite at a time: it pauses after each (ADR 0391), the same sprites in the same order. */
+export function* paintTortoiseParts(res: number, seed: number): Generator<void, TortoiseParts, undefined> {
   const S = (box: { w: number; h: number; ox: number; oy: number }, k: number, f: (p: Painter) => void) => paintSprite(res, box, seed + k, (p) => f(p));
   const shellBox = { w: 28, h: 18, ox: 14, oy: 16.5 };
   const leg = (fore: boolean, far: boolean, k: number) => S({ w: 7, h: (fore ? FORE_LEN : HIND_LEN) + 2.6, ox: 3, oy: 1.6 }, k, (p) => paintLeg(p, fore, far, fore ? FORE_LEN : HIND_LEN));
-  return {
-    shellRear: S(shellBox, 1, (p) => paintShellSide(p, -1)),
-    shellHead: S(shellBox, 1, (p) => paintShellSide(p, 1)),
-    head: S({ w: 6.4, h: 4.8, ox: 0.9, oy: 2.6 }, 2, (p) => paintHead(p, false)),
-    headSleep: S({ w: 6.4, h: 4.8, ox: 0.9, oy: 2.6 }, 2, (p) => paintHead(p, true)),
-    neck: S({ w: 8, h: 4.2, ox: 7, oy: 2.1 }, 3, paintNeck),
-    foreNear: leg(true, false, 4),
-    foreFar: leg(true, true, 5),
-    hindNear: leg(false, false, 6),
-    hindFar: leg(false, true, 7),
-    tail: S({ w: 5, h: 3, ox: 3.6, oy: 1.2 }, 8, (p) => skin(p, smoothPolygon(pts([[0.4, -0.8], [-1.6, -0.55], [-3.0, 0.4], [-1.4, 0.8], [0.4, 0.75]]), 1), false, [], 0.3)),
-    shadow: S({ w: 32, h: 6, ox: 16, oy: 3 }, 9, (p) =>
+  return yield* paintSet<TortoiseParts>({
+    shellRear: () => S(shellBox, 1, (p) => paintShellSide(p, -1)),
+    shellHead: () => S(shellBox, 1, (p) => paintShellSide(p, 1)),
+    head: () => S({ w: 6.4, h: 4.8, ox: 0.9, oy: 2.6 }, 2, (p) => paintHead(p, false)),
+    headSleep: () => S({ w: 6.4, h: 4.8, ox: 0.9, oy: 2.6 }, 2, (p) => paintHead(p, true)),
+    neck: () => S({ w: 8, h: 4.2, ox: 7, oy: 2.1 }, 3, paintNeck),
+    foreNear: () => leg(true, false, 4),
+    foreFar: () => leg(true, true, 5),
+    hindNear: () => leg(false, false, 6),
+    hindFar: () => leg(false, true, 7),
+    tail: () => S({ w: 5, h: 3, ox: 3.6, oy: 1.2 }, 8, (p) => skin(p, smoothPolygon(pts([[0.4, -0.8], [-1.6, -0.55], [-3.0, 0.4], [-1.4, 0.8], [0.4, 0.75]]), 1), false, [], 0.3)),
+    shadow: () => S({ w: 32, h: 6, ox: 16, oy: 3 }, 9, (p) =>
       p.wash(smoothPolygon(pts([[-14, 0], [-8, -1.5], [6, -1.7], [14, -0.3], [7, 1.6], [-8, 1.5]]), 1), PIGMENTS.shadow, { rng: p.rng, opacity: 0.4, edge: 0, darken: 0, deform: 0.2, spread: 0.15, layers: 5 }),
     ),
-    front: S({ w: 22, h: 18, ox: 11, oy: 16.2 }, 10, paintFront),
-  };
+    front: () => S({ w: 22, h: 18, ox: 11, oy: 16.2 }, 10, paintFront),
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1105,7 +1110,7 @@ export class Tortoise extends BaseCreature {
 
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     if (layer !== 'entities' || this.alpha <= 0) return;
-    const parts = w.art.get('tortoise', (res) => paintTortoise(res, 5300));
+    const parts = w.art.getParts('tortoise', (res) => paintTortoiseParts(res, 5300));
     ctx.save();
     ctx.globalAlpha *= this.alpha;
     ctx.translate(this.x, this.y);

@@ -6,7 +6,7 @@
  * body (black, red-orange pronotum) shows only in close views. docs/systems/fauna.md.
  */
 import type { Rng } from '../../core/rng';
-import { blob, type Painter } from '../../paint';
+import { blob, drain, type Painter } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt } from '../../render/viewport';
 import { clamp, closestOnPolygon, dist, insideWithMargin, lerp, pointInPolygon, randomPointInside, rangeOf, smoothstep, TAU } from '../math';
@@ -82,10 +82,20 @@ function paintHalo(p: Painter, rng: Rng): void {
 }
 
 export function paintFirefly(res: number, seed: number): FireflyParts {
-  const halos = [0, 1, 2].map((i) => paintSprite(res, { w: 23, h: 23, ox: 11.5, oy: 11.5 }, seed + i * 7, (p, rng) => paintHalo(p, rng)));
+  return drain(paintFireflyParts(res, seed));
+}
+
+/** `paintFirefly` a sprite at a time: it pauses after each (ADR 0391), the same sprites in the same order. */
+export function* paintFireflyParts(res: number, seed: number): Generator<void, FireflyParts, undefined> {
+  const halos: Sprite[] = [];
+  for (const i of [0, 1, 2]) {
+    halos.push(paintSprite(res, { w: 23, h: 23, ox: 11.5, oy: 11.5 }, seed + i * 7, (p, rng) => paintHalo(p, rng)));
+    yield;
+  }
   const core = paintSprite(res, { w: 6, h: 6, ox: 3, oy: 3 }, seed + 31, (p, rng) => {
     p.wash(blob(0, 0, 1.9, 1.7, rng, { irregularity: 0.15 }), C.core, { rng, opacity: 1, edge: 0, edgeWidth: 0.2, darken: 0, sharpness: 0.3, centreLift: 0, granulation: 0, flow: 0, blend: 'source-over' });
   });
+  yield;
   const body = paintSprite(res, { w: 6, h: 3.4, ox: 3, oy: 1.7 }, seed + 41, (p, rng) => {
     // wing cases, head to the right; the lantern at the tail, the pronotum's red-orange shield
     p.dab({ x: -2.3, y: 0 }, C.lantern, { rng, variant: 'round', angle: 0, length: 1.1, width: 1.1, opacity: 0.85, blend: 'source-over', layers: 3 });
@@ -479,7 +489,7 @@ export class Firefly extends BaseCreature {
   }
 
   private parts(w: FaunaWorld): FireflyParts {
-    return w.art.get(`firefly:${this.id % 2}`, (res) => paintFirefly(res, 2500 + (this.id % 2) * 11));
+    return w.art.getParts(`firefly:${this.id % 2}`, (res) => paintFireflyParts(res, 2500 + (this.id % 2) * 11));
   }
 
   /** The body: a dark speck, only drawn once the view is close enough to see it. */

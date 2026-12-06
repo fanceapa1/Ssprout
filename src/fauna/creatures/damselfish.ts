@@ -5,11 +5,11 @@
  * One creature draws the whole shoal. docs/devlog/209-damselfish.md
  */
 import type { Rng } from '../../core/rng';
-import { blob, lighten, mix, PIGMENTS, shade, smoothPolygon, type Painter } from '../../paint';
+import { blob, drain, lighten, mix, shade, smoothPolygon, PIGMENTS, type Painter } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt, Rect } from '../../render/viewport';
 import { angleDiff, approach, clamp, dist, distanceToPolygon, lerp, pointInPolygon, polygonBounds, rangeOf, smoothstep, springStep, TAU, turnToward } from '../math';
-import { deepCopy, paintSprite, type Sprite } from '../sprite';
+import { paintSet, deepCopy, paintSprite, type Sprite } from '../sprite';
 import { inRegion, type Pad, type Region } from '../targets';
 import { BaseCreature, type Ctx, type FaunaWorld } from '../types';
 import type { CreatureDef } from './lib/def';
@@ -185,9 +185,16 @@ export const TAIL_SWEEP = 0.26;
 const SHADOW_R = 40;
 
 export function paintDamselfish(res: number, seed: number): DamselfishParts {
+  return drain(paintDamselfishParts(res, seed));
+}
+
+/** `paintDamselfish` a sprite at a time: it pauses after each (ADR 0391), the same sprites in the same order. */
+export function* paintDamselfishParts(res: number, seed: number): Generator<void, DamselfishParts, undefined> {
   const box = { w: HEAD - ROOT + 0.36 * L + 2, h: 0.56 * L + 2, ox: -ROOT + 0.34 * L + 1, oy: 0.28 * L + 1 };
   const body = paintSprite(res, { w: HEAD - ROOT + 2, h: HW * 2 + 0.2 * L, ox: -ROOT + 1, oy: HW + 0.1 * L }, seed, paintBody);
+  yield;
   const tail = paintSprite(res, { w: 0.32 * L + 2, h: 0.5 * L + 2, ox: 0.32 * L + 1, oy: 0.25 * L + 1 }, seed + 1, paintTail);
+  yield;
   const frame = (sweep: number) =>
     paintSprite(res, box, seed + 2, (p) => {
       const c = p.ctx;
@@ -201,12 +208,14 @@ export function paintDamselfish(res: number, seed: number): DamselfishParts {
   const cool = PIGMENTS.celadonDeep;
   // seen through clear water: a little soft even near the surface
   const frames = [frame(-TAIL_SWEEP), frame(0), frame(TAIL_SWEEP)].map((f) => deepCopy(f, res, cool, 0.18, 1.5)) as DamselfishParts['frames'];
+  yield;
   const glint = paintSprite(res, { w: HEAD - ROOT + 2, h: HW * 2 + 2, ox: -ROOT + 1, oy: HW + 1 }, seed + 5, (p, rng) => {
     // a long thin streak of light along one flank, not a spot
     // (a dab runs from its point along its angle)
     p.dab({ x: ROOT + 0.1 * L, y: HW * 0.42 }, COL.glint, { rng, variant: 'leaf', angle: 0, length: 0.48 * L, width: HW * 0.42, opacity: 0.6, blend: 'source-over' });
     p.dab({ x: ROOT + 0.18 * L, y: HW * 0.4 }, lighten(COL.line, 0.3), { rng, variant: 'leaf', angle: 0, length: 0.3 * L, width: HW * 0.2, opacity: 0.6, blend: 'source-over' });
   });
+  yield;
   // the whole shoal's shadow on the bed: a faint cloud of small fish-shaped smudges, one sprite
   const C = SHADOW_R;
   const sh = paintSprite(res, { w: 2 * C + 12, h: 2 * C + 12, ox: C + 6, oy: C + 6 }, seed + 6, (p, rng) => {
@@ -216,14 +225,15 @@ export function paintDamselfish(res: number, seed: number): DamselfishParts {
       p.dab({ x: Math.cos(a) * r, y: Math.sin(a) * r }, COL.shadow, { rng, variant: 'leaf', angle: rng.range(-0.3, 0.3) + (rng.chance(0.5) ? 0 : Math.PI), length: 0.9 * L, width: 0.36 * L, opacity: 0.75, blend: 'source-over' });
     }
   });
-  return {
-    frames,
-    deep: frames.map((f) => deepCopy(f, res, cool, 0.35, 1.9)) as DamselfishParts['deep'],
-    glint,
-    shadow: deepCopy(deepCopy(sh, res, cool, 0.15, 3), res, cool, 0, 2),
-    body,
-    tail,
-  };
+  yield;
+  return yield* paintSet<DamselfishParts>({
+    frames: () => frames,
+    deep: () => frames.map((f) => deepCopy(f, res, cool, 0.35, 1.9)) as DamselfishParts['deep'],
+    glint: () => glint,
+    shadow: () => deepCopy(deepCopy(sh, res, cool, 0.15, 3), res, cool, 0, 2),
+    body: () => body,
+    tail: () => tail,
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -689,7 +699,7 @@ export class Shoal extends BaseCreature {
 
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     if (layer !== 'underwater' || this.alpha <= 0.01) return;
-    const parts = w.art.get('damselfish', (res) => paintDamselfish(res, 6230));
+    const parts = w.art.getParts('damselfish', (res) => paintDamselfishParts(res, 6230));
     drawShoal(ctx, parts, this, this.alpha);
   }
 }
