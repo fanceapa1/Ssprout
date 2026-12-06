@@ -1,6 +1,6 @@
 # ADR 0380: The coast's scenery pine is the Aleppo pine species' tree, pruned and leaning out
 
-- Status: accepted
+- Status: superseded by ADR 0389
 - Date: 2026-11-13
 - Builds on: ADR 0367 (the scenery olive is the olive species' tree), ADR 0330 (paint parts)
 

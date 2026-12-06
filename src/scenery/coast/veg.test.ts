@@ -7,17 +7,16 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { createRng } from '../../core/rng';
 import { bounds, pointInPolygon } from '../../paint/geometry';
 import { treeView, viewPt } from '../../plants/lib/tree-structure';
-import { planAleppoPine } from '../../plants/species/aleppo-pine';
 import { planOlive } from '../../plants/species/olive';
 import { paintJob, type PaintView } from '../../scene/background';
 import { PaintRecorder, type RecordedCost } from '../../scene/paint-record';
 import { PLANT_SIZES, plantScale } from '../../scene/slots';
 import { COAST_ART, COAST_ELEMENTS } from '.';
 import { CHAPEL, LAND, OLIVE, PINE, VILLAGE } from './layout';
-import { pineShapes, scenePine, treeWood } from './paint-veg';
+import { treeWood } from './paint-veg';
 import { coastSteps } from './painters';
 import {
-  CLIFF_TOP_SLOT, copingY, GRASS, MAQUIS, OLIVE_LIMBS, OLIVE_TREE, PHRYGANA, PINE_BRANCHES, PINE_PADS, PINE_ROCK, PINE_TREE, PINE_TRUNK, PROMONTORY_PINE_SHAPES, promontoryTop, SHORE_CLUMPS, WALL_GRASS,
+  CLIFF_TOP_SLOT, copingY, GRASS, MAQUIS, OLIVE_LIMBS, OLIVE_TREE, PHRYGANA, PINE_BRANCHES, PINE_FORM, PINE_PADS, PINE_ROCK, PINE_TRUNK, PROMONTORY_PINE_SHAPES, promontoryTop, SHORE_CLUMPS, WALL_GRASS,
 } from './shapes';
 import { COAST_SLOTS } from './slots';
 
@@ -65,7 +64,7 @@ describe('coast vegetation painting (G4)', () => {
 
   // quantised hashes from a fresh process's first runs (paint caches warm up, so a later run differs)
   it('is deterministic: the same marks every time (recording hash pins)', () => {
-    expect({ overview: runs.overview!.hash, detail: runs.detail!.hash }).toEqual({ overview: 'a00d9f71', detail: '4098c420' });
+    expect({ overview: runs.overview!.hash, detail: runs.detail!.hash }).toEqual({ overview: '43151061', detail: 'c7cd1b91' });
     expect(runs.again!.chunks.map((c) => c.name)).toEqual(runs.overview!.chunks.map((c) => c.name));
   });
 
@@ -100,14 +99,29 @@ describe('coast vegetation painting (G4)', () => {
     });
   });
 
-  it('paints the scenery pine as the Aleppo pine species’ tree, its trunk, limbs and clouds where the shapes say (ADR 0380)', () => {
-    expect(PINE_TREE.base).toEqual(PINE.base);
-    expect(pineShapes()).toEqual({ pads: PINE_PADS });
-    expect(treeWood()).toMatchObject({ pineTrunk: PINE_TRUNK, pine: PINE_BRANCHES });
-    // the species' own plan, only pruned below the fork: the same trunk
-    const plan = planAleppoPine(createRng(PINE_TREE.seed), { lean: PINE_TREE.lean });
-    expect(scenePine().plan.tree.branches[0]).toEqual(plan.tree.branches[0]);
-    expect(scenePine().plan.tufts.length).toBeGreaterThan(plan.tufts.length * 0.6);
+  it('paints the scenery pine from its own form: the perches and pads are its painted wood and clumps (ADR 0389)', () => {
+    const { trunk, limbs, clumps } = PINE_FORM;
+    expect(trunk.path[0]).toEqual(PINE.base);
+    expect(PINE_TRUNK).toHaveLength(9);
+    expect(PINE_BRANCHES).toHaveLength(limbs.length);
+    expect(PINE_PADS).toEqual(clumps.map(({ x, y, rx, ry }) => ({ x, y, rx, ry })));
+    // a trunk with weight: thick at the foot, tapering to the fork, and every limb thinner than the trunk where it leaves it
+    expect(PINE_TRUNK[0]!.hw).toBeGreaterThan(25);
+    expect(PINE_TRUNK[4]!.hw).toBeGreaterThan(9);
+    for (const l of PINE_BRANCHES) expect(l[0]!.hw).toBeLessThan(PINE_TRUNK.at(-1)!.hw);
+    // an umbrella crown: wider than deep, its lit clumps on top
+    const b = bounds(PINE_PADS.flatMap((d) => [{ x: d.x - d.rx, y: d.y - d.ry }, { x: d.x + d.rx, y: d.y + d.ry }]));
+    expect(b.w).toBeGreaterThan(b.h * 1.8);
+    const lit = clumps.filter((c) => c.lit >= 0.8);
+    const under = clumps.filter((c) => c.lit < 0.5);
+    expect(Math.max(...lit.map((c) => c.y))).toBeLessThan(Math.min(...under.map((c) => c.y)));
+  });
+
+  it('keeps the pine’s crown in the owner’s window: under its top edge, its trunk and fork in view (GO2)', () => {
+    // 1470 × 694 shows y 193–963 at the overview; the crown's clumps lie in it but for their tops
+    for (const d of PINE_PADS) expect(d.y, `${d.x}`).toBeGreaterThan(225);
+    expect(Math.min(...PINE_PADS.map((d) => d.y - d.ry))).toBeGreaterThan(205);
+    expect(PINE.top.y).toBeGreaterThan(330);
   });
 
   it('roots the pine on its rock in the picture, its crown clear of the village and the chapel', () => {
@@ -122,7 +136,8 @@ describe('coast vegetation painting (G4)', () => {
       const others = [PINE_TRUNK, ...PINE_BRANCHES.filter((o) => o !== br)].flat();
       expect(Math.min(...others.map((q) => Math.hypot(q.x - br[0]!.x, q.y - br[0]!.y)))).toBeLessThan(40);
     }
-    const houses = VILLAGE.filter((v) => v.x > 110);
+    // the chapel and the village's centre (its houses right of x 196) stay clear; the crown may hide its left end (GO2)
+    const houses = VILLAGE.filter((v) => v.x > 196);
     for (const pad of PINE_PADS) {
       expect(pad.y - pad.ry).toBeGreaterThan(0);
       expect(Math.hypot(pad.x - CHAPEL.x, (pad.y - CHAPEL.y + 10) * 2) > pad.rx + 10, `${pad.x}`).toBe(true);

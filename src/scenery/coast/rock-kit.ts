@@ -153,6 +153,26 @@ export function* clipBatch(p: Painter, groups: readonly { clip: readonly Pt[]; m
   yield;
 }
 
+/** A mark with its own pigment, for a layer that mixes several. */
+export interface Wash extends Mark {
+  pigment: Pigment;
+}
+
+/** Marks of several pigments wet into one layer (they run together) and dried once: one drying pass instead of one per pigment. */
+export function* mixBatch(p: Painter, marks: readonly Wash[], dry: DryOptions, lift = false): Strokes {
+  if (!marks.length) return;
+  const r = bounds(marks.flatMap((m) => m.poly));
+  const L = p.layer({ x: r.x - 6, y: r.y - 6, w: r.w + 12, h: r.h + 12 });
+  for (const m of marks) L.fill(m.poly, m.pigment, m.alpha);
+  L.flush();
+  yield;
+  yield* L.dryParts(lift ? { edge: 0.1, granulation: 0.1, flow: 0.2, darken: 0, ...dry, blend: 'source-over' } : dry);
+  yield;
+}
+
+/** `marks` in `pigment`, for a mixed batch. */
+export const tinted = (marks: readonly Mark[], pigment: Pigment): Wash[] => marks.map((m) => ({ ...m, pigment }));
+
 /** Lifts (paper put back) wet together and dried once, painted over what is there. */
 export function* liftBatch(p: Painter, marks: readonly Mark[], pigment: Pigment, dry: DryOptions = {}): Strokes {
   yield* wetBatch(p, marks, pigment, { edge: 0.1, granulation: 0.1, flow: 0.2, darken: 0, ...dry, blend: 'source-over' });
