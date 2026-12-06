@@ -406,8 +406,6 @@ function* paintOliveAge(p: Painter, plan: OlivePlan, rng: Rng): Strokes {
     deep.push({ poly: blob(x + rx * 0.15, c.y - ry * 0.25, rx * 0.7, ry * 0.55, rng, { points: 12, irregularity: 0.45, rotation: 0.12 }), alpha: 0.42 });
     lip.push({ poly: ribbon([{ x: x - rx * 1.1, y: c.y + ry * 0.4 }, { x: x - rx * 0.6, y: c.y + ry * 0.85 }, { x: x + rx * 0.3, y: c.y + ry * 1.02 }], (v) => Math.sin(Math.PI * v) * Math.max(0.8, rx * 0.22)), alpha: 0.5 });
   }
-  yield* mixBatch(p, [...tinted(pocket, OLIVE_COLOURS.shade), ...tinted(deep, mix(OLIVE_COLOURS.groove, OLIVE_COLOURS.shade, 0.3))], { edge: 0.2, sharpness: 0.45, granulation: 0.4 });
-  yield* liftBatch(p, lip, OLIVE_COLOURS.lit, { edge: 0.1, sharpness: 0.6 });
   // the foot in a patch of dug earth that runs into the beds either side, a dark contact under the roots, grass
   const b = OLIVE_TREE.base;
   const earth: Mark[] = [
@@ -419,7 +417,8 @@ function* paintOliveAge(p: Painter, plan: OlivePlan, rng: Rng): Strokes {
     { poly: blob(b.x - 40, b.y + 2.5, 26, 2.6, rng, { points: 10, irregularity: 0.4 }), alpha: 0.4 },
     { poly: blob(b.x + 74, b.y + 3, 30, 2.6, rng, { points: 10, irregularity: 0.4 }), alpha: 0.4 },
   ];
-  yield* mixBatch(p, [...tinted(earth, mix(EARTH.soil, EARTH.earthDark, 0.5)), ...tinted(contact, mix(EARTH.soilDark, EARTH.shadow, 0.4))], { edge: 0.07, sharpness: 0.32, granulation: 0.6, granules: 0.25 });
+  yield* mixBatch(p, [...tinted(pocket, OLIVE_COLOURS.shade), ...tinted(deep, mix(OLIVE_COLOURS.groove, OLIVE_COLOURS.shade, 0.3)), ...tinted(earth, mix(EARTH.soil, EARTH.earthDark, 0.5)), ...tinted(contact, mix(EARTH.soilDark, EARTH.shadow, 0.4))], { edge: 0.12, sharpness: 0.4, granulation: 0.5, granules: 0.2 });
+  yield* liftBatch(p, lip, OLIVE_COLOURS.lit, { edge: 0.1, sharpness: 0.6 });
   for (const [dx, h] of [[-96, 12], [-62, 9], [104, 11], [128, 8]] as const) {
     p.grassTuft({ x: b.x + dx, y: b.y + 4 }, { rng: rng.fork(`foot-grass-${dx}`), height: h, blades: 8, spread: h * 0.8, lean: 0.15, pigments: [EARTH.straw, EARTH.strawDark, VEG.phryganaDark], ground: false, opacity: 0.7 });
   }
