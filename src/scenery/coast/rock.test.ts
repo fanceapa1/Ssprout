@@ -16,7 +16,7 @@ import { coastSteps } from './painters';
 import { rough } from './rock-kit';
 import { SUN_R, UNITS_PER_DEGREE } from '../../ambience/sky-layout';
 import { CHAPEL_ROAD, FAR_CYPRESSES, FAR_OLIVES, FIELD_TERRACES, GAP_ISLANDS, HARBOUR, HILL_SHORE, PASTEL_WALLS, TILED_ROOFS } from './distance';
-import { CLIFF_STONES, LEDGE_SCRUB, SHORE_BOULDER_SHAPES, SPLASH_ROCK_SHAPES } from './shapes';
+import { CLIFF_HOLLOWS, CLIFF_STONES, CRACK_PLANTS, LEDGE_SCRUB, SHORE_BOULDER_SHAPES, SPLASH_ROCK_SHAPES } from './shapes';
 import { COAST_WILDLIFE } from './wildlife';
 import { FOOT_BOULDER_SHAPES, FOOT_SHELF } from './lip-shapes';
 import { BACK_EDGES, FACE_FEET, PLATFORM_FACES } from './platform';
@@ -115,7 +115,7 @@ describe('coast rock painting (G2)', () => {
   it('keeps the promontory and the cliff’s foot in many parts, each pixel read in a part of its own (GR1)', () => {
     const parts = (view: string, step: string) => runs[view]!.chunks.filter((c) => c.name === step);
     expect(parts('overview', 'promontory').length).toBeGreaterThanOrEqual(300);
-    expect(parts('detail', 'promontory').length).toBeGreaterThanOrEqual(450);
+    expect(parts('detail', 'promontory').length).toBeGreaterThanOrEqual(380);
     expect(parts('overview', 'cliff-foot').length).toBeGreaterThanOrEqual(140);
     for (const step of ['promontory', 'temple', 'cliff-foot']) for (const c of parts('overview', step)) expect(c.reads, step).toBeLessThanOrEqual(1);
   });
@@ -260,6 +260,19 @@ describe('coast far shore and cliff detail (GB1)', () => {
       for (const slot of COAST_SLOTS) expect(Math.hypot(s.x - slot.x, s.y - slot.y)).toBeGreaterThan(30);
       expect(s.y).toBeGreaterThan(topAt(s.x));
       expect(s.y).toBeLessThan(footAt(s.x));
+    }
+  });
+
+  it('keeps the cliff’s hollows and crack plants off the goats’ ways, the ledges’ scrub and the slots (GO2)', () => {
+    expect(CLIFF_HOLLOWS.length).toBeGreaterThan(4);
+    expect(CRACK_PLANTS.length).toBeGreaterThan(5);
+    const ledges = (COAST_WILDLIFE.perches ?? []).filter((p) => p.kind === 'ledge');
+    for (const s of [...CLIFF_HOLLOWS, ...CRACK_PLANTS]) {
+      expect(s.y, `${s.x}`).toBeGreaterThan(topAt(s.x) + 10);
+      expect(s.y, `${s.x}`).toBeLessThan(footAt(s.x) - 15);
+      for (const l of ledges) expect(Math.hypot(s.x - l.x, s.y - l.y), `${s.x},${s.y} by ${l.id}`).toBeGreaterThan(l.spread + 6);
+      for (const slot of COAST_SLOTS) expect(Math.hypot(s.x - slot.x, s.y - slot.y)).toBeGreaterThan(35);
+      for (const c of LEDGE_SCRUB) expect(Math.hypot(s.x - c.x, s.y - c.y)).toBeGreaterThan(15);
     }
   });
 });

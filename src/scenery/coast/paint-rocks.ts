@@ -4,16 +4,16 @@
  * the stones at the beach's ends). Lit from the left, over the sea. docs/systems/scenery.md › Coast › Rock.
  */
 import type { Rng } from '../../core/rng';
-import { blob, createSimplex2D, mix, type Painter, type Pigment } from '../../paint';
+import { blob, createSimplex2D, mix, ribbon, type Painter, type Pigment } from '../../paint';
 import type { Pt } from '../../render/viewport';
 import type { Strokes } from '../../scene/paint-land';
 import { POOLS, SHELF, SHORE_EDGE, WALLS } from './layout';
 import { inView, paintFlight } from './paint-land';
 import { SAND, SEA } from './paint-water';
 import { FOOT_BOULDER_SHAPES, FOOT_SHELF, FOOT_STONES, SHORE_RUNS } from './lip-shapes';
-import { LIME, band, box, clipBatch, clipTo, ellipse, fillUnder, lineAt, liftBatch, rough, streak, wetBatch, type Mark } from './rock-kit';
+import { LIME, band, box, clipBatch, clipTo, ellipse, fillUnder, lineAt, liftBatch, mixBatch, rough, streak, tinted, wetBatch, type Mark, type Wash } from './rock-kit';
 import {
-  BEACH_FLIGHT, bedAt, CLIFF_STONES, type Fissure, GOAT_TRACKS, LEDGE_SCRUB, fissureAt, fissureFoot, footAt, FORM_NOISE, PROMONTORY_FOOT_LINE, PROMONTORY_FORM, PROMONTORY_TOP_LINE, SHORE_BOULDER_SHAPES,
+  BEACH_FLIGHT, bedAt, CLIFF_HOLLOWS, CLIFF_STONES, CRACK_PLANTS, type Fissure, GOAT_TRACKS, LEDGE_SCRUB, fissureAt, fissureFoot, footAt, FORM_NOISE, PROMONTORY_FOOT_LINE, PROMONTORY_FORM, PROMONTORY_TOP_LINE, SHORE_BOULDER_SHAPES,
   SPLASH_ROCK_SHAPES, topAt, type RockColumn, type RockShape,
 } from './shapes';
 
@@ -67,10 +67,12 @@ export function* paintPromontory(p: Painter, rng: Rng): Strokes {
   });
   yield;
   yield* paintTint(p, rng.fork('tint'));
+  yield* paintStrata(p, rng.fork('strata'));
   yield* paintPlanes(p, rng.fork('planes'));
   yield* paintBeds(p, rng.fork('beds'));
   yield* paintFissures(p, rng.fork('fissures'));
   yield* paintStains(p, rng.fork('stains'));
+  yield* paintHollows(p, rng.fork('hollows'));
   yield* paintLedgeScrub(p, rng.fork('scrub'));
   yield* paintFoot(p, rng.fork('foot'));
   yield* paintTide(p, rng.fork('tide'));
@@ -87,8 +89,93 @@ function* paintTint(p: Painter, rng: Rng): Strokes {
     const poly = blob(x, y, rng.range(30, 90), rng.range(12, 34), rng, { irregularity: 0.5, rotation: rng.range(-0.3, 0.3) });
     (rng.chance(0.5) ? warm : cool).push({ poly, alpha: rng.range(0.1, 0.18) });
   }
-  yield* wetBatch(p, warm, mix(LIME.cream, LIME.ochre, 0.35), { edge: 0.02, sharpness: 0.2, granulation: 0.5 });
-  yield* wetBatch(p, cool, mix(LIME.grey, LIME.shade, 0.4), { edge: 0.02, sharpness: 0.2, granulation: 0.6 });
+  // GO2: behind the terrace, ochre weathering high on the face and grey lower down
+  for (let i = 0; i < 14; i++) {
+    const x = i < 10 ? rng.range(890, 1620) : rng.range(1440, 1620);
+    const hi = rng.chance(0.55);
+    const y = hi ? topAt(x) + rng.range(10, 40) : rng.range(topAt(x) + 60, footAt(x) - 30);
+    const poly = blob(x, y, rng.range(26, 70), rng.range(14, 36), rng, { irregularity: 0.55, rotation: rng.range(-0.4, 0.4) });
+    (hi ? warm : cool).push({ poly, alpha: rng.range(0.14, 0.24) });
+  }
+  // the last block, right of the olive, weathered grey down its middle
+  cool.push({ poly: blob(1560, 410, 120, 72, rng, { irregularity: 0.45, rotation: 0.1 }), alpha: 0.2 });
+  yield* mixBatch(p, [...tinted(warm, mix(LIME.cream, LIME.ochre, 0.45)), ...tinted(cool, mix(LIME.grey, LIME.shade, 0.4))], { edge: 0.02, sharpness: 0.2, granulation: 0.55 });
+}
+
+/**
+ * The strata (GO2): the rock between two beds as one band of its own tone (warmer, greyer or
+ * cooler), broken at the deep fissures, some with a weathered darker foot over the bed below.
+ */
+function* paintStrata(p: Painter, rng: Rng): Strokes {
+  const beds = PROMONTORY_FORM.beds;
+  const cuts = [636, ...PROMONTORY_FORM.fissures.filter((f) => f.depth > 0.75).map((f) => f.x), 1690];
+  const warm: Mark[] = [];
+  const grey: Mark[] = [];
+  const cool: Mark[] = [];
+  const foot: Mark[] = [];
+  const joints: Mark[] = [];
+  const faces: Mark[] = [];
+  const edges: Mark[] = [];
+  for (let i = 0; i < beds.length - 1; i++) {
+    const a = beds[i]!;
+    const b = beds[i + 1]!;
+    // the stratum's own joints, staggered from the next one's: it breaks into blocks, each turning its right face from the sun
+    for (let x = 640 + rng.range(0, 60); x < 1680; x += rng.range(40, 170)) {
+      let y0 = bedAt(a, x) + 0.6;
+      let y1 = bedAt(b, x) - 0.6;
+      if (y1 - y0 < 5 || y1 < topAt(x) + 4 || y0 > footAt(x) - 4) continue;
+      // a joint mostly runs part way, down from the bed above or up from the one below
+      if (y1 - y0 > 16 && rng.chance(0.75)) {
+        const len = rng.range(8, Math.min(30, (y1 - y0) * 0.8));
+        if (rng.chance(0.5)) y1 = y0 + len;
+        else y0 = y1 - len;
+      }
+      const lean = rng.range(-0.25, 0.25);
+      const at = (y: number) => x + lean * (y - y0) + FORM_NOISE(y / 7, x) * 0.8;
+      const line = (dx: number, w: number): Pt[] => {
+        const l: Pt[] = [];
+        const r: Pt[] = [];
+        for (let y = y0; y <= y1; y += 2) {
+          l.push({ x: at(y) + dx - w, y });
+          r.push({ x: at(y) + dx + w, y });
+        }
+        return [...l, ...r.reverse()];
+      };
+      joints.push({ poly: line(0, rng.range(0.3, 0.55)), alpha: rng.range(0.25, 0.5) });
+      const fw = rng.range(1.5, 5);
+      if (rng.chance(0.35)) faces.push({ poly: line(-fw / 2 - 0.3, fw / 2), alpha: rng.range(0.1, 0.2) });
+      if (rng.chance(0.4)) edges.push({ poly: line(0.9, 0.35), alpha: 0.5 });
+    }
+    for (let j = 0; j < cuts.length - 1; j++) {
+      if (!rng.chance(0.6)) continue;
+      const x0 = cuts[j]! + rng.range(0.5, 2);
+      const x1 = cuts[j + 1]! - rng.range(0.5, 2);
+      if (x1 - x0 < 10) continue;
+      const poly = band(x0, x1, (x) => bedAt(a, x) + 0.5, (x) => bedAt(b, x) - 0.5, 6);
+      const r = rng.next();
+      const alpha = rng.range(0.16, 0.32);
+      (r < 0.4 ? warm : r < 0.75 ? grey : cool).push({ poly, alpha });
+      if (rng.chance(0.5)) foot.push({ poly: band(x0, x1, (x) => bedAt(b, x) - rng.range(2.5, 6), (x) => bedAt(b, x), 6), alpha: rng.range(0.18, 0.3) });
+    }
+  }
+  yield* mixBatch(p, [...tinted(warm, mix(LIME.cream, LIME.ochre, 0.5)), ...tinted(grey, LIME.grey), ...tinted([...cool, ...foot, ...faces], mix(LIME.shade, LIME.grey, 0.4)), ...tinted(joints, LIME.recess)], { edge: 0.08, sharpness: 0.45, granulation: 0.6, granules: 0.18 });
+  yield* liftBatch(p, edges, LIME.lit, { edge: 0.05, sharpness: 0.7 });
+}
+
+/** The hollows (`CLIFF_HOLLOWS`, GO2): a dark pocket, deepest under its upper lip, its lower lip lit. */
+function* paintHollows(p: Painter, rng: Rng): Strokes {
+  const pocket: Mark[] = [];
+  const deep: Mark[] = [];
+  const lip: Mark[] = [];
+  for (const h of CLIFF_HOLLOWS) {
+    pocket.push({ poly: blob(h.x, h.y, h.rx, h.ry, rng, { irregularity: 0.5, points: 14, flatBottom: 0.3 }), alpha: 0.3 });
+    deep.push({ poly: blob(h.x - h.rx * 0.1, h.y - h.ry * 0.3, h.rx * 0.75, h.ry * 0.45, rng, { irregularity: 0.5, points: 12 }), alpha: 0.32 });
+    lip.push({ poly: band(h.x - h.rx * 0.7, h.x + h.rx * 0.8, (x) => h.y + h.ry * Math.sqrt(Math.max(0, 1 - ((x - h.x) / h.rx) ** 2)) * 0.85, (x) => h.y + h.ry * Math.sqrt(Math.max(0, 1 - ((x - h.x) / h.rx) ** 2)) + 1.4, 2), alpha: 0.6 });
+    // a stain run down from it
+    deep.push({ poly: streak({ x: h.x + rng.range(-2, 2), y: h.y + h.ry }, { x: h.x + rng.range(-3, 3), y: h.y + h.ry + rng.range(10, 30) }, h.rx * 0.5, rng), alpha: 0.12 });
+  }
+  yield* mixBatch(p, [...tinted(pocket, LIME.recess), ...tinted(deep, LIME.deep)], { edge: 0.1, sharpness: 0.35, granulation: 0.55 });
+  yield* liftBatch(p, lip, LIME.lit, { edge: 0.05, sharpness: 0.7 });
 }
 
 /**
@@ -102,7 +189,8 @@ function* paintLedgeScrub(p: Painter, rng: Rng): Strokes {
   const foot: Mark[] = [];
   const cast: Mark[] = [];
   const twigs: Mark[] = [];
-  for (const s of LEDGE_SCRUB) {
+  const hang: Mark[] = [];
+  for (const s of [...LEDGE_SCRUB, ...CRACK_PLANTS.filter((c) => !c.grass)]) {
     const r = s.r;
     for (let k = rng.int(5, 8); k > 0; k--) {
       const u = rng.range(-1, 1);
@@ -120,12 +208,33 @@ function* paintLedgeScrub(p: Painter, rng: Rng): Strokes {
       twigs.push({ poly: streak({ x, y: s.y - rng.range(0.1, 0.35) * r }, { x: x + rng.range(-1.2, 1.2), y: s.y - rng.range(0.4, 0.7) * r }, 0.6, rng), alpha: 0.45 });
     }
     if (rng.chance(0.5)) twigs.push({ poly: streak({ x: s.x + rng.range(-2, 2), y: s.y - 0.5 }, { x: s.x + rng.range(-3, 3), y: s.y + rng.range(4, 9) }, 1.4, rng), alpha: 0.4 });
+    // GO2: sprigs hanging from the crack, leafy at their ends
+    if ('grass' in s) {
+      for (let k = rng.int(2, 4); k > 0; k--) {
+        const x = s.x + rng.range(-0.6, 0.6) * r;
+        const e = { x: x + rng.range(-4, 4), y: s.y + rng.range(6, 16) };
+        twigs.push({ poly: streak({ x, y: s.y - 0.5 }, e, 1.1, rng), alpha: 0.45 });
+        hang.push({ poly: blob(e.x, e.y - 1, rng.range(1.6, 2.6), rng.range(1.2, 2), rng, { irregularity: 0.4, points: 8 }), alpha: 0.55 });
+      }
+    }
   }
-  yield* wetBatch(p, cast, mix(LIME.shade, LIME.recess, 0.4), { edge: 0.05, sharpness: 0.25, granulation: 0.4 });
-  yield* wetBatch(p, body, mix(VEG_SCRUB, LIME.grey, 0.25), { edge: 0.08, sharpness: 0.3, granulation: 0.7, granules: 0.3 });
-  yield* wetBatch(p, foot, mix(VEG_SCRUB, LIME.recess, 0.6), { edge: 0.04, sharpness: 0.25, granulation: 0.5 });
+  yield* mixBatch(p, [...tinted(cast, mix(LIME.shade, LIME.recess, 0.4)), ...tinted(body, mix(VEG_SCRUB, LIME.grey, 0.25)), ...tinted(foot, mix(VEG_SCRUB, LIME.recess, 0.6)), ...tinted([...twigs, ...hang], mix(VEG_SCRUB, LIME.deep, 0.6))], { edge: 0.08, sharpness: 0.35, granulation: 0.6, granules: 0.25 });
   yield* liftBatch(p, lit, mix(VEG_SCRUB, '#e4e2b0', 0.55), { edge: 0.04, sharpness: 0.3 });
-  yield* wetBatch(p, twigs, mix(VEG_SCRUB, LIME.deep, 0.6), { edge: 0.2, sharpness: 0.7 });
+  // dry grass out of the cracks: blades fanning up from the crack, straw and grey-green, in one layer
+  const blades: Wash[] = [];
+  const straw: Pigment[] = [mix(LIME.ochre, '#c9b27a', 0.5), '#a8925a', mix(VEG_SCRUB, LIME.grey, 0.4)];
+  for (const c of CRACK_PLANTS.filter((q) => q.grass)) {
+    for (let k = rng.int(6, 9); k > 0; k--) {
+      const u = rng.range(-1, 1);
+      const a = -Math.PI / 2 + 0.2 + u * 0.9 + rng.gaussian(0, 0.1);
+      const len = c.r * 2.2 * rng.range(0.5, 1) * (1 - Math.abs(u) * 0.35);
+      const from = { x: c.x + u * c.r * 0.5, y: c.y };
+      const mid = { x: from.x + Math.cos(a) * len * 0.5, y: from.y + Math.sin(a) * len * 0.5 };
+      const tip = { x: from.x + Math.cos(a + u * 0.25) * len, y: from.y + Math.sin(a + u * 0.25) * len };
+      blades.push({ poly: ribbon([from, mid, tip], (t) => 0.7 * (1 - t * 0.85)), alpha: rng.range(0.45, 0.7), pigment: rng.pick(straw) });
+    }
+  }
+  yield* mixBatch(p, blades, { edge: 0.4, edgeWidth: 0.6, sharpness: 0.8, centreLift: 0.15, granulation: 0.1 });
 }
 
 /**
@@ -158,8 +267,7 @@ function* paintTide(p: Painter, rng: Rng): Strokes {
     const y = rng.range(topAt(x) + 3, topAt(x) + 14);
     orange.push({ poly: blob(x, y, rng.range(0.8, 2), rng.range(0.5, 1.2), rng, { irregularity: 0.5, points: 9 }), alpha: rng.range(0.18, 0.3) });
   }
-  yield* wetBatch(p, black, mix(LIME.deep, LIME.wet, 0.4), { edge: 0.15, sharpness: 0.5, granulation: 0.7, granules: 0.25 });
-  yield* wetBatch(p, orange, LICHEN, { edge: 0.2, sharpness: 0.6, granulation: 0.4 });
+  yield* mixBatch(p, [...tinted(black, mix(LIME.deep, LIME.wet, 0.4)), ...tinted(orange, LICHEN)], { edge: 0.17, sharpness: 0.55, granulation: 0.6, granules: 0.2 });
 }
 
 /** The ledges' scrub and the spray zone's orange lichen. */
@@ -168,7 +276,10 @@ const LICHEN: Pigment = '#c98a4c';
 
 /** Each block between deep fissures in planes: a narrow shade plane on its right, a half-tone facet on some, the lit face left pale. */
 function* paintPlanes(p: Painter, rng: Rng): Strokes {
-  const deep = PROMONTORY_FORM.fissures.filter((f) => f.depth > 0.75);
+  const real = PROMONTORY_FORM.fissures.filter((f) => f.depth > 0.75);
+  // the last block, past the last deep fissure, turns away at the right edge as the others do
+  const last = real.at(-1)!;
+  const deep = last.x < 1560 ? [...real, { ...last, x: 1600, lean: 0.04, seed: last.seed + 31, drop: 0 }] : real;
   const shade: Mark[] = [];
   const half: Mark[] = [];
   const lit: Mark[] = [];
@@ -180,29 +291,39 @@ function* paintPlanes(p: Painter, rng: Rng): Strokes {
     const y1 = fissureFoot(f) + 4;
     // one plane from the rim down, its width easing between the hard beds and jogging at them; graded darker into the recess
     const jogs = PROMONTORY_FORM.beds.filter((q) => q.hard).map((q) => ({ y: bedAt(q, f.x), d: rng.range(-0.08, 0.08) * w })).filter((j) => j.y > y0 + 10 && j.y < y1 - 10);
-    const k0 = rng.range(0.2, 0.45);
+    // GO2: each block between hard beds its own shade width, so the plane steps like stacked blocks
+    const hardYs = PROMONTORY_FORM.beds.filter((q) => q.hard).map((q) => bedAt(q, f.x)).filter((y) => y > y0 + 8 && y < y1 - 8).sort((m, n) => m - n);
+    const ks = [rng.range(0.2, 0.45), ...hardYs.map(() => (rng.chance(0.25) ? rng.range(0.04, 0.1) : rng.range(0.12, 0.48)))];
+    const kAt = (y: number) => ks[hardYs.filter((h) => h < y).length]!;
     const widen = rng.range(-0.3, 0.3);
     const left: Pt[] = [];
     const right: Pt[] = [];
-    for (let y = y0; y <= y1; y += 4) {
+    for (let y = y0; y <= y1; y += 2) {
       const t = (y - y0) / (y1 - y0);
       const jog = jogs.reduce((s, j) => s + j.d * Math.min(1, Math.max(0, (y - j.y) / 4)), 0);
-      left.push({ x: fissureAt(f, y) - w * k0 * (1 + widen * (t - 0.5)) + jog + FORM_NOISE(y / 30, f.seed + 7) * 2.5, y });
+      left.push({ x: fissureAt(f, y) - w * kAt(y) * (1 + widen * (t - 0.5)) + jog + FORM_NOISE(y / 30, f.seed + 7) * 2.5, y });
       right.push({ x: fissureAt(f, y) + 0.6, y });
     }
     const towards = (k: number) => [...left.map((q, n) => ({ x: q.x + (right[n]!.x - q.x) * k, y: q.y })), ...right.slice().reverse()];
-    shade.push({ poly: towards(0), alpha: rng.chance(0.3) ? rng.range(0.3, 0.4) : rng.range(0.14, 0.24) });
+    const strong = f.x > 880 ? 0.14 : 0;
+    shade.push({ poly: towards(0), alpha: (rng.chance(0.3) ? rng.range(0.3, 0.4) : rng.range(0.14, 0.24)) + strong });
     shade.push({ poly: towards(0.4), alpha: 0.14 });
     shade.push({ poly: towards(0.75), alpha: 0.14 });
     if (rng.chance(0.4) && w > 50) half.push({ poly: [...left.map((q) => ({ x: q.x - w * 0.18, y: q.y })), ...left.slice().reverse()], alpha: rng.range(0.1, 0.18) });
     if (rng.chance(0.75)) {
       const h = (footAt(a + w / 2) - topAt(a + w / 2)) * rng.range(0.35, 0.75);
-      lit.push({ poly: band(a + 2, f.x - w * 0.3, (x) => topAt(x) - 4, (x) => topAt(x) + h * (0.6 + 0.4 * FORM_NOISE(x / 30, f.seed)), 6), alpha: rng.range(0.55, 0.85) });
+      // lost downward and ragged at its sides, so it never reads as a pale box
+      const lx0 = a + 2 + w * rng.range(0, 0.15);
+      const lx1 = f.x - w * rng.range(0.3, 0.5);
+      if (lx1 - lx0 > 8) {
+        const low = (k: number) => (x: number) => topAt(x) + h * k * (0.6 + 0.4 * FORM_NOISE(x / 30, f.seed));
+        lit.push({ poly: rough(band(lx0, lx1, (x) => topAt(x) - 4, low(0.55), 6), rng, 3, 6), alpha: rng.range(0.25, 0.4) });
+        lit.push({ poly: rough(band(lx0 + 4, lx1 - 6, (x) => topAt(x) - 4, low(1), 6), rng, 4, 6), alpha: rng.range(0.12, 0.2) });
+      }
     }
   }
   yield* liftBatch(p, lit, LIME.lit, { edge: 0.05, sharpness: 0.3 });
-  yield* wetBatch(p, half, mix(LIME.shade, LIME.body, 0.4), { edge: 0.15, sharpness: 0.6, granulation: 0.5 });
-  yield* wetBatch(p, shade, LIME.shade, { edge: 0.18, edgeWidth: 2, sharpness: 0.55, granulation: 0.6, granules: 0.1, flow: 0.45, flowScale: 50 });
+  yield* mixBatch(p, [...tinted(half, mix(LIME.shade, LIME.body, 0.4)), ...tinted(shade, LIME.shade)], { edge: 0.18, edgeWidth: 2, sharpness: 0.55, granulation: 0.6, granules: 0.1, flow: 0.45, flowScale: 50 });
 }
 
 /** The bedding: soft beds as thin broken lines; hard beds as ledges, a lit lip over an undercut lost downward; a few deep overhangs. */
@@ -211,6 +332,7 @@ function* paintBeds(p: Painter, rng: Rng): Strokes {
   const under: Mark[] = [];
   const deep: Mark[] = [];
   const lips: Mark[] = [];
+  const cast: Mark[] = [];
   const inFace = (x: number, y: number, pad: number) => y > topAt(x) + pad && y < footAt(x) - notchAt(x) - pad - 2;
   for (const bed of PROMONTORY_FORM.beds) {
     const at = (x: number) => bedAt(bed, x);
@@ -235,14 +357,18 @@ function* paintBeds(p: Painter, rng: Rng): Strokes {
         if (rng.chance(0.7)) lips.push({ poly: rough(band(x, e, (q) => sag(q) - rng.range(1.6, 2.6), (q) => sag(q) - 0.3, 4), rng, 0.4, 3), alpha: 0.6 });
         x = e + rng.range(1, 6);
       }
-      under.push({ poly: rough(band(x0, x1, sag, (x) => sag(x) + th * (0.25 + 0.3 * Math.abs(FORM_NOISE(x / 14, bed.y + 2))), 4), rng, 0.6, 3), alpha: 0.3 });
-      under.push({ poly: rough(band(x0 + 3, x1 - 3, sag, (x) => sag(x) + th * (0.7 + 0.5 * FORM_NOISE(x / 20, bed.y)), 6), rng, 1.1, 4), alpha: 0.14 });
+      under.push({ poly: rough(band(x0, x1, sag, (x) => sag(x) + th * (0.25 + 0.3 * Math.abs(FORM_NOISE(x / 14, bed.y + 2))), 4), rng, 0.6, 3), alpha: 0.4 });
+      under.push({ poly: rough(band(x0 + 3, x1 - 3, sag, (x) => sag(x) + th * (0.7 + 0.5 * FORM_NOISE(x / 20, bed.y)), 6), rng, 1.1, 4), alpha: 0.2 });
       // an overhang here and there: a shadow deep under its outer end, lost toward the face
-      if (x1 - x0 > 30 && rng.chance(0.2)) {
+      if (x1 - x0 > 30 && rng.chance(x0 > 880 ? 0.45 : 0.2)) {
         const m = x0 + rng.range(0.05, 0.5) * (x1 - x0);
-        const n = Math.min(x1 - 2, m + rng.range(16, 46));
+        const n = Math.min(x1 - 2, m + rng.range(16, x0 > 880 ? 80 : 46));
         const k = rng.chance(0.5) ? 1 : -1;
-        deep.push({ poly: rough(band(m, n, (x) => sag(x) + 0.4, (x) => sag(x) + 1 + th * 1.5 * Math.pow(k > 0 ? 1 - (x - m) / (n - m) : (x - m) / (n - m), 0.6), 3), rng, 0.8, 3), alpha: 0.3 });
+        deep.push({ poly: rough(band(m, n, (x) => sag(x) + 0.4, (x) => sag(x) + 1 + th * 1.5 * Math.pow(k > 0 ? 1 - (x - m) / (n - m) : (x - m) / (n - m), 0.6), 3), rng, 0.8, 3), alpha: m > 880 ? 0.45 : 0.3 });
+        // GO2: the jutting block's shade cast down the face under it, lost downward
+        cast.push({ poly: rough(band(m - 2, n + 4, (x) => sag(x) + 1, (x) => sag(x) + 4 + th * 2.6, 4), rng, 1.2, 3), alpha: 0.2 });
+        cast.push({ poly: rough(band(m + 2, n + 8, (x) => sag(x) + 2, (x) => sag(x) + 8 + th * 4, 4), rng, 2, 4), alpha: 0.1 });
+        lips.push({ poly: rough(band(m, n, (x) => sag(x) - 3.2, (x) => sag(x) - 0.4, 4), rng, 0.4, 3), alpha: 0.75 });
       }
     }
   }
@@ -262,9 +388,7 @@ function* paintBeds(p: Painter, rng: Rng): Strokes {
     under.push({ poly: rough(band(t.x0 + 2, t.x1 - 2, (x) => at(x) + 1, (x) => at(x) + 4 + 3 * FORM_NOISE(x / 20, bed.y + 6), 6), g, 1.1, 4), alpha: 0.1 });
   }
   yield;
-  yield* wetBatch(p, lines, LIME.recess, { edge: 0.15, sharpness: 0.5, granulation: 0.3 });
-  yield* wetBatch(p, under, LIME.recess, { edge: 0.25, sharpness: 0.75, granulation: 0.5 });
-  yield* wetBatch(p, deep, LIME.deep, { edge: 0.3, sharpness: 0.8, granulation: 0.4 });
+  yield* mixBatch(p, [...tinted([...lines, ...under, ...cast], LIME.recess), ...tinted(deep, LIME.deep)], { edge: 0.25, sharpness: 0.75, granulation: 0.45 });
   yield* liftBatch(p, lips, LIME.lit, { edge: 0.05, sharpness: 0.8 });
 }
 
@@ -320,7 +444,7 @@ function* paintStains(p: Painter, rng: Rng): Strokes {
   const grey: Mark[] = [];
   const runnels: Mark[] = [];
   const hard = PROMONTORY_FORM.beds.filter((b) => b.hard);
-  for (let i = 0; i < 34; i++) {
+  for (let i = 0; i < 48; i++) {
     const x = rng.range(650, 1640);
     const from = rng.chance(0.4) ? topAt(x) + 2 : bedAt(rng.pick(hard), x) + 2;
     const room = footAt(x) - notchAt(x) - from - 4;
@@ -343,9 +467,16 @@ function* paintStains(p: Painter, rng: Rng): Strokes {
     const y = rng.range(topAt(x) + 4, footAt(x) - 8);
     runnels.push({ poly: streak({ x, y }, { x: x + rng.range(-1, 1), y: y + rng.range(8, 26) }, rng.range(0.8, 1.6), rng), alpha: rng.range(0.1, 0.2) });
   }
-  yield* wetBatch(p, ochre, LIME.ochre, { edge: 0.1, sharpness: 0.4, granulation: 0.5 });
-  yield* wetBatch(p, rust, LIME.rust, { edge: 0.1, sharpness: 0.4, granulation: 0.5 });
-  yield* wetBatch(p, [...grey, ...runnels], LIME.grey, { edge: 0.12, sharpness: 0.5, granulation: 0.4 });
+  // GO2: damp dark streaks where water seeps from a hard bed or the rim, longest behind the terrace
+  const damp: Mark[] = [];
+  for (let i = 0; i < 40; i++) {
+    const x = rng.range(880, 1650);
+    const from = rng.chance(0.35) ? topAt(x) + 2 : bedAt(rng.pick(hard), x) + 1.5;
+    const room = footAt(x) - from - 6;
+    if (room < 16 || from < topAt(x)) continue;
+    damp.push({ poly: streak({ x, y: from }, { x: x + rng.range(-3, 3), y: from + Math.min(room, rng.range(24, 120)) }, rng.range(3, 10), rng), alpha: rng.range(0.14, 0.26) });
+  }
+  yield* mixBatch(p, [...tinted(ochre, LIME.ochre), ...tinted(rust, LIME.rust), ...tinted(damp, mix(LIME.wet, LIME.recess, 0.35)), ...tinted([...grey, ...runnels], LIME.grey)], { edge: 0.11, sharpness: 0.45, granulation: 0.5, granules: 0.15 });
 }
 
 /** The foot: a cool shade low on the face, the sea-cut notch under a lit lip and the wet band at the water, scree onto the top terrace. */
@@ -370,10 +501,8 @@ function* paintFoot(p: Painter, rng: Rng): Strokes {
   const wetTop = (x: number) => footAt(x) - 3.2 - 4.5 * Math.max(0, FORM_NOISE(x / 18, 5) + 0.35 * FORM_NOISE(x / 6, 9)) - depth(x) * 0.25;
   wet.push({ poly: band(630, x1, wetTop, (x) => footAt(x) + 3, 3), alpha: 0.5 });
   algae.push({ poly: band(630, x1, (x) => wetTop(x) + 1.6, (x) => footAt(x) + 3, 3), alpha: 0.34 });
-  yield* wetBatch(p, notch, LIME.recess, { edge: 0.08, sharpness: 0.35, granulation: 0.4 });
   yield* liftBatch(p, lip, LIME.lit, { edge: 0.05, sharpness: 0.8 });
-  yield* wetBatch(p, wet, LIME.wet, { edge: 0.25, sharpness: 0.7, granulation: 0.5 });
-  yield* wetBatch(p, algae, LIME.algae, { edge: 0.1, granulation: 0.5 });
+  yield* mixBatch(p, [...tinted(notch, LIME.recess), ...tinted(wet, LIME.wet), ...tinted(algae, LIME.algae)], { edge: 0.15, sharpness: 0.5, granulation: 0.5 });
 }
 
 /** The top terrace's back edge (the land's), which the cliff's foot is painted over. */

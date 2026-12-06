@@ -108,7 +108,7 @@ export const SHORE_BOULDER_SHAPES: readonly RockShape[] = [
 
 /** Stones fallen from the cliff onto the top terrace: base x, y and width. */
 export const CLIFF_STONES: readonly RockShape[] = [
-  [946, 508, 14], [1012, 511, 9], [1088, 512, 18], [1176, 508, 11], [1352, 506, 16], [1418, 509, 8], [1530, 505, 13],
+  [946, 509, 22], [1012, 511, 9], [1088, 513, 24], [1176, 508, 11], [1352, 506, 16], [1418, 509, 8], [1530, 505, 13],
 ].map(([x, y, w], i) => {
   const rng = createRng(`coast-cliff-stone-${i}`);
   return { ...boulderShape(x!, y!, w!, y! - w! * 0.12, rng, rng.range(-0.5, 0.5)), ground: true };
@@ -439,6 +439,54 @@ export const LEDGE_SCRUB: readonly { x: number; y: number; r: number }[] = (() =
   return out;
 })();
 
+/** Within `pad` of a goat's way (its feet's line) between its ends. */
+const onGoatWay = (x: number, y: number, pad: number): boolean =>
+  GOAT_TRACKS.some((t) => x > t.x0 - pad && x < t.x1 + pad && Math.abs(goatTrackY(t, x) - y) < pad);
+
+/**
+ * Hollows weathered into the cliff behind the top terrace (GO2): dark pockets between the beds,
+ * off the goats' ways, the ledges' scrub and the slots. Centre and half extents.
+ */
+export const CLIFF_HOLLOWS: readonly { x: number; y: number; rx: number; ry: number }[] = (() => {
+  const rng = createRng('coast-cliff-hollows');
+  const out: { x: number; y: number; rx: number; ry: number }[] = [];
+  const hard = PROMONTORY_FORM.beds.filter((b) => b.hard);
+  for (let i = 0; i < 80 && out.length < 9; i++) {
+    const x = rng.range(890, 1610);
+    const rx = rng.range(5, 12);
+    const ry = rx * rng.range(0.35, 0.55);
+    // weathered out along a bed, just under its lip
+    const y = bedAt(rng.pick(hard), x) + ry + 1.5;
+    if (y < topAt(x) + 16 || y > footAt(x) - 30) continue;
+    if (onGoatWay(x, y, 16) || LEDGE_SCRUB.some((s) => Math.hypot(s.x - x, s.y - y) < 24)) continue;
+    if (COAST_SLOTS.some((s) => Math.hypot(x - s.x, y - s.y) < 40) || out.some((o) => Math.hypot(o.x - x, o.y - y) < 70)) continue;
+    out.push({ x, y, rx, ry });
+  }
+  return out;
+})();
+
+/**
+ * Plants rooted in the cliff's fissures (GO2): caper-like cushions with sprigs hanging from the
+ * crack, and dry grass. On a deep fissure's line, off the goats' ways, the scrub and the slots.
+ */
+export const CRACK_PLANTS: readonly { x: number; y: number; r: number; grass: boolean }[] = (() => {
+  const rng = createRng('coast-crack-plants');
+  const out: { x: number; y: number; r: number; grass: boolean }[] = [];
+  for (const f of PROMONTORY_FORM.fissures) {
+    if (f.depth < 0.75 || f.x < 880) continue;
+    for (let k = rng.int(1, 2); k > 0; k--) {
+      const y = rng.range(topAt(f.x) + 18, fissureFoot(f) - 20);
+      const x = fissureAt(f, y);
+      const r = rng.range(3.5, 6.5);
+      if (onGoatWay(x, y, 14) || LEDGE_SCRUB.some((s) => Math.hypot(s.x - x, s.y - y) < 20)) continue;
+      if (COAST_SLOTS.some((s) => Math.hypot(x - s.x, y - s.y) < 40) || CLIFF_HOLLOWS.some((h) => Math.hypot(h.x - x, h.y - y) < 20)) continue;
+      if (out.some((o) => Math.hypot(o.x - x, o.y - y) < 30)) continue;
+      out.push({ x, y, r, grass: rng.chance(0.4) });
+    }
+  }
+  return out;
+})();
+
 /** A far pine: its crown's centre and half extents, its trunk (foot to top), limbs and needle clouds. */
 export interface FarPine {
   x: number;
@@ -480,17 +528,24 @@ export const PROMONTORY_PINE_SHAPES: readonly FarPine[] = PROMONTORY_PINES.map((
 /** The tree slot on the promontory's cliff top (`scrub-1`): a pocket of soil under it, no maquis on its foot. */
 export const CLIFF_TOP_SLOT = COAST_SLOTS.find((s) => s.id === 'scrub-1')!;
 
-/** Dark maquis (lentisk, kermes oak, myrtle) along the promontory's back: centre and radius. */
+/**
+ * Dark maquis (lentisk, kermes oak, myrtle) on the promontory's back, seen from below: a broken
+ * band along the cliff's rim, most of each bush above it, thin over the goats' way west of the olive
+ * (GO2). Centre and radius.
+ */
 export const MAQUIS: readonly { x: number; y: number; r: number }[] = (() => {
+  const rng = createRng('coast-maquis');
   const out: { x: number; y: number; r: number }[] = [];
-  let k = 0;
-  for (let x = 884; x < 1640; x += 30 + ((k * 37) % 23)) {
-    const top = promontoryTop(Math.min(1619, x)) ?? 300;
-    const r = 13 + ((k * 13) % 11);
-    out.push({ x, y: top + r * 0.55 + ((k * 7) % 9), r });
-    // a second, lower row where the slope is broad
-    if (x > 960 && k % 2 === 0) out.push({ x: x + 14, y: top + 30 + ((k * 11) % 16), r: r * 0.8 });
-    k++;
+  // in thickets of two to six bushes of mixed size, with bare rim between; small and sparse over the goats' way
+  for (let x = 884; x < 1640; ) {
+    const goats = x < 1050;
+    for (let n = rng.int(goats ? 1 : 2, goats ? 3 : 6); n > 0 && x < 1640; n--) {
+      const top = promontoryTop(Math.min(1619, x)) ?? 300;
+      const r = goats ? rng.range(5, 10) : rng.chance(0.25) ? rng.range(15, 21) : rng.range(7, 14);
+      out.push({ x, y: top + r * rng.range(0.12, 0.4) + (rng.chance(0.2) ? r * 0.5 : 0), r });
+      x += r * rng.range(0.9, 1.5);
+    }
+    x += goats ? rng.range(26, 60) : rng.range(8, 40);
   }
   // none on the cliff-top tree slot's foot: a pocket of soil is painted there instead
   return out.filter((m) => Math.abs(m.x - CLIFF_TOP_SLOT.x) > m.r + 14 || Math.abs(m.y - CLIFF_TOP_SLOT.y) > m.r + 10);
