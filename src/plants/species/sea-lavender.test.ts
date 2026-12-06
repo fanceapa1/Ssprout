@@ -25,6 +25,7 @@ function marks(pose: SeaLavenderPose): Map<string, Mark> {
   return out;
 }
 
+const stemTop = (b: { stem: { length: number } }) => b.stem.length;
 const build = (seed: number) => buildSeaLavender(createRng(seed).fork('sea-lavender'));
 
 describe('sea lavender', () => {
@@ -75,11 +76,27 @@ describe('sea lavender', () => {
       expect(pose.dots.length, `seed ${seed}`).toBeGreaterThan(120);
       const leafTop = Math.min(...pose.leaves.flatMap((l) => l.geom.outline.map((q) => q.y)));
       const flowerLow = Math.min(...pose.dots.map((d) => d.at.y));
-      expect(leafTop, `seed ${seed}: rosette is low`).toBeGreaterThan(-14);
+      expect(leafTop, `seed ${seed}: rosette is low`).toBeGreaterThan(-16);
       expect(flowerLow, `seed ${seed}: froth stands well above it`).toBeLessThan(-40);
       const spread = Math.max(...pose.dots.map((d) => d.at.x)) - Math.min(...pose.dots.map((d) => d.at.x));
       expect(spread, `seed ${seed}: wide and airy`).toBeGreaterThan(30);
     }
+  });
+
+  it('stems differ in height and lean, kink back and forth, and some sprays have gone to straw', () => {
+    let faded = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const plant = build(seed);
+      const mains = plant.branches.filter((b) => b.gen === 0);
+      const tops = mains.map((b) => stemTop(b));
+      expect(Math.max(...tops) - Math.min(...tops), `seed ${seed}: heights`).toBeGreaterThan(3);
+      for (const b of mains) {
+        const flips = b.stem.bends.slice(1).filter((v, i) => Math.sign(v) !== Math.sign(b.stem.bends[i]!)).length;
+        expect(flips, `seed ${seed} ${b.id}: zigzag`).toBeGreaterThanOrEqual(2);
+      }
+      faded += plant.branches.filter((b) => b.gen === 0 && b.fade > 0.5).length;
+    }
+    expect(faded).toBeGreaterThan(2);
   });
 
   it('grows a small rosette, then bare stems, then the froth of flowers', () => {

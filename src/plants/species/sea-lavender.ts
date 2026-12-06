@@ -32,11 +32,13 @@ const OPEN = '#d0bce0';
 const OPEN_DEEP = '#ae96c8';
 const BUD = '#a89cb4';
 const PAPER = '#ece4ee';
+const VIOLET = '#a98ccb';
+const STRAW = '#dccd8e';
 const SHADOW = '#7e948c';
 const CRACK = mix(PIGMENTS.shadow, PIGMENTS.stoneWarm, 0.3);
 
 const BOX = { w: 86, h: 86, ax: 0.5, ay: 0.9 };
-const FLAT = 0.3;
+const FLAT = 0.38;
 
 interface LeafPlan {
   theta: number;
@@ -68,6 +70,8 @@ interface BranchPlan {
   width: number;
   gen: number;
   dots: DotPlan[];
+  /** 0 fresh violet … 1 gone to straw */
+  fade: number;
   seed: number;
 }
 
@@ -83,7 +87,7 @@ const seedOf = (rng: Rng) => rng.int(1, 0x7fffffff);
 export function buildSeaLavender(rng: Rng): SeaLavender {
   const foot = rng.range(-2, 2);
   const leaves: LeafPlan[] = [];
-  const nLeaf = rng.int(12, 14);
+  const nLeaf = rng.int(16, 20);
   const order = rng.shuffle(Array.from({ length: nLeaf }, (_, i) => i));
   for (let i = 0; i < nLeaf; i++) {
     const theta = ((i + rng.range(0.15, 0.85)) / nLeaf) * Math.PI * 2;
@@ -91,9 +95,9 @@ export function buildSeaLavender(rng: Rng): SeaLavender {
     const w0 = 0.05 + (order[i]! / nLeaf) * 0.2;
     leaves.push({
       theta,
-      len: rng.range(17, 23) * (front ? 0.8 : 1),
-      wid: rng.range(6.4, 8.4),
-      lift: rng.range(1, 4),
+      len: rng.range(14, 24) * (front ? 0.8 : 1),
+      wid: rng.range(4.6, 7.6),
+      lift: rng.range(0.5, 4.5),
       tone: rng.next(),
       window: [w0, w0 + 0.3],
       seed: seedOf(rng),
@@ -104,37 +108,46 @@ export function buildSeaLavender(rng: Rng): SeaLavender {
   const branches: BranchPlan[] = [];
   const dotsFor = (n: number, w0: number, spread: number, u0: number): DotPlan[] =>
     Array.from({ length: n }, (_, j) => ({
-      u: lerp(u0, 1, (j + rng.range(0.1, 0.9)) / n),
-      off: rng.range(0.25, spread),
-      r: rng.range(0.7, 1.05),
+      u: lerp(u0, 1, Math.sqrt((j + rng.range(0.1, 0.9)) / n)),
+      off: rng.range(0.15, spread),
+      r: rng.range(0.55, 1.25),
       tone: rng.next(),
       // the stems stand bare a while before their florets open
       opens: Math.min(0.88, w0 + 0.18 + rng.range(0, 0.1)),
       glint: rng.chance(0.4),
       seed: seedOf(rng),
     }));
-  const add = (id: string, parent: string | null, attach: number, base: Pt, angle: number, length: number, bend: number, w0: number, span: number, width: number, gen: number, dots: number) =>
+  let stemFade = 0;
+  const add = (id: string, parent: string | null, attach: number, base: Pt, angle: number, length: number, bend: number, w0: number, span: number, width: number, gen: number, dots: number) => {
+    const stem = makeStem(rng, { base, length, angle, bend, segments: gen === 0 ? 5 : 3, tipBias: 0.3, wobble: gen === 0 ? 0.08 : 0.1 });
+    // wiry stems kink back and forth at every joint
+    const zig = gen === 0 ? rng.range(0.16, 0.3) : rng.range(0.22, 0.45);
+    let sgn = rng.chance(0.5) ? 1 : -1;
+    stem.bends = stem.bends.map((b) => ((sgn = -sgn), b + sgn * zig * rng.range(0.5, 1.2)));
+    if (gen === 0) stemFade = rng.chance(0.35) ? rng.range(0.55, 0.95) : rng.range(0, 0.15);
     branches.push({
       id,
       parent,
       attach,
-      stem: makeStem(rng, { base, length, angle, bend, segments: gen === 0 ? 5 : 3, tipBias: 0.3, wobble: gen === 0 ? 0.08 : 0.1 }),
+      stem,
       window: [w0, w0 + span],
       width,
       gen,
-      dots: dotsFor(dots, w0, 1.4, gen === 0 ? 0.86 : 0.35),
+      dots: dotsFor(dots, w0, 1.4, gen === 0 ? 0.86 : 0.3),
+      fade: clamp01(stemFade + (gen > 0 ? rng.range(-0.15, 0.3) * (stemFade > 0.4 ? 1 : 0.3) : 0)),
       seed: seedOf(rng),
     });
+  };
 
   const nMain = rng.int(3, 4);
   for (let i = 0; i < nMain; i++) {
     const u = nMain === 1 ? 0 : lerp(-1, 1, (i + rng.range(0.2, 0.8)) / nMain);
-    const lean = u * 0.3 + rng.gaussian(0, 0.06);
-    const length = lerp(54, 42, Math.abs(u)) * rng.range(0.88, 1.06);
+    const lean = Math.max(-0.32, Math.min(0.32, u * 0.16 + rng.gaussian(0, 0.14)));
+    const length = rng.range(36, 58);
     const w0 = 0.34 + i * 0.025 + rng.range(0, 0.02);
     // each stem leaves the rosette from its own place, not all from one point
     const base = { x: foot + u * 9 + rng.range(-1.5, 1.5), y: -2 - rng.range(0, 2) };
-    add(`m${i}`, null, 0, base, UP + lean, length, -lean * 0.3 + rng.range(-0.12, 0.12), w0, 0.26, 0.8, 0, 7);
+    add(`m${i}`, null, 0, base, UP + lean, length, -lean * 0.3 + rng.range(-0.12, 0.12), w0, 0.26, 0.8, 0, 9);
     const nb = rng.int(6, 7);
     for (let k = 0; k < nb; k++) {
       const t = lerp(0.36, 0.95, (k + rng.range(0.1, 0.9)) / nb);
@@ -142,11 +155,11 @@ export function buildSeaLavender(rng: Rng): SeaLavender {
       const len = lerp(17, 7, (t - 0.36) / 0.59) * rng.range(0.85, 1.1);
       const bw0 = w0 + 0.08 + t * 0.12;
       const id = `m${i}b${k}`;
-      add(id, `m${i}`, t, { x: 0, y: 0 }, UP + side * rng.range(0.75, 1.1), len, side * rng.range(-0.5, -0.2), bw0, 0.2, 0.32, 1, 7);
+      add(id, `m${i}`, t, { x: 0, y: 0 }, UP + side * rng.range(0.75, 1.1), len, side * rng.range(-0.5, -0.2), bw0, 0.2, 0.32, 1, 9);
       if (len > 9) {
         for (let c = 0; c < 2; c++) {
           const cs = c === 0 ? -1 : 1;
-          add(`${id}s${c}`, id, c === 0 ? 0.55 : 0.92, { x: 0, y: 0 }, UP + cs * rng.range(0.5, 0.8), len * rng.range(0.42, 0.55), cs * rng.range(-0.4, -0.1), bw0 + 0.08, 0.18, 0.24, 2, 6);
+          add(`${id}s${c}`, id, c === 0 ? 0.55 : 0.92, { x: 0, y: 0 }, UP + cs * rng.range(0.5, 0.8), len * rng.range(0.42, 0.55), cs * rng.range(-0.4, -0.1), bw0 + 0.08, 0.18, 0.24, 2, 9);
         }
       }
     }
@@ -227,7 +240,7 @@ export function poseSeaLavender(plant: SeaLavender, g: number): SeaLavenderPose 
         rot: nrm + (d.tone - 0.5) * 0.6,
         r: d.r * lerp(0.3, 1, size),
         alpha: smooth(size * 2.5),
-        pigment: mix(mix(BUD, OPEN, smooth(open)), PAPER, d.tone * 0.45 * open),
+        pigment: mix(mix(mix(BUD, OPEN, smooth(open)), PAPER, d.tone * 0.45 * open), mix(VIOLET, STRAW, b.fade), 0.25 + 0.55 * b.fade + 0.45 * d.tone * (1 - b.fade) * Math.max(0, d.u - 0.4)),
         deep: OPEN_DEEP,
         depth: d.tone > 0.6 ? open : 0,
         glint: d.glint,
