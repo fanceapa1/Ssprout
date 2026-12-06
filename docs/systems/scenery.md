@@ -1419,6 +1419,12 @@ The painting is on white with no sky step; the sky is the daylight's plates (doc
   field, the left side narrowed to 140 units) and lays the same lift on its sky plates (below
   y 140) and sea plates, so the sides dissolve alike in every light; the far headland's wash is
   only what shows over the far hill.
+- **The pine through the margin** (GO7, devlog 238): the margin field lets go over the pine's
+  wood (`pineHold` in `margins.ts`: a 2-unit mask from `PINE_FORM`'s trunk, limbs and stubs,
+  full on the wood and a unit past its edge, gone 5 units out). Both the margins step and the
+  plates read the same field, so the trunk is solid from roots to crown and takes each plate's
+  tint like the rest of the painting. Only within 24 units of the picture's left edge does the
+  hold ease off, so the limb tips and the crown still dissolve into the paper.
 - **Grades** (`COAST_GRADES`): the low glows over the sea at each sun's x (glowY 0.4), no lantern,
   sunset apricot 0.34, night a blue 0.5.
 - **The temple's shade** starts under the slanted break on the broken shafts, and the architrave's
