@@ -104,6 +104,8 @@ export interface AmbienceScenery {
 /** Without a scenery: the Japanese garden's numbers and only the geometry's own light marks. */
 /** How long `prepare` waits for the paint cache's answers before painting a plate anyway (ms). */
 const PREPARE_LOOKUP_WAIT_MS = 1000;
+/** Time one idle callback spends on a light plate's detail before it pauses (ms, ADR 0390). */
+const DETAIL_BUDGET_MS = 8;
 const clock = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 /** The lantern flame's brightness (0.88–1) at `t` seconds of its own time. */
@@ -219,13 +221,13 @@ export function createAmbience(opts: AmbienceOptions): Ambience {
     if (ric) ric(fn, { timeout: 600 });
     else setTimeout(fn, 30);
   };
-  /** paint the detail plates one phase per idle callback */
+  /** paint the detail plates in parts, a few ms per idle callback (ADR 0390) */
   const scheduleDetail = () => {
     if (detailing) return;
     detailing = true;
     idleSoon(() => {
       detailing = false;
-      if (cast().paintDetailStep()) scheduleDetail();
+      if (cast().paintDetailStep(DETAIL_BUDGET_MS)) scheduleDetail();
     });
   };
 

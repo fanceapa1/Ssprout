@@ -6,7 +6,7 @@ import type { LightPainters } from '../../ambience/cast';
 import type { DayPhase } from '../../ambience/daylight';
 import { reserveStar, type CastShadow } from '../../ambience/sky-layout';
 import type { Rng } from '../../core/rng';
-import type { Painter, Pt } from '../../paint';
+import type { PaintParts, Painter, Pt } from '../../paint';
 import type { SceneGeometry } from '../../scene/geometry';
 import { HARBOUR } from './distance';
 import { SEA_WATER } from './geometry';
@@ -47,57 +47,72 @@ function within(p: Painter, shape: readonly Pt[], fn: () => void): void {
   ctx.restore();
 }
 
+/** Paint `parts` clipped to a shape, pausing with them (ADR 0390). */
+function* withinParts(p: Painter, shape: readonly Pt[], parts: PaintParts): PaintParts {
+  const ctx = p.ctx;
+  ctx.save();
+  ctx.beginPath();
+  shape.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
+  ctx.closePath();
+  ctx.clip();
+  yield* parts;
+  ctx.restore();
+}
+
 /**
  * Shadows. The low suns stand over the sea beyond the scene on the left, so long shadows fall
  * right and a little toward the viewer, and the faces turned to the viewer (the walls, the
  * promontory's face) are in shade; midday leaves short pools.
  */
-function coastShadows(p: Painter, rng: Rng, _scene: SceneGeometry, sh: CastShadow, pig: string): void {
+function* coastShadows(p: Painter, rng: Rng, _scene: SceneGeometry, sh: CastShadow, pig: string): PaintParts {
   const low = Math.abs(sh.dx) > 0.6;
   const a = sh.alpha;
   const dir = Math.sign(sh.dx) || 1;
   const soft = { rng, spread: 0.5, deform: 0.35, edge: 0, edgeWidth: 0 };
   // the promontory's foot over the sea, and at a low sun its whole face turned from the light,
   // fading toward the point, which still catches it
-  p.glaze({ cx: 1180, cy: 500, rx: 460, ry: 18 }, pig, { ...soft, opacity: a * (low ? 0.36 : 0.22) });
+  yield* p.parts.glaze({ cx: 1180, cy: 500, rx: 460, ry: 18 }, pig, { ...soft, opacity: a * (low ? 0.36 : 0.22) });
   if (low) {
-    within(p, PROMONTORY, () =>
-      p.glaze([{ x: 760, y: 380 }, { x: 1640, y: 280 }, { x: 1640, y: 520 }, { x: 760, y: 520 }], pig, { ...soft, opacity: a * 0.3, fade: { angle: Math.PI, start: 0.35, amount: 0.95, ragged: 0.6 } }),
+    yield* withinParts(
+      p,
+      PROMONTORY,
+      p.parts.glaze([{ x: 760, y: 380 }, { x: 1640, y: 280 }, { x: 1640, y: 520 }, { x: 760, y: 520 }], pig, { ...soft, opacity: a * 0.3, fade: { angle: Math.PI, start: 0.35, amount: 0.95, ragged: 0.6 } }),
     );
   }
   // the walls: the face turned from the sun, and the shade it throws on the terrace below
   for (const face of WALL_FACES) {
     const n = face.length / 2;
     const foot = face.slice(n);
-    p.glaze(face, pig, { ...soft, spread: 0.2, opacity: a * (low ? 0.32 : 0.12) });
+    yield* p.parts.glaze(face, pig, { ...soft, spread: 0.2, opacity: a * (low ? 0.32 : 0.12) });
     const depth = low ? 16 : 8;
-    p.glaze([...foot, ...foot.slice().reverse().map((q) => ({ x: q.x + dir * (low ? 12 : 2), y: q.y + depth }))], pig, { ...soft, opacity: a * (low ? 0.4 : 0.26), fade: { angle: Math.PI / 2, start: 0.3, amount: 0.9, ragged: 0.6 } });
+    yield* p.parts.glaze([...foot, ...foot.slice().reverse().map((q) => ({ x: q.x + dir * (low ? 12 : 2), y: q.y + depth }))], pig, { ...soft, opacity: a * (low ? 0.4 : 0.26), fade: { angle: Math.PI / 2, start: 0.3, amount: 0.9, ragged: 0.6 } });
   }
   // each column throws its shade along the krepis and down its steps
   for (const c of COLUMNS) {
     const reach = low ? Math.min(60, c.h * Math.abs(sh.dx) * 0.4) : 6;
-    p.glaze([{ x: c.x, y: STYLOBATE.y - 1 }, { x: c.x + COLUMN_W / 2, y: STYLOBATE.y - 1 }, { x: c.x + dir * reach + COLUMN_W / 2, y: STYLOBATE.y + 6 + reach * 0.15 }, { x: c.x + dir * reach - 2, y: STYLOBATE.y + 8 + reach * 0.15 }], pig, {
+    yield* p.parts.glaze([{ x: c.x, y: STYLOBATE.y - 1 }, { x: c.x + COLUMN_W / 2, y: STYLOBATE.y - 1 }, { x: c.x + dir * reach + COLUMN_W / 2, y: STYLOBATE.y + 6 + reach * 0.15 }, { x: c.x + dir * reach - 2, y: STYLOBATE.y + 8 + reach * 0.15 }], pig, {
       ...soft,
       spread: 0.25,
       opacity: a * (low ? 0.5 : 0.3),
       fade: { angle: dir > 0 ? 0 : Math.PI, start: 0.4, amount: 0.8, ragged: 0.5 },
     });
   }
-  paintTreeShadows(p, rng, sh, pig, low, dir);
+  yield* paintTreeShadows(p, rng, sh, pig, low, dir);
 }
 
 /** The olive and the leaning pine: long trunks and crown blots at a low sun, short pools at midday. */
-function paintTreeShadows(p: Painter, rng: Rng, sh: CastShadow, pig: string, low: boolean, dir: number): void {
+function* paintTreeShadows(p: Painter, rng: Rng, sh: CastShadow, pig: string, low: boolean, dir: number): PaintParts {
   const olive = OLIVE.base;
   const height = olive.y - OLIVE.crown.y;
   if (!low) {
-    p.glaze({ cx: olive.x + 20, cy: olive.y + 6, rx: OLIVE.rx * 0.7, ry: 14 }, pig, { rng, opacity: sh.alpha * 0.32, deform: 0.45, spread: 0.5 });
+    yield* p.parts.glaze({ cx: olive.x + 20, cy: olive.y + 6, rx: OLIVE.rx * 0.7, ry: 14 }, pig, { rng, opacity: sh.alpha * 0.32, deform: 0.45, spread: 0.5 });
   } else {
     // on the top terrace, between the promontory's foot and the first wall
     const reach = Math.min(260, height * Math.abs(sh.dx) * 0.55);
     const end = { x: olive.x + dir * reach, y: olive.y + 16 };
     p.stroke([olive, { x: (olive.x + end.x) / 2, y: olive.y + 10 }, end], { rng, pigment: pig, width: 18, opacity: sh.alpha * 0.7, dryness: 0.3, wetness: 0.6, wobble: 0.2, taper: [0, 0.4] });
-    p.wash({ cx: end.x + dir * 40, cy: end.y + 2, rx: OLIVE.rx * 0.6, ry: 16 }, pig, {
+    yield;
+    yield* p.parts.wash({ cx: end.x + dir * 40, cy: end.y + 2, rx: OLIVE.rx * 0.6, ry: 16 }, pig, {
       rng,
       opacity: sh.alpha * 0.5,
       deform: 0.6,
@@ -113,15 +128,16 @@ function paintTreeShadows(p: Painter, rng: Rng, sh: CastShadow, pig: string, low
   // the pine leans out over the beach: its shade falls on the shingle, right of its rock
   const pine = PINE.base;
   if (!low) {
-    p.glaze({ cx: pine.x + 40, cy: pine.y + 8, rx: 70, ry: 10 }, pig, { rng, opacity: sh.alpha * 0.3, deform: 0.4, spread: 0.5 });
+    yield* p.parts.glaze({ cx: pine.x + 40, cy: pine.y + 8, rx: 70, ry: 10 }, pig, { rng, opacity: sh.alpha * 0.3, deform: 0.4, spread: 0.5 });
     return;
   }
   const reach = Math.min(320, (pine.y - PINE.top.y) * Math.abs(sh.dx) * 0.4);
   const end = { x: pine.x + dir * reach, y: pine.y + 36 };
   p.stroke([pine, { x: (pine.x + end.x) / 2, y: pine.y + 20 }, end], { rng, pigment: pig, width: 10, opacity: sh.alpha * 0.55, dryness: 0.35, wetness: 0.6, wobble: 0.25, taper: [0, 0.5] });
+  yield;
   for (const pad of PINE_PADS.slice(0, 4)) {
     const t = (pine.y - pad.y) / (pine.y - PINE.top.y);
-    p.glaze({ cx: pine.x + dir * reach * t + (pad.x - PINE.top.x) * 0.4, cy: end.y + rng.range(-6, 6), rx: pad.rx * 0.6, ry: 7 }, pig, { rng, opacity: sh.alpha * 0.35, deform: 0.6, spread: 0.5 });
+    yield* p.parts.glaze({ cx: pine.x + dir * reach * t + (pad.x - PINE.top.x) * 0.4, cy: end.y + rng.range(-6, 6), rx: pad.rx * 0.6, ry: 7 }, pig, { rng, opacity: sh.alpha * 0.35, deform: 0.6, spread: 0.5 });
   }
 }
 

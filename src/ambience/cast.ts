@@ -11,7 +11,7 @@
  * paint cache before it is painted, and stored once painted (ADR 0236).
  */
 import { createRng, type Rng } from '../core/rng';
-import { PIGMENTS, createPainter, makeCanvas, mix, type AnyCanvas, type Painter, type Pt } from '../paint';
+import { PIGMENTS, createPainter, drain, makeCanvas, mix, type AnyCanvas, type PaintParts, type Painter, type Pt } from '../paint';
 import { pointInPolygon } from '../paint/geometry';
 import { WORLD_H, WORLD_W } from '../render/viewport';
 import type { SceneGeometry } from '../scene/geometry';
@@ -57,10 +57,18 @@ export interface LightArt {
 
 /** A scenery's own marks on the light plates (in its painter chunk, ADR 0341). */
 export interface LightPainters {
-  /** the scenery's own shadows, painted after the others (the engawa's) */
-  shadows?(p: Painter, rng: Rng, scene: SceneGeometry, shadow: CastShadow, pigment: string): void;
+  /** the scenery's own shadows, painted after the others (the engawa's); in parts when it returns them (ADR 0390) */
+  shadows?(p: Painter, rng: Rng, scene: SceneGeometry, shadow: CastShadow, pigment: string): PaintParts | void;
   /** the scenery's own lights on one phase's plate (the shoji's lamp light) */
   lights?(p: Painter, rng: Rng, scene: SceneGeometry, phase: DayPhase): void;
+}
+
+/** A detail plate being painted in parts (ADR 0390). */
+interface DetailJob {
+  phase: DayPhase;
+  key: string;
+  canvas: AnyCanvas;
+  parts: PaintParts;
 }
 
 /** The radius of the warm pool of light lifted round each of the scene's lights. */
@@ -78,8 +86,11 @@ export interface CastLight {
    * (`paintDetailStep`, from idle callbacks); until they are, `detail()` is null.
    */
   setDetail(visible: Rect | null, pixelScale: number): void;
-  /** paint one missing detail plate; true when there is more to do */
-  paintDetailStep(): boolean;
+  /**
+   * Paint a missing detail plate; true when there is more to do. With `budgetMs` it paints parts
+   * of it until that much time has passed and carries on at the next call (ADR 0390).
+   */
+  paintDetailStep(budgetMs?: number): boolean;
   /** the detail composite for the current light, when it is ready */
   detail(): { canvas: AnyCanvas; rect: Rect } | null;
   /** the phases a light's blend needs whose plate is not here yet */
@@ -137,13 +148,19 @@ const SHADOW = mix(PIGMENTS.shadow, PIGMENTS.ultramarine, 0.38);
 
 /** Paint one phase's plate (grade wash + shadows + reserved lights) into `p` (world transform set). */
 export function paintCastPlate(p: Painter, rng: Rng, phase: DayPhase, scene: SceneGeometry, art: LightArt): void {
+  drain(castPlateParts(p, rng, phase, scene, art));
+}
+
+/** `paintCastPlate` in parts: it pauses between marks and inside the long ones (ADR 0390). */
+export function* castPlateParts(p: Painter, rng: Rng, phase: DayPhase, scene: SceneGeometry, art: LightArt): PaintParts {
   const state = pinnedState(only(phase));
   const sky = art.sky ?? GARDEN_SKY_LAYOUT;
   const own = art.painters ? loaded(art.painters, 'light').light : {};
   const sh = castShadow(state, sky);
   const shadowPig = phase === 'sunset' ? mix(SHADOW, PIGMENTS.violet, 0.3) : phase === 'sunrise' ? mix(SHADOW, PIGMENTS.bellflower, 0.25) : SHADOW;
-  if (phase !== 'night') paintShadows(p, rng, scene, art, sh, shadowPig, own);
+  if (phase !== 'night') yield* paintShadows(p, rng, scene, art, sh, shadowPig, own);
   if (phase === 'sunrise' || phase === 'sunset') paintCrownLights(p, rng, art, phase, sunSide(sky)[phase]);
+  yield;
   own.lights?.(p, rng, scene, phase);
   // (never on the plate's top rows: tall phones stretch row 0 over the paper above the world)
   if (phase === 'night') for (const s of stars(30, 'stars', sky)) if (s.y > 14) reserveStar(p.ctx, s, 0.9);
@@ -168,20 +185,20 @@ export function rockShadow(r: { x: number; y: number; w: number; h: number }, sh
 }
 
 /** Cast shadows: a cool glaze from each thing's foot, away from the sun, fading toward its tip. */
-function paintShadows(p: Painter, rng: Rng, scene: SceneGeometry, art: LightArt, sh: CastShadow, pig: string, own: LightPainters): void {
+function* paintShadows(p: Painter, rng: Rng, scene: SceneGeometry, art: LightArt, sh: CastShadow, pig: string, own: LightPainters): PaintParts {
   const long = Math.abs(sh.dx) > 0.6;
   const onWater = (q: Pt) => pointInPolygon(q, scene.pond);
   // boulders
   for (const r of scene.rocks) {
     const { fade, ...shape } = rockShadow(r, sh);
     if (onWater({ x: shape.cx, y: shape.cy })) continue;
-    p.glaze(shape, pig, { rng, opacity: sh.alpha * 0.55, deform: 0.3, fade: fade === null ? undefined : { angle: fade, start: 0.35, amount: 0.9, ragged: 0.5 } });
+    yield* p.parts.glaze(shape, pig, { rng, opacity: sh.alpha * 0.55, deform: 0.3, fade: fade === null ? undefined : { angle: fade, start: 0.35, amount: 0.9, ragged: 0.5 } });
   }
   // shrubs
   for (const s of art.shrubs) {
     const reach = Math.min(200, s.r * 1.4 * Math.abs(sh.dx));
     const side = Math.sign(sh.dx) || 1;
-    p.glaze({ cx: s.x + side * (s.r * 0.3 + reach * 0.45), cy: s.y + 4 + sh.dy * s.r * 0.3, rx: s.r * 0.7 + reach * 0.5, ry: s.r * 0.2 }, pig, {
+    yield* p.parts.glaze({ cx: s.x + side * (s.r * 0.3 + reach * 0.45), cy: s.y + 4 + sh.dy * s.r * 0.3, rx: s.r * 0.7 + reach * 0.5, ry: s.r * 0.2 }, pig, {
       rng,
       opacity: sh.alpha * 0.45 * (1 - s.distance * 0.5),
       fade: long ? { angle: side > 0 ? 0 : Math.PI, start: 0.35, amount: 0.9 } : undefined,
@@ -205,6 +222,7 @@ function paintShadows(p: Painter, rng: Rng, scene: SceneGeometry, art: LightArt,
       wobble: 0.2,
       taper: [0, 0.7],
     });
+    yield;
     // the crown's shadow: one soft, dappled mass where the pads project onto the ground
     let x0 = Infinity;
     let x1 = -Infinity;
@@ -221,7 +239,7 @@ function paintShadows(p: Painter, rng: Rng, scene: SceneGeometry, art: LightArt,
     const cx = (x0 + x1) / 2;
     const cy = t.base.y + 6 + sh.dy * height * 0.18;
     if (x1 - x0 < 10 || onWater({ x: cx, y: cy })) continue;
-    p.wash({ cx, cy, rx: (x1 - x0) / 2, ry: rr * (long ? 0.24 : 0.3) }, pig, {
+    yield* p.parts.wash({ cx, cy, rx: (x1 - x0) / 2, ry: rr * (long ? 0.24 : 0.3) }, pig, {
       rng,
       opacity: sh.alpha * 0.3 * near,
       deform: 0.5,
@@ -235,7 +253,8 @@ function paintShadows(p: Painter, rng: Rng, scene: SceneGeometry, art: LightArt,
       fade: long ? { angle: dir > 0 ? 0 : Math.PI, start: 0.45, amount: 0.8, ragged: 0.7 } : undefined,
     });
   }
-  own.shadows?.(p, rng, scene, sh, pig);
+  const mine = own.shadows?.(p, rng, scene, sh, pig);
+  if (mine) yield* mine;
 }
 
 /** Paper reserved on the sun side of each crown: light caught by the leaves (`side` +1 = right). */
@@ -424,9 +443,8 @@ export function createCastLight(scene: SceneGeometry, art: LightArt, seed = 'cas
   /** whether a plate the blend needs is still being looked up */
   const waiting = (state: DaylightState) => phasesOf(state).some((p) => !plates.has(p) && store.pending(p));
 
-  /** a phase's plate repainted for the detail rect: the grade wash upscaled, the marks at full resolution */
-  const paintDetailPlate = (phase: DayPhase, d: { rect: Rect; scale: number; key: string }): AnyCanvas => {
-    const t0 = now();
+  /** a phase's plate repainted for the detail rect: the grade wash upscaled, then its marks at full resolution, in parts */
+  const startDetailPlate = (phase: DayPhase, d: { rect: Rect; scale: number; key: string }): DetailJob => {
     const grade = gradeOf(phase);
     const dw = Math.max(1, Math.ceil(d.rect.w * d.scale));
     const dh = Math.max(1, Math.ceil(d.rect.h * d.scale));
@@ -436,10 +454,10 @@ export function createCastLight(scene: SceneGeometry, art: LightArt, seed = 'cas
     cx.drawImage(grade as CanvasImageSource, d.rect.x * CAST_SCALE, d.rect.y * CAST_SCALE, d.rect.w * CAST_SCALE, d.rect.h * CAST_SCALE, 0, 0, dw, dh);
     const p = createPainter(c, { seed: `${seed}:${phase}` });
     p.ctx.setTransform(d.scale, 0, 0, d.scale, -d.rect.x * d.scale, -d.rect.y * d.scale);
-    paintCastPlate(p, createRng(`${seed}:${phase}`), phase, scene, art);
-    detailMs += now() - t0;
-    return c;
+    return { phase, key: d.key, canvas: c, parts: castPlateParts(p, createRng(`${seed}:${phase}`), phase, scene, art) };
   };
+  /** the detail plate under way: nothing else paints on its canvas between its parts */
+  let detailJob: DetailJob | null = null;
 
   /** blend plates by the phase weights, then lift the moving lights (world transform `t`) */
   const composeInto = (
@@ -589,6 +607,7 @@ export function createCastLight(scene: SceneGeometry, art: LightArt, seed = 'cas
         want = null;
         detailComp = null;
         detailPlates.clear();
+        detailJob = null;
         return;
       }
       const m = 30;
@@ -606,16 +625,27 @@ export function createCastLight(scene: SceneGeometry, art: LightArt, seed = 'cas
       want = { rect, scale, key: k };
       for (const [p, d] of detailPlates) if (d.key !== k) detailPlates.delete(p);
     },
-    paintDetailStep() {
+    paintDetailStep(budgetMs = Infinity) {
       if (!want || !lastState) return false;
       const missing = phasesOf(lastState).filter((p) => detailPlates.get(p)?.key !== want!.key);
-      const next = missing[0];
+      if (detailJob && (detailJob.key !== want.key || !missing.includes(detailJob.phase))) detailJob = null;
+      const next = detailJob?.phase ?? missing[0];
       if (!next) return false;
       if (!ready()) {
         void fetchPainters();
         return true;
       }
-      detailPlates.set(next, { key: want.key, canvas: paintDetailPlate(next, want) });
+      const t0 = now();
+      const job = (detailJob ??= startDetailPlate(next, want));
+      while (!job.parts.next().done) {
+        if (now() - t0 >= budgetMs) {
+          detailMs += now() - t0;
+          return true;
+        }
+      }
+      detailMs += now() - t0;
+      detailJob = null;
+      detailPlates.set(next, { key: job.key, canvas: job.canvas });
       return missing.length > 1;
     },
     detail() {

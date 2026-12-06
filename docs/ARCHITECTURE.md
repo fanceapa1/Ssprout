@@ -129,7 +129,7 @@ that keep resolution-dependent caches watch `detailVersion` and repaint for the 
 | 3 | `entities` | depth-sorted (by base y): foreground rocks/tufts from scene (+ rim light), plants (cast shadow, plant, rim light — ADR 0146), ground fauna (birds on rocks, frog, heron) | per frame (sprites cached) |
 | 4 | `air` | bees, butterflies, dragonflies, flying birds, swallows, falling leaves, the watering can | per frame |
 | 5 | `ambience` | the sun's lifted glaze and leaf glints, rain strokes, mist, light motes | per frame |
-| 6 | `lighting` | the daylight light plate: the blended phase plates (grade wash, shadows, crown lights, lamp light) with the moving lights lifted out, a night desaturation glaze (ADRs 0082, 0147); zoomed in, a detail plate with the marks repainted for the view (ADR 0163); the `?dev&slots` overlay | composite rebuilt when the light moves; one blit per frame |
+| 6 | `lighting` | the daylight light plate: the blended phase plates (grade wash, shadows, crown lights, lamp light) with the moving lights lifted out, a night desaturation glaze (ADRs 0082, 0147); zoomed in, a detail plate with the marks repainted for the view (ADR 0163), in parts of 8 ms per idle callback (ADR 0390); the `?dev&slots` overlay | composite rebuilt when the light moves; one blit per frame |
 | 7 | `lights` | living lights left as paper over the night (the fireflies' `Creature.drawLights`); nothing large, no glow fills | per frame |
 | 8 | `paper` | static washi grain + vignette over everything (multiply); **screen-fixed**, it does not follow the camera | once per resize |
 
@@ -372,7 +372,7 @@ interface GardenPainters {                    // a scenery's painters.ts, the ch
   steps(art, only?): PaintStep[];             // the landscape's paint steps, back to front
   rock?(rock, seed, scale, quality): Generator<void, Sprite>; tuft?(tuft, i, seed, scale, quality): Sprite;
   sky: { paint(p, rng, phase); paintWater(p, rng, phase, box) };
-  light: { shadows?(p, rng, scene, shadow, pigment); lights?(p, rng, scene, phase) };
+  light: { shadows?(p, rng, scene, shadow, pigment): PaintParts | void; lights?(p, rng, scene, phase) };  // shadows in parts: ADR 0390
 }
 ```
 **Lazy painters (ADR 0341).** Everything that only paints sits in the scenery's `painters.ts`, a
