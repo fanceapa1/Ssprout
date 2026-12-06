@@ -16,8 +16,6 @@ const CHALK = '#f2f1e4';
 const OLIVE = '#8c8150';
 const DEEP = '#5c5a38';
 const BROWN = '#806a3c';
-const SHEEN = '#8fcfc4';
-const LILAC = '#c3b2d2';
 const SAND = '#e6d6b0';
 const SEA = '#19a5ad';
 const GLINT = '#effaf6';
@@ -37,6 +35,10 @@ interface Band {
   /** the share of the span it crosses: bands break off short of the frond's edges */
   from: number;
   to: number;
+  /** the share of the gap to the next band that this zone fills */
+  share: number;
+  /** wobble phase of its edges */
+  ph: number;
 }
 
 interface Fan {
@@ -113,6 +115,8 @@ export function planPeacocksTail(rng: Rng): PeacocksTailPlan {
         w: (chalk ? r.range(0.45, 1.05) : b % 4 === 3 ? r.range(1.3, 1.8) : r.range(0.22, 0.5)) * Math.max(0.7, radius / 24),
         from: broken ? r.range(0.02, 0.3) : r.range(0, 0.06),
         to: broken ? r.range(0.7, 0.98) : r.range(0.94, 1),
+        share: r.range(0.45, 0.8),
+        ph: r.range(0, 6.28),
       });
     }
     return {
@@ -127,7 +131,7 @@ export function planPeacocksTail(rng: Rng): PeacocksTailPlan {
       radius,
       window: t.window,
       bands,
-      ribs: Array.from({ length: r.int(5, 8) }, () => r.range(-0.48, 0.48)),
+      ribs: Array.from({ length: r.int(13, 18) }, () => r.range(-0.48, 0.48)),
       phase: [r.range(0, 6.28), r.range(0, 6.28)],
       chalk: r.range(0.3, 0.85),
       ear: r.range(0.2, 0.42) * (r.chance(0.5) ? 1 : -1),
@@ -158,6 +162,7 @@ export interface FanPose {
   throat: Pt[];
   shade: Pt[];
   rings: { pts: Pt[]; w: number; chalk: boolean; k: number }[];
+  zones: { poly: Pt[]; chalk: boolean; k: number; a: number }[];
   ribs: Pt[][];
   seed: number;
   chalk: number;
@@ -213,6 +218,12 @@ export function posePeacocksTail(plan: PeacocksTailPlan, g: number): PeacocksTai
     const rimAt = (r: number) => phis.map((phi) => fanPoint(f, phi, r * ruffle(phi)));
     const apex = fanPoint(f, 0, 0);
     const rim = rimAt(R);
+    const side = (i: number): Pt[] =>
+      Array.from({ length: 7 }, (_, j) => {
+        const u = j / 6;
+        const phi = phis[i]! * (1 + 0.13 * Math.sin(Math.PI * u));
+        return fanPoint(f, phi, R * u * ruffle(phis[i]!) * (1 + 0.04 * Math.sin(u * 11 + f.phase[0])));
+      });
     const sector = (r: number, from = 0, to = M): Pt[] => [apex, ...rimAt(r).slice(from, to + 1)];
     const rings = f.bands
       .map((b) => {
@@ -223,7 +234,18 @@ export function posePeacocksTail(plan: PeacocksTailPlan, g: number): PeacocksTai
         return { pts, w: b.w * rk, chalk: b.chalk, k: rk };
       })
       .filter((b) => visible(b.k));
-    const ribs = f.ribs.map((u) => [0.2, 0.45, 0.7, 0.92].map((s) => fanPoint(f, u * span, R * s * ruffle(u * span))));
+    const zones = f.bands
+      .map((b, bi) => {
+        const rk = smooth((k - b.f * 0.96) / 0.1);
+        const next = f.bands[bi + 1]?.f ?? 1;
+        const r0 = f.radius * b.f;
+        const r1 = r0 + (next - b.f) * f.radius * b.share * rk;
+        const idx = Array.from({ length: Math.max(0, 1 + Math.round(b.to * (M - 2)) - (1 + Math.round(b.from * (M - 2))) + 1) }, (_, j) => 1 + Math.round(b.from * (M - 2)) + j);
+        const at = (r: number, ph: number) => idx.map((i) => fanPoint(f, phis[i]! * 0.97, r * (1 + (ruffle(phis[i]!) - 1) * b.f) * (1 + 0.025 * Math.sin(phis[i]! * 9 + b.ph + ph))));
+        return { poly: [...at(r1, 0), ...at(r0, 1).reverse()], chalk: b.chalk, k: rk, a: 0.4 + 0.4 * b.share };
+      })
+      .filter((z) => visible(z.k) && z.poly.length > 6);
+    const ribs = f.ribs.map((u) => [0.16, 0.4, 0.66, 0.9].map((s) => fanPoint(f, u * span, R * s * ruffle(u * span))));
     const all = [...rim, apex];
     const x0 = Math.min(...all.map((q) => q.x));
     const x1 = Math.max(...all.map((q) => q.x));
@@ -239,10 +261,11 @@ export function posePeacocksTail(plan: PeacocksTailPlan, g: number): PeacocksTai
       rim,
       rimIn: rimAt(R * 0.94),
       rimOut: rimAt(R * 1.02),
-      body: [apex, ...rim],
+      body: [...side(0), ...rim, ...side(M).reverse()],
       throat: sector(R * 0.36),
       shade: sector(R * 0.96, Math.round(M * 0.62), M),
       rings,
+      zones,
       ribs: k > 0.3 ? ribs : [],
       seed: hash(f.id),
       chalk: f.chalk,
@@ -289,87 +312,110 @@ function drawStone(p: Painter, pose: PeacocksTailPose, area: Area, near: number)
   const s = pose.stone;
   if (!s) return;
   const L = p.layer(area);
-  // from afar the stone is only a darker patch of the bottom
   const st = lerp(0.45, 1, near);
   const sr = s.seed % 100;
-  const cool = mix(PIGMENTS.shadow, SEA, 0.6);
-  // the hollow the stone sits in, a shade deeper than the water round it
-  L.fill(blob(s.x + 1, s.y - s.ry * 0.2, s.rx * 1.3 * s.k, s.ry * 2.2 * s.k, sr + 4, 0.18), mix(SEA, PIGMENTS.shadow, 0.25), 0.16 * s.k);
-  L.fill(blob(s.x + 4, s.y + s.ry * 0.7, s.rx * 1.3 * s.k, s.ry * 0.85 * s.k, sr), cool, 0.16 * s.k);
-  L.fill(blob(s.x, s.y, s.rx * s.k, s.ry * 1.1 * s.k, sr + 1), underWater(mix(PIGMENTS.stone, '#8f7a5e', 0.4), 0, 0.42), 0.42 * s.k * st);
-  L.fill(blob(s.x - s.rx * 0.2, s.y - s.ry * 0.3, s.rx * 0.6 * s.k, s.ry * 0.55 * s.k, sr + 2), underWater(mix(PIGMENTS.stone, '#c4b494', 0.5), 0, 0.4), 0.3 * s.k * st);
-  for (const f of pose.fans) {
-    const w = (f.bounds.x1 - f.bounds.x0) * 0.42;
-    L.fill(blob(f.apex.x + w * 0.35 + 2, f.apex.y + 2.2, w, 2.6 * f.k, f.seed % 50, 0.2), cool, 0.2 * f.k);
-  }
+  const cool = mix(PIGMENTS.shadow, SEA, 0.22);
+  L.fill(blob(s.x + 1, s.y - s.ry * 0.2, s.rx * 1.25 * s.k, s.ry * 2.1 * s.k, sr + 4, 0.2), mix(SEA, PIGMENTS.shadow, 0.5), 0.09 * s.k);
+  L.fill(blob(s.x + 4, s.y + s.ry * 0.7, s.rx * 1.2 * s.k, s.ry * 0.8 * s.k, sr), cool, 0.12 * s.k);
+  L.fill(blob(s.x, s.y, s.rx * s.k, s.ry * 1.1 * s.k, sr + 1), underWater(mix(PIGMENTS.stone, '#8f7a5e', 0.4), 0, 0.3), 0.4 * s.k * st);
+  L.fill(blob(s.x - s.rx * 0.2, s.y - s.ry * 0.3, s.rx * 0.6 * s.k, s.ry * 0.55 * s.k, sr + 2), underWater(mix(PIGMENTS.stone, '#c4b494', 0.5), 0, 0.3), 0.3 * s.k * st);
   L.lift(blob(s.x - s.rx * 0.35, s.y - s.ry * 0.6, s.rx * 0.25 * s.k, s.ry * 0.2 * s.k, sr), 0.25);
-  L.dry({ opacity: 0.8, edge: 0.08, edgeWidth: 1.2, sharpness: 0.15, centreLift: 0.1, granulation: 0.5, flow: 0.45, flowScale: 8 });
+  L.dry({ opacity: 0.8, edge: 0.06, edgeWidth: 1.6, sharpness: 0.1, centreLift: 0.1, granulation: 0.5, flow: 0.5, flowScale: 8 });
 }
 
 const pad = (b: FanPose['bounds'], m: number): Area => ({ x: b.x0 - m, y: b.y0 - m, w: b.x1 - b.x0 + 2 * m, h: b.y1 - b.y0 + 2 * m });
 
-/**
- * One frond: a thin, pale wash the water shows through, its throat in shadow, the chalk bands
- * and the rolled rim, the sea's tint rising over its lower part; then the dry hairlines.
- */
-function drawFan(p: Painter, f: FanPose, near: number) {
-  const area = pad(f.bounds, 4);
-  const A = p.layer(area);
-  const tone = mix(mix(BUFF, OLIVE, 0.08), CHALK, 0.15 + 0.35 * f.chalk);
-  // from afar the bands and hairlines melt into one pale frond (they read as crinkled discs)
-  const band = lerp(0.3, 1, near);
-  A.fill(f.body, underWater(tone, f.lift, 0.22), lerp(0.36, 0.28, near));
-  for (const b of f.rings) {
-    if (!b.chalk) continue;
-    const poly = ribbon(b.pts, (t) => b.w * Math.sin(Math.PI * Math.min(1, 0.15 + t * 0.85)) ** 0.4);
-    if (poly) A.fill(poly, underWater(CHALK, f.lift, 0.12), 0.56 * b.k * lerp(0.55, 1, near));
-  }
-  const roll = ribbon(f.rim, (t) => 0.8 * smooth(f.k * 2) * (0.35 + 0.65 * Math.abs(Math.sin(t * 9 + f.seed))));
-  if (roll) A.fill(roll, underWater(CHALK, f.lift, 0.1), 0.32 * band);
-  // the water over the frond: its foot fades into the water's own colour, the rolled rim stays clear
+const SHADE = '#3f4a3a';
+
+/** Sunlight from above on a frond: chalk at the top, the olive deepening toward the foot. */
+function sunAndShade(A: ReturnType<Painter['layer']>, f: FanPose, near: number) {
   const { y0, y1 } = f.bounds;
-  const n = 6;
+  const c = A.ctx;
+  const g = c.createLinearGradient(0, y0, 0, y1);
+  if (!g) return;
+  g.addColorStop(0, rgba(CHALK, 0.34));
+  g.addColorStop(0.45, rgba(CHALK, 0));
+  g.addColorStop(0.7, rgba(DEEP, 0));
+  g.addColorStop(1, rgba(DEEP, 0.2 * lerp(0.4, 1, near)));
+  c.save();
+  c.beginPath();
+  f.body.forEach((q, i) => (i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)));
+  c.closePath();
+  c.fillStyle = g;
+  c.fill();
+  c.restore();
+}
+
+function rgba(hex: string, a: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
+
+/**
+ * One frond: a thin olive-brown wash the water shows through, chalk and olive zones laid over it
+ * ring by ring, the throat in shadow, a rolled lit rim, the sea's tint over the foot; then the fine
+ * radial lines. A soft shade first, on whatever stands behind it.
+ */
+function drawFan(p: Painter, f: FanPose, near: number, behind: readonly FanPose[]) {
+  const area = pad(f.bounds, 5);
+  const S = p.layer(pad(f.bounds, 8));
+  S.ctx.save();
+  S.ctx.beginPath();
+  for (const o of behind) o.body.forEach((q, i) => (i ? S.ctx.lineTo(q.x, q.y) : S.ctx.moveTo(q.x, q.y)));
+  S.ctx.clip();
+  S.fill(f.body.map((q) => ({ x: q.x + 2.2, y: q.y + 2.6 })), SHADE, 0.22 * f.k * lerp(0.5, 1, near));
+  S.ctx.restore();
+  S.lift(f.body, 1);
+  S.dry({ opacity: 0.8, edge: 0, edgeWidth: 3, sharpness: 0.05, centreLift: 0, granulation: 0.1, flow: 0.4, flowScale: 6, darken: 0 });
+
+  const A = p.layer(area);
+  const farTone = mix(mix(BUFF, CHALK, 0.4), OLIVE, 0.06);
+  const nearTone = mix(mix(OLIVE, BROWN, 0.35), BUFF, 0.18 + 0.2 * (1 - f.chalk));
+  const tone = mix(farTone, nearTone, near);
+  const band = lerp(0.3, 1, near);
+  A.fill(f.body, underWater(tone, f.lift, 0.2), lerp(0.4, 0.5, near));
+  A.fill(f.throat, underWater(mix(BROWN, DEEP, 0.3), f.lift, 0.2), 0.3 * band);
+  for (const z of f.zones) {
+    if (z.chalk) A.fill(z.poly, underWater(CHALK, f.lift, 0.1), z.a * 0.9 * z.k * lerp(0.7, 1, near));
+    else A.fill(z.poly, underWater(mix(BROWN, OLIVE, 0.4), f.lift, 0.16), 0.3 * z.k * band);
+  }
+  sunAndShade(A, f, near);
+  const roll = ribbon(f.rim, (t) => 0.65 * smooth(f.k * 2) * (0.4 + 0.6 * Math.abs(Math.sin(t * 7 + f.seed))));
+  if (roll) A.fill(roll, underWater(CHALK, f.lift, 0.08), 0.5 * band);
+  const edge = ribbon(f.rimIn, () => 1.1 * smooth(f.k * 2));
+  if (edge) A.lift(edge, 0.22 * band);
+  const { y0, y1 } = f.bounds;
+  const n = 8;
   for (let i = 0; i < n; i++) {
     const ya = lerp(y1 + 1, y0, (i + 1) / n);
     const yb = lerp(y1 + 1, y0, i / n);
-    A.lift([{ x: f.bounds.x0 - 2, y: ya }, { x: f.bounds.x1 + 2, y: ya }, { x: f.bounds.x1 + 2, y: yb }, { x: f.bounds.x0 - 2, y: yb }], 0.42 * (1 - i / n) ** 1.3);
+    A.lift([{ x: f.bounds.x0 - 2, y: ya }, { x: f.bounds.x1 + 2, y: ya }, { x: f.bounds.x1 + 2, y: yb }, { x: f.bounds.x0 - 2, y: yb }], 0.3 * (1 - i / n) ** 1.4);
   }
-  // from afar the water's own colour over the whole frond, inside it, so it sits under the surface
   if (near < 0.95) A.fill(f.body, mix(SEA, PIGMENTS.stone, 0.2), 0.3 * (1 - near));
-  A.dry({ opacity: 0.9, edge: 0.1, edgeWidth: 0.5, sharpness: 0.1, centreLift: 0.05, granulation: 0.3, flow: 0.45, flowScale: 6, darken: 0.06, blend: 'source-over' });
+  A.dry({ opacity: 0.9, edge: 0.14, edgeWidth: 0.6, sharpness: 0.12, centreLift: 0.05, granulation: 0.35, flow: 0.5, flowScale: 5, darken: 0.1, blend: 'source-over' });
 
   const B = p.layer(area);
-  B.fill(f.throat, underWater(mix(BROWN, DEEP, 0.3), f.lift, 0.2), 0.26 * band);
-  B.fill(f.shade, underWater(mix(OLIVE, PIGMENTS.shadow, 0.3), f.lift, 0.2), 0.14 * band);
   let any = false;
-  for (const b of f.rings) {
-    if (b.chalk) continue;
-    // most are hairlines; every other one is a broad olive-brown zone that still shows from afar
-    const zone = b.w > 1;
-    const poly = ribbon(b.pts, (t) => b.w * (zone ? 0.55 : 0.4) * Math.sin(Math.PI * t) ** 0.5);
+  for (const r of f.ribs) {
+    const poly = ribbon(r, (t) => 0.2 * (1 - 0.5 * t));
     if (poly) {
-      B.fill(poly, underWater(zone ? mix(BROWN, BUFF, 0.25) : mix(BROWN, DEEP, 0.2), f.lift, 0.12), (zone ? 0.32 : 0.55) * b.k * band);
+      B.fill(poly, underWater(OLIVE, f.lift, 0.2), 0.22 * band);
       any = true;
     }
   }
-  for (const r of f.ribs) {
-    const poly = ribbon(r, (t) => 0.26 * (1 - 0.5 * t));
-    if (poly) B.fill(poly, underWater(OLIVE, f.lift, 0.2), 0.1);
+  for (const b of f.rings) {
+    if (b.chalk || b.k < 0.9 || b.w > 1) continue;
+    const poly = ribbon(b.pts, () => 0.16 + b.w * 0.12);
+    if (poly) B.fill(poly, underWater(mix(BROWN, DEEP, 0.2), f.lift, 0.12), 0.2 * b.k * band);
+    any = true;
   }
   const inside = ribbon(f.rimIn, (t) => 0.4 * smooth(f.k * 2) * (0.6 + 0.4 * Math.sin(t * 23 + f.seed)));
-  if (inside) B.fill(inside, underWater(BROWN, f.lift), 0.22 * band);
+  if (inside) B.fill(inside, underWater(BROWN, f.lift), 0.16 * band);
   if (!any && !inside) {
     B.discard();
     return;
   }
-  if (near > 0.05) {
-    for (const b of f.rings) {
-      if (b.chalk || b.k < 0.9 || b.w > 1) continue;
-      const poly = ribbon(b.pts, () => b.w * 0.3);
-      if (poly) B.fill(poly.map((q) => ({ x: q.x, y: q.y - 0.5 })), mix(b.w > 0.4 ? SHEEN : LILAC, SEA, 0.25), 0.22 * near);
-    }
-  }
-  B.dry({ opacity: 0.8, edge: 0.2, edgeWidth: 0.35, sharpness: 0.45, centreLift: 0.04, granulation: 0.2, flow: 0.25, flowScale: 5, dry: 0.2, darken: 0.12 });
+  B.dry({ opacity: 0.8, edge: 0.15, edgeWidth: 0.35, sharpness: 0.4, centreLift: 0.04, granulation: 0.2, flow: 0.25, flowScale: 5, dry: 0.25, darken: 0.1 });
 }
 
 /** The short stalks, the holdfast and a few sand grains round the stone. */
@@ -447,7 +493,7 @@ const peacocksTail: SpeciesDef = {
       const area = { x: -BOX.w * BOX.ax, y: -BOX.h * BOX.ay, w: BOX.w, h: BOX.h };
       drawStone(p, pose, area, near);
       drawBase(p, plan, pose, area, near);
-      for (const f of pose.fans) drawFan(p, f, near);
+      pose.fans.forEach((f, i) => drawFan(p, f, near, pose.fans.slice(0, i)));
       drawSurface(p, plan, pose, area);
     } finally {
       end();

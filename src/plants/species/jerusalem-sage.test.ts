@@ -71,20 +71,54 @@ describe('Jerusalem sage', () => {
       const pose = poseJerusalemSage(build(seed), 1);
       expect(pose.stems.length, `seed ${seed}`).toBeGreaterThanOrEqual(4);
       expect(pose.leaves.length, `seed ${seed}`).toBeGreaterThan(120);
-      expect(pose.whorls.every((w) => w.open === 1), `seed ${seed}: all open`).toBe(true);
       const moundTop = Math.min(...pose.leaves.flatMap((l) => l.geom.outline.map((q) => q.y)));
       pose.stems.forEach((s, si) => {
         const tiers = pose.whorls.filter((w) => w.id.startsWith(`whorl-${si}-`));
         expect(tiers.length, `seed ${seed} stem ${si}`).toBeGreaterThanOrEqual(2);
+        expect(tiers.some((w) => w.open >= 0.5 && w.over === 0), `seed ${seed} stem ${si}: one whorl is in flower`).toBe(true);
         expect(tiers.length).toBeLessThanOrEqual(3);
-        for (let k = 1; k < tiers.length; k++) expect(tiers[k]!.at.y - tiers[k - 1]!.at.y, `seed ${seed}: stacked`).toBeGreaterThan(12);
+        for (let k = 1; k < tiers.length; k++) expect(tiers[k]!.at.y - tiers[k - 1]!.at.y, `seed ${seed}: stacked`).toBeGreaterThan(10);
         const a = s.pts[0]!;
         const b = s.pts.at(-1)!;
-        expect(Math.abs(b.x - a.x) / (a.y - b.y), `seed ${seed}: upright`).toBeLessThan(0.35);
+        expect(Math.abs(b.x - a.x) / (a.y - b.y), `seed ${seed}: upright`).toBeLessThan(0.6);
       });
       const lowest = Math.max(...pose.whorls.map((w) => w.at.y + w.R * 0.5));
       expect(lowest, `seed ${seed}: whorls stand over the mound`).toBeLessThan(moundTop + 12);
     }
+  });
+
+  it('gives every stem a lean and a curve of its own, uneven heights and whorls that differ', () => {
+    const leans: number[] = [];
+    const bows: number[] = [];
+    const spreads: number[] = [];
+    let bud = 0;
+    let over = 0;
+    let n = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const pose = poseJerusalemSage(build(seed), 1);
+      const tops = pose.stems.map((s) => s.pts.at(-1)!.y);
+      spreads.push(Math.max(...tops) - Math.min(...tops));
+      for (const s of pose.stems) {
+        const a = s.pts[0]!;
+        const m = s.pts[Math.floor(s.pts.length / 2)]!;
+        const b = s.pts.at(-1)!;
+        leans.push(Math.atan2(b.x - a.x, a.y - b.y));
+        const bow = (m.x - a.x) * (b.y - a.y) - (m.y - a.y) * (b.x - a.x);
+        bows.push(Math.abs(bow) / Math.hypot(b.x - a.x, b.y - a.y));
+      }
+      for (const w of pose.whorls) {
+        n++;
+        if (w.open < 0.15) bud++;
+        if (w.over > 0.3) over++;
+      }
+      expect(new Set(pose.whorls.map((w) => w.R.toFixed(1))).size, `seed ${seed}: whorl sizes`).toBeGreaterThan(pose.whorls.length * 0.7);
+    }
+    expect(Math.min(...spreads), 'every plant has uneven heights').toBeGreaterThan(3);
+    expect(spreads.reduce((a, b) => a + b, 0) / spreads.length).toBeGreaterThan(15);
+    expect(Math.max(...leans) - Math.min(...leans)).toBeGreaterThan(0.4);
+    expect(bows.reduce((a, b) => a + b, 0) / bows.length, 'stems curve').toBeGreaterThan(0.8);
+    expect(bud / n).toBeGreaterThan(0.05);
+    expect(over / n).toBeGreaterThan(0.05);
   });
 
   it('grows a grey leafy tuft, then a mound with green budding stems, then the yellow tiers', () => {

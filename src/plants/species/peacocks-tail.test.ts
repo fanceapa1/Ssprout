@@ -77,6 +77,17 @@ describe("peacock's tail", () => {
     }
   });
 
+  it('lays chalk and olive zones ring by ring on every full-grown fan, inside the frond', () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      for (const f of posePeacocksTail(plan(seed), 1).fans) {
+        expect(f.zones.length, `seed ${seed} ${f.id}`).toBeGreaterThanOrEqual(7);
+        expect(f.zones.some((z) => z.chalk) && f.zones.some((z) => !z.chalk)).toBe(true);
+        const xs = f.rim.map((q) => q.x);
+        for (const z of f.zones) for (const q of z.poly) expect(q.x).toBeGreaterThan(Math.min(...xs) - 3);
+      }
+    }
+  });
+
   it('grows one small fan on a stone, then a few fans, then the full cluster', () => {
     const p = plan(2);
     const n = (g: number) => posePeacocksTail(p, g).fans.length;

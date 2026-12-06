@@ -52,6 +52,12 @@ interface WhorlPlan {
   t: number;
   R: number;
   opens: number;
+  /** how far it ever opens, and how unevenly its flowers follow (more lag, fewer open at once) */
+  cap: number;
+  lagK: number;
+  flat: number;
+  /** how far gone over it is at full growth: 0 in bloom, up to 1 faded and half fallen */
+  overK: number;
   flowers: WhorlFlower[];
   seed: number;
 }
@@ -62,6 +68,7 @@ interface StemPlanJ {
   width: number;
   whorls: WhorlPlan[];
   bracts: { len: number; wid: number; tone: number; seed: number }[];
+  nodes: { t: number; len: number; wid: number; tone: number; seed: number }[];
   seed: number;
 }
 
@@ -146,29 +153,37 @@ export function buildJerusalemSage(rng: Rng): JerusalemSage {
     const central = 1 - Math.abs(u);
     const bx = foot + DOME.cx + u * DOME.rx * 0.55;
     const by = surface(u * DOME.rx * 0.55) + 12;
-    const lean = u * 0.16 + rng.gaussian(0, 0.07);
-    const top = -(rng.range(80, 112) + central * 4);
-    const length = (by - top) / Math.cos(lean);
-    const gap = rng.range(15, 18);
-    const nWhorl = top + 2 * gap < -64 && !rng.chance(0.2) ? 3 : 2;
+    let lean = Math.max(-0.32, Math.min(0.32, u * 0.18 + rng.gaussian(0, 0.1)));
+    let curve = rng.range(-0.65, 0.65);
+    const top = -(rng.range(72, 118) + central * 4);
+    const length = ((by - top) / Math.cos(lean)) * (1 + Math.abs(curve) * 0.12);
+    const nWhorl = top < -84 && !rng.chance(0.25) ? 3 : 2;
     const w0 = 0.46 + (stemOrder[i]! / nStem) * 0.1;
+    const special = rng.chance(0.5) ? (rng.chance(0.5) ? 'bud' : 'over') : 'none';
     const whorls: WhorlPlan[] = [];
+    let at = 0;
     for (let k = 0; k < nWhorl; k++) {
       const fromTop = k;
-      const t = 1 - (fromTop * gap) / length;
-      const R = fromTop === 0 ? rng.range(5.6, 6.4) : rng.range(7.2, 8.4);
+      if (k > 0) at += rng.range(13.5, 19.5);
+      const t = 1 - at / length;
+      const R = fromTop === 0 ? rng.range(4.6, 7.4) : rng.range(6, 9.2);
       const fromBottom = nWhorl - 1 - k;
+      const state = special === 'bud' && k === 0 ? 'bud' : special === 'over' && fromBottom === 0 ? 'over' : 'bloom';
       const opens = 0.64 + fromBottom * 0.075 + (stemOrder[i]! / nStem) * 0.04 + rng.range(0, 0.015);
-      const nf = fromTop === 0 ? rng.int(10, 12) : rng.int(14, 17);
+      const nf = Math.max(6, Math.min(17, Math.round(R * 1.55 + rng.gaussian(0, 1.3))));
       const rot = rng.range(0, TAU_);
       whorls.push({
         t,
         R,
         opens,
+        cap: state === 'bud' ? rng.range(0, 0.1) : rng.chance(0.4) ? 1 : rng.range(0.55, 0.95),
+        lagK: rng.range(1, 3),
+        flat: rng.range(0.58, 0.82),
+        overK: state === 'over' ? rng.range(0.6, 1) : 0,
         flowers: Array.from({ length: nf }, (_, j) => ({
-          phi: rot + (j / nf) * TAU_ + rng.range(-0.15, 0.15),
-          len: rng.range(0.85, 1),
-          arch: rng.range(0.6, 1),
+          phi: rot + (j / nf) * TAU_ + rng.range(-0.3, 0.3),
+          len: rng.range(0.7, 1),
+          arch: rng.range(0.5, 1),
           tone: rng.next(),
           lag: rng.range(0, 0.3),
           seed: seedOf(rng),
@@ -176,12 +191,21 @@ export function buildJerusalemSage(rng: Rng): JerusalemSage {
         seed: seedOf(rng),
       });
     }
+    const lowest = whorls[whorls.length - 1]!.t;
+    const tipBias = rng.range(0.1, 0.8);
+    let stem = makeStem(rng, { base: { x: bx, y: by }, length, angle: UP + lean, bend: curve, segments: 9, tipBias, wobble: 0.035 });
+    if (Math.abs(stemPoints(stem, 1).at(-1)!.x - foot) > 40) {
+      lean *= 0.4;
+      curve *= -0.5;
+      stem = makeStem(rng, { base: { x: bx, y: by }, length, angle: UP + lean, bend: curve, segments: 9, tipBias, wobble: 0.035 });
+    }
     stems.push({
-      stem: makeStem(rng, { base: { x: bx, y: by }, length, angle: UP + lean, bend: -lean * 0.25, segments: 5, tipBias: 0.3, wobble: 0.03 }),
+      stem,
       window: [w0, w0 + 0.22],
-      width: rng.range(1.3, 1.6),
+      width: rng.range(1.2, 1.9),
       whorls,
-      bracts: whorls.map(() => ({ len: rng.range(6.5, 8.5), wid: rng.range(3.6, 4.4), tone: rng.next(), seed: seedOf(rng) })),
+      bracts: whorls.map(() => ({ len: rng.range(6, 9), wid: rng.range(3.4, 4.6), tone: rng.next(), seed: seedOf(rng) })),
+      nodes: [0.3, 0.62].map((f) => ({ t: lerp(0.2, lowest - 0.08, f) + rng.range(-0.03, 0.03), len: rng.range(5, 8), wid: rng.range(2.8, 3.8), tone: rng.next(), seed: seedOf(rng) })),
       seed: seedOf(rng),
     });
   }
@@ -244,13 +268,33 @@ export function poseJerusalemSage(plant: JerusalemSage, g: number): JerusalemSag
     if (k < 0.012) return;
     const pts = stemPoints(s.stem, lerp(0.05, 1, smooth(k)), lerp(0.5, 1, smooth(k)));
     pose.stems.push({ id: `stem-${si}`, pts, width: s.width * (0.5 + 0.5 * smooth(k)), pigment: STEM, deep: STEM_DEEP, seed: s.seed });
+    s.nodes.forEach((n, ni) => {
+      const grow = smooth(ramp(g, s.window[0] + 0.02 + (1 - n.t) * 0.06, s.window[1] + 0.02));
+      if (grow < 0.02) return;
+      const nAt = pointAt(pts, n.t);
+      for (const side of [-1, 1] as const) {
+        const angle = nAt.angle + side * 1.3;
+        const len = n.len * grow;
+        pose.bracts.push({
+          id: `node-${si}-${ni}${side > 0 ? 'r' : 'l'}`,
+          geom: leafGeometry({ x: nAt.x, y: nAt.y }, angle, len, n.wid * grow, 0.06, n.seed, shadowSide(angle)),
+          pigment: mix(LEAF, LEAF_WARM, n.tone * 0.6),
+          deep: LEAF_DEEP,
+          shade: 1,
+          seed: n.seed + side,
+          alpha: grow,
+          len,
+        });
+      }
+    });
     s.whorls.forEach((w, wi) => {
       const appear = smooth(ramp(g, s.window[0] + 0.04 + (1 - w.t) * 0.05, s.window[1] + 0.02));
       if (appear < 0.02) return;
       const at = pointAt(pts, w.t);
-      const open = ramp(g, w.opens, w.opens + 0.14);
-      const R = w.R * lerp(0.3, 1, appear);
-      pose.whorls.push({ id: `whorl-${si}-${wi}`, at: { x: at.x, y: at.y }, R, open, alpha: smooth(appear * 2), flowers: w.flowers, seed: w.seed });
+      const open = ramp(g, w.opens, w.opens + 0.14) * w.cap;
+      const over = w.overK * ramp(g, 0.84, 1);
+      const R = w.R * lerp(0.3, 1, appear) * (1 - 0.12 * over);
+      pose.whorls.push({ id: `whorl-${si}-${wi}`, at: { x: at.x, y: at.y }, R, open, over, lagK: w.lagK, flat: w.flat, alpha: smooth(appear * 2), flowers: w.flowers, seed: w.seed });
       pose.reserves.push({ at: { x: at.x, y: at.y }, rx: R * 1.05, ry: R * 0.7, amount: 0.5 * smooth(open) });
       const b = s.bracts[wi]!;
       const bAt = pointAt(pts, Math.max(0, w.t - 0.035));
@@ -311,7 +355,7 @@ const jerusalemSage: SpeciesDef = {
       paintMass(p, pose.mass, pose.reserves);
       paintLeaves(p, pose.leaves, pose.reserves);
       paintStems(p, pose.stems);
-      paintLeaves(p, pose.bracts, []);
+      paintLeaves(p, pose.bracts, [], 14);
       paintWhorls(p, pose.whorls);
     });
   },

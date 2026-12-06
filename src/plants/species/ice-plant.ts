@@ -18,21 +18,20 @@ import { SMALL_DESIGN, SMALL_SIZE } from '../lib/small-size';
 import type { SpeciesDef } from '../types';
 
 /**
- * Ice plant (Lampranthus): a low, spreading cushion of fleshy grey-green finger leaves, buried
- * under hundreds of small satin-rayed daisies. Magenta or hot pink, or red-crimson by seed.
+ * Ice plant (Lampranthus): a low, spreading mat of fat three-sided finger leaves in tufts, with
+ * satin-rayed daisies gathered in drifts over it. Magenta or hot pink, or red-crimson by seed.
  */
 
-const GREENS: Greens = { leaf: '#8aa88a', deep: '#5f8068', pale: '#b5c7a6' };
-const EYE = '#f2dc7c';
-const BUD = '#a9a888';
+const GREENS: Greens = { leaf: '#86a888', deep: '#4f735f', pale: '#bcd0aa' };
+const EYE = '#f2d24a';
+const BUD = '#b3a98e';
 
 export type ColourwayName = 'magenta' | 'hot-pink' | 'crimson';
 
 const COLOURWAYS: Record<ColourwayName, Colourway> = {
-  // vivid, but inside the painting's range: the shade side greys toward the leaves' violet-green
-  magenta: { shade: '#6c4664', mid: '#bf5a9c', pale: '#eeaed3', eye: EYE, bud: BUD },
-  'hot-pink': { shade: '#74505f', mid: '#cf6aa6', pale: '#f5bbd8', eye: EYE, bud: BUD },
-  crimson: { shade: '#6a3f43', mid: '#c0545f', pale: '#efa7a3', eye: EYE, bud: BUD },
+  magenta: { shade: '#6c4664', mid: '#c0489a', pale: '#f0b8da', eye: EYE, bud: BUD },
+  'hot-pink': { shade: '#74505f', mid: '#d2569f', pale: '#f7c6e0', eye: EYE, bud: BUD },
+  crimson: { shade: '#6a3f43', mid: '#c23a58', pale: '#f4b4c0', eye: EYE, bud: BUD },
 };
 
 export interface IcePlantPlan {
@@ -40,6 +39,8 @@ export interface IcePlantPlan {
   lobes: { lobe: Lobe; window: [number, number]; fingers: Finger[]; flowers: Bloomlet[] }[];
   rim: RimFinger[];
 }
+
+const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 
 function pickColourway(rng: Rng): ColourwayName {
   const t = rng.next();
@@ -54,34 +55,62 @@ function makeLobe(rng: Rng, cx: number, cy: number, rx: number, rd: number, h: n
     const d = Math.sqrt(rng.next()) * 0.85;
     blooms.push({ a: Math.cos(t) * d, b: Math.sin(t) * d, r: rng.range(0.3, 0.55), shift: rng.chance(0.42) ? rng.range(0.5, 1) : -rng.range(0.5, 1) });
   }
-  return { cx, cy, rx, rd, h, q: rng.range(0.5, 0.65), blooms, wobble: Array.from({ length: 12 }, () => rng.gaussian(0, 0.03)) };
+  const wobble = Array.from({ length: 40 }, () => rng.gaussian(0, 0.05));
+  for (let t = rng.int(2, 3); t > 0; t--) {
+    const at = rng.int(0, 39);
+    const bump = rng.range(0.1, 0.17);
+    for (const [d, w] of [[0, 1], [1, 0.6], [-1, 0.6]] as const) wobble[(at + d + 40) % 40]! += bump * w;
+  }
+  return { cx, cy, rx, rd, h, q: rng.range(0.5, 0.65), blooms, wobble };
 }
 
-const FLOWER_R = [1.25, 2.05] as const;
+const FLOWER_R = [2.4, 3.4] as const;
 /** A low mat: the small class's scale in a box cut down to it, so its flower target sits on the flowers. */
 export const ICE_PLANT_BOX = { w: SMALL_SIZE, h: 48 } as const;
 const DESIGN = { w: SMALL_DESIGN.w, h: (SMALL_DESIGN.w * ICE_PLANT_BOX.h) / SMALL_SIZE };
 
+interface Drift {
+  a: number;
+  b: number;
+  s: number;
+  w: number;
+}
+
 function makeFlowers(rng: Rng, l: Lobe, window: readonly [number, number], cap: number): Bloomlet[] {
-  const out: Bloomlet[] = [];
-  const spacing = 3.6;
-  for (let tries = 0; tries < 1800 && out.length < cap; tries++) {
+  const drifts: Drift[] = Array.from({ length: rng.int(3, 4) }, () => {
     const t = rng.range(0, Math.PI * 2);
-    const d = Math.sqrt(rng.next()) * 0.97;
+    const d = Math.sqrt(rng.next()) * 0.7;
+    return { a: Math.cos(t) * d, b: Math.sin(t) * d, s: rng.range(0.13, 0.26), w: rng.range(0.7, 1) };
+  });
+  const density = (a: number, b: number) => {
+    let v = 0.015;
+    for (const d of drifts) v += d.w * Math.exp(-(((a - d.a) ** 2 + (b - d.b) ** 2) / (2 * d.s * d.s)));
+    return Math.min(1, v);
+  };
+  const out: Bloomlet[] = [];
+  for (let tries = 0; tries < 2400 && out.length < cap; tries++) {
+    const t = rng.range(0, Math.PI * 2);
+    const d = Math.sqrt(rng.next()) * 0.95;
     const a = Math.cos(t) * d;
     const b = Math.sin(t) * d;
-    if (out.some((f) => Math.hypot((f.a - a) * l.rx, (f.b - b) * l.rd) < spacing * (0.8 + 0.4 * rng.next()))) continue;
+    const dens = density(a, b);
+    if (rng.next() > dens) continue;
+    const r = rng.range(FLOWER_R[0], FLOWER_R[1]) * (0.72 + 0.4 * dens);
+    if (out.some((f) => Math.hypot((f.a - a) * l.rx, (f.b - b) * l.rd) < (f.r + r) * rng.range(0.3, 0.5))) continue;
     const first = Math.max(0.4, window[1] - 0.14);
     const start = lerp(first, 0.88, rng.next() ** 0.9);
     out.push({
       a,
       b,
-      r: rng.range(FLOWER_R[0], FLOWER_R[1]),
+      r,
       rot: rng.range(0, Math.PI * 2),
-      rays: rng.int(15, 21),
+      rays: rng.int(17, 25),
       tips: Array.from({ length: 8 }, () => rng.next()),
       jit: rng.gaussian(0, 0.07),
       open: [start, start + 0.12],
+      tilt: rng.chance(0.22) ? rng.range(0.05, 0.2) : rng.range(0.3, 1),
+      lean: rng.gaussian(0, 0.35),
+      maxOpen: rng.chance(0.34) ? rng.range(0.3, 0.75) : 1,
       key: `f-${out.length}`,
     });
   }
@@ -96,8 +125,8 @@ export function planIcePlant(rng: Rng): IcePlantPlan {
   ];
   const side = rng.chance(0.5) ? 1 : -1;
   const sat = (cx: number, cy: number, rx: number, h: number, w: [number, number]) => specs.push({ cx, cy, rx, rd: rx * rng.range(0.7, 0.85), h, window: w });
-  sat(side * rng.range(14, 16), rng.range(0, 3), rng.range(11, 13), rng.range(3.5, 4.5), [0.12, 0.56]);
-  sat(-side * rng.range(14, 16), rng.range(-1, 3), rng.range(10, 12.5), rng.range(3, 4), [0.16, 0.6]);
+  sat(side * rng.range(13, 15), rng.range(0, 3), rng.range(10.5, 12), rng.range(3.5, 4.5), [0.12, 0.56]);
+  sat(-side * rng.range(13, 15), rng.range(-1, 3), rng.range(10, 11.5), rng.range(3, 4), [0.16, 0.6]);
   sat(rng.gaussian(0, 4), rng.range(8, 10), rng.range(11, 13), rng.range(2.5, 3.5), [0.2, 0.64]);
   if (rng.chance(0.6)) sat(rng.range(-11, 11), rng.range(-9, -7), rng.range(8, 10), rng.range(4, 5), [0.1, 0.5]);
 
@@ -105,13 +134,30 @@ export function planIcePlant(rng: Rng): IcePlantPlan {
     const r = rng.fork(`lobe-${i}`);
     const lobe = makeLobe(r.fork('shape'), s.cx, s.cy, s.rx, s.rd, s.h);
     const fingers: Finger[] = [];
-    const nf = Math.round(s.rx * 3);
-    for (let j = 0; j < nf; j++) {
+    const tufts = Math.round(s.rx * 1.25);
+    for (let j = 0; j < tufts; j++) {
       const t = r.range(0, Math.PI * 2);
-      const d = Math.sqrt(r.next()) * 0.95;
-      fingers.push({ a: Math.cos(t) * d, b: Math.sin(t) * d, turn: r.gaussian(0, 0.5), len: r.range(3, 4.4), wid: r.range(0.9, 1.2), tone: r.next(), start: clamp01(d * 0.15 + r.next() * 0.25), key: `fg-${j}` });
+      const d = Math.sqrt(r.next()) * 0.93;
+      const rim = d * d;
+      const start = clamp01(d * 0.15 + r.next() * 0.25);
+      const nf = r.int(4, 6);
+      const spread = lerp(Math.PI, 0.95, rim);
+      for (let q = 0; q < nf; q++) {
+        fingers.push({
+          a: Math.cos(t) * d + r.gaussian(0, 0.02),
+          b: Math.sin(t) * d + r.gaussian(0, 0.02),
+          turn: r.range(-spread, spread),
+          pitch: clamp(lerp(1.0, 0.3, rim) + r.gaussian(0, 0.2), 0.12, 1.25),
+          len: r.range(3.6, 5.8),
+          wid: r.range(1.5, 2.3),
+          tone: r.next(),
+          tip: r.chance(0.4) ? r.range(0.3, 1) : 0,
+          start: clamp01(start + r.range(0, 0.06)),
+          key: `fg-${j}-${q}`,
+        });
+      }
     }
-    const flowers = makeFlowers(r.fork('flowers'), lobe, s.window, Math.round(s.rx * 7));
+    const flowers = makeFlowers(r.fork('flowers'), lobe, s.window, Math.round(s.rx * 2.7));
     return { lobe, window: s.window, fingers, flowers };
   });
   const order = lobes.map((l, i) => i).sort((x, y) => lobes[x]!.lobe.cy - lobes[y]!.lobe.cy);
@@ -120,10 +166,25 @@ export function planIcePlant(rng: Rng): IcePlantPlan {
   const rim: RimFinger[] = [];
   sorted.forEach((l, li) => {
     const r = rng.fork(`rim-${li}`);
-    const n = Math.round(l.lobe.rx * 0.45);
+    const groups = Array.from({ length: r.int(3, 5) }, () => ({ t: r.range(0.02, 0.98) * Math.PI, w: r.range(0.1, 0.3), reach: r.range(0.5, 1.5) }));
+    const n = Math.round(l.lobe.rx * 1.1);
     for (let j = 0; j < n; j++) {
-      const t = lerp(0.02, 0.98, (j + r.range(0.1, 0.9)) / n) * Math.PI;
-      rim.push({ lobe: li, a: Math.cos(t) * 0.97, b: Math.sin(t) * 0.97, turn: r.gaussian(0, 0.3), len: r.range(2.4, 4), wid: r.range(0.75, 1), tone: r.next(), start: r.range(0.3, 0.62), key: `rim-${li}-${j}` });
+      const grp = groups[r.int(0, groups.length - 1)]!;
+      const t = clamp(grp.t + r.gaussian(0, grp.w), 0.02, Math.PI - 0.02);
+      const d = r.range(0.78, 0.95);
+      rim.push({
+        lobe: li,
+        a: Math.cos(t) * d,
+        b: Math.sin(t) * d,
+        turn: r.gaussian(0, 0.4),
+        pitch: r.range(-0.25, 0.3),
+        len: r.range(2.6, 4.2) * grp.reach * r.range(0.7, 1.15),
+        wid: r.range(1.3, 2),
+        tone: r.next(),
+        tip: r.chance(0.5) ? r.range(0.3, 1) : 0,
+        start: r.range(0.3, 0.62),
+        key: `rim-${li}-${j}`,
+      });
     }
   });
   return { colourway, lobes: sorted, rim };
@@ -158,7 +219,7 @@ const icePlant: SpeciesDef = {
       plan.lobes.forEach((o, i) => {
         const { l, k } = grown[i]!;
         if (k < 0.02) return;
-        const outline = lobeBody(p, r.fork(`body-${i}`), l, k, o.fingers, GREENS, { opacity: 0.95 * clamp01(k * 10), cover: wash });
+        const outline = lobeBody(p, r.fork(`body-${i}`), l, k, o.fingers, GREENS, { opacity: 0.95 * clamp01(k * 10), cover: wash }, o.flowers, g);
         lobeFlowers(p, r.fork(`flowers-${i}`), l, k, outline, o.flowers, g, colour, { wash, opacity: 0.95 });
       });
       spill(p, r.fork('spill'), grown, plan.rim, g, GREENS);
