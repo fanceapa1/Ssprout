@@ -1003,7 +1003,9 @@ Steps `sea` and `caique` (element `sea`, before the rock) and `beach` and `pools
 Ionian limestone, white-grey to warm cream, lit from the left over the sea; shade planes cool
 violet-grey; sunlit planes lifted back toward paper. Palette `LIME` and `MARBLE` (`rock-kit.ts`, with
 the shared helpers: `rough` outlines, `wetBatch` and `liftBatch`, which wet a kind of mark into one
-layer and dry it once). Steps:
+layer and dry it once, and `mixBatch` (GO2), which wets marks of several pigments into one layer
+so they run together and dries it once: the promontory went from about 36 drying passes to 19).
+Steps:
 - **Paint time** (GR1, devlog 218; production, cold, 1440×900 @2): the promontory is about 250 ms in
   721 parts, none over 8 ms of its own work. The 56 ms its longest part measures is Chromium's
   raster backlog of the earlier steps landing on one composite, so `cliff-foot` shows 16 ms the
@@ -1077,6 +1079,26 @@ layer and dry it once). Steps:
     foot, the tide's marks along the seaward foot: a broken band of black lichen above the wet rock
     and loose clusters of orange lichen specks a little above it, and a few orange crusts on the
     point's upper face.
+  - GO2 (devlog 232; the owner: "the wall behind the trees is still looking unfinished"): the face
+    reads as bedded rock, not a cream wall. **Strata**: the rock between two beds is one band of
+    its own tone (warm ochre, grey or cool), broken at the deep fissures, some with a weathered
+    darker foot over the bed below; each stratum has its own short **joints**, staggered from the
+    next one's (a dark hairline, a shaded sliver on its left, a lit edge on its right; in a thick
+    stratum a joint runs only part way), so the face breaks into blocks; the joints are 40–170
+    apart, three in four run part way, a third have a shaded side (a denser grid read as
+    masonry). The **shade planes** step at the hard beds (each block its own width, a quarter of
+    them almost none) and are stronger behind the terrace, the last block (right of the olive)
+    turning away at x 1600 as the others do, with a grey weathering wash; the lit lifts at the rim
+    are ragged and lost downward. **Overhangs**: east of x 880 about half the hard-bed runs jut
+    (16–80 long), a darker undercut, a lit top and two soft shades cast down the face. **Tint**:
+    ochre weathering high on the face behind the terrace, grey lower down. **Damp streaks**: 40
+    dark seep streaks from the rim and the hard beds behind the terrace; 48 ochre, rust and grey
+    stains (was 34). **Hollows** (`CLIFF_HOLLOWS`, `shapes.ts`,
+    nine, weathered out just under a hard bed, off the goats' ways, the scrub and the slots): a soft
+    pocket deepest under its upper lip, a lit lower lip, a stain run down from it. **Plants in the
+    cracks** (`CRACK_PLANTS`, on the deep fissures east of x 880, off the same): caper-like
+    cushions with sprigs hanging from the crack, and dry grass (blades in one batched layer). The maquis on the rim and
+    two larger fallen blocks at the foot belong to the `maquis` and `cliff-foot` steps (below).
 - **`temple`**: a krepis of three steps (the left ends broken away; shadows under the lips that come
   and go, a few joints, chipped arrises), the fallen drum (short, its fluted flat end to the light)
   and four blocks; the four shafts (`columnShapes()`: a slight taper and swell, hand-cut edges, the
@@ -1090,7 +1112,8 @@ layer and dry it once). Steps:
   of a wall of rock; a toe of rock coming down 2–9 over the land's edge, unevenly; the shade at
   the base on the gravel and a broken dark seam where rock meets it; low scree fans of pale grey
   debris under the fissures (and five more places), shaded on the right, with stones on them and
-  spilling beyond; `CLIFF_STONES` (seven fallen stones, `shapes.ts`) as boulders on the ground.
+  spilling beyond; `CLIFF_STONES` (seven fallen stones, `shapes.ts`; GO2: the ones at x 946 and
+  1088 are fallen blocks, 22 and 24 wide) as boulders on the ground.
   It skips itself when the view does not reach the foot.
 - **`shore-rocks`** (a `stones` element after the land, under the shore, before the trees):
   - The rock shelf in front of the beach, with the pools cut out (`POOLS`, the water painter's).
@@ -1219,7 +1242,12 @@ over the sea. Shapes live in `coast/shapes.ts` (data only, devlog 149).
 
 ### Vegetation (G4, `paint-veg.ts`)
 Steps `maquis`, `olive` and `pine` (element `trees`), in parts. Palette `VEG`, lit from the left.
-- **Maquis** (`maquis`): `MAQUIS` along the promontory's back (paler toward the temple),
+- **Maquis** (`maquis`): `MAQUIS` along the promontory's back (paler toward the temple); GO2: seen
+  from below, thickets of two to six bushes of mixed size (7–21) straddling the cliff's rim (most
+  of each above it) with bare rock between, small and sparse over the goats' way west of the
+  olive (seeded `coast-maquis`; a fixed stride read as a row of beads). The clumps' batched layers
+  are grouped by place (`near`, groups at most 320 × 192), so the cushions' layer no longer spans
+  the whole land at full resolution.
   GA1 (devlog 226): every clump (maquis, phrygana, shore clumps) is a soft cushion: its body lifted
   where the sun catches the dome's upper left, its shade gathered in its foot and the lowest lobes
   (a crescent on every lobe read as cut paper), softer edges. The ledges' scrub on the cliff face
@@ -1235,17 +1263,34 @@ Steps `maquis`, `olive` and `pine` (element `trees`), in parts. Palette `VEG`, l
 - **Olive** (`olive`, ADR 0367): the olive species' tree, `planOlive(OLIVE_TREE.seed)` at growth
   1, at 1.12× its box with its base on `OLIVE.base`, painted with the species' helpers one layer
   per part. The scenery adds paper under the trunk, its shadow on the gravel and a clip at its sole.
-- **Pine** (`pine`, ADR 0380): the `aleppo-pine` species' tree, `planAleppoPine(PINE_TREE.seed,
-  { lean: -1 })` at growth 1, its side branches below the fork pruned with their needles and cones
-  (a cliff pine's bare stem), at 1.8× its box (GA1: 1.9 put its crown above the owner's window) with its foot on `PINE.base` (166, 762) on a low rock
-  on the beach. It leans out over the left edge: the trunk passes left of the village, the crown
-  stays under the shared stars' band and off the chapel. Parts: its shadow cast right on the
-  shingle, the rock, paper under the trunk, the species' skeleton (silver), its red bark, a scenery
-  accent (staggered red washes, a shaded right flank and scaly plates on the lower trunk, so the bark
-  reads through the paper margin's lift), then the crown in thirds: cloud washes, cones, needles,
-  painted in world units at `marks` 1.3 × the species' mark size (finer than 1.9×, sky between
-  the tufts). `PINE_TRUNK`, `PINE_BRANCHES` and `PINE_PADS` are literals; `veg.test.ts` checks
-  them against `treeWood()` and `pineShapes()`.
+  GO2 (devlog 232) adds, from the same plan: the crown in masses (each tuft a soft cloud, a shade
+  in its lower right where it is not lit, a darker heart in the shaded ones), so the leaves sit on
+  foliage and not a spray of stamps; a silver sheen lifted over the lit tufts' tops after the
+  leaves; two narrow hollows along the trunk's flutes (a pocket deepest under its upper rim, a lit
+  lower lip); and
+  the foot set into a patch of dug earth running into the beds either side with a dark contact and
+  dry grass, so the root skirts' flat clip and the gravel gap between the beds no longer read as a
+  pale plinth.
+- **Pine** (`pine`, ADR 0389, superseding 0380): its own painting from its own data
+  (`coast/pine.ts`, `PINE_FORM`, fixed): the species' tree at 1.8× read as a thin pole with the sea
+  through it and its crown above the owner's window (GO2, devlog 232). Its foot on `PINE.base` (166,
+  762) on a low rock on the beach, the trunk leaning out to the left and easing upright to its fork
+  (`PINE.top`, 96, 420), 46 wide above its flared foot and 25 at the fork; five limbs (a flat bare one to the left, the
+  birds' perch, and four into the crown), four dead stubs, a twig into each clump, and eleven flat
+  needle clumps in tiers: an umbrella crown (y 264–426) under the corner button and left of the
+  chapel, over the village's left end. Parts: its shadow cast right on the shingle, the rock; the
+  wood (trunk, limbs, stubs, three roots gripping the rock) over an opaque underlayer, a grey-brown
+  body, rust plates where the outer bark has flaked and grey flakes, fissures along the stem and
+  breaks across it, the side away from the upper-left light in shade with a lit edge, warm light on
+  some plates, the limbs and the trunk's top in the crown's shade, a dark grip at the foot, the
+  twigs (three layers in all, `mixBatch`); then the crown in two layers: each clump a dense core
+  and a cluster of tufts over an opaque middle, every outline edged unevenly with needles that
+  stand up on top and droop beneath (`fringe`), a dark flat underside, deep shade under the
+  lowest tufts, the upper tufts lit yellow-green on the sun's side. The motion's mask of the
+  trunk on the beach follows `PINE_TRUNK`'s half widths. `PINE_TRUNK`, `PINE_BRANCHES` (nine samples a piece of wood, the
+  needles over its upper side counted on a 4-unit grid of the clumps) and `PINE_PADS` are computed
+  from `PINE_FORM`; `veg.test.ts` checks them, the crown's place in the owner's window, the chapel
+  and the village's centre clear.
 - Crowns above the skyline (olive, pine, promontory pines) take the sky's wash, as devlog 170
   says. They reserve no paper there, so no white gaps show.
 - **Perches for the wildlife** (all in `shapes.ts`): `WALL_TOPS` (the copings), `OLIVE_LIMBS` (the
@@ -1259,6 +1304,10 @@ Steps `maquis`, `olive` and `pine` (element `trees`), in parts. Palette `VEG`, l
   (a wall's batched layer). G4b (devlog 190) added nothing measurable; its pine's
   longest part (the species' skeleton or bark, one call each) is the step's longest, about twice the
   wall's at the same load.
+- **Cost after GO2** (devlog 232; dev server, 1470 × 694 at DPR 1, overview, `main` alternated in
+  one session; total / longest part, ms): `maquis` 113–115 / 6.9 → 71–77 / 6.8, `pine` 46–51 /
+  7.2 → 37–45 / 10.1, `olive` 43–49 / 10.4 → about 60 / 9.6, `promontory` 130–133 / 8.0 → 129–142 /
+  8.4: the four about 300 ms against 335.
 
 ### Wildlife (GK0, ADR 0373)
 `fauna.ts` holds the whole table: the island cat from the start; then the gull, cicada, Balkan
