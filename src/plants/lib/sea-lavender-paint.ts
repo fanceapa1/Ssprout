@@ -24,7 +24,12 @@ export function paddleGeometry(base: Pt, angle: number, len: number, wid: number
   const ca = Math.cos(angle);
   const sa = Math.sin(angle);
   const to = (u: number, v: number): Pt => ({ x: base.x + u * len * ca - v * sa, y: base.y + u * len * sa + v * ca - lift * u * u });
-  const hw = (u: number) => (wid / 2) * Math.sin(Math.PI * u ** 1.6) ** 0.75;
+  const hw = (u: number) => {
+    const sp = Math.min(1, Math.max(0, (u - 0.1) / 0.5));
+    const blade = 0.13 + 0.87 * sp * sp * (3 - 2 * sp);
+    const cap = u > 0.7 ? Math.sqrt(Math.max(0, 1 - ((u - 0.7) / 0.3) ** 2)) : 1;
+    return (wid / 2) * blade * Math.max(0.05, cap);
+  };
   const us = [0.08, 0.2, 0.34, 0.48, 0.62, 0.76, 0.88, 0.97];
   const left = us.map((u) => to(u, -hw(u)));
   const right = us.map((u) => to(u, hw(u)));
@@ -55,9 +60,9 @@ export function paintPaddles(p: Painter, marks: readonly PaddleMark[]): void {
   const L = p.layer(padRect(bounds(live.flatMap((m) => m.geom.outline)), 3));
   for (const m of live) {
     const rng = createRng(m.seed);
-    L.fill(deformPolygon(m.geom.outline, rng, { depth: 1, variance: 0.03 }), jitter(m.pigment, rng, 0.02), 0.6 * m.alpha);
+    L.fill(deformPolygon(m.geom.outline, rng, { depth: 1, variance: 0.03 }), jitter(m.pigment, rng, 0.02), 0.72 * m.alpha);
     L.fill(deformPolygon(m.geom.outline, rng, { depth: 1, variance: 0.03 }), jitter(m.pigment, rng, 0.02), 0.3 * m.alpha);
-    L.fill(deformPolygon(m.geom.shade, rng, { depth: 1, variance: 0.04 }), m.deep, 0.4 * m.alpha);
+    L.fill(deformPolygon(m.geom.shade, rng, { depth: 1, variance: 0.05 }), m.deep, 0.5 * m.alpha);
   }
   for (const m of live) if (m.alpha > 0.5) L.lift(ribbon(smoothPath(m.geom.rib, 1), (t) => 0.32 * (1 - 0.7 * t)), 0.4 * Math.min(1, m.alpha));
   L.dry({ opacity: 0.93, edge: 0.5, edgeWidth: 0.8, sharpness: 0.64, centreLift: 0.06, granulation: 0.28, flow: 0.3, flowScale: 8, dry: 0.03, darken: 0.2 });

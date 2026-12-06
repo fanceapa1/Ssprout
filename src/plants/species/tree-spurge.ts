@@ -30,10 +30,12 @@ const STEM = '#8a5a44';
 const LIME = '#c6cd5e';
 const LIME_BRIGHT = '#d6d45a';
 const HAZE = '#9fb27e';
+const LEAF_DEEP = '#4f7468';
+const PALE = '#e4e27c';
 const TWIG = '#a3937a';
 
 const BOX = { w: 200, h: 220, ax: 0.5, ay: 0.93 };
-const DOME = { cy: -14, rx: 86, ry: 132, spread: 1.4 };
+const DOME = { cy: -14, rx: 83, ry: 132, spread: 1.4 };
 /** the fraction of the way out to the dome's rim each fork depth stands at */
 const REACH = [0.04, 0.16, 0.3, 0.44, 0.58, 0.72, 0.86, 1];
 const WIDTH = [5.2, 4, 3.1, 2.4, 1.8, 1.35, 1, 0.75];
@@ -43,6 +45,8 @@ interface LeafPlan {
   len: number;
   wid: number;
   tone: number;
+  /** how much the leaf is turned away from us (1 side-on, small end-on) */
+  fore: number;
   seed: number;
 }
 
@@ -56,6 +60,8 @@ interface NodePlan {
   /** 0 the far side of the dome (painted under the stems), 1 the near side */
   band: 0 | 1;
   tip: boolean;
+  /** sideways bow of the limb, as a share of its length */
+  kink: number;
   leaves: LeafPlan[];
   head: { bloom: number; R: number; rot: number; lift: number; bracts: [number, number, number][]; tone: number; seed: number } | null;
   seed: number;
@@ -74,9 +80,10 @@ function leavesOf(rng: Rng, tip: boolean): LeafPlan[] {
   const n = tip ? rng.int(10, 14) : rng.int(5, 7);
   return Array.from({ length: n }, (_, i) => ({
     turn: lerp(-1.55, 1.55, (i + rng.range(0.2, 0.8)) / n),
-    len: rng.range(7, 10.5) * (tip ? 1 : 0.8),
-    wid: rng.range(1.7, 2.3),
+    len: rng.range(6.5, 12) * (tip ? 1 : 0.8),
+    wid: rng.range(1.5, 3.1),
     tone: rng.next(),
+    fore: rng.chance(0.3) ? rng.range(0.4, 0.65) : rng.range(0.8, 1),
     seed: seedOf(rng),
   }));
 }
@@ -110,6 +117,7 @@ export function buildTreeSpurge(rng: Rng): TreeSpurge {
       window: [w0, w0 + rng.range(0.17, 0.22)],
       band,
       tip,
+      kink: rng.range(-0.07, 0.07),
       leaves: leavesOf(rng, tip || depth < 2),
       head: tip
         ? {
@@ -198,7 +206,14 @@ export function poseTreeSpurge(plant: TreeSpurge, g: number): TreeSpurgePose {
     const uy = Math.sin(par.dir) + (b.y - a.y) / (len || 1);
     const un = Math.hypot(ux, uy) || 1;
     const c = { x: a.x + (ux / un) * len * 0.4, y: a.y + (uy / un) * len * 0.4 };
-    const pts = Array.from({ length: 7 }, (_, k) => bezier(a, c, b, (k / 6) * e));
+    const nx = -(b.y - a.y) / (len || 1);
+    const ny = (b.x - a.x) / (len || 1);
+    const pts = Array.from({ length: 7 }, (_, k) => {
+      const t = (k / 6) * e;
+      const q = bezier(a, c, b, t);
+      const bow = Math.sin(t * Math.PI * 1.5) * n.kink * len;
+      return { x: q.x + nx * bow, y: q.y + ny * bow };
+    });
     const tip = pts[6]!;
     const q = pts[5]!;
     // measured from straight up, so a branch past horizontal does not flip sign
@@ -220,14 +235,15 @@ export function poseTreeSpurge(plant: TreeSpurge, g: number): TreeSpurgePose {
     const band = n.band;
     n.leaves.forEach((l, j) => {
       const size = lerp(0.35, 1, kIn) * lerp(0.5, 1, kOut) * lerp(0.6, 1, S);
-      const base = mix(LEAF, LEAF_WARM, l.tone * 0.7);
+      const lit = clamp01(-gs.tip.y / 120);
+      const base = mix(mix(LEAF_DEEP, LEAF, 0.3 + 0.7 * lit), LEAF_WARM, l.tone * 0.65 * (0.3 + lit));
       pose.leaves.push({
         id: `leaf-${i}-${j}`,
         band,
         at: gs.tip,
         angle: facing + l.turn * lerp(0.55, 1, kIn),
-        len: l.len * size,
-        wid: l.wid * lerp(0.6, 1, size),
+        len: l.len * size * l.fore,
+        wid: l.wid * lerp(0.6, 1, size) * (1 + (1 - l.fore) * 0.8),
         pigment: band === 0 ? mix(base, LEAF_BACK, 0.5) : base,
         alpha: smooth(k * 2),
         seed: l.seed,
@@ -242,7 +258,7 @@ export function poseTreeSpurge(plant: TreeSpurge, g: number): TreeSpurgePose {
       at: { x: gs.tip.x + Math.cos(facing) * h.lift * S, y: gs.tip.y + Math.sin(facing) * h.lift * S },
       R: h.R * lerp(0.3, 1, hk),
       rot: h.rot,
-      pigment: mix(LIME, LIME_BRIGHT, h.tone),
+      pigment: mix(mix(LIME, LIME_BRIGHT, h.tone), PALE, h.tone * h.tone * 0.5),
       alpha: smooth(hk * 2),
       bracts: h.bracts,
       seed: h.seed,
@@ -253,7 +269,8 @@ export function poseTreeSpurge(plant: TreeSpurge, g: number): TreeSpurgePose {
   plant.haze.forEach((m, i) => {
     const gs = grown[m.node];
     if (!gs || hazeK < 0.01) return;
-    const pigment: Pigment = mix(mix(HAZE, LEAF, m.tone * 0.5), LIME, bloomAll * 0.75);
+    const up = clamp01(-m.dy * 0 - (gs.tip.y + m.dy * S) / 110);
+    const pigment: Pigment = mix(mix(mix(LEAF_DEEP, HAZE, 0.25 + 0.75 * up), LEAF, m.tone * 0.4), LIME, bloomAll * 0.75 * up);
     pose.haze.push({ id: `haze-${i}`, cx: gs.tip.x, cy: gs.tip.y + m.dy * S, rx: m.rx * S * lerp(0.4, 1, gs.e), ry: m.ry * S * lerp(0.4, 1, gs.e), pigment, alpha: hazeK * lerp(0.75, 1.15, bloomAll), seed: m.seed });
   });
   return pose;
