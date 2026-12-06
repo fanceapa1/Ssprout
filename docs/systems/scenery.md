@@ -88,7 +88,7 @@ interface Scenery {
   geometry: SceneGeometry;                      // pond, waterline, streams, falls, rocks, path, structure, lights, eave, slots, skyBand
   art: SceneArt;                                // scenery id, seed, painting layout, steps(art, only?); art.scene === geometry
   sky: ScenerySky;                              // layout: SkyLayout; rect; shape(below?); paint(p, rng, phase); paintWater(p, rng, phase, box)
-  light: LightArt;                              // trees, shrubs, sky?, shadows?(p, rng, scene, shadow, pigment), lights?(p, rng, scene, phase)
+  light: LightArt;                              // trees, shrubs, sky?, shadows?(p, rng, scene, shadow, pigment) (may return PaintParts, ADR 0390), lights?(p, rng, scene, phase)
   ambience: SceneryAmbience;                    // dew: Rect[]; mistBands: number[]; veilTo: number
   view: SceneryView;                            // focus: Pt; pathOut: Pt[] (nearest first)
   flora: SceneryBiome;                          // realm, biomes, climate, cultivated, also?, except? (ADR 0250)

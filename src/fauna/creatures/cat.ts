@@ -1,7 +1,7 @@
 /** Island cat: the coast's quiet resident, dozing on the wall copings and in the olive's shade. Side view, facing right.
  * docs/devlog/185-island-cat.md; docs/systems/fauna.md › Creatures and behaviour. */
 import type { Rng } from '../../core/rng';
-import { blob, mix, PIGMENTS, smoothPolygon, type Painter, type Pigment } from '../../paint';
+import { blob, drain, mix, PIGMENTS, smoothPolygon, type Painter, type Pigment } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt, Rect } from '../../render/viewport';
 import { clamp, dist, easeInOut, lerp, pointInPolygon, rangeOf, TAU } from '../math';
@@ -413,15 +413,20 @@ const headAt = (p: Painter, join: Pt, f: () => void) => {
 };
 
 export function paintCat(res: number, seed: number, coatName: CatCoat): CatParts {
+  return drain(paintCatParts(res, seed, coatName));
+}
+
+/** `paintCat` a sprite at a time: it pauses after each (ADR 0391), the same sprites in the same order. */
+export function* paintCatParts(res: number, seed: number, coatName: CatCoat): Generator<void, CatParts, undefined> {
   const c = coat(coatName);
   const S = (box: { w: number; h: number; ox: number; oy: number }, k: number, f: (p: Painter) => void) => paintSprite(res, box, seed + k, (p) => f(p));
   const pair = (k: number, shape: Shape, f: (p: Painter, c: Coat) => void): [Sprite, Sprite] => [S(boxOf(shape), k, (p) => f(p, c)), S(boxOf(shape), k + 1, (p) => f(p, farCoat(c, true)))];
-  return {
-    head: S(headBox, 1, (p) => headAt(p, NECK_JOIN, () => paintHead(p, c, false))),
-    headSleep: S(headBox, 1, (p) => headAt(p, NECK_JOIN, () => paintHead(p, c, true))),
-    headFront: S(headFrontBox, 16, (p) => headAt(p, NECK_FRONT, () => paintHeadFront(p, c))),
-    headBack: S(headFrontBox, 17, (p) => headAt(p, NECK_FRONT, () => paintHeadBack(p, c))),
-    loaf: S({ w: 38, h: 20, ox: 20, oy: 18.5 }, 2, (p) =>
+  const plan: { [K in keyof CatParts]: () => CatParts[K] } = {
+    head: () => S(headBox, 1, (p) => headAt(p, NECK_JOIN, () => paintHead(p, c, false))),
+    headSleep: () => S(headBox, 1, (p) => headAt(p, NECK_JOIN, () => paintHead(p, c, true))),
+    headFront: () => S(headFrontBox, 16, (p) => headAt(p, NECK_FRONT, () => paintHeadFront(p, c))),
+    headBack: () => S(headFrontBox, 17, (p) => headAt(p, NECK_FRONT, () => paintHeadBack(p, c))),
+    loaf: () => S({ w: 38, h: 20, ox: 20, oy: 18.5 }, 2, (p) =>
       fur(p, smoothPolygon(LOAF, 2), c, {
         patches: [
           [-6, -15, 10, 4.6, 0.05],
@@ -432,7 +437,7 @@ export function paintCat(res: number, seed: number, coatName: CatCoat): CatParts
         stripeAngle: Math.PI / 2 - 0.2,
       }),
     ),
-    curl: S({ w: 40, h: 22, ox: 19, oy: 20 }, 3, (p) => {
+    curl: () => S({ w: 40, h: 22, ox: 19, oy: 20 }, 3, (p) => {
       fur(p, smoothPolygon(CURL, 2), c, {
         patches: [
           [-4, -11.6, 9.5, 4, 0.08],
@@ -451,7 +456,7 @@ export function paintCat(res: number, seed: number, coatName: CatCoat): CatParts
       p.ctx.restore();
       paintTail(p, c, curve(pts([[-14.6, -2.6], [-6, -0.8], [4, -0.6], [11, -1.6], [15.6, -3.8]]), 12), 4.2, 3.0);
     }),
-    sit: S({ w: 30, h: 34, ox: 15.6, oy: 31.6 }, 4, (p) =>
+    sit: () => S({ w: 30, h: 34, ox: 15.6, oy: 31.6 }, 4, (p) =>
       fur(p, smoothPolygon(SIT, 2), c, {
         patches: [
           [-6, -18, 6.6, 7.2, -0.7],
@@ -462,8 +467,8 @@ export function paintCat(res: number, seed: number, coatName: CatCoat): CatParts
         stripeAngle: 0.4,
       }),
     ),
-    sitLeg: S({ w: 8, h: 21, ox: 3.4, oy: 2.6 }, 5, (p) => paintForeleg(p, c)),
-    torso: S({ w: 40, h: 18, ox: 21.4, oy: 28.6 }, 7, (p) =>
+    sitLeg: () => S({ w: 8, h: 21, ox: 3.4, oy: 2.6 }, 5, (p) => paintForeleg(p, c)),
+    torso: () => S({ w: 40, h: 18, ox: 21.4, oy: 28.6 }, 7, (p) =>
       fur(p, smoothPolygon(TORSO, 2), c, {
         patches: [
           [-4.6, -24, 9.6, 3.4, 0.0],
@@ -474,17 +479,17 @@ export function paintCat(res: number, seed: number, coatName: CatCoat): CatParts
         stripeAngle: Math.PI / 2,
       }),
     ),
-    upperArm: pair(20, UPPER_ARM, (p, k) => paintLimb(p, k, UPPER_ARM, [P(0.4, 0.5), P(0.2, 5)], [P(-2.0, 2), P(-1.6, 7.6)])),
-    forearm: pair(22, FOREARM, (p, k) => paintLimb(p, k, FOREARM, [P(0.3, 1), P(0.2, 6.5)], [P(1.2, 2.5), P(1.0, 7.5)])),
-    paw: pair(24, PAW, (p, k) => paintPaw(p, k, false)),
-    pawSpread: pair(26, [...PALM, [4.9, 1.5]], (p, k) => paintPaw(p, k, true)),
-    thigh: pair(28, THIGH, (p, k) => paintLimb(p, k, THIGH, [P(-1, 0), P(0.2, 5)], [P(3.4, 0.5), P(2.2, 5.8)])),
-    shin: pair(30, SHIN, (p, k) => paintLimb(p, k, SHIN, [P(-0.4, 0.5), P(-0.6, 5.5)], [P(-1.6, 3), P(-1.4, 7.4)])),
-    meta: pair(32, META, (p, k) => {
+    upperArm: () => pair(20, UPPER_ARM, (p, k) => paintLimb(p, k, UPPER_ARM, [P(0.4, 0.5), P(0.2, 5)], [P(-2.0, 2), P(-1.6, 7.6)])),
+    forearm: () => pair(22, FOREARM, (p, k) => paintLimb(p, k, FOREARM, [P(0.3, 1), P(0.2, 6.5)], [P(1.2, 2.5), P(1.0, 7.5)])),
+    paw: () => pair(24, PAW, (p, k) => paintPaw(p, k, false)),
+    pawSpread: () => pair(26, [...PALM, [4.9, 1.5]], (p, k) => paintPaw(p, k, true)),
+    thigh: () => pair(28, THIGH, (p, k) => paintLimb(p, k, THIGH, [P(-1, 0), P(0.2, 5)], [P(3.4, 0.5), P(2.2, 5.8)])),
+    shin: () => pair(30, SHIN, (p, k) => paintLimb(p, k, SHIN, [P(-0.4, 0.5), P(-0.6, 5.5)], [P(-1.6, 3), P(-1.4, 7.4)])),
+    meta: () => pair(32, META, (p, k) => {
       paintLimb(p, k, META, [P(-0.2, 1), P(0.6, 5)], [P(0.6, 7.8), P(3.4, 7.8)]);
       for (const x of [2.9, 3.5]) p.inkLine([P(x, 6.8), P(x + 0.2, 7.8)], { rng: p.rng, width: 0.16, opacity: 0.35, breaks: 0.2, pigment: mix(k.shade, k.ink, 0.5) });
     }),
-    bodyFront: S(boxOf(BODY_FRONT), 34, (p) =>
+    bodyFront: () => S(boxOf(BODY_FRONT), 34, (p) =>
       fur(p, smoothPolygon(pts(BODY_FRONT), 2), c, {
         patches: [
           [0, -22.6, 6.4, 1.8, 0],
@@ -496,7 +501,7 @@ export function paintCat(res: number, seed: number, coatName: CatCoat): CatParts
         stripeAngle: 0,
       }),
     ),
-    bodyBack: S(boxOf(BODY_BACK), 35, (p) =>
+    bodyBack: () => S(boxOf(BODY_BACK), 35, (p) =>
       fur(p, smoothPolygon(pts(BODY_BACK), 2), c, {
         patches: [
           [0, -19.4, 6.6, 2.6, 0],
@@ -507,21 +512,21 @@ export function paintCat(res: number, seed: number, coatName: CatCoat): CatParts
         stripeAngle: 0,
       }),
     ),
-    legFront: pair(36, LEG_FRONT, (p, k) => {
+    legFront: () => pair(36, LEG_FRONT, (p, k) => {
       paintLimb(p, k, LEG_FRONT, [P(0, 1), P(0, 9)], [P(1.4, 4), P(1.3, 11)]);
       for (const x of [-0.8, 0.8]) p.inkLine([P(x, 12.6), P(x, 13.9)], { rng: p.rng, width: 0.16, opacity: 0.35, breaks: 0.2, pigment: mix(k.shade, k.ink, 0.5) });
     }),
-    legBack: pair(38, LEG_BACK, (p, k) => paintLimb(p, k, LEG_BACK, [P(0, 0), P(0, 6)], [P(-1.5, 5.6), P(-1.3, 10)])),
-    pads: S(boxOf(LEG_BACK), 40, (p) => {
+    legBack: () => pair(38, LEG_BACK, (p, k) => paintLimb(p, k, LEG_BACK, [P(0, 0), P(0, 6)], [P(-1.5, 5.6), P(-1.3, 10)])),
+    pads: () => S(boxOf(LEG_BACK), 40, (p) => {
       paintLimb(p, c, LEG_BACK, [P(0, 0), P(0, 6)], [P(-1.5, 5.6), P(-1.3, 10)]);
       const pad = mix(c.nose, c.ink, 0.35);
       p.dab(P(0, 9.6), pad, { rng: p.rng, variant: 'round', angle: 0, length: 2.0, width: 1.5, opacity: 0.6, layers: 2, edge: 0.3 });
       for (const x of [-1, 0, 1]) p.dab(P(x, 10.7), pad, { rng: p.rng, variant: 'round', angle: 0, length: 0.7, width: 0.6, opacity: 0.55, layers: 1, edge: 0.3 });
     }),
-    tailUp: S({ w: 11, h: 28, ox: 7.4, oy: 26 }, 12, (p) => paintTail(p, c, TAIL_UP, 3.4, 2.6)),
-    tailWrap: S({ w: 28, h: 7, ox: 2.6, oy: 3.4 }, 13, (p) => paintTail(p, c, TAIL_WRAP, 4.4, 3.4)),
-    tailTip: S({ w: 11, h: 8, ox: 1.6, oy: 5 }, 14, (p) => paintTail(p, c, TAIL_TIP, 3.4, 2.6)),
-    shadow: S({ w: 46, h: 6, ox: 23, oy: 3 }, 15, (p) =>
+    tailUp: () => S({ w: 11, h: 28, ox: 7.4, oy: 26 }, 12, (p) => paintTail(p, c, TAIL_UP, 3.4, 2.6)),
+    tailWrap: () => S({ w: 28, h: 7, ox: 2.6, oy: 3.4 }, 13, (p) => paintTail(p, c, TAIL_WRAP, 4.4, 3.4)),
+    tailTip: () => S({ w: 11, h: 8, ox: 1.6, oy: 5 }, 14, (p) => paintTail(p, c, TAIL_TIP, 3.4, 2.6)),
+    shadow: () => S({ w: 46, h: 6, ox: 23, oy: 3 }, 15, (p) =>
       p.wash(smoothPolygon(pts([[-21, 0], [-12, -1.6], [8, -1.8], [20, -0.4], [9, 1.6], [-12, 1.4]]), 1), PIGMENTS.shadow, {
         rng: p.rng,
         opacity: 0.32,
@@ -534,6 +539,12 @@ export function paintCat(res: number, seed: number, coatName: CatCoat): CatParts
       }),
     ),
   };
+  const parts: Partial<Record<keyof CatParts, unknown>> = {};
+  for (const k of Object.keys(plan) as (keyof CatParts)[]) {
+    parts[k] = plan[k]();
+    yield;
+  }
+  return parts as CatParts;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1724,7 +1735,7 @@ export class Cat extends BaseCreature {
 
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     if (layer !== 'entities') return;
-    const parts = w.art.get(`cat:${this.coat}`, (res) => paintCat(res, 3700 + CAT_COATS.indexOf(this.coat) * 40, this.coat));
+    const parts = w.art.getParts(`cat:${this.coat}`, (res) => paintCatParts(res, 3700 + CAT_COATS.indexOf(this.coat) * 40, this.coat));
     const now = this.pose();
     const one = (q: CatPose, alpha: number, squeeze = 1, facing = this.facing) => {
       if (alpha <= 0.002) return;
