@@ -1031,22 +1031,32 @@ Steps:
   bare right slope in hairpins and along the crest to the chapel (`CHAPEL_ROAD`), a pale dusty line
   broken where it passes behind a grove or a wall, its downhill edge in a thin shade; a dark line
   where the hill meets the sea. All of it lives in `distance.ts` (data, fixed seeds).
-- **`village`** (`rock` element, after the sea so the sea's lobes never cover it): the layout's
-  `VILLAGE` as `VILLAGE_CUBES` (`shapes.ts`, fixed seed): one to three white cubes per house, an
-  upper storey on some, in rows from the top of the slope down. Each row: walls lifted to white, a
-  pastel glaze on two houses (`PASTEL_WALLS`, ochre and rose, the Ionian note), a pale lilac shade
-  side and foot, tiny dark openings, and a low hipped roof of old tiles on four houses without an
-  upper storey (`TILED_ROOFS`: a terracotta band, its far slope and the eaves' shadow darker). The
-  chapel at `CHAPEL`: a white cell, a bell wall with its arch on the left, one clear blue dome with a
-  lit shoulder, a small cross. Then (GB1) a slender bell tower in the lower village (`CAMPANILE`), eight
-  cypresses among the houses and by the road (`FAR_CYPRESSES`, 11–19 tall, in the gaps between
-  houses), and the harbour at the hill's foot (`HARBOUR`): low rocky points either side
-  (`HILL_SHORE`, overlapping rocks with broken lit tops and a wet foot, over the sea's top edge), a
-  strip of shingle with two boats drawn up, the quay under the lower houses, the mole curving out to
-  a white light post, five small boats moored, each over a short dark reflection painted by this
-  step (the water painter is not touched), and a far sail in the gap (`FAR_SAIL`). Everything at
-  the waterline stays above y 408, clear of the wildlife's bay (from y 412). No windmill: the
-  research lists it with the postcard clichés.
+- **`village`** (`rock` element, after the sea so the sea's lobes never cover it; GO3, ADR 0393): a
+  Cycladic hill town seen across the water. `VILLAGE` (`layout.ts`) is house blocks on the row grid
+  `VILLAGE_BASE`/`VILLAGE_STEP`; `VILLAGE_CUBES` (`shapes.ts`, fixed seed) fills them with cubes,
+  back rows first, denser at the harbour and thinning uphill, with lanes where a gap is left (`LANES`,
+  pale zigzags painted first, with each block's dry-stone terrace wall). Each row: lit fronts and
+  roof planes lifted to white, shade sides receding up and to the right (the scene's light is from
+  the left), a pastel glaze on a few walls (`PASTEL_WALLS`), small dark windows with blue shutters and
+  blue or brown doors in one mixed layer, barrel vaults (an arched front) and, on a very few houses,
+  a low hipped roof of old tiles (`TILED_ROOFS`). Before the rows, the waterfront's broken pale
+  reflection under the quay. After them: two windmills on the ridge (`WINDMILLS`: a white tower with a
+  shade side, a tiled cap, four spars with pale sails), the chapel at `CHAPEL` (x 266, clear of the
+  pine's crown) on a stone terrace with steps, a white cell, a bell wall with its arch, one clear blue
+  dome with a lit shoulder and a cross, the bell tower in its lane (`CAMPANILE`), the cypresses
+  among the houses, by the chapel and beside the road (`FAR_CYPRESSES`), and the harbour at the hill's
+  foot (`HARBOUR`): low rocky points either side (`HILL_SHORE`), a strip of shingle with two boats
+  drawn up, the quay under the lower houses with a lamp post (`HARBOUR.lamp`), the mole curving out
+  to a white light post, four small boats moored, each over a short dark reflection painted by this
+  step (the water painter is not touched), and a far sail in the gap (`FAR_SAIL`). Everything at the
+  waterline stays above y 408, clear of the wildlife's bay (from y 412). The far hill's own form
+  (`far-hill`, soft) gains a shade band under the right crest, a warm sheen on the left slopes,
+  fifteen levels of dry-stone terraces with olive dots on the open slopes and left of the town, and
+  the road (`CHAPEL_ROAD`) in hairpins up the right slope and along the crest past the windmills to
+  the chapel's steps. Paint (dev server, 1470 × 694 at DPR 2): `far-hill` 40 ms (271 parts, longest
+  2.2 ms), `village` 37 ms (1335 parts, longest 1.3 ms); before 38 and 19 ms. Studio `coast-rock`
+  `village-close`; at night the lit windows (`LIT_WINDOWS`) are picked across the whole town and the
+  quay lamp joins the chapel's and the mole's (`QUAY_LAMP`, `light.ts`).
 - **`promontory`**: the layout's outline cut by hand (noise ≤ 1.1, inside the sky's hang), run on past
   the right edge and 16 below the foot where the top terrace overlaps it. An opaque pale underlayer
   first, so no paper shows at the point (the placeholder's sliver). Its form is fixed
