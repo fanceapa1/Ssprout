@@ -940,8 +940,13 @@ face toward the viewer, and the rims are painted as rims. Step `platform` (eleme
 - **Back edges** (`BACK_EDGES`, the runs that run down to the left: the top terrace's from the
   cliff's foot to its headland, the middle terrace's from the top headland's foot to the bastion,
   the lower terrace's from the bastion's foot to the steps): the lip and arris, a thin dark line
-  where the rock drops away, and the water beyond in the rock's shade. No foam and no stones: the
-  sea meets that rock out of sight.
+  where the rock drops away, and the water beyond in the rock's shade (GO6: darker and wider, 26
+  units). No foam: the sea meets that rock out of sight. GO6: a kerb of set blocks stands on the
+  rim (`paintKerb`), each block 2–4 edge samples long, 4.5–6.5 deep and 3.6–5.6 high, its top lit
+  with a lit arris on the sea side, its landward face in shade, a joint at its end and its shadow on
+  the floor to the lower right; one in seven is missing. The raised top over the drop's dark line
+  tells the floor's height where no face can be seen. It is paint only: no slot, ground or anchor
+  changed, and it stays seaward of every bed.
 - **The beach steps' rock** (`STEPS_ROCK`): the beach flight's stepped side, the platform's corner
   rising out of the sand (limestone lit from the sea, a few beds, sand drifted against its foot);
   the flight's four slabs (`STEPS[3]`, now `n: 4`) are painted over it by `shore-rocks`.
@@ -1245,7 +1250,9 @@ over the sea. Shapes live in `coast/shapes.ts` (data only, devlog 149).
   broken. They share one soil layer (darker toward the coping), one layer of raked furrows and one of
   lit grit lips on the gravel side. GO1: the soil is darker and richer, dug in clods (each a dark
   lump with a lit top), and a ring of small edging stones lies round every bed (put back pale over
-  the soil, each its own limestone, its shade on the lower right). They hold no plants: the player
+  the soil, each its own limestone, its shade on the lower right). GO6: the edging stones vary in
+  size (one in seven larger), about a third are sunk low, and runs of two to four are missing; soil
+  spills over the near rim onto the gravel, and the damp side toward the coping is darker. They hold no plants: the player
   grows them. Then the two terracotta pithoi (`JARS`), off every slot.
 - Work whose box misses the canvas is skipped (`inView`): a close view paints only what it shows.
   Each wall, bed, flight and jar has its own rng, so skipping one changes nothing else.
