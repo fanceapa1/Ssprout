@@ -671,7 +671,8 @@ export class Damselfly extends BaseCreature {
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     if (layer !== 'air') return;
     const v = this.id % 2;
-    const parts = w.art.getParts(`damselfly:${this.sex}:${v}`, (res) => paintDamselflyParts(res, 2100 + v * 7 + (this.sex === 'male' ? 0 : 3), this.sex));
+    const parts = w.art.getPartsSoon(`damselfly:${this.sex}:${v}`, (res) => paintDamselflyParts(res, 2100 + v * 7 + (this.sex === 'male' ? 0 : 3), this.sex));
+    if (!parts) return;
     const ps = w.perspective(this.g, this.x);
     const perched = this.state === 'perch';
     const fs = Math.abs(this.turn) < 0.12 ? 0.12 * Math.sign(this.turn || 1) : this.turn;

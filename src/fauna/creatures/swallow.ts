@@ -124,7 +124,8 @@ export class Swallow extends BaseCreature {
 
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     if (layer !== 'air' || this.state === 'wait') return;
-    const parts = w.art.getParts(`swallow:${this.id % 2}`, (res) => paintSwallowsParts(res, 1300 + (this.id % 2) * 3));
+    const parts = w.art.getPartsSoon(`swallow:${this.id % 2}`, (res) => paintSwallowsParts(res, 1300 + (this.id % 2) * 3));
+    if (!parts) return;
     // bursts of quick wingbeats between long swept glides
     const burst = Math.sin(this.flapT * 1.7) > 0.2;
     const ph = (this.flapT * 9) % 1;

@@ -855,7 +855,8 @@ export class Yamasemi extends BaseCreature {
   }
 
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
-    const parts = w.art.getParts('yamasemi', (res) => paintYamasemiParts(res, 2300));
+    const parts = w.art.getPartsSoon('yamasemi', (res) => paintYamasemiParts(res, 2300));
+    if (!parts) return;
     if (layer === 'waterSurface') {
       this.drawRings(ctx, parts);
       return;

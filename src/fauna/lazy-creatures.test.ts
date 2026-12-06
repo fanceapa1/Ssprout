@@ -31,6 +31,7 @@ describe('fauna system · creatures per garden', () => {
     await Promise.all([oasis, garden]);
     expect(creatureDef('bunting')).toBeDefined();
     expect(system.sim).not.toBeNull();
+    expect(system.sim!.world.art.stagger).toBe(true);
     expect(system.sceneryId()).toBe('japanese-garden');
     for (let i = 0; i < 20; i++) system.update!({ t: i * 0.1, dt: 0.1, now: 12 * 3600_000 });
     expect(system.sim!.list().some((c) => c.kind === 'strider')).toBe(true);

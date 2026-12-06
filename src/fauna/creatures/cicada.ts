@@ -545,7 +545,8 @@ export class Cicada extends BaseCreature {
 
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     if (layer !== this.layer) return;
-    const parts = w.art.getParts('cicada', (res) => paintCicadaParts(res, 7210));
+    const parts = w.art.getPartsSoon('cicada', (res) => paintCicadaParts(res, 7210));
+    if (!parts) return;
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.scale(this.scale, this.scale);

@@ -605,7 +605,8 @@ export class Bunting extends BaseCreature {
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     const air = this.leg !== null;
     if (air ? layer !== 'air' : layer !== 'entities') return;
-    const parts = w.art.getParts(`bunting:${this.sex}`, (res) => paintBuntingParts(res, this.sex === 'male' ? 2810 : 2830, this.sex));
+    const parts = w.art.getPartsSoon(`bunting:${this.sex}`, (res) => paintBuntingParts(res, this.sex === 'male' ? 2810 : 2830, this.sex));
+    if (!parts) return;
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.scale(this.scale * this.facing, this.scale);

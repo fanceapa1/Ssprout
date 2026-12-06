@@ -792,7 +792,8 @@ export class Dropwing extends BaseCreature {
     if (this.state === 'wait') return;
     const perched = this.state === 'perch';
     if (perched ? layer !== 'entities' : layer !== 'air') return;
-    const parts = w.art.getParts(`dropwing:${this.sex}`, (res) => paintDropwingParts(res, this.sex === 'male' ? 3110 : 3130, this.sex));
+    const parts = w.art.getPartsSoon(`dropwing:${this.sex}`, (res) => paintDropwingParts(res, this.sex === 'male' ? 3110 : 3130, this.sex));
+    if (!parts) return;
     const fs = Math.abs(this.turn) < 0.15 ? 0.15 * Math.sign(this.turn || 1) : this.turn;
     ctx.save();
     ctx.translate(this.x, this.y);

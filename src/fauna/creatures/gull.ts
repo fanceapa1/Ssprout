@@ -1071,7 +1071,8 @@ export class Gull extends BaseCreature {
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     const grounded = !this.leg && !this.soar;
     if ((grounded && layer !== 'entities') || (!grounded && layer !== 'air')) return;
-    const parts = w.art.getParts('gull', (res) => paintGullParts(res, 4100));
+    const parts = w.art.getPartsSoon('gull', (res) => paintGullParts(res, 4100));
+    if (!parts) return;
     const q = this.pose(w.t);
     const s = gullScale(this.scale);
     const c = this.place?.perch?.carrier ? w.carriers[this.place.perch.carrier] : undefined;

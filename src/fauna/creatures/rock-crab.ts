@@ -658,7 +658,8 @@ export class RockCrab extends BaseCreature {
 
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     if (layer !== 'entities' || this.alpha <= 0.01) return;
-    const parts = w.art.getParts('rock-crab', (res) => paintRockCrabParts(res, 6120));
+    const parts = w.art.getPartsSoon('rock-crab', (res) => paintRockCrabParts(res, 6120));
+    if (!parts) return;
     const q = this.pose(w.t);
     ctx.save();
     ctx.globalAlpha *= this.alpha;

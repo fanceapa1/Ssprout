@@ -699,7 +699,8 @@ export class Shoal extends BaseCreature {
 
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     if (layer !== 'underwater' || this.alpha <= 0.01) return;
-    const parts = w.art.getParts('damselfish', (res) => paintDamselfishParts(res, 6230));
+    const parts = w.art.getPartsSoon('damselfish', (res) => paintDamselfishParts(res, 6230));
+    if (!parts) return;
     drawShoal(ctx, parts, this, this.alpha);
   }
 }

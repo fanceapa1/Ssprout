@@ -102,6 +102,10 @@ export class ArtCache {
   private piece: { key: string; parts: Generator<void, unknown, undefined> } | null = null;
   /** number of parts painted since creation (perf / tests) */
   painted = 0;
+  /** whether `getPartsSoon` leaves a first paint to idle time (the running app; ADR 0394) */
+  stagger = false;
+  /** keys painted at some resolution before: they are never left out of a frame */
+  private known = new Set<string>();
 
   get res(): number {
     return this._res;
@@ -124,15 +128,23 @@ export class ArtCache {
   }
 
   get<T>(key: string, make: (res: number) => T): T {
-    return this.lookup(key, { make, parts: false });
+    return this.lookup(key, { make, parts: false }) as T;
   }
 
   /** `get` for a part made in pieces: `make` pauses between them (each sprite of a set, ADR 0391). */
   getParts<T>(key: string, make: (res: number) => Generator<void, T, undefined>): T {
-    return this.lookup(key, { make, parts: true });
+    return this.lookup(key, { make, parts: true }) as T;
   }
 
-  private lookup<T>(key: string, q: Queued): T {
+  /**
+   * `getParts` for a creature that may wait: with `stagger` on, a key never painted before is queued
+   * and null returned until its pieces are in, so a first appearance is not one long frame (ADR 0394).
+   */
+  getPartsSoon<T>(key: string, make: (res: number) => Generator<void, T, undefined>): T | null {
+    return this.lookup(key, { make, parts: true }, true);
+  }
+
+  private lookup<T>(key: string, q: Queued, soon = false): T | null {
     const map = this.mapFor(this._res);
     let v = map.get(key) as T | undefined;
     if (v !== undefined) return v;
@@ -144,9 +156,14 @@ export class ArtCache {
         return old;
       }
     }
+    if (soon && this.stagger && !this.known.has(key)) {
+      if (this.piece?.key !== key) this.queue.set(key, q);
+      return null;
+    }
     const made = q.make(this._res);
     v = (q.parts ? drain(made as Generator<void, T, undefined>) : made) as T;
     map.set(key, v);
+    this.known.add(key);
     this.painted++;
     return v;
   }
@@ -170,6 +187,7 @@ export class ArtCache {
         if (q.parts) this.piece = { key, parts: q.make(this._res) as Generator<void, unknown, undefined> };
         else {
           map.set(key, q.make(this._res));
+          this.known.add(key);
           this.painted++;
         }
       }
@@ -178,6 +196,7 @@ export class ArtCache {
         const r = piece.parts.next();
         if (r.done) {
           this.piece = null;
+          this.known.add(piece.key);
           if (!map.has(piece.key)) {
             map.set(piece.key, r.value);
             this.painted++;
@@ -222,5 +241,7 @@ export class ArtCache {
   clear(): void {
     this.maps.clear();
     this.queue.clear();
+    this.piece = null;
+    this.known.clear();
   }
 }

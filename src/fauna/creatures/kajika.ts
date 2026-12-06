@@ -790,7 +790,8 @@ export class Kajika extends BaseCreature {
 
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     if (this.state === 'under' || this.alpha <= 0.01) return;
-    const parts = w.art.getParts('kajika', (res) => paintKajikaParts(res, 2600));
+    const parts = w.art.getPartsSoon('kajika', (res) => paintKajikaParts(res, 2600));
+    if (!parts) return;
     const s = this.scale;
     if (this.state === 'swim') {
       if (layer === 'underwater') {

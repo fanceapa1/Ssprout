@@ -650,7 +650,8 @@ export class Sawagani extends BaseCreature {
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     if (layer !== 'entities' || this.state === 'hidden' || this.alpha <= 0.01) return;
     const id = this.id % 2;
-    const parts = w.art.getParts(`sawagani:${this.morph}:${id}`, (res) => paintSawaganiParts(res, 2300 + id * 13, this.morph));
+    const parts = w.art.getPartsSoon(`sawagani:${this.morph}:${id}`, (res) => paintSawaganiParts(res, 2300 + id * 13, this.morph));
+    if (!parts) return;
     ctx.save();
     ctx.globalAlpha *= this.alpha;
     ctx.translate(this.x, this.y);

@@ -1735,7 +1735,8 @@ export class Cat extends BaseCreature {
 
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     if (layer !== 'entities') return;
-    const parts = w.art.getParts(`cat:${this.coat}`, (res) => paintCatParts(res, 3700 + CAT_COATS.indexOf(this.coat) * 40, this.coat));
+    const parts = w.art.getPartsSoon(`cat:${this.coat}`, (res) => paintCatParts(res, 3700 + CAT_COATS.indexOf(this.coat) * 40, this.coat));
+    if (!parts) return;
     const now = this.pose();
     const one = (q: CatPose, alpha: number, squeeze = 1, facing = this.facing) => {
       if (alpha <= 0.002) return;

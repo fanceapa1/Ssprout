@@ -257,7 +257,8 @@ export class Heron extends BaseCreature {
     const grounded = this.state === 'stand' || this.state === 'crouch';
     const want: LayerId = grounded ? 'entities' : 'air';
     if (layer !== want && !(grounded && layer === 'waterSurface')) return;
-    const parts = w.art.getParts('heron', (res) => paintHeronParts(res, 1400));
+    const parts = w.art.getPartsSoon('heron', (res) => paintHeronParts(res, 1400));
+    if (!parts) return;
     const ps = w.perspective(grounded ? this.stand.y : this.y + 120, grounded ? this.stand.x : this.x);
     const crouch = this.state === 'crouch' ? Math.min(1, this.timer / 1.2) : 0;
     ctx.save();

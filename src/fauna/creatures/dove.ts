@@ -995,7 +995,8 @@ export class Dove extends BaseCreature {
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     const grounded = !this.flight;
     if ((grounded && layer !== 'entities') || (!grounded && layer !== 'air')) return;
-    const parts = w.art.getParts('dove', (res) => paintDoveParts(res, 2900));
+    const parts = w.art.getPartsSoon('dove', (res) => paintDoveParts(res, 2900));
+    if (!parts) return;
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.scale(this.scale * this.facing, this.scale);

@@ -752,7 +752,8 @@ export class Dipper extends BaseCreature {
 
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     if (this.state === 'away') return;
-    const parts = w.art.getParts(`dipper:${this.id % 2}`, (res) => paintDipperParts(res, 1700 + (this.id % 2) * 11));
+    const parts = w.art.getPartsSoon(`dipper:${this.id % 2}`, (res) => paintDipperParts(res, 1700 + (this.id % 2) * 11));
+    if (!parts) return;
     const ps = this.scale;
     const air = this.state === 'enter' || this.state === 'fly' || this.state === 'depart';
     if (air) {

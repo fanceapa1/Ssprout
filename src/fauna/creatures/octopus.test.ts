@@ -311,8 +311,8 @@ describe('cost', () => {
     try {
       visit(4, (o, sim) => {
         const w = sim.world;
-        const art = w.art as unknown as { get: () => OctopusParts; getParts: () => OctopusParts };
-        art.get = art.getParts = () => parts;
+        const art = w.art as unknown as { get: () => OctopusParts; getParts: () => OctopusParts; getPartsSoon: () => OctopusParts };
+        art.get = art.getParts = art.getPartsSoon = () => parts;
         const before = inner.n.drawImage;
         const c = counting();
         o.draw('underwater', c.ctx, w);

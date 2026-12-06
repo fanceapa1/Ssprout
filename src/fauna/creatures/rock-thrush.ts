@@ -598,7 +598,8 @@ export class RockThrush extends BaseCreature {
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     const air = this.leg !== null;
     if (air ? layer !== 'air' : layer !== 'entities') return;
-    const parts = w.art.getParts('rock-thrush', (res) => paintThrushParts(res, 3910));
+    const parts = w.art.getPartsSoon('rock-thrush', (res) => paintThrushParts(res, 3910));
+    if (!parts) return;
     ctx.save();
     ctx.translate(this.x, this.y);
     const k = Math.max(this.scale, THRUSH_TUNING.minDraw);

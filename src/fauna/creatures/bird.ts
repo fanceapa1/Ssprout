@@ -346,7 +346,8 @@ export class Bird extends BaseCreature {
     const ground = this.state === 'ground';
     if ((ground && layer !== 'entities') || (!ground && layer !== 'air')) return;
     const variant = this.id % 2;
-    const parts = w.art.getParts(`bird:${this.species}:${variant}`, (res) => paintBirdParts(res, 800 + variant * 7 + (this.species === 'wagtail' ? 3 : 0), this.species));
+    const parts = w.art.getPartsSoon(`bird:${this.species}:${variant}`, (res) => paintBirdParts(res, 800 + variant * 7 + (this.species === 'wagtail' ? 3 : 0), this.species));
+    if (!parts) return;
     const ps = w.perspective(ground ? this.perch!.depth : this.y + 80, this.x);
     ctx.save();
     ctx.translate(this.x, this.y);

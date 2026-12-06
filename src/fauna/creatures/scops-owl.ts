@@ -654,7 +654,8 @@ export class ScopsOwl extends BaseCreature {
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     const air = this.leg !== null;
     if (air ? layer !== 'air' : layer !== 'entities') return;
-    const parts = w.art.getParts('scops-owl', (res) => paintOwlParts(res, 4210));
+    const parts = w.art.getPartsSoon('scops-owl', (res) => paintOwlParts(res, 4210));
+    if (!parts) return;
     ctx.save();
     ctx.translate(this.x, this.y);
     const k = Math.max(this.scale, OWL_TUNING.minDraw);

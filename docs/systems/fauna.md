@@ -405,7 +405,9 @@ is painted at once only if no other resolution has it, otherwise the softer copy
 the sharp one is painted from idle callbacks, 8 ms at a time (`ArtCache.paintPending`). A big
 set registered with `getParts` is painted a sprite at a time, so one idle callback never paints a
 whole set (ADR 0391); every creature with more than one sprite does (`paintXParts`, a generator over
-`paintSet`, with `paintX` its drained form for the studio, ADR 0392). Two
+`paintSet`, with `paintX` its drained form for the studio, ADR 0392). A creature drawn for the first
+time is not drawn until its sprites are in (`ArtCache.getPartsSoon` returns null while the running
+app's `stagger` queues them, ADR 0394; `fauna.settleArt()` paints them at once). Two
 resolutions are kept (current and previous): a return to the overview repaints nothing. Studio:
 **Close view · creatures** (overview parts upscaled | close parts).
 

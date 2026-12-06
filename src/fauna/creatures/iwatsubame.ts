@@ -680,7 +680,8 @@ export class Martin extends BaseCreature {
     if (layer !== 'air' || this.state === 'wait') return;
     if (this.flock.leader() === this) this.drawCups(ctx, w);
     const look = this.id % 2;
-    const parts = w.art.getParts(`iwatsubame:${look}`, (res) => paintMartinParts(res, 2500 + look * 11));
+    const parts = w.art.getPartsSoon(`iwatsubame:${look}`, (res) => paintMartinParts(res, 2500 + look * 11));
+    if (!parts) return;
     const ps = this.ps;
     ctx.save();
     ctx.translate(this.x, this.y);

@@ -744,7 +744,8 @@ export class SaharaFrog extends BaseCreature {
 
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     if (this.done) return;
-    const parts = w.art.getParts(`sahara-frog:${this.tone}`, (res) => paintSaharaFrogParts(res, this.tone === 'green' ? 3300 : 3340, this.tone));
+    const parts = w.art.getPartsSoon(`sahara-frog:${this.tone}`, (res) => paintSaharaFrogParts(res, this.tone === 'green' ? 3300 : 3340, this.tone));
+    if (!parts) return;
     const s = this.scale;
     const st = this.state;
     if (st === 'under') {

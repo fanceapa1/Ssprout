@@ -916,7 +916,8 @@ export class Octopus extends BaseCreature {
 
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     if (layer !== 'underwater' || this.alpha <= 0.01) return;
-    const parts = w.art.getParts('octopus', (res) => paintOctopusParts(res * PAINT_UP, 6230));
+    const parts = w.art.getPartsSoon('octopus', (res) => paintOctopusParts(res * PAINT_UP, 6230));
+    if (!parts) return;
     const sc = this.size;
     // composed at most 6 px a plan unit (the closest views blow it up a little)
     const k = Math.min(w.art.res * sc, MAX_K);

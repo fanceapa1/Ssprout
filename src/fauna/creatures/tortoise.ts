@@ -1110,7 +1110,8 @@ export class Tortoise extends BaseCreature {
 
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     if (layer !== 'entities' || this.alpha <= 0) return;
-    const parts = w.art.getParts('tortoise', (res) => paintTortoiseParts(res, 5300));
+    const parts = w.art.getPartsSoon('tortoise', (res) => paintTortoiseParts(res, 5300));
+    if (!parts) return;
     ctx.save();
     ctx.globalAlpha *= this.alpha;
     ctx.translate(this.x, this.y);
