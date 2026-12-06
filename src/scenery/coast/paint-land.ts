@@ -498,6 +498,20 @@ export function* paintFlight(p: Painter, f: number, rf: Rng): Strokes {
 // ── the beds and the jars ────────────────────────────────────────────────────────────────
 
 /** The tended beds: darker tilled soil, a raked surface, a lit rim on the gravel side; then the jars. */
+/** A bed as dug (GO6): its rounded ends cut squarer, its rims wandering, its near rim kept on the coping. */
+function dug(bed: (typeof BEDS)[number]): Pt[] {
+  const b = bounds(bed.poly);
+  const i = BEDS.indexOf(bed);
+  const bottom = b.y + b.h - 1.5;
+  return bed.poly.map((q, j) => {
+    const end = q.x < b.x + 18 ? b.x - 1 : q.x > b.x + b.w - 18 ? b.x + b.w + 1 : q.x;
+    const k = end < q.x ? 0.5 + 0.25 * Math.sin(i * 2.7) : 0.5 + 0.25 * Math.cos(i * 1.9);
+    const x = q.x + (end - q.x) * k + 1.8 * Math.sin(j * 1.3 + i * 2.1);
+    const y = q.y >= bottom ? q.y : q.y + 2.8 * Math.sin(j * 0.7 + i * 1.3) + 1.2 * Math.sin(j * 2.9 + i);
+    return { x, y };
+  });
+}
+
 export function* paintBeds(p: Painter, rng: Rng): Strokes {
   const beds = BEDS.filter((bed) => inView(p, padRect(bounds(bed.poly), 12)));
   if (beds.length) {
@@ -507,13 +521,13 @@ export function* paintBeds(p: Painter, rng: Rng): Strokes {
     for (const bed of beds) {
       const r = rng.fork(`bed-${BEDS.indexOf(bed)}`);
       // a ragged outline, the soil darker toward the coping where it was last watered
-      const ragged = bed.poly.map((q, j) => ({ x: q.x + r.range(-1.5, 1.5), y: q.y + Math.sin(j * 1.7 + r.range(0, 6)) * 1.4 }));
+      const ragged = dug(bed).map((q, j) => ({ x: q.x + r.range(-1.5, 1.5), y: q.y + Math.sin(j * 1.7 + r.range(0, 6)) * 1.4 }));
       // each bed its own soil: warmer or greyer, fresher or drier, all mid-toned
       B.fill(ragged, mix(mix(EARTH.soil, EARTH.earth, r.range(0.1, 0.35)), EARTH.soilDark, r.range(0.05, 0.25)), r.range(0.46, 0.56));
       const nFar = bed.poly.findIndex((q, j) => j > 0 && q.x < bed.poly[j - 1]!.x) - 3;
       const far = bed.poly.slice(0, Math.max(2, nFar));
       const near = far.map((q) => ({ x: q.x, y: copingY(bed.wall, q.x) - 3 }));
-      B.fill([...far.map((q, j) => ({ x: q.x, y: q.y + (near[j]!.y - q.y) * 0.55 })), ...near.slice().reverse()], EARTH.soilDark, r.range(0.08, 0.15));
+      B.fill([...far.map((q, j) => ({ x: q.x, y: q.y + (near[j]!.y - q.y) * 0.55 })), ...near.slice().reverse()], EARTH.soilDark, r.range(0.16, 0.24));
       // furrows at the bed's own spacing, some broken where the rake skipped
       const step = r.range(0.13, 0.2);
       const tilt = r.range(-0.012, 0.012);
@@ -561,12 +575,15 @@ function* paintBedEdges(p: Painter, beds: readonly (typeof BEDS)[number][], area
   const clods: Pt[][] = [];
   for (const bed of beds) {
     const r = rng.fork(`bed-${BEDS.indexOf(bed)}`);
-    const ring = closedResample(bed.poly, 5.5);
+    const ring = closedResample(dug(bed), 5.5);
+    // stones of uneven size, some sunk low, gaps of a few where they went missing
     for (let k = 0; k < ring.length; k++) {
-      if (r.chance(0.12)) continue;
+      if (r.chance(0.08)) k += r.int(1, 3);
+      if (k >= ring.length || r.chance(0.08)) continue;
       const q = ring[k]!;
-      const s = perspectiveScale(q.y) * r.range(2.2, 3.4);
-      stones.push(blob(q.x + r.range(-0.6, 0.6), q.y + r.range(-0.4, 0.6), s, s * 0.55, r, { points: 7, irregularity: 0.3 }));
+      const s = perspectiveScale(q.y) * r.range(1.5, 3.6) * (r.chance(0.15) ? 1.45 : 1);
+      const sunk = r.chance(0.3);
+      stones.push(blob(q.x + r.range(-0.8, 0.8), q.y + r.range(-0.4, 0.8) + (sunk ? 0.6 : 0), s, s * (sunk ? 0.35 : r.range(0.45, 0.65)), r, { points: 7, irregularity: 0.38 }));
     }
     const b = bounds(bed.poly);
     for (let k = 0; k < b.w / 4; k++) {
@@ -574,6 +591,8 @@ function* paintBedEdges(p: Painter, beds: readonly (typeof BEDS)[number][], area
       const y = r.range(b.y + 4, b.y + b.h - 3);
       clods.push(blob(x, y, r.range(1, 2.2), r.range(0.6, 1.2), r, { points: 6, irregularity: 0.4 }));
     }
+    // soil spilled over the rim onto the gravel, more on the path's side
+    for (let k = r.int(3, 6); k > 0; k--) clods.push(blob(r.range(b.x + 4, b.x + b.w - 4), b.y + b.h + r.range(0.5, 3.5), r.range(0.8, 1.8), r.range(0.4, 0.9), r, { points: 6, irregularity: 0.5 }));
   }
   const sample = { x: 0, y: 0, w: 60, h: 8 };
   const C = batchLayer(p, area, sample, 3);

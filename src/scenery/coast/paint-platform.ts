@@ -303,7 +303,7 @@ function* paintBackEdges(p: Painter, rng: Rng): Strokes {
       }
       return [...s0, ...s1.reverse()];
     };
-    const shade: Mark[] = [{ poly: strip(0, 7), alpha: 0.36 }, { poly: strip(6, 13), alpha: 0.2 }, { poly: strip(12, 20), alpha: 0.09 }];
+    const shade: Mark[] = [{ poly: rough(strip(0, 8), r, 1.6, 6), alpha: 0.46 }, { poly: rough(strip(5, 15), r, 2.4, 8), alpha: 0.26 }, { poly: rough(strip(12, 26), r, 3.2, 10), alpha: 0.12 }];
     // the rock's thickness at the edge, a sliver of its face with vertical cracks, then the drop's dark line
     const sliver: Mark[] = [{ poly: rough(strip(-0.6, 3), r, 0.5, 3), alpha: 0.6 }];
     const drop: Mark[] = [];
@@ -318,5 +318,43 @@ function* paintBackEdges(p: Painter, rng: Rng): Strokes {
     yield* wetBatch(p, sliver, mix(LIME.grey, LIME.shade, 0.4), { edge: 0.12, sharpness: 0.5, granulation: 0.6 });
     yield* wetBatch(p, drop, mix(LIME.deep, FOOT.wet, 0.4), { edge: 0.2, sharpness: 0.6, granulation: 0.4 });
     yield* paintLip(p, edge, 1, r.fork('lip'));
+    yield* paintKerb(p, pts, out, r.fork('kerb'));
   }
+}
+
+/**
+ * A kerb of set blocks along a back edge (GO6): each block stands a few units proud of the floor,
+ * its top lit, its landward face in shade, its shadow on the floor; one in seven is missing.
+ */
+function* paintKerb(p: Painter, pts: readonly Pt[], out: readonly Pt[], rng: Rng): Strokes {
+  const at = (i: number, d: number, h = 0): Pt => ({ x: pts[i]!.x + out[i]!.x * d, y: pts[i]!.y + out[i]!.y * d - h });
+  const tops: Mark[] = [];
+  const faces: Mark[] = [];
+  const shadows: Mark[] = [];
+  const joints: Mark[] = [];
+  const lit: Mark[] = [];
+  const under: Pt[][] = [];
+  for (let i = 1; i < pts.length - 2; ) {
+    const j = Math.min(pts.length - 2, i + rng.int(2, 4));
+    const h = rng.range(3.6, 5.6);
+    const d = -rng.range(4.5, 6.5);
+    const seg = Array.from({ length: j - i + 1 }, (_, k) => i + k);
+    if (!rng.chance(0.14)) {
+      const top = [...seg.map((k) => at(k, 1, h)), ...seg.slice().reverse().map((k) => at(k, d, h))];
+      const face = [...seg.map((k) => at(k, d, h)), ...seg.slice().reverse().map((k) => at(k, d, 0))];
+      under.push(rough([...seg.map((k) => at(k, 1, h)), at(j, d, h), ...seg.slice().reverse().map((k) => at(k, d, 0)), at(i, d, h)], rng, 0.4, 3));
+      tops.push({ poly: rough(top, rng, 0.35, 3), alpha: rng.range(0.4, 0.6) });
+      faces.push({ poly: rough(face, rng, 0.3, 3), alpha: rng.range(0.55, 0.75) });
+      shadows.push({ poly: [...seg.map((k) => at(k, d + 0.5)), ...seg.slice().reverse().map((k) => ({ x: at(k, d - 4).x + 2, y: at(k, d - 4).y + 1 }))], alpha: 0.32 });
+      joints.push({ poly: [at(j, 1, h), at(j, d, h), at(j, d, 0), { x: at(j, d, 0).x - 1, y: at(j, d, 0).y }, { x: at(j, 1, h).x - 0.7, y: at(j, 1, h).y }], alpha: 0.3 });
+      lit.push({ poly: [...seg.map((k) => at(k, 1, h)), ...seg.slice().reverse().map((k) => at(k, -0.4, h))], alpha: 0.8 });
+    }
+    i = j;
+  }
+  for (const u of under) fillUnder(p, u, LIME.under);
+  yield* wetBatch(p, shadows, LIME.recess, { edge: 0.05, sharpness: 0.3, granulation: 0.3 });
+  yield* wetBatch(p, tops, mix(LIME.body, LIME.cream, 0.3), { edge: 0.15, sharpness: 0.5, granulation: 0.7, granules: 0.3 });
+  yield* wetBatch(p, faces, mix(LIME.shade, LIME.recess, 0.35), { edge: 0.2, sharpness: 0.6, granulation: 0.6 });
+  yield* wetBatch(p, joints, LIME.deep, { edge: 0.2, sharpness: 0.8 });
+  yield* liftBatch(p, lit, LIME.lit, { edge: 0.05 });
 }
