@@ -86,6 +86,23 @@ describe('tree spurge', () => {
     }
   });
 
+  it('leaves differ in size, turn and tone, and the dome is lighter at the top than inside', () => {
+    const pose = poseTreeSpurge(build(3), 1);
+    const lens = pose.leaves.map((l) => l.len);
+    expect(Math.max(...lens) / Math.min(...lens.filter((v) => v > 1))).toBeGreaterThan(2);
+    expect(new Set(pose.leaves.map((l) => String(l.pigment))).size).toBeGreaterThan(300);
+    const lum = (l: { pigment: unknown }) => {
+      const m = /#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(String(l.pigment));
+      return m ? parseInt(m[1]!, 16) + parseInt(m[2]!, 16) + parseInt(m[3]!, 16) : 0;
+    };
+    const top = pose.leaves.filter((l) => l.at.y < -90 && l.band === 1);
+    const low = pose.leaves.filter((l) => l.at.y > -50 && l.band === 1);
+    const mean = (a: typeof top) => a.reduce((t, l) => t + lum(l), 0) / Math.max(1, a.length);
+    expect(top.length).toBeGreaterThan(5);
+    expect(low.length).toBeGreaterThan(5);
+    expect(mean(top)).toBeGreaterThan(mean(low));
+  });
+
   it('grows a leafy fork, a leafy young dome, then the dome in lime bloom', () => {
     const plant = build(2);
     for (const g of [0.2, 0.3, 0.45]) expect(poseTreeSpurge(plant, g).leaves.filter((l) => l.alpha > 0.5).length, `g=${g}`).toBeGreaterThan(5);

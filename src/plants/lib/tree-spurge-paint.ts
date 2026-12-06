@@ -4,7 +4,7 @@
  * Each mark carries its own seed; only size, place and opacity change with growth.
  */
 import { createRng } from '../../core/rng';
-import { bounds, deformPolygon, jitter, padRect, shade, type DryOptions, type Painter, type Pigment, type Pt } from '../../paint';
+import { bounds, deformPolygon, jitter, mix, padRect, shade, type DryOptions, type Painter, type Pigment, type Pt } from '../../paint';
 import { ribbonInto } from './shrub-paint';
 
 export interface HazeMark {
@@ -45,6 +45,8 @@ export interface BractHead {
   bracts: [number, number, number][];
   seed: number;
 }
+
+const LIGHT = -2.3;
 
 export function ellipse(cx: number, cy: number, rx: number, ry: number, rot = 0, n = 12): Pt[] {
   const c = Math.cos(rot);
@@ -98,7 +100,8 @@ export function paintStems(p: Painter, stems: readonly StemMark[]): void {
   for (const s of live) {
     const rng = createRng(s.seed);
     ribbonInto(L, s.pts, s.width, s.pigment, rng, { taper: [0.02, 0.2], endWidth: 0.7, fills: 2, coverage: 0.62 });
-    if (s.width > 1) ribbonInto(L, s.pts, s.width * 0.35, shade(s.pigment, 0.3), rng, { taper: [0.1, 0.3], endWidth: 0.5, fills: 1, coverage: 0.25, offset: s.width * 0.25 });
+    if (s.width > 1) ribbonInto(L, s.pts, s.width * 0.4, shade(s.pigment, 0.35), rng, { taper: [0.1, 0.3], endWidth: 0.5, fills: 1, coverage: 0.4, offset: s.width * 0.25 });
+    if (s.width > 1.2) ribbonInto(L, s.pts, s.width * 0.28, mix(s.pigment, '#e0c9aa', 0.55), rng, { taper: [0.1, 0.3], endWidth: 0.4, fills: 1, coverage: 0.35, offset: -s.width * 0.24 });
   }
   L.dry({ opacity: 0.78, edge: 0.3, edgeWidth: 0.6, sharpness: 0.6, centreLift: 0.06, granulation: 0.3, flow: 0.25, flowScale: 8, dry: 0.1 });
 }
@@ -110,10 +113,11 @@ export function paintTufts(p: Painter, leaves: readonly SpurgeLeaf[], dry: DryOp
   const L = p.layer(padRect(bounds(shapes.flatMap((s) => s.poly)), 3));
   for (const { l, poly } of shapes) {
     const rng = createRng(l.seed);
-    L.fill(poly, jitter(l.pigment, rng, 0.03), 0.8 * l.alpha);
-    // the lower half a little deeper
-    const half = poly.slice(0, 8);
-    L.fill(half, shade(l.pigment, 0.25), 0.25 * l.alpha);
+    L.fill(poly, jitter(l.pigment, rng, 0.04), 0.74 * l.alpha);
+    // the flank away from the light, in a deeper wash
+    const away = Math.sin(l.angle - LIGHT) > 0 ? poly.slice(1, 7).concat(poly[7]!) : [poly[7]!, ...poly.slice(8), poly[0]!];
+    L.fill(away, shade(l.pigment, 0.34), 0.42 * l.alpha);
+    L.fill(poly.slice(0, 5), shade(l.pigment, 0.2), 0.16 * l.alpha);
   }
   L.dry({ opacity: 0.88, edge: 0.18, edgeWidth: 0.4, sharpness: 0.7, centreLift: 0.08, granulation: 0.1, flow: 0.1, flowScale: 6, ...dry });
 }
@@ -125,7 +129,12 @@ export function paintHeads(p: Painter, heads: readonly BractHead[]): void {
   const L = p.layer(padRect(bounds(shapes.flatMap((s) => s.polys.flat())), 3));
   for (const { h, polys } of shapes) {
     const rng = createRng(h.seed);
-    for (const poly of polys) L.fill(deformPolygon(poly, rng, { depth: 1, variance: 0.06 }), jitter(h.pigment, rng, 0.03), 0.78 * h.alpha);
+    for (const poly of polys) {
+      const c = poly.reduce((a, q) => ({ x: a.x + q.x / poly.length, y: a.y + q.y / poly.length }), { x: 0, y: 0 });
+      const sc = (k: number, dx: number, dy: number) => poly.map((q) => ({ x: c.x + (q.x - c.x) * k + dx, y: c.y + (q.y - c.y) * k + dy }));
+      L.fill(deformPolygon(poly, rng, { depth: 1, variance: 0.07 }), jitter(shade(h.pigment, 0.16), rng, 0.04), 0.7 * h.alpha);
+      L.fill(deformPolygon(sc(0.78, -h.R * 0.03, -h.R * 0.08), rng, { depth: 1, variance: 0.07 }), jitter(mix(h.pigment, '#eceb98', 0.4), rng, 0.04), 0.62 * h.alpha);
+    }
     // the small dark-gold glands at the heart of each head
     L.fill(ellipse(h.at.x, h.at.y, h.R * 0.16, h.R * 0.1), shade(h.pigment, 0.3), 0.45 * h.alpha);
   }
