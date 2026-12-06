@@ -1,11 +1,11 @@
 /** Laughing dove (Spilopelia senegalensis): the oasis's calm visitor, alone or in a pair. Side view, facing right.
  * docs/devlog/129-laughing-dove.md; docs/systems/fauna.md › Creatures and behaviour. */
 import type { Rng } from '../../core/rng';
-import { mix, PIGMENTS, smoothPolygon, type Painter, type Pigment } from '../../paint';
+import { drain, mix, smoothPolygon, PIGMENTS, type Painter, type Pigment } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt, Rect } from '../../render/viewport';
 import { approach, clamp, closestOnPolygon, cubic, cubicLength, cubicTangent, dist, easeInOut, isOffscreen, lerp, pointInPolygon, rangeOf, TAU } from '../math';
-import { paintSprite, type Sprite } from '../sprite';
+import { paintSet, paintSprite, type Sprite } from '../sprite';
 import { perchY, type GroundSpot, type Perch } from '../targets';
 import { BaseCreature, type Ctx, type FaunaWorld } from '../types';
 import { heldSpots } from './bird';
@@ -265,19 +265,24 @@ export interface DoveParts {
 }
 
 export function paintDove(res: number, seed: number): DoveParts {
+  return drain(paintDoveParts(res, seed));
+}
+
+/** `paintDove` a sprite at a time: it pauses after each (ADR 0391), the same sprites in the same order. */
+export function* paintDoveParts(res: number, seed: number): Generator<void, DoveParts, undefined> {
   const c = colours();
-  return {
-    shadow: paintSprite(res, { w: 18 * U, h: 4 * U, ox: 9 * U, oy: 2 * U }, seed + 7, (p, rng) =>
+  return yield* paintSet<DoveParts>({
+    shadow: () => paintSprite(res, { w: 18 * U, h: 4 * U, ox: 9 * U, oy: 2 * U }, seed + 7, (p, rng) =>
       p.wash(smoothPolygon([P(-7.5, 0), P(-3, -1.1), P(3, -1.2), P(7, -0.2), P(3, 1.1), P(-3, 1.0)], 1), PIGMENTS.shadow, { rng, opacity: 0.35, edge: 0, darken: 0, deform: 0.2, spread: 0.15, layers: 5, fade: { angle: Math.PI, start: 0.3, ragged: 0.6 } }),
     ),
-    body: paintSprite(res, { w: 21 * U, h: 13 * U, ox: 11.4 * U, oy: 10.6 * U }, seed, (p) => paintBody(p, c)),
-    head: paintSprite(res, { w: 9.6 * U, h: 10.6 * U, ox: 2.6 * U, oy: 6.4 * U }, seed + 1, (p) => paintHead(p, c)),
-    tail: paintSprite(res, { w: 14.4 * U, h: 6.4 * U, ox: 13.4 * U, oy: 2.6 * U }, seed + 2, (p) => paintTail(p, c)),
-    fan: paintSprite(res, { w: 13.6 * U, h: 12 * U, ox: 12.8 * U, oy: 6 * U }, seed + 3, (p) => paintFan(p, c)),
-    leg: paintSprite(res, { w: 4 * U, h: 4.6 * U, ox: 1.6 * U, oy: 0.6 * U }, seed + 4, (p) => paintLeg(p, c)),
-    flyBody: paintSprite(res, { w: 17.6 * U, h: 8.6 * U, ox: 8.8 * U, oy: 4.4 * U }, seed + 5, (p) => paintFlyBody(p, c)),
-    wing: paintSprite(res, { w: 16.4 * U, h: 18.6 * U, ox: 13.6 * U, oy: 17.4 * U }, seed + 6, (p) => paintWing(p, c)),
-  };
+    body: () => paintSprite(res, { w: 21 * U, h: 13 * U, ox: 11.4 * U, oy: 10.6 * U }, seed, (p) => paintBody(p, c)),
+    head: () => paintSprite(res, { w: 9.6 * U, h: 10.6 * U, ox: 2.6 * U, oy: 6.4 * U }, seed + 1, (p) => paintHead(p, c)),
+    tail: () => paintSprite(res, { w: 14.4 * U, h: 6.4 * U, ox: 13.4 * U, oy: 2.6 * U }, seed + 2, (p) => paintTail(p, c)),
+    fan: () => paintSprite(res, { w: 13.6 * U, h: 12 * U, ox: 12.8 * U, oy: 6 * U }, seed + 3, (p) => paintFan(p, c)),
+    leg: () => paintSprite(res, { w: 4 * U, h: 4.6 * U, ox: 1.6 * U, oy: 0.6 * U }, seed + 4, (p) => paintLeg(p, c)),
+    flyBody: () => paintSprite(res, { w: 17.6 * U, h: 8.6 * U, ox: 8.8 * U, oy: 4.4 * U }, seed + 5, (p) => paintFlyBody(p, c)),
+    wing: () => paintSprite(res, { w: 16.4 * U, h: 18.6 * U, ox: 13.6 * U, oy: 17.4 * U }, seed + 6, (p) => paintWing(p, c)),
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -990,7 +995,8 @@ export class Dove extends BaseCreature {
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     const grounded = !this.flight;
     if ((grounded && layer !== 'entities') || (!grounded && layer !== 'air')) return;
-    const parts = w.art.get('dove', (res) => paintDove(res, 2900));
+    const parts = w.art.getPartsSoon('dove', (res) => paintDoveParts(res, 2900));
+    if (!parts) return;
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.scale(this.scale * this.facing, this.scale);

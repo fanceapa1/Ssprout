@@ -582,7 +582,8 @@ export class GreenLizard extends BaseCreature {
 
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     if (layer !== 'entities' || this.state === 'hidden' || this.alpha <= 0.01) return;
-    const parts = w.art.getParts('green-lizard', (res) => paintGreenLizardParts(res, 7310));
+    const parts = w.art.getPartsSoon('green-lizard', (res) => paintGreenLizardParts(res, 7310));
+    if (!parts) return;
     ctx.save();
     ctx.globalAlpha *= this.alpha;
     ctx.translate(this.x, this.y);

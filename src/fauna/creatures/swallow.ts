@@ -2,11 +2,11 @@
  * Swallows: rare, swift arcs across the sky band — a loose group swooping down and up again in
  * one sweep from one side to the other. Seen from below: forked tail, long swept wings.
  */
-import { mix, PIGMENTS, smoothPolygon, type Painter } from '../../paint';
+import { drain, mix, smoothPolygon, PIGMENTS, type Painter } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt } from '../../render/viewport';
 import { cubic, cubicLength, cubicTangent, offscreenPoint, rangeOf } from '../math';
-import { paintSprite, type Sprite } from '../sprite';
+import { paintSet, paintSprite, type Sprite } from '../sprite';
 import { FAUNA_TUNING, SIZES, SPEEDS, VISITS } from '../tuning';
 import { BaseCreature, type Ctx, type FaunaWorld } from '../types';
 import type { CreatureDef } from './lib/def';
@@ -56,13 +56,18 @@ function paintSwallow(p: Painter, S: number, sweep: number, span: number): void 
 }
 
 export function paintSwallows(res: number, seed: number): SwallowParts {
+  return drain(paintSwallowsParts(res, seed));
+}
+
+/** `paintSwallows` a sprite at a time: it pauses after each (ADR 0391), the same sprites in the same order. */
+export function* paintSwallowsParts(res: number, seed: number): Generator<void, SwallowParts, undefined> {
   const S = SIZES.swallow;
   const box = { w: S * 1.1, h: S * 1.15, ox: S * 0.55, oy: S * 0.575 };
-  return {
-    spread: paintSprite(res, box, seed, (p) => paintSwallow(p, S, 0.25, 1)),
-    swept: paintSprite(res, box, seed + 1, (p) => paintSwallow(p, S, 0.75, 0.95)),
-    up: paintSprite(res, box, seed + 2, (p) => paintSwallow(p, S, 0.35, 0.45)),
-  };
+  return yield* paintSet<SwallowParts>({
+    spread: () => paintSprite(res, box, seed, (p) => paintSwallow(p, S, 0.25, 1)),
+    swept: () => paintSprite(res, box, seed + 1, (p) => paintSwallow(p, S, 0.75, 0.95)),
+    up: () => paintSprite(res, box, seed + 2, (p) => paintSwallow(p, S, 0.35, 0.45)),
+  });
 }
 
 export class Swallow extends BaseCreature {
@@ -119,7 +124,8 @@ export class Swallow extends BaseCreature {
 
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     if (layer !== 'air' || this.state === 'wait') return;
-    const parts = w.art.get(`swallow:${this.id % 2}`, (res) => paintSwallows(res, 1300 + (this.id % 2) * 3));
+    const parts = w.art.getPartsSoon(`swallow:${this.id % 2}`, (res) => paintSwallowsParts(res, 1300 + (this.id % 2) * 3));
+    if (!parts) return;
     // bursts of quick wingbeats between long swept glides
     const burst = Math.sin(this.flapT * 1.7) > 0.2;
     const ph = (this.flapT * 9) % 1;

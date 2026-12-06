@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createViewport } from '../render/viewport';
 import type { CameraView } from '../render/camera';
-import { ArtCache } from './sprite';
+import { ArtCache, paintSet } from './sprite';
 import { faunaResolution } from './system';
 
 const part = (res: number) => ({ res });
@@ -108,6 +108,81 @@ describe('a part made in pieces (GO5, ADR 0391)', () => {
     c.setRes(2);
     expect(c.pending).toBe(0);
     expect(c.getParts('cat', set)).toEqual({ res: 2, n: 3 });
+  });
+});
+
+describe('a first paint waits for idle time (GO5b, ADR 0394)', () => {
+  function* set(res: number): Generator<void, { res: number }, undefined> {
+    for (let i = 0; i < 3; i++) yield;
+    return { res };
+  }
+  const step = (c: ArtCache) => c.paintPending(0, () => 0);
+
+  it('paints at once while `stagger` is off', () => {
+    const c = new ArtCache();
+    c.setRes(2);
+    expect(c.getPartsSoon('owl', set)).toEqual({ res: 2 });
+    expect(c.pending).toBe(0);
+  });
+
+  it('returns null and queues the key once, then the part after its pieces are in', () => {
+    const c = new ArtCache();
+    c.setRes(2);
+    c.stagger = true;
+    expect(c.getPartsSoon('owl', set)).toBeNull();
+    expect(c.getPartsSoon('owl', set)).toBeNull();
+    expect(c.pending).toBe(1);
+    expect(step(c)).toBe(1);
+    expect(c.getPartsSoon('owl', set)).toBeNull();
+    expect(c.pending).toBe(1);
+    step(c);
+    step(c);
+    expect(step(c)).toBe(0);
+    expect(c.getPartsSoon('owl', set)).toEqual({ res: 2 });
+    expect(c.painted).toBe(1);
+  });
+
+  it('draws the copy at another resolution rather than nothing', () => {
+    const c = new ArtCache();
+    c.setRes(2);
+    c.getPartsSoon('owl', set);
+    c.stagger = true;
+    c.setRes(4);
+    expect(c.getPartsSoon('owl', set)).toEqual({ res: 2 });
+  });
+
+  it('paints a key it has painted before at once when both resolutions have lost it', () => {
+    const c = new ArtCache();
+    c.setRes(2);
+    c.getPartsSoon('owl', set);
+    c.stagger = true;
+    c.setRes(4);
+    c.setRes(6);
+    expect(c.getPartsSoon('owl', set)).toEqual({ res: 6 });
+  });
+
+  it('forgets a piece under way and what it has painted on clear', () => {
+    const c = new ArtCache();
+    c.setRes(2);
+    c.stagger = true;
+    c.getPartsSoon('owl', set);
+    step(c);
+    c.clear();
+    expect(c.pending).toBe(0);
+    expect(c.getPartsSoon('owl', set)).toBeNull();
+  });
+});
+
+describe('a set painted an entry at a time (GO5b, ADR 0392)', () => {
+  it('pauses after each entry, in order, and returns them all', () => {
+    const order: string[] = [];
+    const parts = paintSet<{ a: number; b: string }>({ a: () => (order.push('a'), 1), b: () => (order.push('b'), 'x') });
+    expect(parts.next().done).toBe(false);
+    expect(order).toEqual(['a']);
+    expect(parts.next().done).toBe(false);
+    const end = parts.next();
+    expect(end.done).toBe(true);
+    expect(end.value).toEqual({ a: 1, b: 'x' });
   });
 });
 

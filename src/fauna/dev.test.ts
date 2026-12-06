@@ -17,9 +17,9 @@ describe('the fauna bench', () => {
       get: (_, k) => (k === 'globalAlpha' ? 1 : (..._a: unknown[]) => calls.push(String(k))),
       set: () => true,
     });
-    // no painting: every part is a 1-unit stand-in (`getParts` too: the cat's sets come in pieces, ADR 0391)
-    const art = sim.world.art as unknown as { get: () => unknown; getParts: () => unknown };
-    art.get = art.getParts = () => new Proxy({}, { get: () => ({ img: {}, w: 1, h: 1, ox: 0, oy: 0 }) });
+    // no painting: every part is a 1-unit stand-in (`getParts` and `getPartsSoon` too: the sets come in pieces, ADR 0391, 0392, 0394)
+    const art = sim.world.art as unknown as { get: () => unknown; getParts: () => unknown; getPartsSoon: () => unknown };
+    art.get = art.getParts = art.getPartsSoon = () => new Proxy({}, { get: () => ({ img: {}, w: 1, h: 1, ox: 0, oy: 0 }) });
     benchFrame(sim, ctx as unknown as CanvasRenderingContext2D);
     expect(calls.filter((c) => c === 'drawImage').length).toBeGreaterThan(6);
     expect(calls[calls.length - 1]).toBe('getImageData');

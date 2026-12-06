@@ -1,11 +1,11 @@
 /** Yellow-legged gull (Larus michahellis): the coast's harbour gull on the caique, a splash rock and the temple. Side view, facing right.
  * docs/devlog/189-yellow-legged-gull.md; docs/systems/fauna.md › Creatures and behaviour. */
 import type { Rng } from '../../core/rng';
-import { mix, PIGMENTS, smoothPolygon, type Painter, type Pigment } from '../../paint';
+import { drain, mix, PIGMENTS, smoothPolygon, type Painter, type Pigment } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt, Rect } from '../../render/viewport';
 import { approach, clamp, cubic, cubicLength, cubicTangent, dist, distanceToPolygon, easeInOut, isOffscreen, lerp, rangeOf, TAU } from '../math';
-import { paintSprite, type Sprite } from '../sprite';
+import { paintSet, paintSprite, type Sprite } from '../sprite';
 import { carried, inRegion, perchY, type Perch, type Region } from '../targets';
 import { BaseCreature, type Ctx, type FaunaWorld } from '../types';
 import { heldSpots } from './bird';
@@ -247,22 +247,28 @@ function floatOf(res: number, body: Sprite, seed: number): Sprite {
 }
 
 export function paintGull(res: number, seed: number): GullParts {
+  return drain(paintGullParts(res, seed));
+}
+
+/** `paintGull` a sprite at a time: it pauses after each (ADR 0391), the same sprites in the same order. */
+export function* paintGullParts(res: number, seed: number): Generator<void, GullParts, undefined> {
   const c = colours();
   const body = paintSprite(res, { w: 50 * U, h: 20 * U, ox: 33 * U, oy: 26.6 * U }, seed, (p) => paintBody(p, c));
-  return {
-    floatBody: floatOf(res, body, seed + 10),
-    shadow: paintSprite(res, { w: 36 * U, h: 5 * U, ox: 18 * U, oy: 2.5 * U }, seed + 7, (p, rng) =>
+  yield;
+  return yield* paintSet<GullParts>({
+    floatBody: () => floatOf(res, body, seed + 10),
+    shadow: () => paintSprite(res, { w: 36 * U, h: 5 * U, ox: 18 * U, oy: 2.5 * U }, seed + 7, (p, rng) =>
       p.wash(smoothPolygon(pts([[-15, 0], [-6, -1.4], [8, -1.5], [15, -0.2], [6, 1.3], [-8, 1.2]]), 1), PIGMENTS.shadow, { rng, opacity: 0.32, edge: 0, darken: 0, deform: 0.2, spread: 0.15, layers: 5, fade: { angle: Math.PI, start: 0.3, ragged: 0.6 } }),
     ),
-    body,
-    neck: paintSprite(res, { w: 12 * U, h: 16 * U, ox: 6 * U, oy: 13 * U }, seed + 9, (p) => whiteForm(p, c, smoothPolygon(pts([[2.6, 2], [3, -4], [2.8, -9], [0, -11.4], [-2.8, -9], [-3, -4], [-2.6, 2], [0, 2.6]]), 2), Math.PI, 0)),
-    head: paintSprite(res, { w: 23 * U, h: 18 * U, ox: 8 * U, oy: 8 * U }, seed + 1, (p) => paintHead(p, c, false)),
-    headOpen: paintSprite(res, { w: 23 * U, h: 18 * U, ox: 8 * U, oy: 8 * U }, seed + 1, (p) => paintHead(p, c, true)),
-    leg: paintSprite(res, { w: 8 * U, h: 11 * U, ox: 2.4 * U, oy: 1 * U }, seed + 4, (p) => paintLeg(p, c)),
-    flyBody: paintSprite(res, { w: 40 * U, h: 12 * U, ox: 24.4 * U, oy: 6.4 * U }, seed + 5, (p) => paintFlyBody(p, c)),
-    arm: paintSprite(res, { w: 18 * U, h: 32 * U, ox: 12.4 * U, oy: 30.4 * U }, seed + 6, (p) => paintArm(p, c)),
-    hand: paintSprite(res, { w: 28 * U, h: 34 * U, ox: 26 * U, oy: 29.6 * U }, seed + 8, (p) => paintHand(p, c)),
-  };
+    body: () => body,
+    neck: () => paintSprite(res, { w: 12 * U, h: 16 * U, ox: 6 * U, oy: 13 * U }, seed + 9, (p) => whiteForm(p, c, smoothPolygon(pts([[2.6, 2], [3, -4], [2.8, -9], [0, -11.4], [-2.8, -9], [-3, -4], [-2.6, 2], [0, 2.6]]), 2), Math.PI, 0)),
+    head: () => paintSprite(res, { w: 23 * U, h: 18 * U, ox: 8 * U, oy: 8 * U }, seed + 1, (p) => paintHead(p, c, false)),
+    headOpen: () => paintSprite(res, { w: 23 * U, h: 18 * U, ox: 8 * U, oy: 8 * U }, seed + 1, (p) => paintHead(p, c, true)),
+    leg: () => paintSprite(res, { w: 8 * U, h: 11 * U, ox: 2.4 * U, oy: 1 * U }, seed + 4, (p) => paintLeg(p, c)),
+    flyBody: () => paintSprite(res, { w: 40 * U, h: 12 * U, ox: 24.4 * U, oy: 6.4 * U }, seed + 5, (p) => paintFlyBody(p, c)),
+    arm: () => paintSprite(res, { w: 18 * U, h: 32 * U, ox: 12.4 * U, oy: 30.4 * U }, seed + 6, (p) => paintArm(p, c)),
+    hand: () => paintSprite(res, { w: 28 * U, h: 34 * U, ox: 26 * U, oy: 29.6 * U }, seed + 8, (p) => paintHand(p, c)),
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1065,7 +1071,8 @@ export class Gull extends BaseCreature {
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     const grounded = !this.leg && !this.soar;
     if ((grounded && layer !== 'entities') || (!grounded && layer !== 'air')) return;
-    const parts = w.art.get('gull', (res) => paintGull(res, 4100));
+    const parts = w.art.getPartsSoon('gull', (res) => paintGullParts(res, 4100));
+    if (!parts) return;
     const q = this.pose(w.t);
     const s = gullScale(this.scale);
     const c = this.place?.perch?.carrier ? w.carriers[this.place.perch.carrier] : undefined;

@@ -3,11 +3,11 @@
  * pool's water; it sits camouflaged, ripples across, feels into the rim and dens. devlog 210.
  */
 import type { Rng } from '../../core/rng';
-import { blob, makeCanvas, mix, PIGMENTS, type AnyCanvas, type Painter } from '../../paint';
+import { blob, drain, makeCanvas, mix, PIGMENTS, type AnyCanvas, type Painter } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt } from '../../render/viewport';
 import { angleDiff, approach, clamp, lerp, polygonBounds, rangeOf, smoothstep, TAU, turnToward } from '../math';
-import { paintSprite, type Sprite } from '../sprite';
+import { paintSet, paintSprite, type Sprite } from '../sprite';
 import { BaseCreature, type Ctx, type FaunaWorld } from '../types';
 import type { CreatureDef } from './lib/def';
 
@@ -406,26 +406,31 @@ function paintGrain(p: Painter): void {
 }
 
 export function paintOctopus(res: number, seed: number): OctopusParts {
+  return drain(paintOctopusParts(res, seed));
+}
+
+/** `paintOctopus` a sprite at a time: it pauses after each (ADR 0391), the same sprites in the same order. */
+export function* paintOctopusParts(res: number, seed: number): Generator<void, OctopusParts, undefined> {
   const plan = { w: BOX * 2, h: BOX * 2, ox: BOX, oy: BOX };
   const stamp = { w: 3.2, h: 1.3, ox: 1.6, oy: 0.65 };
-  return {
-    stamps: [paintSprite(res, stamp, seed + 1, (p) => paintStamp(p, false)), paintSprite(res, stamp, seed + 2, (p) => paintStamp(p, false))],
-    sucker: paintSprite(res, stamp, seed + 3, (p) => paintStamp(p, true)),
-    web: paintSprite(res, { w: 15, h: 15, ox: 7.5, oy: 7.5 }, seed + 11, paintWeb),
-    head: paintSprite(res, { w: 8.4, h: 10.4, ox: 3.8, oy: 5.2 }, seed + 4, paintHead),
-    mantle: paintSprite(res, { w: 15, h: 10.6, ox: 13, oy: 5.3 }, seed + 5, paintMantle),
-    eye: paintSprite(res * 1.5, { w: 2.6, h: 2.4, ox: 1.3, oy: 1.2 }, seed + 6, paintEye),
-    sheen: paintSprite(res, { w: 8, h: 5, ox: 4, oy: 2.5 }, seed + 7, (p, rng) => {
+  return yield* paintSet<OctopusParts>({
+    stamps: () => [paintSprite(res, stamp, seed + 1, (p) => paintStamp(p, false)), paintSprite(res, stamp, seed + 2, (p) => paintStamp(p, false))],
+    sucker: () => paintSprite(res, stamp, seed + 3, (p) => paintStamp(p, true)),
+    web: () => paintSprite(res, { w: 15, h: 15, ox: 7.5, oy: 7.5 }, seed + 11, paintWeb),
+    head: () => paintSprite(res, { w: 8.4, h: 10.4, ox: 3.8, oy: 5.2 }, seed + 4, paintHead),
+    mantle: () => paintSprite(res, { w: 15, h: 10.6, ox: 13, oy: 5.3 }, seed + 5, paintMantle),
+    eye: () => paintSprite(res * 1.5, { w: 2.6, h: 2.4, ox: 1.3, oy: 1.2 }, seed + 6, paintEye),
+    sheen: () => paintSprite(res, { w: 8, h: 5, ox: 4, oy: 2.5 }, seed + 7, (p, rng) => {
       p.dab({ x: -1.6, y: 0 }, '#fffdf8', { rng, variant: 'leaf', angle: 0, length: 4.2, width: 1.3, opacity: 0.8, pool: 0.1, blend: 'source-over' });
     }),
-    pattern: paintSprite(res, plan, seed + 8, (p) => {
+    pattern: () => paintSprite(res, plan, seed + 8, (p) => {
       paintMottle(p);
       paintGrain(p);
     }),
-    shadow: paintSprite(res * 0.5, { w: 40, h: 34, ox: 20, oy: 17 }, seed + 10, (p, rng) => {
+    shadow: () => paintSprite(res * 0.5, { w: 40, h: 34, ox: 20, oy: 17 }, seed + 10, (p, rng) => {
       p.glaze(blob(-2.5, 0, 10, 7.5, rng, { irregularity: 0.15 }), mix(PIGMENTS.shadow, '#3c5a5a', 0.4), { rng, opacity: 0.4, edge: 0, sharpness: 0.05, deform: 0.2 });
     }),
-  };
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -911,7 +916,8 @@ export class Octopus extends BaseCreature {
 
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     if (layer !== 'underwater' || this.alpha <= 0.01) return;
-    const parts = w.art.get('octopus', (res) => paintOctopus(res * PAINT_UP, 6230));
+    const parts = w.art.getPartsSoon('octopus', (res) => paintOctopusParts(res * PAINT_UP, 6230));
+    if (!parts) return;
     const sc = this.size;
     // composed at most 6 px a plan unit (the closest views blow it up a little)
     const k = Math.min(w.art.res * sc, MAX_K);

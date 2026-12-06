@@ -152,6 +152,7 @@ export function createFaunaSystem(opts: FaunaSystemOptions): FaunaSystem {
     }
     if (!sim) {
       sim = new FaunaSim({ scene: ctx.scene, seed: seed!, reducedMotion: ctx.reducedMotion, habitat });
+      sim.world.art.stagger = true;
       const daylight = opts.daylight;
       if (daylight) sim.nightSource = (now) => daylight.at(now).night >= 0.5;
       store = ctx.store;

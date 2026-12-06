@@ -5,11 +5,11 @@
  * Day and night. docs/devlog/203-rock-crab.md
  */
 import type { Rng } from '../../core/rng';
-import { blob, mix, PIGMENTS, smoothPolygon, type Painter } from '../../paint';
+import { blob, drain, mix, smoothPolygon, PIGMENTS, type Painter } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt, Rect } from '../../render/viewport';
 import { approach, clamp, dist, lerp, polygonCentroid, rangeOf, smoothstep, TAU } from '../math';
-import { paintSprite, type Sprite } from '../sprite';
+import { paintSet, paintSprite, type Sprite } from '../sprite';
 import { BaseCreature, type Ctx, type FaunaWorld } from '../types';
 import type { CreatureDef } from './lib/def';
 import { plantCovers, type PlantCover } from './lib/ground';
@@ -161,19 +161,24 @@ function paintClaw(p: Painter): void {
 }
 
 export function paintRockCrab(res: number, seed: number): RockCrabParts {
+  return drain(paintRockCrabParts(res, seed));
+}
+
+/** `paintRockCrab` a sprite at a time: it pauses after each (ADR 0391), the same sprites in the same order. */
+export function* paintRockCrabParts(res: number, seed: number): Generator<void, RockCrabParts, undefined> {
   const legBox = { w: 24 * k, h: 12 * k, ox: 12 * k, oy: 5.5 * k };
-  return {
-    shadow: paintSprite(res, { w: 22 * k, h: 6 * k, ox: 11 * k, oy: 3 * k }, seed + 8, (p, rng) => {
+  return yield* paintSet<RockCrabParts>({
+    shadow: () => paintSprite(res, { w: 22 * k, h: 6 * k, ox: 11 * k, oy: 3 * k }, seed + 8, (p, rng) => {
       p.glaze(blob(0, 0, 8.5 * k, 2 * k, rng, { irregularity: 0.1 }), mix(PIGMENTS.shadow, PIGMENTS.sumi, 0.3), { rng, opacity: 0.32, edge: 0, sharpness: 0.1, deform: 0.15 });
     }),
-    body: paintSprite(res, { w: 11.5 * k, h: 10 * k, ox: 5.75 * k, oy: 4.6 * k }, seed, paintBody),
-    legs: ([0, 1, 2] as const).map((g) => paintSprite(res, legBox, seed + 2 + g, (p) => paintLegs(p, g))) as RockCrabParts['legs'],
-    claw: paintSprite(res, { w: 5.5 * k, h: 4.6 * k, ox: 2.6 * k, oy: 0.8 * k }, seed + 6, paintClaw),
-    foam: paintSprite(res, { w: 26 * k, h: 9 * k, ox: 13 * k, oy: 2 * k }, seed + 9, (p, rng) => {
+    body: () => paintSprite(res, { w: 11.5 * k, h: 10 * k, ox: 5.75 * k, oy: 4.6 * k }, seed, paintBody),
+    legs: () => ([0, 1, 2] as const).map((g) => paintSprite(res, legBox, seed + 2 + g, (p) => paintLegs(p, g))) as RockCrabParts['legs'],
+    claw: () => paintSprite(res, { w: 5.5 * k, h: 4.6 * k, ox: 2.6 * k, oy: 0.8 * k }, seed + 6, paintClaw),
+    foam: () => paintSprite(res, { w: 26 * k, h: 9 * k, ox: 13 * k, oy: 2 * k }, seed + 9, (p, rng) => {
       p.wash(blob(0, 3 * k, 12 * k, 3 * k, rng, { irregularity: 0.2 }), COL.foam, { rng, opacity: 0.7, edge: 0.5, edgeWidth: 0.5 * k, deform: 0.2, blend: 'source-over' });
       p.inkLine([P(-11, 1.2), P(-4, 0.4), P(4, 0.6), P(11, 1.4)], { rng, width: 0.5 * k, opacity: 0.6, breaks: 0.4, wobble: 0.3, pigment: PIGMENTS.petalWhite });
     }),
-  };
+  });
 }
 
 export interface RockCrabPose {
@@ -653,7 +658,8 @@ export class RockCrab extends BaseCreature {
 
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     if (layer !== 'entities' || this.alpha <= 0.01) return;
-    const parts = w.art.get('rock-crab', (res) => paintRockCrab(res, 6120));
+    const parts = w.art.getPartsSoon('rock-crab', (res) => paintRockCrabParts(res, 6120));
+    if (!parts) return;
     const q = this.pose(w.t);
     ctx.save();
     ctx.globalAlpha *= this.alpha;

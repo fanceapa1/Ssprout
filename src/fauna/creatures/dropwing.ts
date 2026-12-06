@@ -2,11 +2,11 @@
  * water, wings drooped forward and down; darts out over the basin and the seguia and back, raises its
  * abdomen in the heat, and a second male is chased off. Side view, facing right. docs/devlog/161-violet-dropwing.md */
 import type { Rng } from '../../core/rng';
-import { blob, mix, PIGMENTS, smoothPolygon, type Painter, type Pigment } from '../../paint';
+import { blob, drain, mix, smoothPolygon, PIGMENTS, type Painter, type Pigment } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt, Rect } from '../../render/viewport';
 import { approach, arrive, clamp, closestOnPolygon, dist, lerp, pointInPolygon, rangeOf, springStep, TAU } from '../math';
-import { paintSprite, type Sprite } from '../sprite';
+import { paintSet, paintSprite, type Sprite } from '../sprite';
 import { perchY, type Perch } from '../targets';
 import { BaseCreature, type Ctx, type FaunaWorld } from '../types';
 import { heldSpots } from './bird';
@@ -241,16 +241,21 @@ function along(line: readonly Pt[], u: number): Pt {
 }
 
 export function paintDropwing(res: number, seed: number, sex: DropwingSex): DropwingParts {
+  return drain(paintDropwingParts(res, seed, sex));
+}
+
+/** `paintDropwing` a sprite at a time: it pauses after each (ADR 0391), the same sprites in the same order. */
+export function* paintDropwingParts(res: number, seed: number, sex: DropwingSex): Generator<void, DropwingParts, undefined> {
   const c = colours(sex);
   const body = { w: 9 * K, h: 7.5 * K, ox: 3 * K, oy: 2.2 * K };
-  return {
-    perched: paintSprite(res, body, seed, (p) => paintBody(p, c, 'grip')),
-    flying: paintSprite(res, body, seed + 1, (p) => paintBody(p, c, 'tuck')),
-    abdomen: paintSprite(res, { w: 25.5 * K, h: 4 * K, ox: 24.8 * K, oy: 1.8 * K }, seed + 2, (p) => paintAbdomen(p, c, sex)),
-    fore: paintSprite(res, { w: 24 * K, h: 5 * K, ox: 0.5 * K, oy: 2.2 * K }, seed + 3, (p) => paintWing(p, c, false, sex)),
-    hind: paintSprite(res, { w: 23 * K, h: 7 * K, ox: 0.5 * K, oy: 2.2 * K }, seed + 4, (p) => paintWing(p, c, true, sex)),
-    sex,
-  };
+  return yield* paintSet<DropwingParts>({
+    perched: () => paintSprite(res, body, seed, (p) => paintBody(p, c, 'grip')),
+    flying: () => paintSprite(res, body, seed + 1, (p) => paintBody(p, c, 'tuck')),
+    abdomen: () => paintSprite(res, { w: 25.5 * K, h: 4 * K, ox: 24.8 * K, oy: 1.8 * K }, seed + 2, (p) => paintAbdomen(p, c, sex)),
+    fore: () => paintSprite(res, { w: 24 * K, h: 5 * K, ox: 0.5 * K, oy: 2.2 * K }, seed + 3, (p) => paintWing(p, c, false, sex)),
+    hind: () => paintSprite(res, { w: 23 * K, h: 7 * K, ox: 0.5 * K, oy: 2.2 * K }, seed + 4, (p) => paintWing(p, c, true, sex)),
+    sex: () => sex,
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -787,7 +792,8 @@ export class Dropwing extends BaseCreature {
     if (this.state === 'wait') return;
     const perched = this.state === 'perch';
     if (perched ? layer !== 'entities' : layer !== 'air') return;
-    const parts = w.art.get(`dropwing:${this.sex}`, (res) => paintDropwing(res, this.sex === 'male' ? 3110 : 3130, this.sex));
+    const parts = w.art.getPartsSoon(`dropwing:${this.sex}`, (res) => paintDropwingParts(res, this.sex === 'male' ? 3110 : 3130, this.sex));
+    if (!parts) return;
     const fs = Math.abs(this.turn) < 0.15 ? 0.15 * Math.sign(this.turn || 1) : this.turn;
     ctx.save();
     ctx.translate(this.x, this.y);

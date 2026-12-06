@@ -1,11 +1,11 @@
 /** Sahara frog (Pelophylax saharicus): the oasis's water frog, in the basin and on its coping. Side view, facing right.
  * docs/devlog/162-sahara-frog.md; docs/systems/fauna.md › Creatures and behaviour. */
 import type { Rng } from '../../core/rng';
-import { blob, mix, PIGMENTS, smoothPolygon, type Painter, type Pigment } from '../../paint';
+import { blob, drain, mix, smoothPolygon, PIGMENTS, type Painter, type Pigment } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt, Rect } from '../../render/viewport';
 import { clamp, closestOnPolygon, dist, distanceToPolygon, easeInOut, lerp, pointInPolygon, rangeOf, TAU } from '../math';
-import { deepCopy, paintSprite, type Sprite } from '../sprite';
+import { paintSet, deepCopy, paintSprite, type Sprite } from '../sprite';
 import { BaseCreature, type Ctx, type FaunaWorld } from '../types';
 import { sacAt } from './kajika';
 import type { CreatureDef } from './lib/def';
@@ -216,16 +216,22 @@ export interface FrogParts {
 }
 
 export function paintSaharaFrog(res: number, seed: number, tone: FrogTone = 'green'): FrogParts {
+  return drain(paintSaharaFrogParts(res, seed, tone));
+}
+
+/** `paintSaharaFrog` a sprite at a time: it pauses after each (ADR 0391), the same sprites in the same order. */
+export function* paintSaharaFrogParts(res: number, seed: number, tone: FrogTone = 'green'): Generator<void, FrogParts, undefined> {
   const c = FROG_TONES[tone];
   const hang = paintSprite(res, { w: L * 1.4, h: L * 0.56, ox: L * 0.9, oy: L * 0.28 }, seed + 2, (p) => paintHang(p, c));
-  return {
-    sit: paintSprite(res, { w: L * 1.08, h: L * 0.56, ox: L * 0.48, oy: L * 0.52 }, seed, (p) => paintSit(p, c)),
-    float: paintSprite(res, { w: L * 0.78, h: L * 0.23, ox: L * 0.24, oy: L * 0.2 }, seed + 1, (p) => paintFloat(p, c)),
-    hang: deepCopy(hang, res, '#5b9a91', 0.35, 3),
-    leap: paintSprite(res, { w: L * 1.6, h: L * 0.36, ox: L * 1.05, oy: L * 0.18 }, seed + 3, (p) => paintLeap(p, c)),
-    sac: paintSprite(res, { w: L * 0.21, h: L * 0.18, ox: L * 0.02, oy: L * 0.09 }, seed + 4, (p) => paintSac(p)),
-    shadow: paintSprite(res, { w: L * 1.05, h: L * 0.2, ox: L * 0.52, oy: L * 0.1 }, seed + 5, (p) => paintShadow(p)),
-  };
+  yield;
+  return yield* paintSet<FrogParts>({
+    sit: () => paintSprite(res, { w: L * 1.08, h: L * 0.56, ox: L * 0.48, oy: L * 0.52 }, seed, (p) => paintSit(p, c)),
+    float: () => paintSprite(res, { w: L * 0.78, h: L * 0.23, ox: L * 0.24, oy: L * 0.2 }, seed + 1, (p) => paintFloat(p, c)),
+    hang: () => deepCopy(hang, res, '#5b9a91', 0.35, 3),
+    leap: () => paintSprite(res, { w: L * 1.6, h: L * 0.36, ox: L * 1.05, oy: L * 0.18 }, seed + 3, (p) => paintLeap(p, c)),
+    sac: () => paintSprite(res, { w: L * 0.21, h: L * 0.18, ox: L * 0.02, oy: L * 0.09 }, seed + 4, (p) => paintSac(p)),
+    shadow: () => paintSprite(res, { w: L * 1.05, h: L * 0.2, ox: L * 0.52, oy: L * 0.1 }, seed + 5, (p) => paintShadow(p)),
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -738,7 +744,8 @@ export class SaharaFrog extends BaseCreature {
 
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     if (this.done) return;
-    const parts = w.art.get(`sahara-frog:${this.tone}`, (res) => paintSaharaFrog(res, this.tone === 'green' ? 3300 : 3340, this.tone));
+    const parts = w.art.getPartsSoon(`sahara-frog:${this.tone}`, (res) => paintSaharaFrogParts(res, this.tone === 'green' ? 3300 : 3340, this.tone));
+    if (!parts) return;
     const s = this.scale;
     const st = this.state;
     if (st === 'under') {

@@ -5,11 +5,11 @@
  * Side view, painted facing right. docs/systems/fauna.md › Creatures and behaviour.
  */
 import type { Rng } from '../../core/rng';
-import { blob, mix, PIGMENTS, smoothPolygon, type Painter, type Pigment } from '../../paint';
+import { blob, drain, mix, smoothPolygon, PIGMENTS, type Painter, type Pigment } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt, Rect } from '../../render/viewport';
 import { clamp, dist, easeInOut, insideWithMargin, isOffscreen, lerp, polygonCentroid, rangeOf, TAU } from '../math';
-import { deepCopy, paintSprite, type Sprite } from '../sprite';
+import { paintSet, deepCopy, paintSprite, type Sprite } from '../sprite';
 import { perchY, type Perch } from '../targets';
 import { BaseCreature, type Ctx, type FaunaWorld } from '../types';
 import type { CreatureDef } from './lib/def';
@@ -212,11 +212,17 @@ function paintTail(p: Painter, r: number, c: Colours): void {
 }
 
 export function paintDipper(res: number, seed: number): DipperParts {
+  return drain(paintDipperParts(res, seed));
+}
+
+/** `paintDipper` a sprite at a time: it pauses after each (ADR 0391), the same sprites in the same order. */
+export function* paintDipperParts(res: number, seed: number): Generator<void, DipperParts, undefined> {
   const S = DIPPER_SIZE;
   const r = S / 20;
   const c = colours();
   const box = { w: S * 0.98, h: S * 0.78, ox: S * 0.38, oy: S * 0.71 };
   const body = paintSprite(res, box, seed, (p) => paintBody(p, r, c, 'fold'));
+  yield;
   const legs = paintSprite(res, { w: S * 0.5, h: S * 0.34, ox: S * 0.24, oy: S * 0.3 }, seed + 1, (p, rng) => {
     // stout pale legs rooted up in the belly feathers, the far one a little greyer
     for (const [hx, fx, far] of [
@@ -238,11 +244,14 @@ export function paintDipper(res: number, seed: number): DipperParts {
       }
     }
   });
+  yield;
   const legsDeep = deepCopy(legs, res, '#4e5560', 0.6, 2);
   const tail = paintSprite(res, { w: S * 0.34, h: S * 0.2, ox: S * 0.27, oy: S * 0.1 }, seed + 2, (p) => paintTail(p, r, c));
+  yield;
   const lid = paintSprite(res, { w: S * 0.12, h: S * 0.1, ox: S * 0.06, oy: S * 0.05 }, seed + 3, (p, rng) =>
     p.dab({ x: -0.75 * r, y: 0 }, PIGMENTS.petalWhite, { rng, variant: 'leaf', angle: 0, length: 1.6 * r, width: 1.15 * r, opacity: 1, blend: 'source-over', layers: 6 }),
   );
+  yield;
   const flyBox = { w: S * 1.25, h: S * 1.15, ox: S * 0.6, oy: S * 0.65 };
   const fly = (wing: 'up' | 'mid' | 'down' | 'swim', k: number) =>
     paintSprite(res, flyBox, seed + 4 + k, (p) => {
@@ -278,25 +287,28 @@ export function paintDipper(res: number, seed: number): DipperParts {
     p.wash(fan, mix(c.brown, c.sheen, 0.5), { rng, opacity: 0.22, edge: 0, sharpness: 0.1, centreLift: 0, granulation: 0.2, deform: 0.08, spread: 0.2, fade: { angle: Math.PI, start: 0.3, amount: 0.8 } });
     p.ctx.restore();
   });
+  yield;
   const swim = fly('swim', 3);
+  yield;
   const wake = paintSprite(res, { w: S * 1.5, h: S * 0.4, ox: S * 0.75, oy: S * 0.16 }, seed + 9, (p, rng) => {
     p.ripple({ x: 0, y: 0 }, { rng, width: S * 1.3, count: 2, squash: 0.2, opacity: 0.55, light: 0.8, lineWidth: 0.7 * r, pigment: PIGMENTS.celadonDeep });
   });
-  return {
-    body,
-    legs,
-    legsDeep,
-    tail,
-    lid,
-    flyUp: fly('up', 0),
-    flyMid: fly('mid', 1),
-    flyDown: fly('down', 2),
-    haze,
-    swim: deepCopy(swim, res, PIGMENTS.celadonDeep, 0.22, 4),
-    deep: deepCopy(body, res, PIGMENTS.celadonDeep, 0.25, 3),
-    wake,
-    size: S,
-  };
+  yield;
+  return yield* paintSet<DipperParts>({
+    body: () => body,
+    legs: () => legs,
+    legsDeep: () => legsDeep,
+    tail: () => tail,
+    lid: () => lid,
+    flyUp: () => fly('up', 0),
+    flyMid: () => fly('mid', 1),
+    flyDown: () => fly('down', 2),
+    haze: () => haze,
+    swim: () => deepCopy(swim, res, PIGMENTS.celadonDeep, 0.22, 4),
+    deep: () => deepCopy(body, res, PIGMENTS.celadonDeep, 0.25, 3),
+    wake: () => wake,
+    size: () => S,
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -740,7 +752,8 @@ export class Dipper extends BaseCreature {
 
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     if (this.state === 'away') return;
-    const parts = w.art.get(`dipper:${this.id % 2}`, (res) => paintDipper(res, 1700 + (this.id % 2) * 11));
+    const parts = w.art.getPartsSoon(`dipper:${this.id % 2}`, (res) => paintDipperParts(res, 1700 + (this.id % 2) * 11));
+    if (!parts) return;
     const ps = this.scale;
     const air = this.state === 'enter' || this.state === 'fly' || this.state === 'depart';
     if (air) {

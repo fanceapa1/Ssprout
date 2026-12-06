@@ -1,11 +1,11 @@
 /** Yamasemi (crested kingfisher): the waterfall's rare visitor, sumi bars on reserved white. Side view, facing right.
  * docs/devlog/92-yamasemi.md; docs/systems/fauna.md › Creatures and behaviour. */
 import type { Rng } from '../../core/rng';
-import { blob, lighten, mix, PIGMENTS, ribbon, smoothPolygon, type Painter, type Pigment } from '../../paint';
+import { blob, drain, lighten, mix, ribbon, smoothPolygon, PIGMENTS, type Painter, type Pigment } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt } from '../../render/viewport';
 import { approach, clamp, closestOnPolygon, dist, easeInOut, insideWithMargin, isOffscreen, lerp, offscreenPoint, pointInPolygon, polygonCentroid, rangeOf, TAU } from '../math';
-import { paintSprite, type Sprite } from '../sprite';
+import { paintSet, paintSprite, type Sprite } from '../sprite';
 import { perchY, type Perch } from '../targets';
 import { BaseCreature, type Ctx, type FaunaWorld } from '../types';
 import type { CreatureDef } from './lib/def';
@@ -340,19 +340,24 @@ export interface YamasemiParts {
 }
 
 export function paintYamasemi(res: number, seed: number): YamasemiParts {
+  return drain(paintYamasemiParts(res, seed));
+}
+
+/** `paintYamasemi` a sprite at a time: it pauses after each (ADR 0391), the same sprites in the same order. */
+export function* paintYamasemiParts(res: number, seed: number): Generator<void, YamasemiParts, undefined> {
   const c = colours();
-  return {
-    body: paintSprite(res, { w: 21 * U, h: 33 * U, ox: 12 * U, oy: 23 * U }, seed, (p) => paintPerchBody(p, c)),
-    head: paintSprite(res, { w: 26 * U, h: 15.5 * U, ox: 6.6 * U, oy: 13 * U }, seed + 1, (p) => paintHead(p, c)),
-    crest: paintSprite(res, { w: 16 * U, h: 14 * U, ox: 12.8 * U, oy: 11.6 * U }, seed + 2, (p) => paintCrest(p, c)),
-    flyBody: paintSprite(res, { w: 31 * U, h: 12 * U, ox: 20.5 * U, oy: 6 * U }, seed + 3, (p) => paintFlyBody(p, c)),
-    wing: paintSprite(res, { w: 21 * U, h: 20 * U, ox: 14 * U, oy: 18.8 * U }, seed + 4, (p) => paintWing(p, c)),
-    fish: paintSprite(res, { w: 9 * U, h: 3 * U, ox: 4.2 * U, oy: 1.5 * U }, seed + 5, (p) => paintFish(p)),
-    splash: paintSprite(res, { w: 24 * U, h: 19 * U, ox: 12 * U, oy: 16 * U }, seed + 6, (p) => paintSplash(p, c)),
-    rings: paintSprite(res, { w: 64 * U, h: 18 * U, ox: 32 * U, oy: 9 * U }, seed + 7, (p, rng) =>
+  return yield* paintSet<YamasemiParts>({
+    body: () => paintSprite(res, { w: 21 * U, h: 33 * U, ox: 12 * U, oy: 23 * U }, seed, (p) => paintPerchBody(p, c)),
+    head: () => paintSprite(res, { w: 26 * U, h: 15.5 * U, ox: 6.6 * U, oy: 13 * U }, seed + 1, (p) => paintHead(p, c)),
+    crest: () => paintSprite(res, { w: 16 * U, h: 14 * U, ox: 12.8 * U, oy: 11.6 * U }, seed + 2, (p) => paintCrest(p, c)),
+    flyBody: () => paintSprite(res, { w: 31 * U, h: 12 * U, ox: 20.5 * U, oy: 6 * U }, seed + 3, (p) => paintFlyBody(p, c)),
+    wing: () => paintSprite(res, { w: 21 * U, h: 20 * U, ox: 14 * U, oy: 18.8 * U }, seed + 4, (p) => paintWing(p, c)),
+    fish: () => paintSprite(res, { w: 9 * U, h: 3 * U, ox: 4.2 * U, oy: 1.5 * U }, seed + 5, (p) => paintFish(p)),
+    splash: () => paintSprite(res, { w: 24 * U, h: 19 * U, ox: 12 * U, oy: 16 * U }, seed + 6, (p) => paintSplash(p, c)),
+    rings: () => paintSprite(res, { w: 64 * U, h: 18 * U, ox: 32 * U, oy: 9 * U }, seed + 7, (p, rng) =>
       p.ripple({ x: 0, y: 0 }, { rng, width: 60 * U, count: 3, squash: 0.24, opacity: 0.9, light: 1, lineWidth: 1.1 * U, pigment: mix(PIGMENTS.celadonDeep, PIGMENTS.sumi, 0.45) }),
     ),
-  };
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -850,7 +855,8 @@ export class Yamasemi extends BaseCreature {
   }
 
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
-    const parts = w.art.get('yamasemi', (res) => paintYamasemi(res, 2300));
+    const parts = w.art.getPartsSoon('yamasemi', (res) => paintYamasemiParts(res, 2300));
+    if (!parts) return;
     if (layer === 'waterSurface') {
       this.drawRings(ctx, parts);
       return;

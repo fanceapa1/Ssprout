@@ -4,11 +4,11 @@
  * then craning forward to watch the water), and leaves the same unhurried way. Its reflection
  * lies faintly on the water in front of it.
  */
-import { mix, PIGMENTS, ribbon, smoothPath, smoothPolygon, type Painter, type Pigment } from '../../paint';
+import { drain, mix, ribbon, smoothPath, smoothPolygon, PIGMENTS, type Painter, type Pigment } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt } from '../../render/viewport';
 import { approach, clamp, cubic, cubicLength, cubicTangent, easeInOut, isOffscreen, offscreenPoint, TAU } from '../math';
-import { paintSprite, type Sprite } from '../sprite';
+import { paintSet, paintSprite, type Sprite } from '../sprite';
 import type { Stand } from '../targets';
 import { FAUNA_TUNING, SIZES, SPEEDS, VISITS } from '../tuning';
 import { BaseCreature, type Ctx, type FaunaWorld } from '../types';
@@ -113,16 +113,21 @@ function paintWing(p: Painter, H: number): void {
 }
 
 export function paintHeron(res: number, seed: number): HeronParts {
+  return drain(paintHeronParts(res, seed));
+}
+
+/** `paintHeron` a sprite at a time: it pauses after each (ADR 0391), the same sprites in the same order. */
+export function* paintHeronParts(res: number, seed: number): Generator<void, HeronParts, undefined> {
   const H = SIZES.heron;
   const neckBase = { x: H * 0.11, y: -H * 0.6 };
-  return {
-    body: paintSprite(res, { w: H * 0.5, h: H * 0.68, ox: H * 0.32, oy: H * 0.66 }, seed, (p) => paintStanding(p, H)),
-    neck: paintSprite(res, { w: H * 0.24, h: H * 0.34, ox: H * 0.1, oy: H * 0.31 }, seed + 1, (p) => paintNeck(p, H, 'stand')),
-    flyBody: paintSprite(res, { w: H * 0.75, h: H * 0.3, ox: H * 0.48, oy: H * 0.17 }, seed + 2, (p) => paintFlightBody(p, H)),
-    wing: paintSprite(res, { w: H * 0.32, h: H * 0.48, ox: H * 0.24, oy: H * 0.45 }, seed + 3, (p) => paintWing(p, H)),
-    shoulder: { x: H * 0.02, y: -H * 0.03 },
-    neckBase,
-  };
+  return yield* paintSet<HeronParts>({
+    body: () => paintSprite(res, { w: H * 0.5, h: H * 0.68, ox: H * 0.32, oy: H * 0.66 }, seed, (p) => paintStanding(p, H)),
+    neck: () => paintSprite(res, { w: H * 0.24, h: H * 0.34, ox: H * 0.1, oy: H * 0.31 }, seed + 1, (p) => paintNeck(p, H, 'stand')),
+    flyBody: () => paintSprite(res, { w: H * 0.75, h: H * 0.3, ox: H * 0.48, oy: H * 0.17 }, seed + 2, (p) => paintFlightBody(p, H)),
+    wing: () => paintSprite(res, { w: H * 0.32, h: H * 0.48, ox: H * 0.24, oy: H * 0.45 }, seed + 3, (p) => paintWing(p, H)),
+    shoulder: () => ({ x: H * 0.02, y: -H * 0.03 }),
+    neckBase: () => neckBase,
+  });
 }
 
 interface Path {
@@ -252,7 +257,8 @@ export class Heron extends BaseCreature {
     const grounded = this.state === 'stand' || this.state === 'crouch';
     const want: LayerId = grounded ? 'entities' : 'air';
     if (layer !== want && !(grounded && layer === 'waterSurface')) return;
-    const parts = w.art.get('heron', (res) => paintHeron(res, 1400));
+    const parts = w.art.getPartsSoon('heron', (res) => paintHeronParts(res, 1400));
+    if (!parts) return;
     const ps = w.perspective(grounded ? this.stand.y : this.y + 120, grounded ? this.stand.x : this.x);
     const crouch = this.state === 'crouch' ? Math.min(1, this.timer / 1.2) : 0;
     ctx.save();
