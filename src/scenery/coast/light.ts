@@ -136,11 +136,14 @@ function keepCove(p: Painter, k: number): void {
 /** The village windows lit after dark: a few of the painted openings, picked at fixed places. */
 export const LIT_WINDOWS: readonly Pt[] = VILLAGE_CUBES.flat()
   .flatMap((c) => c.holes.filter((h) => h.h < 4).map((h) => ({ x: h.x + h.w / 2, y: h.y + h.h / 2 })))
-  .filter((_, i) => i % 3 === 1)
+  .filter((_, i, all) => i % Math.floor(all.length / 7) === 3)
   .slice(0, 7);
 
 /** The lamp by the chapel's door. */
 export const CHAPEL_LAMP: Pt = { x: CHAPEL.x - 7, y: CHAPEL.y + 9 };
+
+/** The lamp on the quay, at the top of its post. */
+export const QUAY_LAMP: Pt = { x: HARBOUR.lamp.x, y: HARBOUR.lamp.y - 3.8 };
 
 /** The light on the harbour's mole, at the top of its post. */
 export const HARBOUR_LIGHT: Pt = { x: HARBOUR.light.x, y: HARBOUR.light.y - 5.6 };
@@ -178,7 +181,7 @@ function coastLights(p: Painter, _rng: Rng, _scene: SceneGeometry, phase: DayPha
       }
     });
     // the white village on the far slope: a broad warmth, then each house
-    dab(p, 230, 350, 160, 50, k * 0.55, warm);
+    dab(p, 305, 355, 170, 60, k * 0.55, warm);
     for (const v of VILLAGE) dab(p, v.x + v.w * 0.4, v.y + v.h / 2, v.w * 0.7, v.h * 0.6, k * 0.5, warm);
     // the olive's crown and the pine's trunk on their sun side, the walls' coping ends nearest the sea
     dab(p, OLIVE.crown.x - OLIVE.rx * 0.5, OLIVE.crown.y + 10, 90, 60, k * 0.4, warm);
@@ -195,7 +198,7 @@ function coastLights(p: Painter, _rng: Rng, _scene: SceneGeometry, phase: DayPha
   const cool: Rgb = [232, 238, 255];
   dab(p, 756, 350, 100, 60, 0.3, cool);
   dab(p, 700, 420, 120, 26, 0.22, cool);
-  dab(p, 230, 350, 150, 40, 0.18, cool);
+  dab(p, 305, 355, 160, 50, 0.18, cool);
   within(p, SEA_WATER, () => dab(p, 600, 520, 200, 110, 0.2, cool));
   // a few warm windows and the chapel's lamp: small, steady points of paper
   const lamp: Rgb = [255, 214, 150];
@@ -205,6 +208,8 @@ function coastLights(p: Painter, _rng: Rng, _scene: SceneGeometry, phase: DayPha
   }
   dab(p, CHAPEL_LAMP.x, CHAPEL_LAMP.y, 12, 10, 0.55, lamp);
   dab(p, CHAPEL_LAMP.x, CHAPEL_LAMP.y, 3, 3, 1, [255, 232, 180]);
+  dab(p, QUAY_LAMP.x, QUAY_LAMP.y, 8, 7, 0.5, lamp);
+  dab(p, QUAY_LAMP.x, QUAY_LAMP.y, 2.2, 2.2, 1, [255, 232, 180]);
   // the harbour light on the mole's head, and its broken path on the still water below
   dab(p, HARBOUR_LIGHT.x, HARBOUR_LIGHT.y, 9, 8, 0.5, lamp);
   dab(p, HARBOUR_LIGHT.x, HARBOUR_LIGHT.y, 2.4, 2.4, 1, [255, 232, 180]);

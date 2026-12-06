@@ -20,15 +20,27 @@ export const FAR_HILL: readonly Pt[] = [
   { x: 390, y: 332 }, { x: 446, y: 362 }, { x: 490, y: 388 }, { x: 516, y: HORIZON },
   { x: -20, y: HORIZON },
 ];
-/** Whitewashed houses on the hill's seaward slope: top-left corner, width, height. */
+/**
+ * The village's house blocks on the hill's seaward slope (top-left corner, width, height): the
+ * harbour row, the tiers above it climbing to the crest, and the thin outskirts behind the pine.
+ * `VILLAGE_CUBES` (shapes.ts) fills each with houses.
+ */
 export const VILLAGE: readonly Rect[] = [
-  { x: 120, y: 338, w: 24, h: 15 }, { x: 152, y: 330, w: 20, h: 14 }, { x: 180, y: 322, w: 24, h: 15 },
-  { x: 268, y: 330, w: 18, h: 13 }, { x: 166, y: 360, w: 26, h: 15 }, { x: 204, y: 350, w: 22, h: 14 },
-  { x: 238, y: 344, w: 24, h: 14 }, { x: 296, y: 342, w: 20, h: 13 }, { x: 322, y: 360, w: 24, h: 14 },
-  { x: 100, y: 372, w: 22, h: 14 }, { x: 262, y: 376, w: 28, h: 14 }, { x: 352, y: 380, w: 22, h: 12 },
+  { x: 232, y: 382, w: 65, h: 15.5 }, { x: 307, y: 382, w: 29, h: 15.5 }, { x: 341, y: 382, w: 37, h: 15.5 },
+  { x: 236, y: 368, w: 46, h: 15 }, { x: 289, y: 368, w: 37, h: 15 }, { x: 332, y: 368, w: 38, h: 15 },
+  { x: 240, y: 354, w: 40, h: 15 }, { x: 286, y: 354, w: 32, h: 15 }, { x: 324, y: 354, w: 38, h: 15 },
+  { x: 246, y: 340, w: 32, h: 15 }, { x: 284, y: 340, w: 28, h: 15 }, { x: 318, y: 340, w: 32, h: 15 },
+  { x: 252, y: 326, w: 46, h: 15 }, { x: 304, y: 326, w: 26, h: 15 },
+  { x: 118, y: 340, w: 50, h: 14 }, { x: 150, y: 321, w: 40, h: 14 }, { x: 150, y: 360, w: 46, h: 16 }, { x: 96, y: 368, w: 44, h: 16 },
+  { x: 200, y: 376, w: 28, h: 14 }, { x: 424, y: 376, w: 46, h: 10 }
 ];
 /** The blue-domed chapel on the crest: the foot of its dome. */
-export const CHAPEL: Pt = { x: 232, y: 300 };
+export const CHAPEL: Pt = { x: 266, y: 301 };
+/** The windmills on the ridge right of the chapel: foot, height and base width. */
+export const WINDMILLS: readonly { x: number; y: number; h: number; w: number }[] = [
+  { x: 304, y: 311, h: 10, w: 6.4 },
+  { x: 341, y: 322, h: 8, w: 5.4 },
+];
 
 /** The near limestone promontory: its point on the left, rising to the right edge; its foot is the top terrace's back. */
 export const PROMONTORY: readonly Pt[] = [

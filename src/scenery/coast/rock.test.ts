@@ -10,12 +10,12 @@ import { pointInPolygon, resample } from '../../paint/geometry';
 import { applyView, type PaintView } from '../../scene/background';
 import { PaintRecorder, type RecordedCost } from '../../scene/paint-record';
 import { COAST_ART, COAST_ELEMENTS } from '.';
-import { FAR_HILL, HORIZON, LAND, PROMONTORY, SHORE_EDGE, SPLASH_ROCKS, TEMPLE_SHAPES, WALLS } from './layout';
+import { CHAPEL, FAR_HILL, HORIZON, LAND, PROMONTORY, SHORE_EDGE, SPLASH_ROCKS, TEMPLE_SHAPES, VILLAGE, WALLS, WINDMILLS } from './layout';
 import { PROMONTORY_FORM, SHORE_RUNS, footAt, topAt } from './paint-rocks';
 import { coastSteps } from './painters';
 import { rough } from './rock-kit';
 import { SUN_R, UNITS_PER_DEGREE } from '../../ambience/sky-layout';
-import { CHAPEL_ROAD, FAR_CYPRESSES, FAR_OLIVES, FIELD_TERRACES, GAP_ISLANDS, HARBOUR, HILL_SHORE, PASTEL_WALLS, TILED_ROOFS } from './distance';
+import { CAMPANILE, CHAPEL_ROAD, FAR_CYPRESSES, LANES, FAR_OLIVES, FIELD_TERRACES, GAP_ISLANDS, HARBOUR, HILL_SHORE, PASTEL_WALLS, TILED_ROOFS } from './distance';
 import { CLIFF_HOLLOWS, CLIFF_STONES, CRACK_PLANTS, LEDGE_SCRUB, SHORE_BOULDER_SHAPES, SPLASH_ROCK_SHAPES } from './shapes';
 import { COAST_WILDLIFE } from './wildlife';
 import { FOOT_BOULDER_SHAPES, FOOT_SHELF } from './lip-shapes';
@@ -24,7 +24,7 @@ import { CLIFF_FOOT } from './sea';
 import { SEA_WATER } from './geometry';
 import { COAST_SLOTS } from './slots';
 import { columnShapes } from './temple';
-import { VILLAGE_CUBES } from './shapes';
+import { PINE_PADS, VILLAGE_BASE, VILLAGE_CUBES, VILLAGE_STEP } from './shapes';
 
 // the painters are a lazy chunk (ADR 0341)
 beforeAll(() => COAST_ART.painters.load());
@@ -99,7 +99,7 @@ describe('coast rock painting (G2)', () => {
 
   it('is deterministic: the same marks every time', () => {
     // quantised hashes from a fresh process, pinned as the oasis's (paint caches warm up across runs)
-    expect({ overview: runs.overview!.hash, detail: runs.detail!.hash }).toEqual({ overview: 'bd282eec', detail: '8022601b' });
+    expect({ overview: runs.overview!.hash, detail: runs.detail!.hash }).toEqual({ overview: 'bb4c3e37', detail: '94adbade' });
     expect(runs.again!.chunks.map((c) => c.name)).toEqual(runs.overview!.chunks.map((c) => c.name));
   });
 
@@ -208,6 +208,50 @@ describe('the splash rocks and the shoreline’s blocks', () => {
     for (const c of cubes) expect(pointInPolygon({ x: c.x + c.w / 2, y: c.y + c.h - 1 }, FAR_HILL), `${c.x},${c.y}`).toBe(true);
     const rowY = VILLAGE_CUBES.map((row) => Math.min(...row.map((c) => c.y)));
     for (let i = 1; i < rowY.length; i++) expect(rowY[i]!).toBeGreaterThanOrEqual(rowY[i - 1]! - 8);
+  });
+});
+
+describe('the far village (GO3)', () => {
+  const cubes = VILLAGE_CUBES.flat();
+  const rowOf = (c: { y: number; h: number }) => Math.round((VILLAGE_BASE - (c.y + c.h)) / VILLAGE_STEP);
+
+  it('is a town of many houses, denser at the harbour than uphill, each a cube with a shade side, windows and some doors', () => {
+    expect(cubes.length).toBeGreaterThan(110);
+    const base = cubes.filter((c) => !c.upper);
+    const perRow = (from: number, to: number) => base.filter((c) => rowOf(c) >= from && rowOf(c) <= to).length / (to - from + 1);
+    expect(perRow(0, 4)).toBeGreaterThan(perRow(11, 16) * 1.4);
+    for (const c of cubes) {
+      expect(c.side).toBeGreaterThan(0.2);
+      expect(c.side).toBeLessThan(0.45);
+    }
+    expect(cubes.filter((c) => c.door).length).toBeGreaterThan(15);
+    expect(cubes.filter((c) => c.door?.blue).length).toBeGreaterThan(8);
+    expect(cubes.filter((c) => c.holes.length).length).toBeGreaterThan(cubes.length * 0.6);
+    expect(cubes.filter((c) => c.roof === 'vault').length).toBeGreaterThan(3);
+  });
+
+  it('keeps its lanes and landmarks free: no house on the bell tower, the chapel’s terrace, the road or a windmill', () => {
+    for (const c of cubes) {
+      expect(c.x < CAMPANILE.x + CAMPANILE.w / 2 && c.x + c.w > CAMPANILE.x - CAMPANILE.w / 2 && c.y + c.h > CAMPANILE.y - CAMPANILE.h, `bell tower ${c.x},${c.y}`).toBe(false);
+      expect(c.y + c.h, `chapel ${c.x},${c.y}`).toBeGreaterThan(CHAPEL.y + 14);
+      for (const m of WINDMILLS) expect(Math.abs(c.x + c.w / 2 - m.x) > 12 || c.y + c.h < m.y - m.h || c.y > m.y + 2, `mill ${c.x},${c.y}`).toBe(true);
+    }
+    expect(LANES.length).toBeGreaterThan(2);
+    for (const lane of LANES) expect(lane.every((q) => pointInPolygon({ x: q.x, y: q.y - 1 }, FAR_HILL))).toBe(true);
+    expect(VILLAGE.length).toBeGreaterThan(14);
+  });
+
+  it('puts the windmills on the ridge right of the chapel, the chapel’s dome and the town’s centre clear of the pine’s crown', () => {
+    expect(WINDMILLS.length).toBeGreaterThanOrEqual(2);
+    for (const m of WINDMILLS) {
+      expect(pointInPolygon({ x: m.x, y: m.y - 1 }, FAR_HILL), `${m.x}`).toBe(true);
+      expect(m.x).toBeGreaterThan(CHAPEL.x + 20);
+      expect(m.y - m.h - 4).toBeGreaterThan(HORIZON - 120);
+    }
+    const crownEdge = Math.max(...PINE_PADS.filter((q) => q.y < 340).map((q) => q.x + q.rx));
+    expect(CHAPEL.x - 24).toBeGreaterThan(crownEdge);
+    const centre = cubes.filter((c) => c.x > 240 && c.x < 340);
+    expect(centre.length).toBeGreaterThan(70);
   });
 });
 

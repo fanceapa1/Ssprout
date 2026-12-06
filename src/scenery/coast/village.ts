@@ -9,11 +9,11 @@ import { blob, mix, ribbon, smoothPath, type Painter, type Pigment } from '../..
 import type { Pt, Rect } from '../../render/viewport';
 import type { Strokes } from '../../scene/paint-land';
 import {
-  CAMPANILE, CHAPEL_ROAD, FAR_CYPRESSES, FAR_OLIVES, FAR_SAIL, FIELD_TERRACES, GAP_ISLANDS, GULLIES, HARBOUR, HEADLANDS, HILL_SHORE, PASTEL_WALLS, TILED_ROOFS, VILLAGE_GROUND,
+  CAMPANILE, CHAPEL_ROAD, hillTop, FAR_CYPRESSES, FAR_OLIVES, FAR_SAIL, FIELD_TERRACES, GAP_ISLANDS, GULLIES, HARBOUR, HEADLANDS, HILL_SHORE, LANES, VILLAGE_GROUND,
 } from './distance';
-import { CHAPEL, FAR_HILL, HORIZON, VILLAGE } from './layout';
-import { VILLAGE_CUBES } from './shapes';
-import { box, ellipse, liftBatch, rough, wetBatch, type Mark } from './rock-kit';
+import { CHAPEL, FAR_HILL, HORIZON, VILLAGE, WINDMILLS } from './layout';
+import { VILLAGE_CUBES, type Cube } from './shapes';
+import { box, ellipse, liftBatch, mixBatch, rough, wetBatch, type Mark, type Wash } from './rock-kit';
 
 const HAZE = {
   far: '#b4b8d4',
@@ -57,7 +57,7 @@ export function* paintFarHill(p: Painter, rng: Rng): Strokes {
     const x = rng.range(-10, 490);
     const y = rng.range(318, 396);
     if (VILLAGE.some((v) => x > v.x - 8 && x < v.x + v.w + 8 && y > v.y - 6 && y < v.y + v.h + 6)) continue;
-    patches.push({ poly: blob(x, y, rng.range(5, 16), rng.range(2, 4.5), rng, { irregularity: 0.5 }), alpha: rng.range(0.16, 0.3) });
+    patches.push({ poly: blob(x, y, rng.range(5, 16), rng.range(2, 4.5), rng, { irregularity: 0.5 }), alpha: rng.range(0.24, 0.4) });
   }
   const shore: Mark[] = [{ poly: rough([{ x: -30, y: HORIZON - 3 }, { x: 520, y: HORIZON - 2 }, { x: 520, y: HORIZON + 2 }, { x: -30, y: HORIZON + 2 }], rng, 0.8, 6), alpha: 0.28 }];
   yield* wetBatch(p, patches, mix(HAZE.maquis, HAZE.dark, 0.35), { edge: 0.12, sharpness: 0.4, granulation: 0.4 });
@@ -83,6 +83,9 @@ function* paintHillForm(p: Painter, rng: Rng): Strokes {
     shade.push({ poly: rough(ribbon(line, (t) => 0.6 + t * 1.8, (t) => 0.8 + t * 1.6), rng, 1, 3), alpha: 0.16 });
     lit.push({ poly: rough(ribbon(line, (t) => 0.4 + t * 0.8, (t) => -0.8 - t), rng, 0.8, 3), alpha: 0.18 });
   }
+  const ridge = (x0: number, x1: number, drop: number) => Array.from({ length: Math.round((x1 - x0) / 8) + 1 }, (_, i) => ({ x: x0 + i * 8, y: hillTop(x0 + i * 8) + drop }));
+  yield* wetBatch(p, [{ poly: ribbon(ridge(296, 500, 5), (t) => 3 + t * 5), alpha: 0.3 }], HAZE.shade, { edge: 0.02, sharpness: 0.2, granulation: 0.3 });
+  yield* liftBatch(p, [{ poly: ribbon(ridge(130, 300, 13), () => 7), alpha: 0.4 }], mix(HAZE.white, '#f0e4c6', 0.5), { edge: 0, sharpness: 0.2 });
   yield* wetBatch(p, [{ poly: rough(VILLAGE_GROUND, rng, 2.5, 5), alpha: 0.2 }], mix(HAZE.hill, '#d9c6a4', 0.55), { edge: 0.02, sharpness: 0.2, granulation: 0.4 });
   yield* wetBatch(p, shade, HAZE.shade, { edge: 0.08, sharpness: 0.3, granulation: 0.4 });
   yield* liftBatch(p, lit, HAZE.white, { edge: 0, sharpness: 0.3 });
@@ -93,16 +96,16 @@ function* paintFields(p: Painter, rng: Rng): Strokes {
   const risers: Mark[] = [];
   const tops: Mark[] = [];
   for (const line of FIELD_TERRACES) {
-    const a = rng.range(0.22, 0.36);
-    risers.push({ poly: ribbon(line, () => 0.45, () => -0.55), alpha: a });
-    tops.push({ poly: ribbon(line, () => 0.35, () => 0.35), alpha: a + 0.15 });
+    const a = rng.range(0.3, 0.46);
+    risers.push({ poly: ribbon(line, () => 0.55, () => -0.65), alpha: a });
+    tops.push({ poly: ribbon(line, () => 0.4, () => 0.4), alpha: a + 0.15 });
   }
   yield* wetBatch(p, risers, mix(HAZE.shade, HAZE.dark, 0.3), { edge: 0.1, sharpness: 0.5, granulation: 0.3 });
   yield* liftBatch(p, tops, HAZE.white, { edge: 0, sharpness: 0.5 });
   const crowns: Mark[] = [];
   const under: Mark[] = [];
   for (const o of FAR_OLIVES) {
-    crowns.push({ poly: blob(o.x, o.y, o.r, o.r * 0.72, rng, { irregularity: 0.35, points: 10 }), alpha: rng.range(0.4, 0.6) });
+    crowns.push({ poly: blob(o.x, o.y, o.r, o.r * 0.72, rng, { irregularity: 0.35, points: 10 }), alpha: rng.range(0.5, 0.7) });
     under.push({ poly: blob(o.x + o.r * 0.5, o.y + o.r * 0.55, o.r * 0.7, o.r * 0.3, rng, { irregularity: 0.3, points: 8 }), alpha: 0.4 });
   }
   yield* wetBatch(p, crowns, mix(HAZE.maquis, OLIVE_GREY, 0.5), { edge: 0.15, sharpness: 0.5, granulation: 0.3 });
@@ -124,31 +127,79 @@ function* paintFields(p: Painter, rng: Rng): Strokes {
   yield* liftBatch(p, road, mix(HAZE.white, '#efe2c8', 0.4), { edge: 0, sharpness: 0.6 });
 }
 
-/** The whitewashed village, a row at a time from the top of the slope, then the chapel, the cypresses and the harbour below. */
+/** The whitewashed village (GO3): the lanes, then the houses a row at a time from the top, the landmarks, a thin haze over it all, and the harbour below. */
 export function* paintVillage(p: Painter, rng: Rng): Strokes {
-  const flat = VILLAGE_CUBES.flat();
-  const roofs = new Set(TILED_ROOFS.map((i) => flat[i]!));
-  const pastel = new Map(PASTEL_WALLS.map((w) => [flat[w.cube]!, w.tint] as const));
-  const extra = rng.fork('roofs');
-  for (const row of VILLAGE_CUBES) {
-    const walls: Mark[] = row.map((c) => ({ poly: rough(box(c.x, c.y, c.x + c.w, c.y + c.h), rng, 0.3, 2), alpha: 0.95 }));
-    yield* liftBatch(p, walls, HAZE.white, { edge: 0.05, sharpness: 0.9, granulation: 0 });
-    for (const tint of ['ochre', 'rose'] as const) {
-      const marks = row.filter((c) => pastel.get(c) === tint).map((c) => ({ poly: rough(box(c.x + 0.3, c.y + 0.3, c.x + c.w - 0.3, c.y + c.h - 0.3), extra, 0.25, 2), alpha: 0.34 }));
-      yield* wetBatch(p, marks, PASTEL[tint], { edge: 0.1, sharpness: 0.6, granulation: 0.3 });
-    }
-    const shade: Mark[] = row.map((c) => ({ poly: rough(box(c.x + c.w * (1 - c.side), c.y + 0.3, c.x + c.w + 0.2, c.y + c.h), rng, 0.25, 2), alpha: 0.42 }));
-    // a thin shade along the foot where the house meets the slope
-    for (const c of row) shade.push({ poly: rough(box(c.x - 0.5, c.y + c.h - 1, c.x + c.w + 0.5, c.y + c.h + 0.8), rng, 0.3, 2), alpha: 0.35 });
-    yield* wetBatch(p, shade, HAZE.wall, { edge: 0.2, sharpness: 0.8, granulation: 0.2 });
-    const holes = row.flatMap((c) => c.holes.map((h) => ({ poly: rough(box(h.x, h.y, h.x + h.w, h.y + h.h), rng, 0.2, 1), alpha: 0.75 })));
-    yield* wetBatch(p, holes, HAZE.hole, { edge: 0.3, edgeWidth: 0.6, sharpness: 0.8 });
-    yield* paintRoofs(p, row.filter((c) => roofs.has(c)), extra);
-  }
+  yield* paintReflection(p, rng.fork('reflection'));
+  yield* paintLanes(p, rng.fork('lanes'));
+  for (const row of VILLAGE_CUBES) yield* paintRow(p, row, rng);
+  yield* paintWindmills(p, rng.fork('mills'));
   yield* paintChapel(p, rng.fork('chapel'));
   yield* paintCampanile(p, rng.fork('campanile'));
   yield* paintCypresses(p, rng.fork('cypresses'));
   yield* paintHarbour(p, rng.fork('harbour'));
+}
+
+const BLUE_DOOR: Pigment = mix(BOAT_BLUE, HAZE.far, 0.15);
+const WOOD: Pigment = '#6d5a52';
+
+/** Lanes and stairs between the blocks: a pale, warm line, its lower edge in a thin shade. */
+function* paintLanes(p: Painter, rng: Rng): Strokes {
+  const lane: Mark[] = [];
+  const edge: Mark[] = [];
+  for (const l of LANES) {
+    const line = smoothPath(l, 2);
+    lane.push({ poly: ribbon(line, () => 0.75), alpha: rng.range(0.6, 0.8) });
+    edge.push({ poly: ribbon(line, () => 0.4, () => 1), alpha: 0.2 });
+  }
+  // each block's dry-stone terrace wall: a pale top over a shaded face
+  const wallTop: Mark[] = [];
+  for (const b of VILLAGE) {
+    edge.push({ poly: rough(box(b.x - 1, b.y + b.h + 0.4, b.x + b.w + 2, b.y + b.h + 2.2), rng, 0.3, 3), alpha: 0.3 });
+    wallTop.push({ poly: rough(box(b.x - 1, b.y + b.h - 0.4, b.x + b.w + 2, b.y + b.h + 0.5), rng, 0.3, 3), alpha: 0.6 });
+  }
+  yield* wetBatch(p, edge, HAZE.shade, { edge: 0.1, sharpness: 0.5 });
+  yield* liftBatch(p, [...lane, ...wallTop], mix(HAZE.white, '#efe2c8', 0.45), { edge: 0, sharpness: 0.6 });
+}
+
+/** The houses of one row: lit fronts and roofs, the shade sides, the pastel walls, windows, doors, shutters, then the vaults and tiled roofs. */
+function* paintRow(p: Painter, row: readonly Cube[], rng: Rng): Strokes {
+  const base = row.filter((c) => !c.upper);
+  const fronts: Mark[] = [];
+  const shade: Mark[] = [];
+  const tops: Mark[] = [];
+  const pastel: Record<'ochre' | 'rose', Mark[]> = { ochre: [], rose: [] };
+  const marks: Wash[] = [];
+  for (const c of row) {
+    const next = base.find((o) => o.x > c.x + c.w - 0.5 && Math.abs(o.y + o.h - (c.y + c.h)) < 3);
+    const gap = next ? next.x - (c.x + c.w) : 6;
+    const d = Math.min(c.w * c.side, Math.max(0.8, gap - 0.5));
+    const dy = d * 0.45;
+    const { x, y, w, h } = c;
+    if (c.roof === 'vault') {
+      const hv = w * 0.2;
+      const arch: Pt[] = [{ x, y }];
+      for (let i = 1; i < 8; i++) arch.push({ x: x + (w * i) / 8, y: y - hv * Math.sin((Math.PI * i) / 8) });
+      arch.push({ x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h });
+      fronts.push({ poly: arch, alpha: 0.96 });
+      shade.push({ poly: [...arch.filter((q) => q.x > x + w * 0.66 && q.y < y), { x: x + w, y }], alpha: 0.4 });
+      shade.push({ poly: [{ x: x + w, y }, { x: x + w + d, y: y - dy }, { x: x + w + d, y: y + h - dy }, { x: x + w, y: y + h }], alpha: 0.42 });
+    } else {
+      fronts.push({ poly: box(x, y, x + w, y + h), alpha: 0.96 });
+      tops.push({ poly: [{ x: x - 0.2, y: y + 0.2 }, { x: x + w + 0.2, y: y + 0.2 }, { x: x + w + d, y: y - dy }, { x: x + d, y: y - dy }], alpha: 0.98 });
+      shade.push({ poly: [{ x: x + w, y }, { x: x + w + d, y: y - dy }, { x: x + w + d, y: y + h - dy }, { x: x + w, y: y + h }], alpha: 0.42 });
+      shade.push({ poly: box(x, y + 0.2, x + w, y + 1), alpha: 0.2 });
+    }
+    shade.push({ poly: box(x - 0.4, y + h - 0.6, x + w + d, y + h + 0.5), alpha: 0.3 });
+    if (c.tint) pastel[c.tint].push({ poly: box(x + 0.2, y + 0.2, x + w - 0.2, y + h - 0.2), alpha: 0.34 });
+    for (const o of c.holes) marks.push({ poly: box(o.x, o.y, o.x + o.w, o.y + o.h), alpha: 0.78, pigment: HAZE.hole });
+    for (const o of c.shutters) marks.push({ poly: box(o.x, o.y, o.x + o.w, o.y + o.h), alpha: 0.55, pigment: BLUE_DOOR });
+    if (c.door) marks.push({ poly: box(c.door.x, c.door.y, c.door.x + c.door.w, c.door.y + c.door.h), alpha: 0.85, pigment: c.door.blue ? BLUE_DOOR : WOOD });
+  }
+  yield* liftBatch(p, [...fronts, ...tops], HAZE.white, { edge: 0.05, sharpness: 0.75, granulation: 0 });
+  yield* wetBatch(p, shade, HAZE.wall, { edge: 0.2, sharpness: 0.7, granulation: 0.2 });
+  for (const tint of ['ochre', 'rose'] as const) yield* wetBatch(p, pastel[tint], PASTEL[tint], { edge: 0.1, sharpness: 0.6, granulation: 0.3 });
+  yield* mixBatch(p, marks, { edge: 0.3, edgeWidth: 0.6, sharpness: 0.8 });
+  yield* paintRoofs(p, row.filter((c) => c.roof === 'tile'), rng);
 }
 
 /** Low hipped roofs of old tiles: a terracotta band, its far slope in shade, the eaves' shadow on the wall. */
@@ -157,13 +208,61 @@ function* paintRoofs(p: Painter, cubes: readonly Rect[], rng: Rng): Strokes {
   const tiles: Mark[] = [];
   const dark: Mark[] = [];
   for (const c of cubes) {
-    const h = Math.min(3.4, c.w * 0.14);
+    const h = Math.min(3.4, c.w * 0.3);
     tiles.push({ poly: rough([{ x: c.x - 0.7, y: c.y + 0.4 }, { x: c.x + 2.2, y: c.y - h }, { x: c.x + c.w - 2.2, y: c.y - h }, { x: c.x + c.w + 0.7, y: c.y + 0.4 }], rng, 0.2, 1.5), alpha: 0.75 });
     dark.push({ poly: [{ x: c.x + c.w * 0.62, y: c.y - h + 0.2 }, { x: c.x + c.w - 2.2, y: c.y - h }, { x: c.x + c.w + 0.7, y: c.y + 0.4 }, { x: c.x + c.w * 0.7, y: c.y + 0.4 }], alpha: 0.4 });
     dark.push({ poly: box(c.x, c.y + 0.4, c.x + c.w, c.y + 1.2), alpha: 0.3 });
   }
   yield* wetBatch(p, tiles, TILE, { edge: 0.25, sharpness: 0.7, granulation: 0.4 });
   yield* wetBatch(p, dark, mix(TILE, HAZE.hole, 0.5), { edge: 0.1, sharpness: 0.6 });
+}
+
+/** The waterfront's reflection: the lowest rows' whites and shades laid broken and soft on the water, wider than tall. */
+function* paintReflection(p: Painter, rng: Rng): Strokes {
+  const white: Mark[] = [];
+  const shade: Mark[] = [];
+  const low = VILLAGE_CUBES.slice(-2).flat().filter((c) => !c.upper);
+  for (const c of low) {
+    const depth = HORIZON - (c.y + c.h);
+    const y = HORIZON + 2.4 + depth * 0.25;
+    for (let k = 0; k < 2; k++) {
+      white.push({ poly: box(c.x + rng.range(0, 1.5), y + k * 2.2, c.x + c.w * rng.range(0.55, 0.9), y + k * 2.2 + rng.range(0.5, 0.9)), alpha: rng.range(0.3, 0.5) });
+    }
+    shade.push({ poly: box(c.x + c.w, y + 0.6, c.x + c.w + 2.6, y + 1.3), alpha: 0.3 });
+  }
+  yield* wetBatch(p, shade, mix(HAZE.shade, HAZE.dark, 0.2), { edge: 0.2, sharpness: 0.3 });
+  yield* liftBatch(p, white, HAZE.white, { edge: 0, sharpness: 0.3 });
+}
+
+/** The windmills on the ridge: a white tower, a shade side, a tiled cap, four sails on their spars. */
+function* paintWindmills(p: Painter, rng: Rng): Strokes {
+  const white: Mark[] = [];
+  const shade: Mark[] = [];
+  const wood: Mark[] = [];
+  const cap: Mark[] = [];
+  for (const [i, m] of WINDMILLS.entries()) {
+    const { x, y, h, w } = m;
+    const top = y - h;
+    white.push({ poly: [{ x: x - w / 2, y }, { x: x + w / 2, y }, { x: x + w * 0.3, y: top }, { x: x - w * 0.3, y: top }], alpha: 0.97 });
+    shade.push({ poly: [{ x: x + w * 0.1, y }, { x: x + w / 2, y }, { x: x + w * 0.3, y: top }, { x: x + w * 0.05, y: top }], alpha: 0.42 });
+    shade.push({ poly: box(x - w / 2, y - 0.5, x + w / 2 + 0.2, y + 0.6), alpha: 0.3 });
+    wood.push({ poly: box(x - 0.5, y - 2.4, x + 0.5, y), alpha: 0.75 });
+    cap.push({ poly: [{ x: x - w * 0.42, y: top + 0.2 }, { x: x - w * 0.05, y: top - 3.2 }, { x: x + w * 0.42, y: top + 0.2 }], alpha: 0.8 });
+    const hub = { x: x + 0.3, y: top - 0.2 };
+    const a0 = -0.62 + i * 0.5;
+    for (let s = 0; s < 4; s++) {
+      const a = a0 + (s * Math.PI) / 2;
+      const tip = { x: hub.x + Math.cos(a) * h * 0.95, y: hub.y + Math.sin(a) * h * 0.95 };
+      const n = { x: -Math.sin(a), y: Math.cos(a) };
+      wood.push({ poly: [{ x: hub.x + n.x * 0.3, y: hub.y + n.y * 0.3 }, { x: tip.x + n.x * 0.3, y: tip.y + n.y * 0.3 }, { x: tip.x - n.x * 0.3, y: tip.y - n.y * 0.3 }, { x: hub.x - n.x * 0.3, y: hub.y - n.y * 0.3 }], alpha: 0.7 });
+      const c0 = { x: hub.x + Math.cos(a) * h * 0.3, y: hub.y + Math.sin(a) * h * 0.3 };
+      white.push({ poly: [c0, tip, { x: tip.x + n.x * 1.5, y: tip.y + n.y * 1.5 }, { x: c0.x + n.x * 1.5, y: c0.y + n.y * 1.5 }], alpha: 0.9 });
+    }
+  }
+  yield* liftBatch(p, white, HAZE.white, { edge: 0.05, sharpness: 0.8, granulation: 0 });
+  yield* wetBatch(p, shade, HAZE.wall, { edge: 0.2, sharpness: 0.7 });
+  yield* wetBatch(p, wood, mix(WOOD, HAZE.hole, 0.3), { edge: 0.2, sharpness: 0.8 });
+  yield* wetBatch(p, cap, TILE, { edge: 0.25, sharpness: 0.7 });
 }
 
 /** A slender bell tower in the lower village: a white shaft, an arched bell storey, a small tiled cap. */
@@ -247,6 +346,9 @@ function* paintHarbour(p: Painter, rng: Rng): Strokes {
   const { light } = HARBOUR;
   white.push({ poly: box(light.x - 0.8, light.y - 5.2, light.x + 0.8, light.y), alpha: 0.95 });
   dark.push({ poly: box(light.x + 0.1, light.y - 5, light.x + 0.9, light.y), alpha: 0.35 });
+  const { lamp } = HARBOUR;
+  white.push({ poly: box(lamp.x - 0.45, lamp.y - 3.6, lamp.x + 0.45, lamp.y), alpha: 0.95 });
+  dark.push({ poly: box(lamp.x - 0.9, lamp.y - 4.1, lamp.x + 0.9, lamp.y - 3.5), alpha: 0.55 });
   const s = FAR_SAIL;
   white.push({ poly: [{ x: s.x - 0.1, y: s.y - 4.6 }, { x: s.x + 2, y: s.y - 0.9 }, { x: s.x - 0.3, y: s.y - 0.9 }], alpha: 0.9 });
   dark.push({ poly: box(s.x - 0.9, s.y - 0.8, s.x + 2.2, s.y), alpha: 0.35 });
@@ -258,6 +360,11 @@ function* paintHarbour(p: Painter, rng: Rng): Strokes {
 /** The chapel on the crest: a white cell under a blue dome, a small bell wall on its left. */
 function* paintChapel(p: Painter, rng: Rng): Strokes {
   const { x, y } = CHAPEL;
+  // the stone terrace it stands on: a pale top, a shaded face, steps down to the road
+  const top = rough([{ x: x - 25, y: y + 14.5 }, { x: x + 18, y: y + 14.5 }, { x: x + 21, y: y + 17.5 }, { x: x - 28, y: y + 17.5 }], rng, 0.3, 2);
+  const face = rough([{ x: x - 28, y: y + 17.5 }, { x: x + 21, y: y + 17.5 }, { x: x + 21, y: y + 20.5 }, { x: x - 28, y: y + 20.5 }], rng, 0.3, 2);
+  yield* wetBatch(p, [{ poly: face, alpha: 0.5 }, { poly: box(x - 8, y + 17.5, x + 1, y + 21.5), alpha: 0.2 }], HAZE.wall, { edge: 0.2, sharpness: 0.7 });
+  yield* liftBatch(p, [{ poly: top, alpha: 0.95 }, { poly: box(x - 7, y + 17.5, x - 1, y + 18.4), alpha: 0.9 }, { poly: box(x - 6, y + 18.4, x - 2, y + 19.3), alpha: 0.9 }], mix(HAZE.white, '#e8dcc4', 0.3), { edge: 0.05, sharpness: 0.7 });
   const cell = rough(box(x - 10, y + 0.5, x + 10, y + 15), rng, 0.3, 2);
   const drum = rough(box(x - 7, y - 2, x + 7, y + 1), rng, 0.25, 2);
   const bell = rough([{ x: x - 20, y: y + 15 }, { x: x - 20, y: y - 4 }, { x: x - 18, y: y - 7.5 }, { x: x - 15.5, y: y - 9 }, { x: x - 13, y: y - 7.5 }, { x: x - 11, y: y - 4 }, { x: x - 11, y: y + 15 }], rng, 0.25, 2);
