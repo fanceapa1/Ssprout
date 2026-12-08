@@ -9,8 +9,8 @@ A light plate's detail starts from the phase's grade wash, upscaled (ADR 0163). 
 the plate is painted in this page, but a plate taken from the paint cache (ADR 0236) comes without
 it. On a repeat visit, which is every visit after the first, the first close view built the wash
 field and the grade wash in one call inside the first `paintDetailStep`. In the owner's Chrome that
-idle callback ran 57–92 ms although its budget was 4–8 ms: the one freeze left in the coast's first
-zoom. The second zoom had the wash kept and was smooth (devlog 246). Earlier measurements used a
+idle callback ran 57–124 ms (58 at noon, 124 at night) although its budget was 4–8 ms: the one
+freeze left in the coast's first zoom. The second zoom had the wash kept and was smooth (devlog 246). Earlier measurements used a
 fresh browser profile, so every plate was painted, its wash kept, and the cost never showed.
 
 Of the ~60 ms (Node, the coast, 640 × 400): mottle grid 7, bloom grid 9–11, the lights' edge noise
@@ -45,4 +45,5 @@ has no lights and never reads them.
 - A plate painted here (cold visits) is cheaper by the lights' field in sceneries without lights or
   at grades without lantern (the coast always; every garden at midday).
 - Measured in the owner's setup (devlog 246): the coast's first zoom on a repeat visit has no long
-  task left; its worst frame went from 66–69 ms to about 30 ms.
+  task left; its worst frame went from 65–68 ms to 29–31 ms at noon and from 134 to 36 ms at night.
+  The oasis and the Japanese garden had the same 57–59 ms task, now gone too.
