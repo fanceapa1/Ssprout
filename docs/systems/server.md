@@ -44,7 +44,7 @@ An `Origin` header is allowed when it is in `ALLOWED_ORIGINS`, or, outside produ
 `{ error: 'origin_not_allowed' }`, for a preflight and for a real request. A request with no
 `Origin` (curl, another server) is served. Methods GET, PUT, POST, PATCH, DELETE; request headers
 `Authorization`, `Content-Type`, `Content-Encoding`, `If-Match`, `If-None-Match`; response headers
-`ETag` and `Retry-After` are exposed to scripts; preflights are cached for 7200 s.
+`ETag`, `Retry-After` and `Date` are exposed to scripts (the client reads `Date` for the clock skew); preflights are cached for 7200 s.
 
 ## Routes
 

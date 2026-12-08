@@ -168,6 +168,18 @@ export interface Network {
   log?: Array<{ method: string; path: string; status: number; ifMatch?: string; keepalive?: boolean }>;
 }
 
+const SAFELISTED = new Set(['cache-control', 'content-language', 'content-length', 'content-type', 'expires', 'last-modified', 'pragma']);
+
+/** What a cross-origin page may read: the CORS-safelisted headers and those the server exposes. */
+export function crossOrigin(res: Response): Response {
+  const exposed = new Set((res.headers.get('access-control-expose-headers') ?? '').split(',').map((h) => h.trim().toLowerCase()));
+  const visible = new Headers();
+  res.headers.forEach((value, name) => {
+    if (SAFELISTED.has(name) || exposed.has(name)) visible.set(name, value);
+  });
+  return new Response(res.body, { status: res.status, headers: visible });
+}
+
 export interface Server {
   app: FastifyInstance;
   clock: FakeClock;
@@ -192,7 +204,7 @@ export async function startServer(db: Db, seed: string, now?: () => number): Pro
     const res = await inject(input, init);
     entry.status = res.status;
     res.headers.set('date', new Date(clock.now()).toUTCString()); // the server's own (fake) clock
-    return res;
+    return crossOrigin(res);
   };
   return { app, clock, seen, fetchFor };
 }

@@ -249,8 +249,8 @@ skewMs, notes }`, with no token and no document.
 
 `leader` is true in the tab that syncs. `unsynced` is true after a change until a sync finds the
 server holding it (a change to a device-local field counts until then); it only means something in
-the syncing tab. `skewMs` is the server's `Date` minus this device's clock (1 s resolution, and the
-API must expose `Date` to other origins, see devlog 249); nothing is corrected; U9 shows a note
+the syncing tab. `skewMs` is the server's `Date` minus this device's clock (1 s resolution; the API exposes `Date` to other
+origins, ADR 0407); nothing is corrected; U9 shows a note
 above 5 minutes. `notes` are the last applied merge's notes.
 
 **`link(choice)`** (for U11): `combine` merges the local garden into the account's with no base
