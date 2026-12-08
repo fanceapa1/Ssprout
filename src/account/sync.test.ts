@@ -642,6 +642,22 @@ describe('several tabs', () => {
     expect((await serverDoc(other)).waiting.concat((await serverDoc(other)).session ?? []).find((s) => s.id === 't2-a')?.taskName).toBe('Newer, unsaved');
   }, 60_000);
 
+  it('a tab closed while waiting for the lock passes it on', async () => {
+    const w = await syncWorld(db, 'tabs-lock');
+    const locks = createFakeLocks();
+    const storage = new SharedStorage();
+    const t1 = w.device({ name: 't1', initial: GARDEN, storage, locks });
+    const t2 = w.device({ name: 't2', storage, locks });
+    const t3 = w.device({ name: 't3', storage, locks });
+    await w.settle();
+    t2.engine.stop();
+    t1.engine.stop();
+    await w.settle();
+    expect(t2.engine.status().leader).toBe(false);
+    expect(t3.engine.status().leader).toBe(true);
+    expect(locks.holders()).toBe(1);
+  }, 60_000);
+
   it('another tab that reset the garden is followed, with a backup of what this tab had', async () => {
     const w = await syncWorld(db, 'tabs-reset');
     const storage = new SharedStorage();

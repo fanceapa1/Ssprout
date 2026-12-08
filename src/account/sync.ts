@@ -576,6 +576,7 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
       if (deps.locks) {
         void deps.locks
           .request(SYNC_LOCK, () => new Promise<void>((release) => {
+            if (stopped) return release(); // closed while waiting for the lock: pass it on
             releaseLock = release;
             becomeLeader();
           }))
