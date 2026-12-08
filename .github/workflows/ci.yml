@@ -56,17 +56,26 @@ jobs:
         # CI=true (set by Actions): retries 1, 2 workers, traces/screenshots kept for failures
         # (playwright.config.ts); its webServer builds and serves the preview itself.
         run: npm run e2e -- --shard=${{ matrix.shard }}/3
+      - name: Account specs
+        # Their own API and site build (playwright.config.ts, docs/TESTING.md > Account specs). A step
+        # of the shortest shard, not a fourth job: no second checkout, install and browser download.
+        if: ${{ matrix.shard == 3 && !cancelled() }}
+        run: npm run e2e:accounts
       - name: Upload Playwright report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
           name: playwright-report-${{ matrix.shard }}
-          path: playwright-report/
+          path: |
+            playwright-report/
+            playwright-report-accounts/
           retention-days: 7
       - name: Upload traces of failed tests
         if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: playwright-traces-${{ matrix.shard }}
-          path: test-results/
+          path: |
+            test-results/
+            test-results-accounts/
           retention-days: 7
