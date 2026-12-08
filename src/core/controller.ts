@@ -8,6 +8,7 @@ import { findPlan, recommendPlans, type StudyPlan } from './plans';
 import { selectableSpecies, type SelectableSpecies } from './rewards';
 import { createRng, type Rng } from './rng';
 import { isSceneryId, slotsOfAny, type SceneryId, type SlotsOf } from './sceneries';
+import { sameSoundscape } from './soundscape';
 import {
   clampGoalMinutes,
   completionTime,
@@ -176,6 +177,12 @@ export interface SessionController {
   dispose(): void;
 }
 
+const settingsDiffer = (a: Settings, b: Settings): boolean =>
+  a.muted !== b.muted ||
+  a.lastGoalMinutes !== b.lastGoalMinutes ||
+  a.notifications !== b.notifications ||
+  (a.soundscape === undefined ? b.soundscape !== undefined : b.soundscape === undefined || !sameSoundscape(a.soundscape, b.soundscape));
+
 export function createSessionController(deps: SessionControllerDeps): SessionController {
   const { store, clock, bus } = deps;
   const species = deps.species;
@@ -247,6 +254,9 @@ export function createSessionController(deps: SessionControllerDeps): SessionCon
   const unsubscribe = store.subscribe((next, prev, action) => {
     // Restoring a garden must notify integrations just like a settings edit does.
     if ((action.type === 'state/replace' || action.type === 'state/reset') && next.settings !== prev.settings) {
+      bus.emit('settings:changed', { settings: next.settings });
+    }
+    if (action.type === 'sync/apply' && settingsDiffer(prev.settings, next.settings)) {
       bus.emit('settings:changed', { settings: next.settings });
     }
     for (const id of tipsRetiredBy(action, prev, next)) {

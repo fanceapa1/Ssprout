@@ -95,7 +95,20 @@ describe('cors', () => {
     const good = await app.inject({ method: 'GET', url: '/v1/health', headers: { origin: PAGES } });
     expect(good.statusCode).toBe(200);
     expect(good.headers['access-control-allow-origin']).toBe(PAGES);
-    expect(good.headers['access-control-expose-headers']).toBe('ETag, Retry-After');
+    expect(good.headers['access-control-expose-headers']).toBe('ETag, Retry-After, Date');
+  });
+
+  it('lists Date among the exposed headers, and a real response carries one', async () => {
+    const address = await app.listen({ port: 0, host: '127.0.0.1' });
+    try {
+      const res = await fetch(`${address}/v1/health`, { headers: { origin: PAGES } });
+      const exposed = (res.headers.get('access-control-expose-headers') ?? '').split(',').map((h) => h.trim().toLowerCase());
+      expect(exposed).toContain('date');
+      expect(Number.isFinite(Date.parse(res.headers.get('date') ?? ''))).toBe(true);
+    } finally {
+      await app.close();
+      app = await appFor({ ALLOWED_ORIGINS: PAGES });
+    }
   });
 
   it('serves requests that carry no Origin header', async () => {

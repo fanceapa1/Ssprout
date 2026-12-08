@@ -742,8 +742,9 @@ Preferences are optional since schema v3 (ADR 0213). `migrateV2toV3` changes onl
 preserving the original automatic mix and mute choice; v1 gardens chain both migrations.
 The reducer validates
 and copies them, persistence validates imports, and mixer edits use `controller.updateSettings`.
-The controller also emits `settings:changed` when a whole garden is restored or reset, so the
-running audio gate and levels follow imported settings immediately.
+The controller also emits `settings:changed` when a whole garden is restored or reset, and after a
+`sync/apply` that changed a setting (only then; the sync engine's merge of another device's mute or
+volume), so the running audio gate and levels follow them immediately.
 The viewed scenery is runtime context, not a preference: `main.ts` starts the audio on the viewed
 garden's `Scenery.sound` and calls `audio.setScenery(sound)` whenever `state.scenery` changes
 (a 2 s glide, ADR 0283); the mixer subscribes with `onSceneryChange`. The `coast` profile is the
@@ -1070,11 +1071,12 @@ engine is the only code that dispatches `sync/apply`, always with a state that p
 timer or the UI: the local garden is the working copy. One sync is pull → merge (the local garden
 read after the answer) → `sync/apply` and `saveState` in the same task → save the base → push →
 save the base; a crash between any two steps loses nothing. Only the tab holding the Web Lock
-`studysprout-sync` talks to the server; every tab adopts other tabs' saved gardens with the merge.
+`studysprout-sync` talks to the server; every tab merges the newest stored garden into its own before it writes, at each change of its own, so the writes form one line (ADR 0409, amended).
 The base and its revision live per account in IndexedDB `studysprout-sync` (memory without it),
 never in `studysprout:v1`; backups before risky merges are `studysprout:backup:<ts>` (the last 3).
 `scenery` and `settings.notifications` never leave the device. Listeners that animate new plants
-or glide the camera should treat `sync/apply` as an outside change. `status()` carries no token
+or glide the camera should treat `sync/apply` as an outside change: the controller emits no
+session, plant or fauna event for it, only `settings:changed` when a setting differs. `status()` carries no token
 and no document.
 
 ## Studio (`studio.html`, `src/studio/`)

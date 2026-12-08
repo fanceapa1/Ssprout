@@ -15,7 +15,7 @@ password. The plan (§5.7) gives the table; U2 built CORS. This records the serv
 Exact allow-list `ALLOWED_ORIGINS`, plus `http://127.0.0.1:<port>` and `http://localhost:<port>`
 outside production; `403 origin_not_allowed` for any other `Origin`; methods GET, PUT, POST,
 PATCH, DELETE; request headers `Authorization`, `Content-Type`, `Content-Encoding`, `If-Match`,
-`If-None-Match`; `ETag` and `Retry-After` exposed; `Access-Control-Max-Age: 7200`.
+`If-None-Match`; `ETag`, `Retry-After` and `Date` exposed (`Date` added 2026-12-08, task U7b: the sync engine reads it for the clock skew); `Access-Control-Max-Age: 7200`.
 No credentials mode: tokens travel in `Authorization`, so there is nothing ambient to forge.
 
 ### Answers of the auth routes

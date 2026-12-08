@@ -69,7 +69,7 @@ export function buildApp({ db, config, auth, logStream }: BuildOptions): Fastify
     },
     methods: ['GET', 'PUT', 'POST', 'PATCH', 'DELETE'],
     allowedHeaders: ['Authorization', 'Content-Type', 'Content-Encoding', 'If-Match', 'If-None-Match'],
-    exposedHeaders: ['ETag', 'Retry-After'],
+    exposedHeaders: ['ETag', 'Retry-After', 'Date'],
     maxAge: 7200,
   });
 

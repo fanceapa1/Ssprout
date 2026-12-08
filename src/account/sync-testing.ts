@@ -113,9 +113,10 @@ export function createFakeTimers(clock: ManualClock) {
     },
     /** times of the pending timers */
     pending: (): number[] => [...entries].map((e) => e.at).sort((a, b) => a - b),
-    async advance(ms: number, settle: () => Promise<void> = async () => undefined): Promise<void> {
+    async advance(ms: number, settle: () => Promise<void> = async () => undefined, before: () => void = () => undefined): Promise<void> {
       const target = clock.now() + ms;
       for (;;) {
+        before(); // storage events arrive well within a timer's delay
         const due = [...entries].filter((e) => e.at <= target).sort((a, b) => a.at - b.at || a.seq - b.seq)[0];
         if (!due) break;
         entries.delete(due);
@@ -168,6 +169,18 @@ export interface Network {
   log?: Array<{ method: string; path: string; status: number; ifMatch?: string; keepalive?: boolean }>;
 }
 
+const SAFELISTED = new Set(['cache-control', 'content-language', 'content-length', 'content-type', 'expires', 'last-modified', 'pragma']);
+
+/** What a cross-origin page may read: the CORS-safelisted headers and those the server exposes. */
+export function crossOrigin(res: Response): Response {
+  const exposed = new Set((res.headers.get('access-control-expose-headers') ?? '').split(',').map((h) => h.trim().toLowerCase()));
+  const visible = new Headers();
+  res.headers.forEach((value, name) => {
+    if (SAFELISTED.has(name) || exposed.has(name)) visible.set(name, value);
+  });
+  return new Response(res.body, { status: res.status, headers: visible });
+}
+
 export interface Server {
   app: FastifyInstance;
   clock: FakeClock;
@@ -192,7 +205,7 @@ export async function startServer(db: Db, seed: string, now?: () => number): Pro
     const res = await inject(input, init);
     entry.status = res.status;
     res.headers.set('date', new Date(clock.now()).toUTCString()); // the server's own (fake) clock
-    return res;
+    return crossOrigin(res);
   };
   return { app, clock, seen, fetchFor };
 }
@@ -408,7 +421,7 @@ export async function syncWorld(db: Db, seed: string) {
     timers,
     devices,
     settle,
-    advance: (ms: number) => timers.advance(ms, settle),
+    advance: (ms: number) => timers.advance(ms, settle, () => { for (const s of new Set(live().map((d) => d.storage))) s.deliver(); }),
     device(o: Omit<DeviceOptions, 'server' | 'clock' | 'timers'>): Device {
       const d = createDevice({ ...o, server, clock, timers });
       devices.push(d);

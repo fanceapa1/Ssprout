@@ -7,7 +7,7 @@ import { createIntervalTicker, createSessionController, type StartOptions, type 
 import { createEventBus, EVENT_NAMES, type EventMap, type EventName } from './events';
 import { createDefaultState, createReducer, createStore, type GardenState } from './state';
 import { makePlant, makeSession, makeUnplaced, MIN, plan, T0 } from './testing';
-import { defaultSoundscape } from './soundscape';
+import { copySoundscape, defaultSoundscape } from './soundscape';
 
 const def = (id: string, tier: Tier, habitats: Habitat[], sizeClass: SizeClass = 'small'): SpeciesDef => ({
   id,
@@ -412,6 +412,24 @@ describe('settings, tips and fauna', () => {
     expect(payload('settings:changed')).toEqual([{ settings: restored.settings }]);
     store.dispatch({ type: 'state/reset', now: T0 });
     expect(payload('settings:changed').at(-1)!.settings).toEqual(createDefaultState(T0).settings);
+  });
+  it('sync/apply emits settings:changed only for settings that changed, and no session or plant events', () => {
+    const { controller, store, names, payload } = setup();
+    controller.start(POM);
+    const before = names().length;
+    const seen = () => names().slice(before);
+    const base = store.get();
+    store.dispatch({ type: 'sync/apply', state: { ...base, settings: { ...base.settings }, plants: [...base.plants], faunaSeen: ['x'] } });
+    expect(seen()).toEqual([]);
+    const soundscape = defaultSoundscape(); soundscape.volume = 31;
+    const louder = { ...store.get(), settings: { ...store.get().settings, soundscape } };
+    store.dispatch({ type: 'sync/apply', state: louder });
+    expect(payload('settings:changed')).toEqual([{ settings: louder.settings }]);
+    store.dispatch({ type: 'sync/apply', state: { ...louder, settings: { ...louder.settings, muted: !louder.settings.muted } } });
+    expect(payload('settings:changed')).toHaveLength(2);
+    expect(seen()).toEqual(['settings:changed', 'settings:changed']);
+    store.dispatch({ type: 'sync/apply', state: { ...store.get(), settings: { ...store.get().settings, soundscape: copySoundscape(soundscape) } } });
+    expect(payload('settings:changed')).toHaveLength(2);
   });
   it('updateSettings emits settings:changed and retires the sound tip on toggle', () => {
     const { controller, store, payload } = setup();
