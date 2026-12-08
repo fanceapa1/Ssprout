@@ -36,8 +36,10 @@ a UI that was built before the lazy account chunk loaded, without changing the d
   (`link('remote')`, which keeps a backup); one with progress is left `paused: unlinked` and the
   sheet shows the plan's holding message with no destructive choice; U11 adds the choice.
 - **The sheet grows inside the Garden data sheet.** `garden-data.ts` and `tools.ts` offer their
-  sheet and their entry to `account-sheet-link.ts`, each behind a literal
-  `if (import.meta.env.VITE_API_URL)`, so the default build drops the calls and the module. The
+  sheet and their entry through a small link at the end of `garden-data.ts`, each call behind a
+  literal `if (import.meta.env.VITE_API_URL)`, so the default build drops the calls and the link. (A
+  link module of its own became a separate chunk in the accounts build, fetched even without
+  `?accounts`.) The
   account chunk imports `src/ui/account-sheet.ts` (its own chunk and CSS file), which renames the
   entry and the sheet's title, moves the export and import rows into a section of its own, and adds
   its parts. The dialog stays `dialog[data-dialog="data"]`, so the UI's focus return, page lock and

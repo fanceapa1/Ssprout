@@ -264,7 +264,7 @@ this code (devlog 253).
 
 | File | Role |
 |---|---|
-| `src/ui/account-sheet-link.ts` | where the lazy sheet meets the UI: `garden-data.ts` offers its sheet, `tools.ts` its entry, each behind a literal `import.meta.env.VITE_API_URL` test |
+| `src/ui/garden-data.ts` (its end) | where the lazy sheet meets the UI: `offerGardenData` (this sheet), `offerDataEntry` (from `tools.ts`) and `whenHosts`, called only behind a literal `import.meta.env.VITE_API_URL` test |
 | `src/ui/account-sheet.ts` | the DOM and the flows; loaded by `src/account/index.ts` as its own chunk with `account-sheet.css` |
 | `src/ui/account-sheet-model.ts` | pure: the server's name and password rules, every copy line, the status line, the entry's note, device names, the key file |
 

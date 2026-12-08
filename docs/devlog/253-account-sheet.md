@@ -12,8 +12,8 @@ import rows. Details: `docs/systems/accounts.md › The sheet`; decisions: ADR 0
   my garden here, signed-in devices, password and garden key, garden data, sign out, the delete
   fold, this device only) and its panels (sign in with password or key, recovery, the key shown
   once, change password, a new key, sign out, after deleting).
-- `src/ui/account-sheet-link.ts`: `garden-data.ts` and `tools.ts` offer their sheet and entry, each
-  behind a literal `if (import.meta.env.VITE_API_URL)`.
+- The link (end of `garden-data.ts`): the Garden data sheet and `tools.ts` offer their sheet and
+  entry, each behind a literal `if (import.meta.env.VITE_API_URL)`.
 - `src/account/index.ts`: loads the sheet's chunk; the layer gains `localOnly`, `setLocalOnly`
   (`studysprout:local-only`) and `forget` (drops a sync base). `debug.ts`: `settled`, `link`,
   `devices`, `changePassword`, `newGardenKey`, `deleteAccount`.
