@@ -169,6 +169,8 @@ describe('coast framing (ADR 0360)', () => {
       // at most a fifth into the dissolve: under a tenth of the way to paper
       for (const [i, q] of POOLS.entries()) expect(Math.max(...basin(q).map((p) => p.y)), `${w}×${h} pool ${i + 1}`).toBeLessThanOrEqual(top + vh - fade * 0.8);
     }
+    // the creatures read a pool as its bowl's ellipse: no lobe reaches past the bowl's box
+    for (const q of POOLS) for (const l of q.lobes) expect(Math.abs(l.dx) + l.rx <= q.rx && Math.abs(l.dy) + l.ry <= q.ry).toBe(true);
   });
 
   it('breaks the shoreline: it juts out and cuts back in, and is no straight line', () => {

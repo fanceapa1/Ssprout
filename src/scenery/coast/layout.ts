@@ -94,11 +94,14 @@ export const WATERLINE_EDGE: readonly Pt[] = [
 export const BEACH: readonly Pt[] = [
   ...WATERLINE_EDGE, { x: 676, y: 846 }, { x: 636, y: 850 }, { x: 600, y: 842 }, { x: 540, y: 826 }, { x: 420, y: 810 }, { x: 220, y: 800 }, { x: 90, y: 830 }, { x: -20, y: 832 },
 ];
-/** The beach's back, left to right: where the rock shelf rises out of the sand (GO8: 20–30 higher, so the pools clear the bottom dissolve). */
+/** The beach's back, left to right: where the rock shelf rises out of the sand (GO8: 10–25 higher, so the pools clear the bottom dissolve). */
 export const SHELF_TOP: readonly Pt[] = BEACH.slice(WATERLINE_EDGE.length).reverse();
 /** The rock shelf below the beach with its pools, out to the bottom-left corner (the paper's margin fades its lower part). */
 export const SHELF: readonly Pt[] = [...SHELF_TOP, { x: 650, y: 1020 }, { x: -20, y: 1020 }];
-/** A rock pool's basin: its main bowl and the lobes it runs into (centre offsets and radii), so no pool is one oval (GO8). */
+/**
+ * A rock pool's basin: its bowl and the lobes that square its corners (centre offsets and radii), so
+ * no pool is one oval (GO8). Each lobe stays inside the bowl's box, so the bowl is the basin's extent.
+ */
 export interface Pool {
   cx: number;
   cy: number;
@@ -107,9 +110,9 @@ export interface Pool {
   lobes: readonly { dx: number; dy: number; rx: number; ry: number }[];
 }
 export const POOLS: readonly Pool[] = [
-  { cx: 236, cy: 818, rx: 28, ry: 11, lobes: [{ dx: 28, dy: 4, rx: 22, ry: 10 }, { dx: -26, dy: -2, rx: 16, ry: 7 }] },
-  { cx: 404, cy: 826, rx: 30, ry: 12, lobes: [{ dx: -32, dy: -4, rx: 20, ry: 9 }, { dx: 32, dy: 5, rx: 24, ry: 11 }] },
-  { cx: 500, cy: 834, rx: 20, ry: 9, lobes: [{ dx: 18, dy: -3, rx: 15, ry: 7 }, { dx: -14, dy: 2, rx: 10, ry: 6 }] },
+  { cx: 240, cy: 818, rx: 56, ry: 12, lobes: [{ dx: 30, dy: 3, rx: 24, ry: 9 }, { dx: -32, dy: -3, rx: 22, ry: 9 }] },
+  { cx: 396, cy: 828, rx: 52, ry: 13, lobes: [{ dx: 28, dy: 3, rx: 22, ry: 10 }, { dx: -26, dy: -4, rx: 24, ry: 9 }, { dx: -8, dy: 4, rx: 30, ry: 9 }] },
+  { cx: 494, cy: 833.5, rx: 34, ry: 11, lobes: [{ dx: 16, dy: 2, rx: 16, ry: 8 }, { dx: -15, dy: -2, rx: 17, ry: 8 }] },
 ];
 /** Rocks in the shallows the spray reaches: base centre x, y and width. */
 export const SPLASH_ROCKS: readonly { x: number; y: number; w: number }[] = [

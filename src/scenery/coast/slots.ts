@@ -19,9 +19,9 @@ const SPECS: Record<Habitat, SlotSpec[]> = {
     ['shallows-4', 520, 590, 'medium'],
     ['shallows-5', 188, 650, 'small'],
     ['shallows-6', 370, 610, 'medium'],
-    ['pool-1', 222, 820, 'small'],
-    ['pool-2', 404, 828, 'medium'],
-    ['pool-3', 500, 835, 'small'],
+    ['pool-1', 204, 820, 'small'],
+    ['pool-2', 370, 833, 'medium'],
+    ['pool-3', 498, 834, 'small'],
   ],
   // the pebble beach between the waterline and the rock shelf, all sea-washed sand (ADR 0383)
   shore: [
