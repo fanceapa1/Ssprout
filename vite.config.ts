@@ -1,7 +1,8 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import type { Plugin } from 'vite';
+import { loadEnv, type Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { buildCsp } from './src/account/csp.ts';
 import { fontPreloadHrefs } from './src/build/font-preload.ts';
 import { buildPrecacheManifest, describeBundle, injectPrecache, type OutputFileLike } from './src/build/sw-manifest.ts';
 import { computePaintVersion } from './src/paint/paint-version.ts';
@@ -58,10 +59,26 @@ function fontPreload(): Plugin {
   };
 }
 
+/**
+ * The Content-Security-Policy `<meta>` (ADR 0407), only in a build that has `VITE_API_URL`: the
+ * default build gets none. Production builds only, since the dev server injects inline scripts.
+ */
+function accountsCsp(apiUrl: string): Plugin {
+  const content = buildCsp(apiUrl);
+  return {
+    name: 'sprout:accounts-csp',
+    apply: 'build',
+    transformIndexHtml: () => [{ tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content }, injectTo: 'head-prepend' }],
+  };
+}
+
+/** The API origin of this build (ADR 0408): empty in the default build, which then has no account layer and no CSP. */
+const apiUrl = loadEnv('production', root, 'VITE_').VITE_API_URL ?? '';
+
 // GitHub Pages serves the site from https://<user>.github.io/Ssprout/
 export default defineConfig(({ command }) => ({
   base: '/Ssprout/',
-  plugins: [speciesMetaPlugin(), swManifest(), fontPreload()],
+  plugins: [speciesMetaPlugin(), swManifest(), fontPreload(), ...(apiUrl ? [accountsCsp(apiUrl)] : [])],
   define: {
     // A hash of every source that affects painted pixels, keying the persistent paint cache
     // (src/paint/persist.ts, ADR 0227). The dev server and Vitest get 'dev', which turns the
