@@ -31,8 +31,12 @@ export interface EventMap {
    * automatic focus watering every 4–10 focused minutes (`auto: true`, ADR 0153)
    */
   'session:water': { blockIndex: number; sessionId: string; auto: boolean };
-  /** the plan ended; `plant` is the finalised plant */
-  'session:complete': { sessionId: string; plant: PlantInstance };
+  /**
+   * the plan ended; `plant` is the finalised plant. An unplaced session (ADR 0402) has none: `plant`
+   * is null, `unplaced` is true and `pressed` is the flower that went straight to the herbarium.
+   * No `plant:placed` or `plant:swapped` follows it.
+   */
+  'session:complete': { sessionId: string; plant: PlantInstance | null; unplaced?: true; pressed?: PressedFlower };
   'plant:placed': { plant: PlantInstance };
   'plant:swapped': { plant: PlantInstance; removed: PressedFlower };
   /** a creature first seen in a garden (its table's row id; ADR 0120, 0248) */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultState, type GardenState } from '../core/state';
-import { MIN, T0, makePlant, makePressed, makeSession } from '../core/testing';
+import { MIN, T0, makePlant, makePressed, makeSession, makeUnplaced } from '../core/testing';
 import type { SpeciesDef } from '../plants/types';
 import { plantStory, storyLines } from './plant-card';
 
@@ -72,5 +72,13 @@ describe('plantStory and storyLines', () => {
     const story = plantStory(state, 's1', T0 + 5 * MIN, getSpecies)!;
     expect(story.replaced).toBeNull();
     expect(storyLines(story).facts[0]).toMatch(/^\d+% grown, /);
+  });
+});
+
+describe('an unplaced session (ADR 0402)', () => {
+  it('has no card: the seedling in its spot is the placed session’s, not its own', () => {
+    const state = garden({ session: makeSession({ id: 'placed' }), waiting: [makeUnplaced({ id: 'unplaced' })] });
+    expect(plantStory(state, 'placed', T0 + 5 * MIN, getSpecies)).toMatchObject({ kind: 'growing', id: 'placed' });
+    expect(plantStory(state, 'unplaced', T0 + 5 * MIN, getSpecies)).toBeNull();
   });
 });

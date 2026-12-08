@@ -57,6 +57,14 @@ describe('moteEmitters', () => {
     expect(late).toBeGreaterThan(early);
   });
 
+  it('an unplaced session emits nothing, and the plant in its spot keeps emitting', () => {
+    const unplaced = { ...session('meadow-1', 0), unplaced: true as const };
+    expect(moteEmitters(garden([], unplaced), slots, 10 * 60_000)).toEqual([]);
+    const e = moteEmitters(garden([plant('meadow-1', 1)], unplaced), slots, 10 * 60_000);
+    expect(e).toHaveLength(1);
+    expect(e[0]!.weight).toBe(1);
+  });
+
   it('a plant stepping aside for the session does not emit', () => {
     const st = garden([plant('meadow-1', 1)], session('meadow-1', 0));
     expect(moteEmitters(st, slots, 0)).toHaveLength(1);

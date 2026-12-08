@@ -261,7 +261,7 @@ const controller = createSessionController({
 | `water()` | `boolean` | `session:water {blockIndex, sessionId, auto: false}` |
 | `skipBreak()` | `boolean` | then `session:focus {blockIndex}` (or completion) |
 | `cancel(id?)` | `boolean` | `session:cancel {sessionId, at}` |
-| `check()` — announce block changes, water when focus time reaches the next automatic watering, complete when due (every tick; once at creation) | `boolean` (completed) | `session:break` / `session:focus {blockIndex, sessionId}`; `session:water {…, auto: true}`; on completion `plant:swapped {plant, removed}` (per pressed plant) → `plant:placed {plant}` → `session:complete {sessionId, plant}` |
+| `check()` — announce block changes, water when focus time reaches the next automatic watering, complete when due (every tick; once at creation) | `boolean` (completed) | `session:break` / `session:focus {blockIndex, sessionId}`; `session:water {…, auto: true}`; on completion `plant:swapped {plant, removed}` (per pressed plant) → `plant:placed {plant}` → `session:complete {sessionId, plant}`; an unplaced session emits only `session:complete {sessionId, plant: null, unplaced: true, pressed}` |
 | `recommendPlans(min)` | `StudyPlan[]` | — |
 | `selectableSpecies(min, sceneryId?)` (default: the garden on view; its flora only) | `{ species, locked, requiredMinutes, earned }[]` | — |
 | `placementOptions(speciesId, sceneryId?)` (default: the garden on view; its plants and held slots only; `[]` for a species it does not grow) | `{ slot, occupiedBy? }[]` | — |
@@ -276,6 +276,9 @@ const controller = createSessionController({
 
 - **Ticking** only while an active session exists (focus, break or paused — so the UI can show the
   long-pause prompt; waiting sessions need no ticks); `Ticker = { start(tick): stop }`.
+- **Unplaced sessions in the app** (ADR 0402, 0424): a session in progress with `unplaced: true` has
+  no spot, so the garden skips it (see docs/systems/sync.md > Unplaced sessions in the app); the
+  timer, the dock, the calendar, the log and the statistics treat it as any session.
 - **Events for the camera** (phase 8): `session:start` (a new active plant), `session:switch` (another
   plant became active), `session:complete`, `session:cancel`, `session:water` (`auto`).
 - **Block events** (active session only; switching into a session does not re-announce its block):

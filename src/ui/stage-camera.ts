@@ -159,7 +159,7 @@ export function createStageCamera(ctx: UIContext, deps: StageCameraDeps): StageC
   /** a plant's world box from the state (finished or in progress) */
   function boxOf(id: string): PlantHitInfo['box'] | null {
     const state = ctx.deps.store.get();
-    const p = state.plants.find((x) => x.id === id) ?? inProgressSessions(state).find((x) => x.id === id);
+    const p = state.plants.find((x) => x.id === id) ?? inProgressSessions(state).find((x) => x.id === id && !x.unplaced);
     const def = p ? ctx.deps.getSpecies(p.speciesId) : undefined;
     const slot = p && p.sceneryId === state.scenery ? ctx.deps.slots().find((s) => s.id === p.slotId) : undefined;
     return def && slot ? plantWorldBounds(def, slot) : null;
@@ -321,7 +321,7 @@ export function createStageCamera(ctx: UIContext, deps: StageCameraDeps): StageC
     let best: PlantHitInfo | null = null;
     let bestD = Infinity;
     const state = ctx.deps.store.get();
-    for (const x of [...state.plants, ...inProgressSessions(state)]) {
+    for (const x of [...state.plants, ...inProgressSessions(state).filter((s) => !s.unplaced)]) {
       const box = boxOf(x.id);
       if (!box) continue;
       const c = v.worldToScreen({ x: box.x + box.w / 2, y: box.y + box.h * 0.6 });

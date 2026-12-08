@@ -73,7 +73,7 @@ export function plantStory(state: GardenState, id: string, now: number, getSpeci
     };
   }
   const session = inProgressSessions(state).find((s) => s.id === id);
-  if (!session) return null;
+  if (!session || session.unplaced) return null;
   const def = getSpecies(session.speciesId);
   const words = def ? speciesWords(def, session.sceneryId) : null;
   const t = sessionTimeline(session, now);

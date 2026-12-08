@@ -296,6 +296,13 @@ describe('createGardenAudio soundscape', () => {
     expect(chimes).toEqual(['rin', 'completion']);
   });
 
+  it('an unplaced completion (no plant:placed) still plays the completion phrase', () => {
+    const s = setup({}, { muted: false });
+    s.audio.unlock();
+    s.bus.emit('session:complete', { sessionId: 'u1', plant: null, unplaced: true });
+    expect(s.fake.played.filter((p) => p.bus === 'chime').map((p) => p.spec.name)).toEqual(['completion']);
+  });
+
   it('pours softly on every watering (automatic and tapped), only when unmuted, one at a time', () => {
     const muted = setup();
     muted.audio.unlock();

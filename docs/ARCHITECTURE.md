@@ -661,8 +661,8 @@ tip:retired | settings:changed | schedule:due`. Payloads are typed in `EventMap`
 focus watering, ADR 0153), `'session:start': { session, pausedId? }` (`pausedId`: the session that now
 waits), `'session:pause': { sessionId, at, reason? }` (`'user'` or `'switch'`), `'session:resume' |
 'session:cancel': { sessionId, at }`, `'session:switch': { from, to, at }` (after the pause/resume it
-implies; `from` null when nothing was active), `'session:complete': { sessionId, plant }`, `'plant:placed': { plant }`
-and `'plant:swapped': { plant, removed }` (both on completion; swapped first), `'fauna:arrived': { id, sceneryId }`,
+implies; `from` null when nothing was active), `'session:complete': { sessionId, plant, unplaced?, pressed? }` (an unplaced session, ADR 0402, has no plant: `plant` is `null`, `unplaced` is `true` and `pressed` is the flower that went straight to the herbarium; ADR 0424), `'plant:placed': { plant }`
+and `'plant:swapped': { plant, removed }` (both on completion of a placed session; swapped first; neither follows an unplaced one), `'fauna:arrived': { id, sceneryId }`,
 `'tip:retired': { id, reason }` (`'used' | 'dismissed'`, ADR 0211), `'settings:changed': { settings }`, `'schedule:due': { occurrence }` (an
 `OccurrenceView` whose time has come, from the scheduler's tick, ADR 0172). `fauna:arrived` is emitted by the fauna
 system the first time a newly unlocked creature is actually in view in a garden (ADRs 0120, 0248); the UI's

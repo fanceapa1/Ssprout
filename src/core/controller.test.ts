@@ -6,7 +6,7 @@ import { createManualClock } from './clock';
 import { createIntervalTicker, createSessionController, type StartOptions, type Ticker } from './controller';
 import { createEventBus, EVENT_NAMES, type EventMap, type EventName } from './events';
 import { createDefaultState, createReducer, createStore, type GardenState } from './state';
-import { makePlant, makeSession, MIN, plan, T0 } from './testing';
+import { makePlant, makeSession, makeUnplaced, MIN, plan, T0 } from './testing';
 import { defaultSoundscape } from './soundscape';
 
 const def = (id: string, tier: Tier, habitats: Habitat[], sizeClass: SizeClass = 'small'): SpeciesDef => ({
@@ -293,6 +293,40 @@ describe('completion', () => {
     const n = names();
     expect(n.indexOf('plant:placed')).toBeLessThan(n.indexOf('session:complete'));
     expect(ticker.running).toBe(false);
+  });
+
+  it('an unplaced session completes with the usual event: no plant, the pressed flower, no plant:placed', () => {
+    const held = makePlant({ id: 'held', slotId: 'meadow-1' });
+    const saved: GardenState = { ...createDefaultState(T0), plants: [held], session: makeUnplaced({ id: 'u1', slotId: 'meadow-1', taskName: 'Chem' }) };
+    const { controller, ticker, store, to, payload, names } = setup(saved);
+    expect(ticker.running).toBe(true);
+    to(25);
+    const st = store.get();
+    expect(st.plants).toEqual([held]);
+    expect(st.session).toBeNull();
+    expect(st.pressed).toHaveLength(1);
+    expect(st.pressed[0]).toMatchObject({ id: 'u1', speciesId: 'violet', taskName: 'Chem', removedAt: T0 + 25 * MIN });
+    expect(st.log.at(-1)).toMatchObject({ id: 'u1', outcome: 'completed' });
+    expect(st.stats.completed).toBe(1);
+    expect(payload('session:complete')).toEqual([{ sessionId: 'u1', plant: null, unplaced: true, pressed: st.pressed[0] }]);
+    expect(names()).not.toContain('plant:placed');
+    expect(names()).not.toContain('plant:swapped');
+    expect(ticker.running).toBe(false);
+    expect(controller.check()).toBe(false);
+  });
+
+  it('a waiting unplaced session completes on the tick too, and the active session carries on', () => {
+    const saved: GardenState = {
+      ...createDefaultState(T0),
+      session: makeSession({ id: 'placed', goalMs: 60 * MIN, plan: plan([60]), slotId: 'meadow-1' }),
+      waiting: [makeUnplaced({ id: 'u1', slotId: 'meadow-1', pausedAt: null })],
+    };
+    const { store, to, payload } = setup(saved);
+    to(25);
+    expect(store.get().session?.id).toBe('placed');
+    expect(store.get().plants).toEqual([]);
+    expect(store.get().pressed.map((p) => p.id)).toEqual(['u1']);
+    expect(payload('session:complete')).toMatchObject([{ sessionId: 'u1', plant: null, unplaced: true }]);
   });
 
   it('a displaced plant is pressed: plant:swapped precedes plant:placed', () => {

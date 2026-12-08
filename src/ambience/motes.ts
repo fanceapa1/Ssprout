@@ -49,7 +49,8 @@ export const PLANT_HEIGHT: Readonly<Record<SizeClass, number>> = { small: 34, me
 export function moteEmitters(state: Pick<GardenState, 'plants' | 'session'>, slots: readonly Slot[], now: number): Emitter[] {
   const byId = new Map(slots.map((s) => [s.id, s]));
   const out: Emitter[] = [];
-  const growingSlot = state.session?.slotId;
+  const session = state.session && !state.session.unplaced ? state.session : null;
+  const growingSlot = session?.slotId;
   for (const p of state.plants) {
     if (p.slotId === growingSlot) continue; // stepping aside for the session's plant
     const s = byId.get(p.slotId);
@@ -57,10 +58,10 @@ export function moteEmitters(state: Pick<GardenState, 'plants' | 'session'>, slo
     const h = PLANT_HEIGHT[s.maxSize] * plantScale(s);
     out.push({ x: s.x, y: s.y, w: h * 0.6, h, weight: 1 });
   }
-  if (state.session) {
-    const s = byId.get(state.session.slotId);
+  if (session) {
+    const s = byId.get(session.slotId);
     if (s) {
-      const growth = sessionTimeline(state.session, now).growth;
+      const growth = sessionTimeline(session, now).growth;
       const h = PLANT_HEIGHT[s.maxSize] * plantScale(s) * Math.max(0.2, growth);
       out.push({ x: s.x, y: s.y, w: Math.max(10, h * 0.6), h: Math.max(10, h), weight: MOTE.growingWeight });
     }

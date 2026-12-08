@@ -260,9 +260,15 @@ export function createSessionController(deps: SessionControllerDeps): SessionCon
     const at = Math.min(now, completionTime(s) ?? now); // the real moment (matters after a reload)
     const { changed, prev, next } = apply({ type: 'session/complete', now: at, id: s.id });
     if (!changed) return false;
+    if (announced?.sessionId === s.id) announced = null;
+    if (s.unplaced) {
+      const pressed = next.pressed.length > prev.pressed.length ? next.pressed.at(-1) : undefined;
+      if (!pressed) return false;
+      bus.emit('session:complete', { sessionId: s.id, plant: null, unplaced: true, pressed });
+      return true;
+    }
     const plant = next.plants.find((p) => p.id === s.id);
     if (!plant) return false;
-    if (announced?.sessionId === s.id) announced = null;
     for (const removed of next.pressed.slice(prev.pressed.length)) bus.emit('plant:swapped', { plant, removed });
     bus.emit('plant:placed', { plant });
     bus.emit('session:complete', { sessionId: s.id, plant });

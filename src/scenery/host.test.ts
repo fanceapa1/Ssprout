@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultState, createStore, reducer } from '../core/state';
-import { makeSession, T0 } from '../core/testing';
+import { makeSession, makeUnplaced, T0 } from '../core/testing';
 import { createSceneryHost } from './host';
 import { getScenery } from './registry';
 import type { Scenery } from './types';
@@ -37,5 +37,14 @@ describe('scenery host (ADR 0243)', () => {
     expect(store.get().session?.id).toBe('falls');
     expect(store.get().scenery).toBe('waterfall');
     expect(shown).toEqual(['waterfall']);
+  });
+
+  it('does not follow an unplaced session to its garden: it has no seedling to show', () => {
+    const { store, shown } = setup();
+    store.dispatch({ type: 'state/replace', state: { ...store.get(), waiting: [makeUnplaced({ id: 'lost', sceneryId: 'waterfall', slotId: 'ledge-1' })] } });
+    store.dispatch({ type: 'session/switch', id: 'lost', now: T0 + 1000 });
+    expect(store.get().session?.id).toBe('lost');
+    expect(store.get().scenery).toBe('japanese-garden');
+    expect(shown).toEqual([]);
   });
 });

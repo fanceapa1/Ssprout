@@ -519,9 +519,11 @@ export function createUI(deps: UIDeps): UI {
     if (panel.view() !== before) ctx.changed();
     else queueGuide();
   });
-  const offComplete = bus.on('session:complete', ({ plant }) => {
-    const name = deps.getSpecies(plant.speciesId)?.name ?? 'Your plant';
-    const task = plant.taskName?.trim();
+  const offComplete = bus.on('session:complete', ({ plant, pressed }) => {
+    const done = plant ?? pressed;
+    if (!done) return;
+    const name = deps.getSpecies(done.speciesId)?.name ?? 'Your plant';
+    const task = done.taskName?.trim();
     const text = task ? `Your ${name} for “${task}” has bloomed.` : `Your ${name} has bloomed.`;
     line.say(text, 'complete');
     ctx.announce(text);
