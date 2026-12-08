@@ -295,6 +295,9 @@ page lives on (the back/forward cache), the answer moves the base like any push.
 - Limit: a field changed in two tabs before either saw the other's change (a name, which session
   is active, a setting) is "local wins" in each, so the tab that does not sync may show its own
   value until it changes it again or reloads. Every record converges.
+- Limit, three or more tabs: the last adopted document may hold a third tab's change the saving
+  tab has not seen yet; a schedule edit or setting from that tab can then be undone. Plants and
+  sessions are guarded (above).
 
 ### Limits
 
