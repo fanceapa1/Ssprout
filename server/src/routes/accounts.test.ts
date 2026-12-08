@@ -296,9 +296,9 @@ describe('DELETE /v1/me', () => {
 describe('GET /v1/me/export', () => {
   it('lists what the server keeps, without any hash, plus the parts other areas add', async () => {
     const d = await namedAccount(app, 'export.me', PW);
-    app.exportParts.set('garden', async (_db, accountId) => ({ accountId, note: 'from another area' }));
+    app.exportParts.set('extra', async (_db, accountId) => ({ accountId, note: 'from another area' }));
     const res = await app.inject({ method: 'GET', url: '/v1/me/export', headers: bearer(d.token) });
-    app.exportParts.delete('garden');
+    app.exportParts.delete('extra');
     expect(res.statusCode).toBe(200);
     const body = res.json();
     expect(body).toEqual({
@@ -313,7 +313,8 @@ describe('GET /v1/me/export', () => {
         gardenKey: 'kept only as an Argon2id hash',
       },
       devices: [{ id: d.deviceId, name: 'Firefox on Linux', createdAt: expect.any(String), lastSeenAt: expect.any(String), signedInAt: expect.any(String), current: true }],
-      garden: { accountId: d.accountId, note: 'from another area' },
+      garden: null,
+      extra: { accountId: d.accountId, note: 'from another area' },
     });
     expect(res.body).not.toContain('$argon2id');
     expect(res.body).not.toContain(d.token);

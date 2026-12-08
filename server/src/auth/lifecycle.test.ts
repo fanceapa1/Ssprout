@@ -1,6 +1,7 @@
 import { Writable } from 'node:stream';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createDefaultState } from '../../../src/core/state.ts';
 import { buildApp } from '../app.ts';
 import type { Db } from '../db.ts';
 import { openTestDb, testConfig } from '../test/helpers.ts';
@@ -77,7 +78,10 @@ describe('the account lifecycle', () => {
     const laptop2 = back.json();
     expect((await call('GET', '/v1/me', phone.token)).statusCode).toBe(401);
 
-    // 7. The account is deleted with the new key: every token stops and no row is left.
+    // 7. The account saves its garden, then is deleted with the new key: every token stops and no row is left.
+    const saved = await app.inject({ method: 'PUT', url: '/v1/garden', headers: { ...bearer(laptop2.token), 'if-match': '*' }, payload: { schemaVersion: 5, doc: createDefaultState(clock.now()) } });
+    expect(saved.statusCode).toBe(200);
+    expect((await rowsMentioning(laptop.accountId)).some((r) => r.startsWith('gardens: '))).toBe(true);
     expect((await call('DELETE', '/v1/me', laptop2.token, { gardenKey: laptop2.gardenKey })).statusCode).toBe(204);
     for (const token of [laptop.token, phone.token, tablet.token, laptop2.token]) expect((await call('GET', '/v1/me', token)).json().error).toBe('unknown_device');
     expect((await call('POST', '/v1/sessions', undefined, { username: 'juniper', password: 'third quiet password', deviceName: 'x' })).statusCode).toBe(401);

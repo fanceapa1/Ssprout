@@ -4,7 +4,8 @@ The API process for user gardens (phase 16, `docs/research/user-gardens.md` §5.
 lives in `server/`, is built into one file and never ships to the browser. The site does not
 import it and nothing under `src/` depends on it. This page covers the skeleton (U2): the process,
 the database layer, migrations and CORS, and lists every route. The account lifecycle is in
-`docs/systems/accounts.md` (U4); gardens arrive with U5.
+`docs/systems/accounts.md` (U4); the garden routes (U5) are described below, the sync client in
+`docs/systems/sync.md`.
 
 ## Run it
 
@@ -68,6 +69,9 @@ at most 4 KiB, refuse unknown fields (`400`) and non-JSON bodies (`415`), and an
 | `DELETE /devices/:id` | device | → `204` | 404 `no_such_device` (unknown, malformed or another account's) |
 | `DELETE /devices/others` | device | → `{ signedOut }` | — |
 
+| `GET /garden` | device | `If-None-Match: <rev>` → `200 { revision, schemaVersion, doc }` + `ETag`, or `304` | 404 `no_garden` |
+| `PUT /garden` | device | `If-Match: <rev>` or `*`, `{ schemaVersion, doc }` (gzip allowed) → `200 { revision, schemaVersion }` + `ETag` | 400, 409 `client_outdated`, 409 `server_outdated`, 412, 413, 415, 422 `invalid`, 428 |
+
 Every device route can also answer `401 unauthorized` (no or malformed `Authorization`),
 `401 unknown_device` (signed out, deleted, or idle-deleted) and `429` (300 a minute per device).
 
@@ -92,11 +96,59 @@ parser's, which can quote the body. Every `429` has `Retry-After` in seconds.
 | `origin_not_allowed` | 403 | CORS |
 | `not_found` / `no_such_device` | 404 | no route / not one of this account's devices |
 | `already_named` / `username_taken` / `not_named` | 409 | claim twice / name in use / needs a named account |
-| `payload_too_large` | 413 | over the route's body limit (4 KiB on auth routes) |
+| `payload_too_large` | 413 | over the route's body limit (4 KiB on auth routes; 4 MiB of raw JSON on the garden) |
 | `unsupported_media_type` | 415 | not JSON |
 | `bad_username` / `weak_password` | 422 | name or password rules (the message says which) |
+| `no_garden` | 404 | `GET /garden` before the first write |
+| `client_outdated` | 409 | the client's `schemaVersion` is older than the stored document's |
+| `server_outdated` | 409 | the client's `schemaVersion` is newer than the server's `STATE_VERSION` |
+| `precondition_failed` | 412 | `If-Match` is not the current revision; the body also carries `revision`, `schemaVersion` and `doc` |
+| `precondition_required` | 428 | `PUT /garden` without `If-Match` |
+| `invalid` | 422 | the document fails the core's validation; the body also carries `path` |
 | `too_many_requests` | 429 | a rate limit (ADR 0407) |
 | `internal` | 500 | anything else; logged, no detail answered |
+
+## The garden routes (U5, ADR 0410)
+
+One row per account in `gardens` (`002-gardens.sql`): `revision` (starts at 1), `schema_version`,
+`doc` (jsonb), `snapshot` (jsonb, nullable), `size_bytes`, `updated_at`; `ON DELETE CASCADE` from
+`accounts`. The server compares and swaps; it never merges (ADR 0401).
+
+- **Order of checks:** the device (`401`, per-device rate limit) and `If-Match` (`428`, `400`) come
+  first, in an `onRequest` hook, before any body is read or inflated. Then the body (`413`, `415`,
+  `400`), `schemaVersion` (`400`, `409 server_outdated`), the document (`422`), then the database.
+- **`GET`:** `200` with the whole document and the revision as a strong `ETag` (`"3"`). `If-None-Match`
+  takes quoted or bare revisions, a list, weak forms or `*`; a match is `304` with no body (a `CASE`
+  keeps the document from being read at all). No row is `404 no_garden`.
+- **`PUT` compare-and-swap:** `UPDATE gardens SET revision = revision + 1, ... WHERE account_id = $1
+  AND revision = $7 AND schema_version <= $8 RETURNING revision`, one statement. The first write
+  (`If-Match: *`) is `INSERT ... ON CONFLICT (account_id) DO NOTHING RETURNING revision`. No row
+  returned means the write lost: a second query reads the current row for the answer. `*` means
+  "create": with a garden present it is a `412`, not a match.
+- **`412`** carries `{ error, message, revision, schemaVersion, doc }` and an `ETag`, so the client
+  merges and retries without another request. A revision named for an account with no garden is a
+  `412` with `revision`, `schemaVersion` and `doc` all `null`. Nothing is written.
+- **`422 invalid`** carries `path`: the core's own (`plants[1].id`), `version` for a document whose
+  `version` is not the declared `schemaVersion`, `$` for the whole document. The message is capped
+  and never quotes the document.
+- **What is stored:** the document as the core normalises it (`validateState` after `migrate`):
+  unknown keys dropped, defaults filled, at the server's `STATE_VERSION`. A valid current document
+  comes back unchanged. A string holding a null character is refused (`jsonb` cannot store it).
+- **Bodies:** `application/json` only. `Content-Encoding: gzip` is inflated with
+  `maxOutputLength` of 4 MiB (an inflation past it is `413`, so a small body cannot grow without
+  limit); an unknown encoding is `415`, broken gzip `400`. The wire limit is 4 MiB + 64 KiB; the
+  raw JSON cap is 4 MiB. A response over 1 KiB is gzipped when `Accept-Encoding` allows (`Vary:
+  Accept-Encoding`); the `ETag` names the revision, not the encoding.
+- **Rate limit:** the general 300 a minute per device, from `requireDevice`.
+- **Export:** `GET /me/export` has `garden: null` or `{ revision, schemaVersion, updatedAt, doc }`.
+- **Logs:** request logs carry method and URL only; a document never reaches them
+  (`garden.test.ts` logs test).
+- **Visit snapshot:** `deriveVisitSnapshot(state)` in `garden-snapshot.ts` returns `null` and is
+  called once per write; U14 fills it and the column then holds its result.
+- **Concurrency:** under Postgres the second of two writers over one revision waits on the row lock
+  and re-checks `revision` after the first commits (READ COMMITTED), so it updates no row. PGlite
+  runs statements one at a time, which gives the same answer; the test proves the outcome, and
+  real parallelism is Postgres's row lock.
 
 ## Logs
 
@@ -113,7 +165,8 @@ server/src/config.ts     loadConfig(env), ConfigError
 server/src/db.ts         the Db interface and its adapters
 server/src/migrate.ts    migrate(db, migrations), loadMigrations(), bundledMigrations()
 server/src/errors.ts     ApiError
-server/src/routes/*.ts   one file per area: health, accounts (/accounts, /me), sessions (/sessions, /devices)
+server/src/routes/*.ts   one file per area: health, accounts (/accounts, /me), sessions (/sessions, /devices), garden (/garden)
+server/src/garden*.ts    garden.ts (limits, checkGardenDoc), garden-http.ts (gzip in and out), garden-snapshot.ts (the U14 hook)
 server/src/auth/         hash (Argon2id), secrets (tokens, ids, garden keys), names, passwords, device (requireDevice),
                          context (createAuth), answers (error answers), cleanup (idle accounts), testing + test-app (tests)
 server/src/ratelimit.ts  RateLimitStore, MemoryRateLimitStore, DEFAULT_RULES, enforce()
