@@ -801,7 +801,7 @@ y    0 ┌───────────────────────�
        │   shallows · splash rocks      bastion ╲  middle terrace                     │
   716  │                                  ╲cove  ═══ W2 (772→1620, y 716→694, h 44) ═ │
   760  │ ‾‾ beach waterline (y 742–812) ‾‾ steps ╲  lower terrace                     │
-  850  │   beach · rock shelf · pools (y 807–843)   ═ W3 (690→1620, y 855→834, h 48) ═ │
+  850  │   beach · rock shelf · pools (y 807–845)   ═ W3 (690→1620, y 855→834, h 48) ═ │
  1000  │   (paper margin)                 path ▒ foreground: the painting's foot      │
        └──────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -829,7 +829,7 @@ y    0 ┌───────────────────────�
 - **The sea edge** sits above the paper margin (the coast's bottom margin is 66 units deep, GO8;
   the sides lift up to 320 at the right and 224 at the left near the bottom, ADR 0387): the beach's
   waterline runs y 742–812 and its back (`SHELF_TOP`) y 800–848, and three rock pools lie in the
-  shelf at y 807–843 (GO8, ADR 0397: lobed basins 8–32 higher than GL1b's, their water within a
+  shelf at y 807–845 (GO8, ADR 0397: basins 30–40 higher than GL1b's, their water within a
   fifth of the stage's bottom dissolve even in the owner's 1470 × 694 window, which shows y
   208–932 and dissolves from y ≈ 823). Splash rocks stand in the shallows.
 - **The foreground** below the lowest wall (y 882–1000) is the painting's foot: the wall's footing
@@ -1210,9 +1210,11 @@ from the upper left (shades and cast shadows fall lower right). Placement is dat
   research doc does not name it).
 - **Back** (`BACK_TUFTS`): five tufts of bleached grass in the sand against the shelf, none where
   the vegetation step paints its own.
-- **Pools** (`POOL_SHAPES`; the places stay `POOLS`). GO8 (ADR 0397): each pool is a basin of a bowl
-  and one or two lobes (`Pool.lobes`; `pool-shapes.ts`: `basinReach`, `basin`, `inBasin`), and the
-  water, the rims, the shelf's holes, its wet rings and `POOL_WATER` all follow that one outline.
+- **Pools** (`POOL_SHAPES`; the places stay `POOLS`). GO8 (ADR 0397): each pool is a basin, its bowl
+  and two or three lobes that square its corners, each inside the bowl's box (`Pool.lobes`;
+  `pool-shapes.ts`: `basinReach`, `basin`, `inBasin`); the painted water, the rims, the shelf's holes
+  and its wet rings follow that outline. `POOL_WATER` stays the bowl's ellipse (inside the basin):
+  the octopus and the crab read a pool as an ellipse.
   The far inner wall is deeper (a third of the bowl's depth); the water is deep blue-green in the
   middle, pale and warm over the near ledge where the bottom shows, with floor stones (each with its
   shade), weed tufts and broken streaks of sky; the rock round each pool is wet and dark, a lit lip

@@ -16,11 +16,14 @@ wall (y 834–903) are in it too. The painting's own bottom margin (166 units) l
 by up to 40 % again, which is what turned the lowest wall into a pale outline.
 
 ## 1. The rock pools (`pool-shapes.ts`, `paint-shore.ts`, `paint-rocks.ts`, `paint-water.ts`)
-- Each pool is a basin: a bowl and one or two lobes (`Pool.lobes`), measured from its centre
-  (`basinReach`). The water, the rim, the shelf's hole, its wet rings and `POOL_WATER` (the motion's
-  clip, the octopus's region) follow that outline, so none is an oval.
-- They sit 8–32 units higher (centres y 818–834, water down to y 843), in a shelf whose top
-  (`SHELF_TOP`, the beach's back) rises 20–30 units between x 90 and 600. Their water reaches at most
+- Each pool is a basin: its bowl and two or three lobes that square its corners, measured from its
+  centre (`basinReach`). The water, the rim, the shelf's hole and its wet rings follow that outline,
+  so none is an oval. Each lobe stays inside the bowl's box: the octopus and the crab read a pool as
+  the ellipse of its region's bounds, and `POOL_WATER` stays the bowl's ellipse (inside the basin).
+  A first try with deep lobes (kidney shapes) put the octopus's ellipse over the rock and left the
+  crab no free rim beside a water plant (their tests, which this task may not edit, caught it).
+- They sit 30–40 units higher (centres y 818–834, water down to y 845), in a shelf whose top
+  (`SHELF_TOP`, the beach's back) rises 10–25 units between x 90 and 600. Their water reaches at most
   a fifth into the dissolve at 1470 × 694 and less in every other landscape window (test).
 - The painting: a deeper far wall (a third of the bowl's depth) dark and wet at the waterline; the
   water deep blue-green in the middle, pale and warm over the near ledge, floor stones with their
@@ -55,15 +58,16 @@ darker, a weed tuft or two at a rim. At the overview they read as raked plots an
 any plant.
 
 ## Slots and anchors moved
-`pool-1` (230, 868) → (222, 820), `pool-2` (400, 876) → (404, 828), `pool-3` (566, 876) → (520,
-835), with their pools; on the narrower beach: `beach-2` (300, 814) → (310, 792), `beach-3` (450,
-806) → (450, 804), `beach-4` (580, 830) → (580, 812), `scrub-2` (80, 826) → (80, 818). Ids, counts,
+`pool-1` (230, 868) → (204, 820), `pool-2` (400, 876) → (370, 833), `pool-3` (566, 876) → (498,
+834), with their pools, each toward one end so the crab has rim beside the plant; on the narrower
+beach: `beach-2` (300, 814) → (310, 792), `beach-3` (450, 806) → (450, 804), `beach-4` (580, 830) →
+(590, 832) (its swash and the beach's right end), `scrub-2` (80, 826) → (80, 818). Ids, counts,
 habitats, sizes and sites kept. The wildlife's east beach spot spans x 370–540 (was 380–620). Four
 beach-end stones by the flight moved up with the sand.
 
 ## Pins moved
 `water.test.ts`, `rock.test.ts`, `land.test.ts`, `daylight.test.ts` (all four phases) and
-`parts.test.ts` (the shore). New tests: the pools' framing and the footing's margin
+`parts.test.ts` (the shore), and the coast's light-plate detail pins in `src/ambience/cast-detail-parts.test.ts` (the plate follows the shoreline). New tests: the pools' framing and the footing's margin
 (`coast.test.ts`), the basins (`shore.test.ts`), the ledge (`rock.test.ts`).
 
 ## Paint cost
@@ -72,19 +76,19 @@ contexts (no paint cache), `sceneStats().timings`; medians (total ms / longest p
 
 | Step | Before (`b27ca87`) | After |
 |---|---|---|
-| `beach` | 57.3 / 5.5 / 165 | 51.2 / 4.3 / 159 |
-| `pools` | 17.9 / 1.2 / 289 | 11.0 / 0.6 / 289 |
-| `land` | 238.6 / 20.4 / 680 | 235.7 / 20.2 / 680 |
-| `walls` | 304.0 / 7.6 / 689 | 312.4 / 8.4 / 744 |
-| `beds` | 113.8 / 4.6 / 313 | 143.2 / 4.6 / 359 |
-| `platform` | 29.1 / 5.3 / 720 | 31.1 / 5.8 / 996 |
-| `shore-rocks` | 195.9 / 9.5 / 778 | 203.7 / 7.0 / 785 |
-| `shore` | 58.3 / 4.8 / 480 | 56.9 / 4.4 / 513 |
-| `margins` | 26.4 / 7.3 / 47 | 25.8 / 7.1 / 47 |
+| `beach` | 57.3 / 5.5 / 165 | 51.7 / 4.4 / 159 |
+| `pools` | 17.9 / 1.2 / 289 | 15.3 / 0.8 / 289 |
+| `land` | 238.6 / 20.4 / 680 | 237.8 / 21.0 / 680 |
+| `walls` | 304.0 / 7.6 / 689 | 306.7 / 7.1 / 744 |
+| `beds` | 113.8 / 4.6 / 313 | 139.0 / 4.0 / 359 |
+| `platform` | 29.1 / 5.3 / 720 | 31.8 / 6.4 / 996 |
+| `shore-rocks` | 195.9 / 9.5 / 778 | 200.0 / 7.0 / 785 |
+| `shore` | 58.3 / 4.8 / 480 | 57.6 / 4.6 / 513 |
+| `margins` | 26.4 / 7.3 / 47 | 25.4 / 6.8 / 47 |
 
-The touched steps: about 1041 → 1071 ms (+30). The beds' ridges and rim weeds cost most (+29); the
-footing +8, the ledge +2, the stones round the pools +8. The beach and the pools got cheaper (−13:
-a narrower beach, smaller pools). No longest part grew past 8.4 ms; `land`'s 20 ms first part is
+The touched steps: about 1041 → 1065 ms (+24). The beds' ridges and rim weeds cost most (+25); the
+footing about +3, the ledge +3, the stones round the pools +4. The beach and the pools got cheaper
+(−8: a narrower beach, smaller pools). No longest part grew past 7.1 ms; `land`'s 20 ms first part is
 the earlier steps' raster settling (devlog 229).
 
 ## Studio

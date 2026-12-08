@@ -16,12 +16,16 @@ wall turned to a pale outline. The middle terrace's back edge ran down to the le
 diagonal with a kerb, so between the top headland and the bastion nothing showed the drop.
 
 ## Decision
-- **Pools**: each pool is a basin of a bowl and one or two lobes (`Pool.lobes`, `pool-shapes.ts`); the
-  water, the rims, the shelf's holes, `POOL_WATER` (the motion's clip and the octopus's region) and
-  the painted pool all follow one outline. The beach's back rises 20–30 units between x 90 and 600
-  (`SHELF_TOP`), and the pools sit 8–32 higher (centres y 818–834), their lowest water within a fifth
-  of the dissolve in every landscape window, 1470 × 694 included (`coast.test.ts`). Their slots move
-  with them; three beach slots and a scrub-2 step a few units up the beach, so all stay on sand.
+- **Pools**: each pool is a basin: its bowl (an ellipse) and two or three lobes that square its
+  corners, each lobe inside the bowl's box (`Pool.lobes`, `pool-shapes.ts`). The painted water, the
+  rims, the shelf's holes and wet rings follow the basin; `POOL_WATER` (the motion's clip, the
+  octopus's and the crab's pools) stays the bowl's ellipse, which lies inside the basin, so the
+  creatures' ellipse model still holds. The beach's back rises 10–25 units between x 90 and 600
+  (`SHELF_TOP`), and the pools sit 30–40 higher (centres y 818–834), their lowest water within a
+  fifth of the dissolve in every landscape window, 1470 × 694 included (`coast.test.ts`). Their slots
+  move with them, toward one end of their pool so the crab keeps a free stretch of rim beside a
+  water plant; four beach slots and `scrub-2` move a few units, so all stay on sand and clear of the
+  swash.
 - **Bottom margin**: the coast's margin field takes a bottom ramp 66 units deep (`COAST_BOTTOM`)
   instead of the shared 166, with the shared noise, sides and top. The lowest wall and its new
   footing (a course of foundation blocks and packed earth) are not lifted at all; the picture lets
