@@ -90,7 +90,7 @@ agent) picks up the work next.
   registry. Use `?fixtures` (`fx-*`) species for UI flows and real species for art.
 - **The studio paints lazily** (ADR 0006): cards paint near the screen within a frame budget.
   Await `window.studio.settle()` before reading studio pixels.
-- **State is schema v4** (ADRs 0154, 0213, 0240). `state.session` is only the *active* session: up to two more
+- **State is schema v5** (ADRs 0154, 0213, 0240, 0402). `state.session` is only the *active* session: up to two more
   wait in `state.waiting` (use `inProgressSessions(state)`), and ended sessions are in `state.log`.
   Each scenery has its own garden: plants, pressed flowers, sessions and log entries carry a `sceneryId`,
   a slot is `(sceneryId, slotId)` (use `plantsIn`, `sessionsIn`, `heldSlotIds(state, sceneryId)`), and
