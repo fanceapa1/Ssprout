@@ -4,6 +4,7 @@ declare const document: any;
 declare const location: any;
 declare const indexedDB: { open(...args: any[]): IDBRequest<any> };
 declare function requestIdleCallback(...args: any[]): any;
+declare function requestAnimationFrame(...args: any[]): any;
 declare function createImageBitmap(...args: any[]): any;
 declare class Path2D {
   constructor(d?: any);
