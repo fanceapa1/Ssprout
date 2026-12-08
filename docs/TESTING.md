@@ -1040,7 +1040,7 @@ Legend: unit tests as `folder/file › test`, under `src/` (`.test.ts` omitted).
 | AS2.2 | The garden key: six words shown once, heading focused, *Download as a file* (`study-sprout-garden-key.txt` with the name and key), kept in memory until *I've kept it* (closing and opening shows it again); the key then opens the garden elsewhere in any case and with dashes | account-sheet | accounts-sheet | ✔ |
 | AS2.3 | The claim form with the keyboard alone: open the entry with Enter, Tab to the name, type, Tab, type, Enter, Tab to *I've kept it*, Enter; Escape closes and focus returns to the entry | — | accounts-sheet | ✔ |
 | AS3.1 | A second device signs in by name and password (a wrong password: *That name and password don't open a garden.*), takes the garden, lists two devices (this one marked) | account-sheet | accounts-sheet | ✔ |
-| AS3.2 | A device with its own garden is never replaced: held `unlinked` with the plan's holding message, no destructive choice | account-sheet | accounts-sheet | ✔ |
+| AS3.2 | A device with its own garden is never replaced: it waits `unlinked` with the plan's line and the meeting's choices (U11, FR3.x) | account-sheet | accounts-sheet | ✔ |
 | AS3.3 | Recovery with the garden key: a new password and a new key shown once, the old key refused, the other device signed out | account-sheet | accounts-sheet | ✔ |
 | AS4.1 | Changing the password signs the other device out; it then reads *This device was signed out. Sign in to keep it in step.* with *Sign in again*, its garden kept; the current password is asked only when the server wants it | account-sheet | accounts-sheet | ✔ |
 | AS4.2 | Signing out when in step: the garden, its record and its backups leave the device; another device opens the garden | account-sheet | accounts-sheet | ✔ |
@@ -1050,6 +1050,28 @@ Legend: unit tests as `folder/file › test`, under `src/` (`.test.ts` omitted).
 | AS5.1 | The status line follows the engine: offline (aborted requests) and unreachable (503) say *Waiting for a connection — your garden is safe on this device.* in the live region too, the timer still starts, and back online it is *Kept safe · in step · just now.* | account-sheet-model, account-sheet | accounts-sheet | ✔ |
 | AS5.2 | Every answer the client can get has the sheet's own words, no jargon, no exclamation mark, server text never shown; the clock note above 5 min, the newer-app line with *Reload* | account-sheet-model | — | ✔ |
 | AS5.3 | `sprout.account` additions: `settled`, `link`, `devices`, `changePassword`, `newGardenKey`, `deleteAccount` | debug | accounts-sheet | ✔ |
+
+### First-run flows (phase 16, U11, `tests/e2e/accounts-flows.spec.ts`, ADRs 0400, 0411, 0414)
+| ID | Behaviour | Unit | E2E | Status |
+|---|---|---|---|---|
+| FR1.1 | **The silent account**: nothing is sent at a visit, a start or a cancel; the first finished session makes an unnamed account in the background and the engine pushes the garden; later sessions make no other; nothing is shown (no dialog, no note) | account/lifecycle (the silent account) | accounts-flows | ✔ |
+| FR1.2 | Never for "this device only", a signed-in device, a completion merged in (`sync/apply`), or with the switch off (`SILENT_ACCOUNTS`, tested `true`); naming stays offered with it off | account/lifecycle | — | ✔ |
+| FR1.3 | Unreachable: the wish is kept (`studysprout:account-wanted`), tried again at 5 s, 10 s …, at once on `online`, at the next start of a new tab; then made and pushed with nothing lost | account/lifecycle | — | ✔ |
+| FR1.4 | Two tabs trying at once make one account (the Web Lock) | account/lifecycle | — | ✔ |
+| FR2.1 | **The naming tip**: not after two sessions, shown after the third (or 60 focused minutes first), never during a session, pointing at Garden & sign-in, which opens on the naming form and retires it; never again after naming | core/tips (the naming tip); account/lifecycle (the naming tip) | accounts-flows | ✔ |
+| FR2.2 | The tip exists only with the account layer (not listed behind the ⓘ without it), is retired by the next start after it was offered, by naming (on every device, through the merge) and by "this device only"; opening the sheet early does not use it up | core/tips; account/lifecycle | — | ✔ |
+| FR3.1 | **Two gardens meeting**: the preview's numbers equal the real merge's (`mergeGardens(null, local, remote)`), with its notes, and nothing is applied | account/lifecycle (two gardens meeting) | accounts-flows (numbers in the sheet) | ✔ |
+| FR3.2 | *Bring them together*: both devices end with every log id and every minute (`focusedMinutes` per id never shrink), a backup holds this device's garden, the device's own unnamed account is deleted on the server; the result line and the notes after combining | account/lifecycle; account-sheet; account-sheet-model | accounts-flows | ✔ |
+| FR3.3 | *Use only <name>*: asked once more with the numbers; this device takes the account's garden, its own is the backup and comes back through *Save the copy as a file* and Import | account/lifecycle; account-sheet | accounts-flows | ✔ |
+| FR3.4 | *Keep this garden as it is, and sign out*: the named account loses this device, the device's own unnamed account and base come back, in step, nothing changed | account/lifecycle; account-sheet | — | ✔ |
+| FR3.5 | An empty device signing in simply takes the account's garden, and its own account goes at once | account/lifecycle | accounts-sheet (AS3.1) | ✔ |
+| FR4.1 | **A garden replaced while signed in** (an import): paused `replaced`, the numbers; *Keep this one, on every device* puts it on the server with the account's garden as the backup, and a device in step takes it whole (its own garden a backup) | account/lifecycle (a replaced garden) | accounts-flows | ✔ |
+| FR4.2 | A device with unsent study when the garden was replaced elsewhere is asked too (paused `replaced`), and combining there keeps everything from both | account/lifecycle | — | ✔ |
+| FR4.3 | *Bring them together* and *Put back*; offline, a choice changes nothing and can be made again | account/lifecycle; account-sheet | — | ✔ |
+| FR5.1 | **A device the server forgot, unnamed**: re-registered in silence, a new account id, the old base forgotten, every log id on the server, in step | account/lifecycle (a device the server no longer knows) | accounts-flows | ✔ |
+| FR5.2 | … named: the garden stays, nothing made in its place (no tip, no silent account at the next session); signing in again is straight back in step with nothing lost | account/lifecycle | accounts-sheet (AS4.1) | ✔ |
+| FR6.1 | An unplaced session's completion: the line, the notification and the tab title say the plant went into the herbarium | ui/format (completionLine); widget/notifications; widget/title; widget/tab | — | ✔ (the widget card still says "bloomed") |
+| FR7.1 | Shots: the tip on the garden, the meeting with its numbers, the note after combining, at 390×844 and 1470×752 (`U11_SHOTS=<dir>`) | — | accounts-flows | ✔ by eye, devlog 255 |
 
 ### Beyond the SPEC (covered, listed for completeness)
 Rendering contracts (render/renderer), paint engine (paint/*), species growth continuity

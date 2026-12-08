@@ -367,6 +367,13 @@ headings; otherwise the tip waits, or the other copy of the control takes it. A 
 painting (`visibility`), a new note removes one still fading, and notes wait while a plant card is
 open. Only notes on the painting (`data-on="stage"`) dim with the garden's light.
 
+**Tips of the account layer** (ADR 0400): a tip may exist only in some builds (`TipDef.exists`).
+The naming tip `name-garden` exists when `TipContext.accounts` is true and is relevant with
+`TipContext.naming`; both come from `accountTipFacts()` (`garden-data.ts`, filled by the account
+layer through `offerTipFacts`, empty without it), which `index.ts`'s `tipContext` and the ⓘ list
+(`hints.ts`) spread in. It points at the Garden & sign-in tool (`data-anchor="data"`: the corner
+icon, or the dock's row), ranks after placement, swap and water, and the account layer retires it.
+
 **Add a tip**: add it to `src/core/tips.ts` (copy, anchor, relevance, retire rule), put
 `data-anchor="<anchor>"` on its control, and (optionally) give it a group/priority/sides in
 `format.ts`. Unknown ids still show (lowest priority, own group).
@@ -376,7 +383,9 @@ Arrival copy lives in `src/core/fauna-unlocks.ts` (`arrival`). **Add a creature 
 its unlock there with `announce: true`. The fauna system emits `fauna:arrived {id}` the first time
 an unlocked creature is actually in view (ADR 0120); the quiet line queues it, shows it when the
 garden is calm and then records it with `controller.announceFauna(id)` (ignoring that echo). The
-UI no longer watches `newlyArrived`. Completion copy is in `index.ts` (`session:complete`).
+UI no longer watches `newlyArrived`. Completion copy is `format.ts › completionLine`, said from
+`index.ts` (`session:complete`); a session with no spot (`unplaced`) says its plant went into the
+herbarium.
 
 ## Widget integration
 `src/ui/types.ts`:

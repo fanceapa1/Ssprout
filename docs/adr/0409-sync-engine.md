@@ -129,3 +129,20 @@ tabs, each tab changing its own fields, lose no edit (before: the first failure 
 scenarios (164 with tabs, 85 with three) and 400 tab runs, none failed. Cost: with the account layer
 on, one `getItem` and a microtask per change, and a parse of the document only when another tab
 wrote.
+
+## Amendment 2026-12-08 (U11): `link('local')` and a garden replaced on another device
+
+*(Two small additions to the engine's surface for the first-run flows, ADR 0411.)*
+
+- **`link('local')`**, the third way out of `replaced` and `unlinked`: the pulled garden is kept as a
+  backup (with this device's device-local fields), no merge runs, and this garden is pushed over the
+  pulled revision (`If-Match`; a lost race pushes it again over the newer one, up to the usual three
+  times). This is *Keep this one, on every device* after an import or a reset.
+- **A pulled garden that replaced the base** (`replacedSince(base, remote)`: a later `createdAt`, or a
+  log entry or pressed flower of the base missing; neither happens through merges) is what another
+  device's `link('local')` leaves. With no choice pending: if this device has nothing unsent
+  (`sameShared(local, base)`), it takes the pulled garden whole with a backup and is in step;
+  otherwise it pauses `replaced` and the person chooses there. Before this, such a garden was merged
+  with the base, which put the replaced history back on every device.
+- Both are tested in `src/account/lifecycle.test.ts` (a replaced garden); the engine's own tests and
+  its 120 seeded scenarios pass unchanged (no scenario replaces a garden).
