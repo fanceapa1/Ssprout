@@ -238,7 +238,8 @@ test.describe('the Garden & sign-in sheet', () => {
     const a = await device();
     await namedWithGarden(a, user);
     await a.openSheet();
-    await expect(a.statusLine()).toHaveText(/^Kept safe · in step · /);
+    // the studied session moved this device's dev clock 25 minutes on: the line says so, kindly
+    await expect(a.statusLine()).toHaveText("Kept safe, but this device's clock is 25 minutes fast — set it right to keep times true on every device.");
 
     await a.page.route(`${apiUrl()}/**`, (route) => route.abort('internetdisconnected'));
     await a.page.evaluate(() => window.sprout!.account!.sync());
@@ -257,7 +258,7 @@ test.describe('the Garden & sign-in sheet', () => {
     await a.page.unroute(`${apiUrl()}/**`);
     await a.page.evaluate(() => window.sprout!.account!.sync());
     expect(await a.settled()).toMatchObject({ state: 'idle' });
-    await expect(a.statusLine()).toHaveText('Kept safe · in step · just now.');
+    await expect(a.statusLine()).toHaveText(/^Kept safe, but this device's clock/);
   });
 
   test('the claim form works with the keyboard alone', async ({ device, newUser }) => {
