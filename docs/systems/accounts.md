@@ -114,9 +114,11 @@ runs it nightly, or a later task adds a timer to `main.ts`.
 
 # Client (`src/account/`, phase 16, U6)
 
-The browser half: the foundation the sync engine (U7) and the sheet (U9) build on. Decisions: ADR
-0408 (flags) and ADR 0407 (the CSP). **It does nothing by itself**: no account is created, no
-request is sent and nothing is synced unless a test or `sprout.account` asks.
+The browser half: the API client, the device's account record and the sync engine (U7); the sheet
+(U9) builds on them. Decisions: ADR 0408 (flags), ADR 0407 (the CSP), ADR 0409 (the engine). **It
+creates no account by itself.** Signed out, no request is sent and nothing is synced. Once the
+device holds an account record (a test, `sprout.account`, or later the sheet's flows), the engine
+syncs the garden by itself (see Syncing).
 
 ## Invisible until released
 
@@ -127,8 +129,8 @@ request is sent and nothing is synced unless a test or `sprout.account` asks.
 | Dev | `?dev&api=<url>` overrides the API origin (not under the CSP of a build for another origin) | `flags.ts › apiBase(location)` |
 
 `main.ts` has one import (`flags.ts`) and one line: `if (accountsOn(location)) void
-import('./account').then((m) => m.start({ store, clock, dev }))`. `start` returns `{ api,
-accounts }` for the sync engine.
+import('./account').then((m) => m.start({ store, clock, dev }))`. `start` makes the client, the
+account store and the sync engine, wires the browser's events and returns `{ api, accounts, sync }`.
 
 ## Files
 
@@ -140,8 +142,10 @@ accounts }` for the sync engine.
 | `account-store.ts` | the record under `studysprout:account`, its reader, change notification |
 | `debug.ts` | `sprout.account` (`?dev` only) |
 | `csp.ts` | `buildCsp(apiUrl)` for `vite.config.ts`; not in the bundle |
-| `index.ts` | `start()`: the chunk's entry |
-| `testing.ts` | tests only: routes the client's `fetch` into a server `app.inject()` |
+| `sync.ts` | the sync engine: the loop, triggers, backoff, backups, tabs, status (docs/systems/sync.md) |
+| `sync-meta.ts` | the engine's memory per account (the base and its revision) in IndexedDB `studysprout-sync` |
+| `index.ts` | `start()`: the chunk's entry; wires the engine, `storage`, `online`, `visibilitychange`, `pagehide` |
+| `testing.ts`, `sync-testing.ts` | tests only: routes the client's `fetch` into a server `app.inject()`; devices, tabs, timers and locks around the engine |
 
 ## The API client
 
@@ -194,7 +198,7 @@ needs the server to export its answer types; until it does the runtime check is 
 null, which keeps the record in memory for the page).
 
 - **Key `studysprout:account`**, value `{ version: 1, accountId, deviceId, token, claimed,
-  username? }`. Nothing else: no garden, no document, no revision (U7 keeps the sync base in
+  username? }`. Nothing else: no garden, no document, no revision (the sync engine keeps its base in
   IndexedDB). The garden's key `studysprout:v1` is never read or written here, and the account
   record is not in the garden export.
 - **Reader:** `readAccountRecord(raw)` never throws. Absent is signed out; the first, unversioned
@@ -213,7 +217,41 @@ null, which keeps the record in memory for the page).
 key, shown once), `signIn(name, password | { gardenKey }, deviceName?)`, `signOut()` (clears the
 record unless the server was unreachable), `me()`, `pullGarden()` (remembers the revision),
 `pushGarden(ifMatch?)` (writes `sprout.state()` over the remembered revision, `'*'` before any).
-Results are the client's, with tokens removed. Thin on purpose: no merging, no retry.
+`sync()` runs the engine now (also during a backoff) and answers its status, `syncStatus()` reads
+it. Results are the client's, with tokens removed. The first methods are thin on purpose: no merging,
+no retry; the engine does that.
+
+## Syncing
+
+Decisions and details: ADR 0409, `docs/systems/sync.md › The engine`. The garden on the device stays
+the working copy: nothing in the app waits for the network, and a signed-out device never sends.
+
+**When.** The tab holding the Web Lock `studysprout-sync` syncs (the others take in what it saves);
+without Web Locks every tab syncs. A sync starts: at `start()` (once the garden has painted), 5 s
+after the first local change (later changes do not move it), when the page becomes visible, on
+`online`, every 2 minutes while visible, and after a failure on the backoff (5 s, 10 s … 5 min, or
+the server's `Retry-After`). On `pagehide` a changed garden under 60 KB is sent with `keepalive`.
+A sync pulls (`If-None-Match`), merges with the garden as it is after the answer, applies the result
+(`sync/apply`, saved at once), saves its base and pushes with `If-Match`; a lost race merges again.
+
+**Status** (`sync.status()`, for the sheet; no token, no document): `state` is `idle` (in step; "Kept
+safe"), `syncing`, `offline` (`network`, `timeout`, `server`, `bad-answer`; "Waiting for a
+connection"), `error` (`overflow`, `conflict`, `server-outdated`, `rate-limited`, `rejected`,
+`bad-remote`; retried on the backoff) or `paused`. A pause waits for a person or a reload: `signed-out`,
+`device-removed` (the server forgot this device; the record is cleared, the garden stays),
+`client-outdated` (the server's garden is newer than this app), `replaced` (an import or reset
+replaced the garden) and `unlinked` (another garden is on the server, and this one has no history
+with it); `link('combine' | 'remote')` is the way out of the last two. Also `leader` (this tab
+syncs), `lastSyncedAt`, `nextAttemptAt`, `unsynced` (changes the server may not hold), `skewMs`
+(the server's clock minus this one, read from the `Date` header; reported, never corrected) and
+`notes` (what the last merge did that a person might notice).
+
+**What stays on the device.** The garden on view (`scenery`) and `settings.notifications` never
+leave it (they go out as neutral values and a merge keeps the device's own). The account record
+(token, ids) is in `studysprout:account`, the engine's base in IndexedDB, backups before risky
+merges in `studysprout:backup:<ts>` (the last 3). The server holds the garden: plants, pressed
+flowers, sessions, the log, schedules, settings and tips. Other tabs of the browser share one
+document (`studysprout:v1`) and keep each other's changes (docs/systems/sync.md › Several tabs).
 
 ## CSP
 
