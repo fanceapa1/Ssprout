@@ -18,7 +18,7 @@ test.describe('smoke', () => {
     expect(api).toEqual(expect.arrayContaining(['state', 'ready', 'freeze', 'unfreeze', 'setSpeed']));
 
     const state = await page.evaluate(() => window.sprout!.state());
-    expect(state.version).toBe(4);
+    expect(state.version).toBe(5);
     expect(state.plants).toEqual([]);
 
     await page.evaluate(() => window.sprout!.freeze());

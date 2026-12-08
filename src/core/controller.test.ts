@@ -301,7 +301,7 @@ describe('completion', () => {
     controller.start(opts());
     to(25);
     const plant = store.get().plants.find((p) => p.slotId === 'meadow-1')!;
-    const removed = { speciesId: old.speciesId, sceneryId: 'japanese-garden', seed: old.seed, plantedAt: old.plantedAt, removedAt: T0 + 25 * MIN, taskName: 'Old task' };
+    const removed = { id: 'old', speciesId: old.speciesId, sceneryId: 'japanese-garden', seed: old.seed, plantedAt: old.plantedAt, removedAt: T0 + 25 * MIN, taskName: 'Old task' };
     expect(store.get().pressed).toEqual([removed]);
     expect(payload('plant:swapped')).toEqual([{ plant, removed }]);
     const n = names();

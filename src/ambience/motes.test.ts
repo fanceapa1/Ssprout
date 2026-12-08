@@ -36,6 +36,7 @@ const session = (slotId: string, startedAt: number): ActiveSession => ({
   weather: 'sun',
   waterings: [],
   focusWaterings: 0,
+  activeSince: startedAt,
 });
 const garden = (plants: PlantInstance[], s: ActiveSession | null): GardenState => ({ ...createDefaultState(0), plants, session: s });
 

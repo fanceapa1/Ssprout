@@ -13,12 +13,13 @@ import {
   migrateV1toV2,
   migrateV2toV3,
   migrateV3toV4,
+  migrateV4toV5,
   STORAGE_KEY,
   validateState,
   type StorageLike,
 } from './persistence';
 import { createDefaultState, STATE_VERSION, type GardenState } from './state';
-import { makePlant, makePressed, makeSession, MIN, T0 } from './testing';
+import { makePlant, makePressed, makeSession, MIN, T0, withoutActiveSince, withoutV5 } from './testing';
 
 /**
  * Schema v3 → v4 (ADR 0240): per-scenery gardens. Every plant, pressed flower, session in
@@ -71,23 +72,23 @@ describe('v3 → v4 migration', () => {
     expect(state.settings).toMatchObject(v3Sound.settings);
     expect(state.settings.soundscape!.standard.falls).toBe(0);
     expect(state.faunaSeen).toEqual(['dragonfly', 'koi-1']); // Japanese ids are not namespaced
-    expect(state.session).toEqual(jp(v3Sound.session));
-    expect(state.waiting).toEqual(v3Sound.waiting.map(jp));
+    expect(withoutActiveSince(state.session)).toEqual(jp(v3Sound.session));
+    expect(state.waiting.map(withoutActiveSince)).toEqual(v3Sound.waiting.map(jp));
   });
 
   it('adds no keys an older garden did not have and leaves malformed entries for validation', () => {
     expect(migrateV3toV4({ version: 3 })).toEqual({ version: 4, scenery: 'japanese-garden' });
     const out = migrateV3toV4({ version: 3, plants: [3], session: null });
     expect(out).toEqual({ version: 4, scenery: 'japanese-garden', plants: [3], session: null });
-    expect(validateState(out)).toMatchObject({ ok: false, error: { path: 'plants[0]' } });
+    expect(validateState(migrateV4toV5(out))).toMatchObject({ ok: false, error: { path: 'plants[0]' } });
   });
 
-  it('a stored v3 garden loads as migrated, is saved as v4 at the same key and then loads as is', () => {
+  it('a stored v3 garden loads as migrated, is saved at the current version at the same key and then loads as is', () => {
     const { storage, values, saved } = storageWith(v3Sound);
     const now = v3Sound.session.startedAt + 10 * MIN;
     const first = loadState(storage, now);
     expect(first.status).toBe('migrated');
-    expect(saved().version).toBe(4);
+    expect(saved().version).toBe(STATE_VERSION);
     expect(saved().scenery).toBe('japanese-garden');
     const second = loadState(storage, now);
     expect(second.status).toBe('loaded');
@@ -99,12 +100,12 @@ describe('v3 → v4 migration', () => {
     ['v1 garden with a running session', v1Session, 1],
     ['v1 garden with a paused session', v1Paused, 1],
     ['v2 garden with parallel sessions', v2Parallel, 2],
-  ])('a %s chains through to v4, the same as step by step', (_name, doc, from) => {
+  ])('a %s chains through to the current schema, the same as step by step', (_name, doc, from) => {
     const r = migrate(clone(doc));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.value.from).toBe(from);
-    const steps = from === 1 ? migrateV3toV4(migrateV2toV3(migrateV1toV2(clone(doc)))) : migrateV3toV4(migrateV2toV3(clone(doc)));
+    const steps = migrateV4toV5(migrateV3toV4(migrateV2toV3(from === 1 ? migrateV1toV2(clone(doc)) : clone(doc))));
     expect(r.value.doc).toEqual(steps);
     const state = current(doc);
     const all = [...state.plants, ...state.pressed, ...state.waiting, ...state.log, ...(state.session ? [state.session] : [])];
@@ -114,7 +115,7 @@ describe('v3 → v4 migration', () => {
   });
 });
 
-describe('v4 round trips', () => {
+describe('round trips of a garden in two sceneries', () => {
   /** A garden with plants, a pressed flower and sessions in both sceneries. */
   function twoGardens(): GardenState {
     return {
@@ -137,22 +138,22 @@ describe('v4 round trips', () => {
     expect(r.ok && r.value.state).toEqual(state);
   });
 
-  it('a v4 export imports to the same garden; a v3 export imports as v4', () => {
+  it('an export imports to the same garden; a v3 export imports at the current version', () => {
     const state = twoGardens();
     const back = importState(exportState(state, T0));
     expect(back.ok && back.state).toEqual(state);
-    expect(JSON.parse(exportState(state, T0)).schemaVersion).toBe(4);
+    expect(JSON.parse(exportState(state, T0)).schemaVersion).toBe(STATE_VERSION);
 
     const v3File = JSON.stringify({ format: EXPORT_FORMAT, formatVersion: 1, schemaVersion: 3, state: v3Sound });
     const v3 = importState(v3File);
     expect(v3.ok).toBe(true);
     if (!v3.ok) return;
-    expect(v3.state.version).toBe(4);
+    expect(v3.state.version).toBe(STATE_VERSION);
     expect(v3.state.plants).toEqual(v3Sound.plants.map(jp));
     expect(v3.state.log).toEqual(v3Sound.log.map(jp));
   });
 
-  it('a stored v4 garden loads without migration', () => {
+  it('a stored current garden loads without migration', () => {
     const { storage } = storageWith(twoGardens());
     const r = loadState(storage, T0);
     expect(r.status).toBe('loaded');
@@ -181,9 +182,9 @@ describe('a real v3 export (S17)', () => {
     expect(s.version).toBe(STATE_VERSION);
     expect(s.scenery).toBe('japanese-garden');
     expect(s.plants).toEqual(v3.plants.map(jp));
-    expect(s.pressed).toEqual(v3.pressed.map(jp));
-    expect(s.session).toEqual(jp(v3.session));
-    expect(s.waiting).toEqual(v3.waiting.map(jp));
+    expect(withoutV5(s).pressed).toEqual(v3.pressed.map(jp));
+    expect(withoutActiveSince(s.session)).toEqual(jp(v3.session));
+    expect(s.waiting.map(withoutActiveSince)).toEqual(v3.waiting.map(jp));
     expect(s.log).toEqual(v3.log.map(jp));
     expect(s.schedules).toEqual(v3.schedules);
     expect(s.stats).toEqual(v3.stats);
@@ -196,7 +197,7 @@ describe('a real v3 export (S17)', () => {
     expect(s.settings.soundscape!.sceneries.pond!.levels!.falls).toBe(0);
   });
 
-  it('exports again as v4 and comes back the same', () => {
+  it('exports again at the current version and comes back the same', () => {
     const r = importState(file);
     if (!r.ok) throw new Error(r.error.message);
     const again = importState(exportState(r.state, T0));

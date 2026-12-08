@@ -1,0 +1,290 @@
+{
+  "format": "study-sprout-garden",
+  "formatVersion": 1,
+  "schemaVersion": 4,
+  "exportedAt": "2025-11-27T02:51:00.000Z",
+  "summary": {
+    "plants": 3,
+    "pressed": 1,
+    "totalMinutes": 150,
+    "completed": 4
+  },
+  "state": {
+    "version": 4,
+    "createdAt": 1764000000000,
+    "scenery": "japanese-garden",
+    "plants": [
+      {
+        "id": "session-mi8k2a0-1f3k2",
+        "speciesId": "violet",
+        "sceneryId": "japanese-garden",
+        "slotId": "meadow-3",
+        "seed": 2840116201,
+        "plantedAt": 1764010800000,
+        "sessionMinutes": 25,
+        "taskName": "French verbs (irregular)",
+        "completedAt": 1764012360000
+      },
+      {
+        "id": "session-mia4b2r-1k0pq",
+        "speciesId": "sea-lavender",
+        "sceneryId": "coast",
+        "slotId": "terrace-2",
+        "seed": 3321009876,
+        "plantedAt": 1764114480000,
+        "sessionMinutes": 25,
+        "taskName": "Statistics",
+        "completedAt": 1764115980000
+      },
+      {
+        "id": "session-mic7d3s-0x2ab",
+        "speciesId": "japanese-iris",
+        "sceneryId": "japanese-garden",
+        "slotId": "shore-2",
+        "seed": 1203948577,
+        "plantedAt": 1764202380000,
+        "sessionMinutes": 50,
+        "taskName": "Kanji",
+        "completedAt": 1764205380000
+      }
+    ],
+    "pressed": [
+      {
+        "speciesId": "japanese-iris",
+        "sceneryId": "japanese-garden",
+        "seed": 991230477,
+        "plantedAt": 1764019560000,
+        "removedAt": 1764205380000,
+        "taskName": "Biology ch. 4"
+      }
+    ],
+    "session": {
+      "id": "session-mica2u0-0d4ef",
+      "taskName": "History reading",
+      "goalMs": 3000000,
+      "plan": {
+        "id": "pomodoro",
+        "name": "Pomodoro",
+        "blocks": [
+          {
+            "kind": "focus",
+            "minutes": 25
+          },
+          {
+            "kind": "break",
+            "minutes": 5
+          },
+          {
+            "kind": "focus",
+            "minutes": 20
+          }
+        ]
+      },
+      "speciesId": "tree-spurge",
+      "sceneryId": "coast",
+      "slotId": "terrace-2",
+      "seed": 2147483999,
+      "displacedPlantId": "session-mia4b2r-1k0pq",
+      "startedAt": 1764209460000,
+      "pausedAt": null,
+      "pausedTotalMs": 240000,
+      "skippedMs": 0,
+      "weather": "sun",
+      "waterings": [],
+      "focusWaterings": 0
+    },
+    "waiting": [
+      {
+        "id": "session-mic9e1t-1b7cd",
+        "taskName": "Organic chemistry",
+        "goalMs": 1500000,
+        "plan": {
+          "id": "unbroken",
+          "name": "Unbroken",
+          "blocks": [
+            {
+              "kind": "focus",
+              "minutes": 25
+            }
+          ]
+        },
+        "speciesId": "violet",
+        "sceneryId": "japanese-garden",
+        "slotId": "meadow-1",
+        "seed": 455667788,
+        "displacedPlantId": null,
+        "startedAt": 1764208980000,
+        "pausedAt": 1764209460000,
+        "pausedTotalMs": 0,
+        "skippedMs": 0,
+        "weather": "rain",
+        "waterings": [],
+        "focusWaterings": 0
+      }
+    ],
+    "log": [
+      {
+        "id": "session-mi8k2a0-1f3k2",
+        "outcome": "completed",
+        "taskName": "French verbs (irregular)",
+        "speciesId": "violet",
+        "sceneryId": "japanese-garden",
+        "slotId": "meadow-3",
+        "seed": 2840116201,
+        "plan": {
+          "id": "unbroken",
+          "name": "Unbroken",
+          "blocks": [
+            {
+              "kind": "focus",
+              "minutes": 25
+            }
+          ]
+        },
+        "goalMinutes": 25,
+        "focusedMinutes": 25,
+        "startedAt": 1764010800000,
+        "endedAt": 1764012360000
+      },
+      {
+        "id": "session-mi8p0c4-0a9zz",
+        "outcome": "completed",
+        "taskName": "Biology ch. 4",
+        "speciesId": "japanese-iris",
+        "sceneryId": "japanese-garden",
+        "slotId": "shore-2",
+        "seed": 991230477,
+        "plan": {
+          "id": "pomodoro",
+          "name": "Pomodoro",
+          "blocks": [
+            {
+              "kind": "focus",
+              "minutes": 30
+            },
+            {
+              "kind": "break",
+              "minutes": 5
+            },
+            {
+              "kind": "focus",
+              "minutes": 25
+            }
+          ]
+        },
+        "goalMinutes": 60,
+        "focusedMinutes": 55,
+        "startedAt": 1764019560000,
+        "endedAt": 1764023760000
+      },
+      {
+        "id": "session-mia1x9q-07m3d",
+        "outcome": "cancelled",
+        "taskName": "Essay outline",
+        "speciesId": "pomegranate",
+        "sceneryId": "coast",
+        "slotId": "terrace-2",
+        "seed": 177345901,
+        "plan": {
+          "id": "unbroken",
+          "name": "Unbroken",
+          "blocks": [
+            {
+              "kind": "focus",
+              "minutes": 30
+            }
+          ]
+        },
+        "goalMinutes": 30,
+        "focusedMinutes": 12,
+        "startedAt": 1764110160000,
+        "endedAt": 1764110880000
+      },
+      {
+        "id": "session-mia4b2r-1k0pq",
+        "outcome": "completed",
+        "taskName": "Statistics",
+        "speciesId": "sea-lavender",
+        "sceneryId": "coast",
+        "slotId": "terrace-2",
+        "seed": 3321009876,
+        "plan": {
+          "id": "unbroken",
+          "name": "Unbroken",
+          "blocks": [
+            {
+              "kind": "focus",
+              "minutes": 25
+            }
+          ]
+        },
+        "goalMinutes": 25,
+        "focusedMinutes": 25,
+        "startedAt": 1764114480000,
+        "endedAt": 1764115980000
+      },
+      {
+        "id": "session-mic7d3s-0x2ab",
+        "outcome": "completed",
+        "taskName": "Kanji",
+        "speciesId": "japanese-iris",
+        "sceneryId": "japanese-garden",
+        "slotId": "shore-2",
+        "seed": 1203948577,
+        "plan": {
+          "id": "pomodoro",
+          "name": "Pomodoro",
+          "blocks": [
+            {
+              "kind": "focus",
+              "minutes": 25
+            },
+            {
+              "kind": "break",
+              "minutes": 5
+            },
+            {
+              "kind": "focus",
+              "minutes": 20
+            }
+          ]
+        },
+        "goalMinutes": 50,
+        "focusedMinutes": 45,
+        "startedAt": 1764202380000,
+        "endedAt": 1764205380000
+      }
+    ],
+    "schedules": [
+      {
+        "id": "sched-mi9z0aa-0c1de",
+        "name": "Weekly review",
+        "date": "2025-11-28",
+        "time": "18:00",
+        "lengthMinutes": 50,
+        "planId": "pomodoro",
+        "repeat": "weekly",
+        "until": null,
+        "notes": {},
+        "createdAt": 1764000000000
+      }
+    ],
+    "stats": {
+      "totalMinutes": 150,
+      "completed": 4,
+      "cancelled": 1
+    },
+    "faunaSeen": [
+      "dragonfly",
+      "coast:gull"
+    ],
+    "tips": {
+      "pressed": "seen"
+    },
+    "settings": {
+      "muted": false,
+      "lastGoalMinutes": 50,
+      "notifications": "unasked"
+    }
+  }
+}

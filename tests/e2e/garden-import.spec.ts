@@ -48,7 +48,7 @@ test.describe('garden import · sceneries (S17)', () => {
     await importFile(page, V3_FILE, /4 plants/);
     const v3 = v3Export.state;
     const s = await page.evaluate(() => window.sprout!.state());
-    expect(s.version).toBe(4);
+    expect(s.version).toBe(5);
     expect(s.scenery).toBe('japanese-garden');
     // its sessions may have finished since the file was made: every one is kept, as a session or in the log
     const all = [...s.plants, ...s.pressed, ...s.waiting, ...s.log, ...(s.session ? [s.session] : [])];

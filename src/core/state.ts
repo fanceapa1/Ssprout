@@ -18,7 +18,7 @@ import {
 } from './session';
 
 // ---------------------------------------------------------------------------------------------
-// State shape (contract: docs/ARCHITECTURE.md › State; ADR 0003, ADR 0036, ADRs 0150–0153, 0240)
+// State shape (contract: docs/ARCHITECTURE.md › State; ADR 0003, ADR 0036, ADRs 0150–0153, 0240, 0402)
 // ---------------------------------------------------------------------------------------------
 
 /** A finished plant: one completed study session. */
@@ -40,6 +40,8 @@ export interface PlantInstance {
 
 /** A plant swapped out of the garden, kept in the herbarium. */
 export interface PressedFlower {
+  /** unique in `pressed`: the pressed plant's id, or `pressed-<species>-<seed>-<removedAt>` from v4 (ADR 0402) */
+  id: string;
   speciesId: string;
   /** the garden it was pressed from */
   sceneryId: SceneryId;
@@ -77,6 +79,10 @@ export interface ActiveSession {
    * have happened. The controller raises it when focus time passes the next one (ADR 0153).
    */
   focusWaterings: number;
+  /** when it last became the active session: start, switch to it, resume (ADR 0402) */
+  activeSince: number;
+  /** set only by a merge that found no free spot: holds no slot, completes into `pressed` (ADR 0402) */
+  unplaced?: true;
 }
 
 /**
@@ -121,7 +127,7 @@ export interface GardenStats {
 }
 
 export interface GardenState {
-  version: 4;
+  version: 5;
   createdAt: number;
   /** the garden on view; sessions, history, schedules and settings are shared by every garden (ADR 0240) */
   scenery: SceneryId;
@@ -131,7 +137,7 @@ export interface GardenState {
   session: ActiveSession | null;
   /**
    * The other sessions in progress, all paused, in the order they were left (most recent last).
-   * With `session` at most `MAX_SESSIONS` (ADR 0150).
+   * With `session` at most `MAX_SESSIONS` (ADR 0150); up to `MAX_IN_PROGRESS` after a merge (ADR 0402).
    */
   waiting: ActiveSession[];
   /** ended sessions, oldest first (ADR 0151) */
@@ -146,10 +152,12 @@ export interface GardenState {
   settings: Settings;
 }
 
-export const STATE_VERSION = 4 as const;
+export const STATE_VERSION = 5 as const;
 export const DEFAULT_GOAL_MINUTES = 25;
 /** Sessions that may be in progress at once: one active, the others waiting (ADR 0150). */
 export const MAX_SESSIONS = 3;
+/** Sessions in progress a valid garden may hold: a merge of two devices keeps every one (ADR 0402). */
+export const MAX_IN_PROGRESS = MAX_SESSIONS * 3;
 
 /** Every session in progress — the active one and the waiting ones — oldest start first. */
 export function inProgressSessions(state: Pick<GardenState, 'session' | 'waiting'>): ActiveSession[] {
@@ -174,9 +182,17 @@ export function sessionsIn(state: Pick<GardenState, 'session' | 'waiting'>, scen
   return inProgressSessions(state).filter((s) => s.sceneryId === sceneryId);
 }
 
-/** Slot ids of `sceneryId` held by sessions in progress (not available to another session). */
+/** Slot ids of `sceneryId` held by sessions in progress (not available to another session); unplaced ones hold none. */
 export function heldSlotIds(state: Pick<GardenState, 'session' | 'waiting'>, sceneryId: SceneryId): Set<string> {
-  return new Set(sessionsIn(state, sceneryId).map((s) => s.slotId));
+  return new Set(sessionsIn(state, sceneryId).flatMap((s) => (s.unplaced ? [] : [s.slotId])));
+}
+
+/** `base`, or `base-2`, `base-3` … : the first one not in `taken` (pressed flower ids, ADR 0402). */
+export function uniquePressedId(base: string, taken: ReadonlySet<string>): string {
+  if (!taken.has(base)) return base;
+  let n = 2;
+  while (taken.has(`${base}-${n}`)) n++;
+  return `${base}-${n}`;
 }
 
 /** The finished plants of `sceneryId`'s garden. */
@@ -366,6 +382,7 @@ export function createReducer(world?: ReducerWorld): Reducer {
             weather,
             waterings: [],
             focusWaterings: 0,
+            activeSince: now,
           },
           // the session that was active waits, paused, while the new one grows (ADR 0150)
           waiting: state.session ? [...state.waiting, pauseAt(state.session, now)] : state.waiting,
@@ -396,7 +413,7 @@ export function createReducer(world?: ReducerWorld): Reducer {
         const rest = state.waiting.filter((w) => w !== target);
         return {
           ...state,
-          session: resumeAt(target, now),
+          session: { ...resumeAt(target, now), activeSince: now },
           waiting: state.session ? [...rest, pauseAt(state.session, now)] : rest,
         };
       }
@@ -411,7 +428,7 @@ export function createReducer(world?: ReducerWorld): Reducer {
         const s = state.session;
         if (!s || s.pausedAt === null || !finite(action.now)) return state;
         const span = Math.max(0, action.now - s.pausedAt);
-        return { ...state, session: { ...s, pausedAt: null, pausedTotalMs: s.pausedTotalMs + span } };
+        return { ...state, session: { ...s, pausedAt: null, pausedTotalMs: s.pausedTotalMs + span, activeSince: action.now } };
       }
 
       case 'session/water': {
@@ -452,6 +469,24 @@ export function createReducer(world?: ReducerWorld): Reducer {
       case 'session/complete': {
         const s = findInProgress(state, action.id);
         if (!s || !finite(action.now) || !isComplete(s, action.now)) return state;
+        const ended = {
+          ...withoutSession(state, s),
+          log: [...state.log, logEntry(s, 'completed', action.now)],
+          stats: {
+            ...state.stats,
+            totalMinutes: state.stats.totalMinutes + focusMinutes(s.plan),
+            completed: state.stats.completed + 1,
+          },
+        };
+        const taken = new Set(state.pressed.map((p) => p.id));
+        /** the flower's id is the plant's (the session's) id, kept unique in `pressed` */
+        const press = (p: Omit<PressedFlower, 'removedAt'>): PressedFlower => {
+          const id = uniquePressedId(p.id, taken);
+          taken.add(id);
+          return { id, speciesId: p.speciesId, sceneryId: p.sceneryId, seed: p.seed, plantedAt: p.plantedAt, removedAt: action.now, taskName: p.taskName };
+        };
+        // an unplaced session (ADR 0402) has no spot: its plant goes straight to the herbarium
+        if (s.unplaced) return { ...ended, pressed: [...state.pressed, press({ ...s, plantedAt: s.startedAt })] };
         const plant: PlantInstance = {
           id: s.id,
           speciesId: s.speciesId,
@@ -467,25 +502,12 @@ export function createReducer(world?: ReducerWorld): Reducer {
         const leaving = state.plants.filter(
           (p) => p.id === s.displacedPlantId || (p.sceneryId === s.sceneryId && p.slotId === s.slotId),
         );
-        const pressed = leaving.map<PressedFlower>((p) => ({
-          speciesId: p.speciesId,
-          sceneryId: p.sceneryId,
-          seed: p.seed,
-          plantedAt: p.plantedAt,
-          removedAt: action.now,
-          taskName: p.taskName,
-        }));
+        const pressed = leaving.map(press);
         // the others stay as they are: nothing resumes on its own (ADR 0152)
         return {
-          ...withoutSession(state, s),
+          ...ended,
           plants: [...state.plants.filter((p) => !leaving.includes(p)), plant],
           pressed: pressed.length > 0 ? [...state.pressed, ...pressed] : state.pressed,
-          log: [...state.log, logEntry(s, 'completed', action.now)],
-          stats: {
-            ...state.stats,
-            totalMinutes: state.stats.totalMinutes + focusMinutes(s.plan),
-            completed: state.stats.completed + 1,
-          },
         };
       }
 

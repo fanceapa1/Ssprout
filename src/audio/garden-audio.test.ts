@@ -100,6 +100,7 @@ const session = (patch: Partial<ActiveSession> = {}): ActiveSession => ({
   weather: 'sun',
   waterings: [],
   focusWaterings: 0,
+  activeSince: 0,
   ...patch,
 });
 const plant: PlantInstance = {

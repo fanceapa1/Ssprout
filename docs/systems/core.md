@@ -14,7 +14,7 @@ schedules, stats and settings are shared by every garden.
 
 | File | What |
 |---|---|
-| `state.ts` | `GardenState` types, `createDefaultState`, `Action` union, `createReducer(world)`, `createStore`; selectors `inProgressSessions`, `canStartSession`, `lastLeftSession`, `sessionsIn`, `heldSlotIds`, `plantsIn`; `logEntry` |
+| `state.ts` | `GardenState` types, `createDefaultState`, `Action` union, `createReducer(world)`, `createStore`; selectors `inProgressSessions`, `canStartSession`, `lastLeftSession`, `sessionsIn`, `heldSlotIds`, `plantsIn`; `logEntry`, `uniquePressedId`; `MAX_SESSIONS`, `MAX_IN_PROGRESS` |
 | `sceneries.ts` | `SCENERY_IDS`, `SceneryId`, `DEFAULT_SCENERY`, `isSceneryId`; `slotLookup(of)` (slots by scenery and id), `slotsOfAny` (ADR 0240) |
 | `plans.ts` | `PlanBlock`, `StudyPlan`, `recommendPlans`, `findPlan`, `planProblem`, `focusMinutes`, `hasBreaks` |
 | `session.ts` | `sessionTimeline`, `sessionPhase`, plan position/growth maths, pauses, goal clamping, task names, weather, `formatClock`, the focus-watering schedule (`focusWateringTimes`, `dueFocusWaterings`, `nextFocusWateringIn`) |
@@ -65,7 +65,18 @@ schedules, stats and settings are shared by every garden.
 - At most `MAX_SESSIONS = 3` in progress; a fourth start is a no-op. Selectors: `inProgressSessions`
   (oldest start first), `canStartSession`, `lastLeftSession` (max `pausedAt` among the waiting),
   `heldSlotIds(state, sceneryId)` (that garden's slots of sessions in progress: not plantable, not
-  even as a swap).
+  even as a swap; an `unplaced` session holds none).
+- **After a merge of two devices (ADR 0402)** a garden may hold up to `MAX_IN_PROGRESS = 9`
+  sessions in progress. Nothing is ended for being over three; `canStartSession` stays false until
+  fewer than three remain, and switch, pause, resume, cancel and complete work as usual.
+- **`activeSince`** is when a session last became the active one: `session/start` sets it on the new
+  session, `session/switch` on the one switched to, `session/resume` on the active one. Pause leaves
+  it, and a session pushed into `waiting` keeps its own, so the active session always has the latest
+  (the merge picks the active session by it).
+- **`unplaced: true`** marks a session a merge found no free spot for. It holds no spot (another
+  session may start there, validation allows a placed seedling in the same spot), it keeps growing
+  and counting, and on completion its plant goes straight to `pressed` (id = the session id) while
+  the spot's plant stays. No reducer sets it; the merge (U3) will.
 - A waiting session is always paused (checked on load). Only the active one can be paused by the
   gardener, so "Still with us?" never concerns a waiting session.
 - Pause, resume, water, skip break and the automatic watering act on the active session; cancel and
@@ -166,21 +177,21 @@ notifies nobody and nothing is saved). The reducer never mutates its input.
 
 | Action | Valid when | Effect |
 |---|---|---|
-| `session/start {id, taskName, goalMinutes, plan, speciesId, sceneryId?, slotId, seed, now, weather}` | fewer than 3 in progress; non-empty ids; `sceneryId` (default `state.scenery`) a known one; finite now/seed; weather ∈ sun/rain/mist; `goalMinutes` on the grid (10–180, step 5); `planProblem(plan, goalMinutes) === null`; `id` not used by a session in progress, a finished plant or the log; `slotId` not held by a session in progress in that scenery; with a world: species exists with `tier ≤ tierForMinutes(goalMinutes)`, `getSlot(sceneryId, slotId)` exists and is compatible, and `grows(speciesId, sceneryId)` when the world has it (ADR 0250) | new active session `{ taskName: normalized, goalMs, plan (copied), speciesId, sceneryId, slotId, seed, displacedPlantId: that garden's occupant of slotId ?? null, startedAt: now, pausedAt: null, pausedTotalMs: 0, skippedMs: 0, weather, waterings: [], focusWaterings: 0 }`; the previous active one → `waiting`, paused at `now` (kept if already paused); `settings.lastGoalMinutes = goalMinutes` |
-| `session/switch {id, now}` | `id` is a waiting session; finite now | it becomes active and resumes (`pausedTotalMs += now − pausedAt`); the active one (if any) → `waiting`, paused at `now` |
+| `session/start {id, taskName, goalMinutes, plan, speciesId, sceneryId?, slotId, seed, now, weather}` | fewer than 3 in progress; non-empty ids; `sceneryId` (default `state.scenery`) a known one; finite now/seed; weather ∈ sun/rain/mist; `goalMinutes` on the grid (10–180, step 5); `planProblem(plan, goalMinutes) === null`; `id` not used by a session in progress, a finished plant or the log; `slotId` not held by a session in progress in that scenery; with a world: species exists with `tier ≤ tierForMinutes(goalMinutes)`, `getSlot(sceneryId, slotId)` exists and is compatible, and `grows(speciesId, sceneryId)` when the world has it (ADR 0250) | new active session `{ taskName: normalized, goalMs, plan (copied), speciesId, sceneryId, slotId, seed, displacedPlantId: that garden's occupant of slotId ?? null, startedAt: now, pausedAt: null, pausedTotalMs: 0, skippedMs: 0, weather, waterings: [], focusWaterings: 0, activeSince: now }`; the previous active one → `waiting`, paused at `now` (kept if already paused), its `activeSince` kept; `settings.lastGoalMinutes = goalMinutes` |
+| `session/switch {id, now}` | `id` is a waiting session; finite now | it becomes active and resumes (`pausedTotalMs += now − pausedAt`, `activeSince = now`); the active one (if any) → `waiting`, paused at `now` |
 | `session/focusWater {now}` | active session, more automatic waterings due than done | `focusWaterings = dueFocusWaterings(session, now)` |
 | `session/pause {now}` | running session | `pausedAt = max(now, startedAt)` (idempotent) |
-| `session/resume {now}` | paused session | `pausedTotalMs += max(0, now − pausedAt)`; `pausedAt = null` (idempotent) |
+| `session/resume {now}` | paused session | `pausedTotalMs += max(0, now − pausedAt)`; `pausedAt = null`; `activeSince = now` (idempotent) |
 | `session/water {blockIndex, now}` | not complete; current block is a break, `blockIndex` is that block, not yet watered (allowed while paused) | `waterings.push(blockIndex)` — no effect on growth or outcome |
 | `session/skipBreak {now}` | not complete; current block is a break with time left | `skippedMs += blockRemainingMs` (ends that much sooner; total and tier unchanged) |
 | `session/cancel {now, id?}` | the session `id` (default: the active one) is in progress | it is removed (no other becomes active), `stats.cancelled++`, a `cancelled` log entry; the displaced plant was never removed, so it stays |
-| `session/complete {now, id?}` | the session `id` (default: the active one) with `isComplete(now)` | finished plant `{ id: session.id, speciesId, sceneryId, slotId, seed, plantedAt: startedAt, sessionMinutes: total, taskName, completedAt: now }`; the displaced plant (and anything else in that garden's slot) → `pressed` (`{ speciesId, sceneryId, seed, plantedAt, removedAt: now, taskName }`); `stats.totalMinutes += focus minutes`; `stats.completed++`; a `completed` log entry; the others stay as they are |
+| `session/complete {now, id?}` | the session `id` (default: the active one) with `isComplete(now)` | finished plant `{ id: session.id, speciesId, sceneryId, slotId, seed, plantedAt: startedAt, sessionMinutes: total, taskName, completedAt: now }`; the displaced plant (and anything else in that garden's slot) → `pressed` (`{ id: the plant's id, speciesId, sceneryId, seed, plantedAt, removedAt: now, taskName }`; an id already in `pressed` gets `-2`, `-3` …, `uniquePressedId`); `stats.totalMinutes += focus minutes`; `stats.completed++`; a `completed` log entry; the others stay as they are. An `unplaced` session makes no plant: its own flower goes to `pressed` (`id: session.id`, `plantedAt: startedAt`) and the spot's plant stays (ADR 0402) |
 | `session/rename {id, taskName}` | id belongs to an in-progress session or finished garden plant; normalized name differs | update only its `taskName` and the matching log entry name; no timer, growth, statistics or species changes; unknown ids are no-ops. Exposed as `controller.rename(id, taskName): boolean`. Existing persistence saves the edit without a schema change (ADR 0219). |
 | `scenery/view {id}` | a known scenery id other than `state.scenery` | `scenery = id`; sessions and plants untouched |
 | `tip/retire {id, reason?}` | non-empty id not yet retired | `tips[id] = 'seen'` (`reason` `used`/`dismissed` is not stored, ADR 0211) |
 | `settings/update {patch}` | at least one valid field changes | merges `muted` (boolean), `lastGoalMinutes` (clamped), `notifications` (unasked/granted/denied), `soundscape` (read by `readSoundscape`: a missing layer is 0) |
 | `fauna/seen {id}` | non-empty id not yet seen | appended to `faunaSeen` (the controller passes `faunaSeenKey(scenery, id)`) |
-| `state/replace {state}` | `state.version === STATE_VERSION` (4) and a different object | replaces the whole state (callers validate first) |
+| `state/replace {state}` | `state.version === STATE_VERSION` (5) and a different object | replaces the whole state (callers validate first) |
 | `state/reset {now}` | finite now | `createDefaultState(now)` |
 | `schedule/add` · `update` · `remove` · `note` · `split` | see `reduceSchedules` (`schedule-reducer.ts`) | the `schedules` list — docs/systems/calendar.md (ADR 0171) |
 
@@ -284,21 +295,30 @@ const controller = createSessionController({
 ## Persistence (`persistence.ts`)
 
 - Key **`studysprout:v1`** (stable forever); the document's `version` drives migrations. Schema
-  `version: 4` gives each scenery its own garden (ADR 0240): `scenery` (the garden on view) and a
+  `version: 5` (ADR 0402) adds what merging two devices' gardens needs: a unique `id` on every
+  pressed flower, `activeSince` on every session in progress and the optional `unplaced: true`.
+  v4 gave each scenery its own garden (ADR 0240): `scenery` (the garden on view) and a
   `sceneryId` on every plant, pressed flower, session in progress and log entry. v3 added optional
   sound preferences (ADR 0213; absent → the original automatic mix). The v2 fields remain:
   `waiting`, `log`, `focusWaterings` (ADR 0154) and optional `schedules` (absent → `[]`, ADR 0170).
   The document stays plain JSON (the accounts branch stores it server-side as is).
 - `loadState(storage, now, { isKnownSpecies })` → `{ state, status, warnings, error?, backupKey? }`,
   status `fresh | loaded | migrated | recovered | unavailable`. Never throws.
-  - `migrated`: upgraded via `MIGRATIONS[n]: (vN) => vN+1` and re-saved. `MIGRATIONS = { 1:
-    migrateV1toV2, 2: migrateV2toV3, 3: migrateV3toV4 }`: the v1 session stays the active one exactly as it was (`focusWaterings: 0`),
+  - `migrated`: upgraded via `MIGRATIONS[n]: (vN, { now? }) => vN+1` and re-saved (`now` is the
+    load or import time when known). `MIGRATIONS = { 1:
+    migrateV1toV2, 2: migrateV2toV3, 3: migrateV3toV4, 4: migrateV4toV5 }`: the v1 session stays the active one exactly as it was (`focusWaterings: 0`),
     `waiting: []`, `log` back-filled from the finished plants (`plan: null`, `focusedMinutes` = the
     total, `backfilled: true`). The v2 → v3 step changes only the version. The v3 → v4 step sets
     `scenery: 'japanese-garden'` and tags every plant, pressed flower, session and log entry with
     `sceneryId: 'japanese-garden'` (keys a document lacks stay absent; `faunaSeen` is unchanged).
+    The v4 → v5 step gives each pressed flower `id = legacyPressedId(f)`
+    (`pressed-<speciesId>-<seed>-<removedAt>`, then `-2`, `-3` … in list order on a collision), each
+    waiting session `activeSince = startedAt`, and the active one `derivedActiveSince`:
+    `startedAt + pausedTotalMs`, at most `pausedAt ?? now`, raised to the latest waiting session's
+    start so the active one stays the latest. Nothing else changes.
     All are pure and never mutate input. Tested with v1 fixtures, a v2 garden containing parallel
-    sessions, history and schedules, and a v3 garden with sound mixes.
+    sessions, history and schedules, a v3 garden with sound mixes, a v4 export made by the v4
+    reducer (`garden-v4-export.json`) and 1000 seeded random reducer-built gardens.
   - `recovered`: invalid JSON, invalid shape or a newer/unknown version → raw text copied to
     `studysprout:corrupt:<now>`, and only if that backup write succeeded is the main key reset to a
     default garden (and `backupKey` set); otherwise the original stays in place.
@@ -309,12 +329,16 @@ const controller = createSessionController({
   `completedAt` → `plantedAt`; session `skippedMs` 0, `waterings` [], `displacedPlantId` null); present keys
   must have the right type (`invalid-state` with a `path` like `session.plan.blocks[2].kind`); unknown
   keys (e.g. an old `pendingReward`) dropped. A `sceneryId` or `scenery` must be in `SCENERY_IDS`
-  (absent → the Japanese garden); sound levels missing a layer read as 0 (`readSoundscape`), so a
+  (absent → the Japanese garden); a pressed flower without `id` and a session without `activeSince`
+  get the values the v4 → v5 migration would give (dev `setState` and hand-written documents);
+  sound levels missing a layer read as 0 (`readSoundscape`), so a
   new sound layer needs no migration. Invariants: unique plant ids, one plant per garden slot
   (`sceneryId/slotId`), session
   `goalMs` in whole minutes with a valid plan summing to it, waterings point at break blocks, the
-  session id is not already a finished plant's id; waiting sessions are paused; at most three in
-  progress with unique ids (not in the log either) and one per garden slot; log entries fully typed;
+  session id is not already a finished plant's id; waiting sessions are paused; at most nine in
+  progress (`MAX_IN_PROGRESS`) with unique ids (not in the log either) and one placed seedling per
+  garden slot (`unplaced` ones are not counted; `unplaced` must be `true` when present); pressed
+  flower ids unique and non-empty; `activeSince` a finite number; log entries fully typed;
   present schedules must be valid (`scheduleProblem`, `noteProblem`).
   Unknown species ids (plants, pressed, sessions in progress, the log) are **kept** and listed in
   `warnings.unknownSpecies`.
@@ -328,11 +352,11 @@ Example export:
 {
   "format": "study-sprout-garden",
   "formatVersion": 1,
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "exportedAt": "2026-10-22T09:05:00.000Z",
   "summary": { "plants": 1, "pressed": 0, "totalMinutes": 55, "completed": 1 },
   "state": {
-    "version": 4,
+    "version": 5,
     "createdAt": 1792600000000,
     "scenery": "japanese-garden",
     "plants": [
@@ -347,7 +371,7 @@ Example export:
         { "kind": "break", "minutes": 5 }, { "kind": "focus", "minutes": 25 } ] },
       "speciesId": "anemone", "sceneryId": "japanese-garden", "slotId": "meadow-3", "seed": 99120533, "displacedPlantId": null,
       "startedAt": 1792610000000, "pausedAt": null, "pausedTotalMs": 0, "skippedMs": 120000,
-      "weather": "rain", "waterings": [1], "focusWaterings": 3
+      "weather": "rain", "waterings": [1], "focusWaterings": 3, "activeSince": 1792610000000
     },
     "waiting": [],
     "log": [
@@ -384,7 +408,7 @@ The stored `studysprout:v1` value is the bare `state` object.
 | `plans(min)`, `selectableSpecies(min, sceneryId?)`, `placementOptions(speciesId?, sceneryId?)` | start-sheet data (compact; default: the garden on view) |
 | `flora(sceneryId?)` | the ids of the species a garden (default: the one on view) offers (ADR 0250) |
 | `addPlants(n, tier?, sceneryId?)` | instantly adds up to `n` finished plants of a garden's flora (default: the one on view), with sample task names, in its free compatible slots (full-garden screenshots); returns how many |
-| `setState(partial)` | shallow merge, validated (throws on invalid), applied with `state/replace`; plants may leave out `sceneryId` (the Japanese garden) |
+| `setState(partial)` | shallow merge, validated (throws on invalid), applied with `state/replace`; plants may leave out `sceneryId` (the Japanese garden), pressed flowers their `id` |
 
 `sprout.schedule.fillHistory(days?, seed?, sceneryId?)` (`src/dev/schedule-debug.ts`) adds history in a
 garden (default: the one on view), of that garden's flora, taking its slot ids in turn (`buildHistory` in
@@ -403,7 +427,7 @@ await page.reload(); // saved on pagehide
 
 ## Tests
 - Unit: `src/core/*.test.ts` (clock, controller, controller-parallel, controller-sceneries, events,
-  fauna-unlocks, focus-watering, migration-v2, migration-v3, migration-v4, parallel, persistence, placement,
+  fauna-unlocks, focus-watering, migration-v2, migration-v3, migration-v4, migration-v5, parallel, persistence, placement,
   plans, reducer, rewards, rng, sceneries, schedule, schedule-controller, schedule-reducer, session,
   session-log, soundscape, state, tips).
 - E2E: `tests/e2e/core-loop.spec.ts` (plant → break → water → skip → complete across reloads; cancel;

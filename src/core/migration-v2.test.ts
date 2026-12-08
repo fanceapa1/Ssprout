@@ -4,9 +4,10 @@ import { createSessionController } from './controller';
 import { createEventBus } from './events';
 import v1Paused from './fixtures/garden-v1-paused.json';
 import v1Session from './fixtures/garden-v1-session.json';
-import { EXPORT_FORMAT, importState, loadState, migrate, migrateV1toV2, migrateV2toV3, migrateV3toV4, STORAGE_KEY, validateState, type StorageLike } from './persistence';
+import { EXPORT_FORMAT, importState, loadState, migrate, migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, STORAGE_KEY, validateState, type StorageLike } from './persistence';
 import { sessionPhase, sessionTimeline } from './session';
 import { createReducer, createStore, STATE_VERSION, type ActiveSession, type GardenState } from './state';
+import { withoutActiveSince, withoutV5 } from './testing';
 
 /**
  * Schema v1 → v2 (ADRs 0150, 0151): parallel sessions and the session log. The fixtures are v1
@@ -41,12 +42,12 @@ describe('v1 → v2 migration', () => {
     const state = migrated(v1Session);
     expect(state.version).toBe(STATE_VERSION);
     expect(state.plants).toEqual(v1Session.plants.map(jp));
-    expect(state.pressed).toEqual(v1Session.pressed.map(jp));
+    expect(withoutV5(state).pressed).toEqual(v1Session.pressed.map(jp));
     expect(state.stats).toEqual(v1Session.stats);
     expect(state.settings).toEqual(v1Session.settings);
     expect(state.tips).toEqual(v1Session.tips);
     expect(state.faunaSeen).toEqual(v1Session.faunaSeen);
-    expect(state.session).toEqual(jp({ ...v1Session.session, focusWaterings: 0 }));
+    expect(withoutActiveSince(state.session)).toEqual(jp({ ...v1Session.session, focusWaterings: 0 }));
     expect(state.waiting).toEqual([]);
   });
 
@@ -88,7 +89,7 @@ describe('v1 → v2 migration', () => {
 
   it('leaves malformed plants out of the back-fill and lets validation report them', () => {
     const doc = { ...clone(v1Session), plants: [{ id: 3 }, ...clone(v1Session.plants)] };
-    const out = migrateV3toV4(migrateV2toV3(migrateV1toV2(doc)));
+    const out = migrateV4toV5(migrateV3toV4(migrateV2toV3(migrateV1toV2(doc))));
     expect((out.log as unknown[]).length).toBe(3);
     expect(validateState(out)).toMatchObject({ ok: false, error: { code: 'invalid-state', path: 'plants[0].plantedAt' } });
   });
