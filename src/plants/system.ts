@@ -205,9 +205,9 @@ export interface PlantSystem extends System {
 
 const isWet = (h: string) => h === 'shore' || h === 'water';
 
-/** What the plant system shows of `state`: the sessions in progress and finished plants of one garden. */
+/** What the plant system shows of `state`: the placed sessions in progress and finished plants of one garden. */
 export function gardenOnView(state: GardenState, sceneryId: SceneryId): { sessions: ActiveSession[]; plants: PlantInstance[] } {
-  return { sessions: inProgressSessions(state).filter((x) => x.sceneryId === sceneryId), plants: plantsIn(state, sceneryId) };
+  return { sessions: inProgressSessions(state).filter((x) => x.sceneryId === sceneryId && !x.unplaced), plants: plantsIn(state, sceneryId) };
 }
 
 export function createPlantSystem(opts: PlantSystemOptions): PlantSystem {

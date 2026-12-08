@@ -35,7 +35,7 @@ export function createSceneryHost(opts: SceneryHostOptions): SceneryHost {
   const unsubscribe = store.subscribe((next, prev) => {
     // an active session from another garden brings its garden with it (applied before its glide)
     const s = next.session;
-    if (s && s.id !== prev.session?.id && s.sceneryId !== next.scenery) {
+    if (s && !s.unplaced && s.id !== prev.session?.id && s.sceneryId !== next.scenery) {
       store.dispatch({ type: 'scenery/view', id: s.sceneryId });
       return;
     }

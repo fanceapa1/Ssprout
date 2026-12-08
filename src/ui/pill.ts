@@ -85,7 +85,7 @@ export function createPill(ctx: UIContext, actions: PillActions): Pill {
     show(moreBtn, more > 0);
     el.dataset.more = String(more);
     const viewed = ctx.deps.store.get().scenery;
-    const away = st.session && st.session.sceneryId !== viewed ? ctx.deps.sceneries?.find((g) => g.id === st.session!.sceneryId) : undefined;
+    const away = st.session && !st.session.unplaced && st.session.sceneryId !== viewed ? ctx.deps.sceneries?.find((g) => g.id === st.session!.sceneryId) : undefined;
     awayId = away?.id ?? null;
     show(awayBtn, !!away);
     if (away) {
