@@ -1,5 +1,5 @@
-import type { Habitat, Site, SizeClass } from '../plants/types';
-import type { Pt } from '../render/viewport';
+import type { Habitat, Site, SizeClass } from '../plants/species-data';
+import type { Pt } from '../render/points';
 import { GARDEN_SLOTS } from './slots';
 
 export type { Pt };

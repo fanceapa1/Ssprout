@@ -1,4 +1,4 @@
-import type { Habitat, SizeClass } from '../plants/types';
+import type { Habitat, SizeClass } from '../plants/species-data';
 import type { Slot } from './geometry';
 
 /**

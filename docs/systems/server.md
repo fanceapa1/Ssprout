@@ -264,10 +264,14 @@ The bundle carries the migrations: `server/build.mjs` reads the folder and embed
 ## `src/core` in the server
 
 `server/tsconfig.json` has no DOM library and includes `server/src` and `src/core`, so the server
-can validate and migrate documents with the core. The core files themselves use no browser name,
-but they import types from `src/plants/types` and `src/scene/geometry`, which lead to
-`src/paint` and `src/ambience` (canvas, IndexedDB). So `server/src/dom-shim.d.ts` declares the 17
-browser names those files mention, loosely, and nothing else: server code that uses any other
-browser name (`window`, `localStorage`, …) still fails to compile. Delete the shim when core stops importing the
-painter types (a task for whoever owns `src/core` and `src/plants/types`). Core tests are not part
-of this check: Vitest runs them.
+can validate and migrate documents with the core. For that to compile, everything the compiler
+reaches from core's imports (type-only ones too) must be free of browser names. Core's data types
+live in pure modules for this reason: `src/plants/species-data.ts` (species data without the
+painter), `src/render/points.ts` (`Pt`, `Rect`), and `src/scene/geometry.ts` and `src/scene/slots.ts`
+(which import only those). The browser modules re-export them (`plants/types`, `render/viewport`).
+
+The check is `npm run typecheck` (the `-p server` half, also run by CI), with no shim: a file that
+core reaches and that uses `document`, `OffscreenCanvas` or any other browser name fails it. The
+unit test `src/core/dom-free.test.ts` walks the same import graph and names the stray file; to let
+core reach a new file outside `src/core`, it must be pure, and then it goes in that test's list.
+Core's own tests are not part of the check: Vitest runs them.

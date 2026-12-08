@@ -1,4 +1,4 @@
-import { fitsSite, fitsSize, type SpeciesDef } from '../plants/types';
+import { fitsSite, fitsSize, type SpeciesData } from '../plants/species-data';
 import type { Slot } from '../scene/geometry';
 import type { PlantInstance } from './state';
 
@@ -8,7 +8,7 @@ import type { PlantInstance } from './state';
  * (small < medium < large < tree), and the species lists the slot's `site` if it has one (ADR 0383).
  */
 
-export type PlacementSpecies = Pick<SpeciesDef, 'habitats' | 'sizeClass' | 'sites'>;
+export type PlacementSpecies = Pick<SpeciesData, 'habitats' | 'sizeClass' | 'sites'>;
 export type PlacementSlot = Pick<Slot, 'id' | 'habitat' | 'maxSize' | 'site'>;
 
 export function isCompatible(species: PlacementSpecies, slot: Omit<PlacementSlot, 'id'>): boolean {

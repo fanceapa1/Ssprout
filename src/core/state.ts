@@ -1,4 +1,4 @@
-import type { SpeciesDef } from '../plants/types';
+import type { SpeciesData } from '../plants/species-data';
 import { isCompatible, type PlacementSlot, type PlacementSpecies } from './placement';
 import { focusMinutes, planProblem, type StudyPlan } from './plans';
 import { tierForMinutes } from './rewards';
@@ -281,7 +281,7 @@ export type Reducer<S = GardenState, A = Action> = (state: S, action: A) => S;
  * reducer stays pure.
  */
 export interface ReducerWorld {
-  getSpecies(id: string): (PlacementSpecies & Pick<SpeciesDef, 'tier'>) | undefined;
+  getSpecies(id: string): (PlacementSpecies & Pick<SpeciesData, 'tier'>) | undefined;
   getSlot(sceneryId: SceneryId, slotId: string): PlacementSlot | undefined;
   /** whether a garden offers this species (its flora, ADR 0250); checked only at `session/start` */
   grows?(speciesId: string, sceneryId: SceneryId): boolean;

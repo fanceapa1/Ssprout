@@ -3,7 +3,7 @@ import { tierForMinutes } from '../core/rewards';
 import type { Rng } from '../core/rng';
 import { DEFAULT_SCENERY, type SceneryId } from '../core/sceneries';
 import type { GardenState, SessionLogEntry } from '../core/state';
-import type { SpeciesDef } from '../plants/types';
+import type { SpeciesData } from '../plants/species-data';
 import { SAMPLE_TASKS } from './fill-garden';
 
 /**
@@ -21,7 +21,7 @@ const HOURS = [8, 9, 9, 10, 10, 11, 13, 14, 14, 15, 16, 17, 19, 20, 20, 21] as c
 
 export function buildHistory(
   rng: Rng,
-  species: readonly Pick<SpeciesDef, 'id' | 'tier'>[],
+  species: readonly Pick<SpeciesData, 'id' | 'tier'>[],
   opts: { now: number; days: number; idPrefix?: string; sceneryId?: SceneryId; slotIds?: readonly string[] },
 ): SessionLogEntry[] {
   const sceneryId = opts.sceneryId ?? DEFAULT_SCENERY;

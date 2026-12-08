@@ -1,4 +1,4 @@
-import type { SpeciesDef } from '../plants/types';
+import type { SpeciesData } from '../plants/species-data';
 import { DEFAULT_SCENERY, type SceneryId } from './sceneries';
 import type { GardenState } from './state';
 
@@ -8,7 +8,7 @@ import type { GardenState } from './state';
  * by `kind`. Each garden unlocks its own wildlife from its own plants (ADR 0240).
  */
 
-export type FaunaSpecies = Pick<SpeciesDef, 'pollinators' | 'habitats'>;
+export type FaunaSpecies = Pick<SpeciesData, 'pollinators' | 'habitats'>;
 export type SpeciesLookup = (id: string) => FaunaSpecies | undefined;
 
 export interface GardenCounts {

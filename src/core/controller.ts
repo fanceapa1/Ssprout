@@ -1,4 +1,4 @@
-import type { SpeciesDef } from '../plants/types';
+import type { SpeciesData } from '../plants/species-data';
 import type { Slot } from '../scene/geometry';
 import type { Clock } from './clock';
 import type { EventBus } from './events';
@@ -66,9 +66,9 @@ export interface SessionControllerDeps {
   clock: Clock;
   bus: EventBus;
   /** every species that can be planted (the plant registry) */
-  species: readonly SpeciesDef[];
+  species: readonly SpeciesData[];
   /** the species a garden offers (its flora, ADR 0250; default: every one of `species`) */
-  speciesIn?: (sceneryId: SceneryId) => readonly SpeciesDef[];
+  speciesIn?: (sceneryId: SceneryId) => readonly SpeciesData[];
   /** each scenery's slots, for `placementOptions`; a plain list is the default scenery's (default: none) */
   slots?: readonly Slot[] | SlotsOf<Slot>;
   ticker?: Ticker;
