@@ -1025,6 +1025,26 @@ Legend: unit tests as `folder/file › test`, under `src/` (`.test.ts` omitted).
 | AH3.2 | Signing out on one device: its token is gone locally and `unknown_device` on the server, its calls fail, the other device carries on | — | accounts-harness | ✔ |
 | AH4.1 | Each device has its own rate-limit budget (31 wrong sign-ins from one is `too_many_requests`, another device is still free): the per-device address works | — | accounts-harness | ✔ |
 
+### Account sheet (phase 16, U9, `tests/e2e/accounts-sheet.spec.ts`, ADR 0412)
+| ID | Behaviour | Unit | E2E | Status |
+|---|---|---|---|---|
+| AS1.1 | With accounts on, "Garden data" becomes **Garden & sign-in** (entry and sheet), its export and import rows inside; the status line says *Only on this device for now.* | account-sheet | accounts-sheet | ✔ |
+| AS1.2 | **Accounts off, Garden data is as it was**: the default build's entry, note and sheet (five body parts, no account parts); the accounts build without `?accounts` too | — | default-build-no-accounts, accounts-sheet | ✔ |
+| AS2.1 | Naming a garden: the server's rules shown as hints and checked before sending (the real validators over a table and 2,000 seeded strings each, the server's own words); a taken name is said at the name, focused, the password kept | account-sheet-model, account-sheet | accounts-sheet | ✔ |
+| AS2.2 | The garden key: six words shown once, heading focused, *Download as a file* (`study-sprout-garden-key.txt` with the name and key), kept in memory until *I've kept it* (closing and opening shows it again); the key then opens the garden elsewhere in any case and with dashes | account-sheet | accounts-sheet | ✔ |
+| AS2.3 | The claim form with the keyboard alone: open the entry with Enter, Tab to the name, type, Tab, type, Enter, Tab to *I've kept it*, Enter; Escape closes and focus returns to the entry | — | accounts-sheet | ✔ |
+| AS3.1 | A second device signs in by name and password (a wrong password: *That name and password don't open a garden.*), takes the garden, lists two devices (this one marked) | account-sheet | accounts-sheet | ✔ |
+| AS3.2 | A device with its own garden is never replaced: held `unlinked` with the plan's holding message, no destructive choice | account-sheet | accounts-sheet | ✔ |
+| AS3.3 | Recovery with the garden key: a new password and a new key shown once, the old key refused, the other device signed out | account-sheet | accounts-sheet | ✔ |
+| AS4.1 | Changing the password signs the other device out; it then reads *This device was signed out. Sign in to keep it in step.* with *Sign in again*, its garden kept; the current password is asked only when the server wants it | account-sheet | accounts-sheet | ✔ |
+| AS4.2 | Signing out when in step: the garden, its record and its backups leave the device; another device opens the garden | account-sheet | accounts-sheet | ✔ |
+| AS4.3 | Signing out with study time not sent (offline): *Some study time hasn't reached your other devices yet.*, *Wait* focused; *Sign out anyway* keeps one backup holding that session | account-sheet | accounts-sheet | ✔ |
+| AS4.4 | Deleting: the password typed in the fold (a wrong one is said), then *Keep this garden here, unnamed?*; kept, only on this device; the name no longer opens anything | account-sheet | accounts-sheet | ✔ |
+| AS4.5 | Keep on this device only (an unnamed garden's copy online is erased) and keep a safe copy again | account-sheet | — | ✔ |
+| AS5.1 | The status line follows the engine: offline (aborted requests) and unreachable (503) say *Waiting for a connection — your garden is safe on this device.* in the live region too, the timer still starts, and back online it is *Kept safe · in step · just now.* | account-sheet-model, account-sheet | accounts-sheet | ✔ |
+| AS5.2 | Every answer the client can get has the sheet's own words, no jargon, no exclamation mark, server text never shown; the clock note above 5 min, the newer-app line with *Reload* | account-sheet-model | — | ✔ |
+| AS5.3 | `sprout.account` additions: `settled`, `link`, `devices`, `changePassword`, `newGardenKey`, `deleteAccount` | debug | accounts-sheet | ✔ |
+
 ### Beyond the SPEC (covered, listed for completeness)
 Rendering contracts (render/renderer), paint engine (paint/*), species growth continuity
 (plants/lib/*), sprite workers and LRU (plants/sprites), reflections (plants/reflection),
