@@ -781,6 +781,18 @@ The scene looks every painting up here before painting it (`scene`, `scene-detai
 The Gardens section keeps each garden's thumbnail under `scenery-thumb` (`<scenery>|<w>x<h>`). It is the one
 kind that is not a pure function of code and seed: the last live overview, with plants, replaced on each take (ADR 0285).
 
+### Sharpening budget (`src/paint/frame-budget.ts`, ADR 0396)
+The painting that follows a zoom (the scene's detail repaint, the light plates' detail, the creatures'
+sharper sprites) shares `SHARPEN_FRAME_MS` of main-thread time per frame. `sharpenShare(kind)`
+(`'scene' | 'light' | 'fauna'`) returns a `FrameShare` (`left()` ms, `spend(ms)`, `nextFrame()`), or null
+where there is no `requestAnimationFrame` (unit tests): the kind then runs as before. A kind that has
+asked lately and not yet spent in a frame keeps its `SHARPEN_SHARES` entry from the others; a part longer
+than the frame leaves debt that the next frames pay. `paintScene(art, view, { share })` paints only while
+the share has time and then awaits `nextFrame()` instead of `yieldTo`; the scene system passes its share
+for the `scene-detail` paint only (option `detailShare`; a caller's own `yieldTo` turns it off).
+`paintDetailStep(budgetMs)` and `ArtCache.paintPending(budgetMs)` take the smaller of their own budget and
+the share's `left()`. Pixels never depend on it: only where the painters pause moves.
+
 ### Shared helpers
 `Pt` lives in `src/render/viewport.ts` (re-exported from `scene/geometry.ts`).
 `src/plants/types.ts` also exports `SpeciesDrawOptions`, `TIERS`, `HABITATS`, `SIZE_CLASSES`, `fitsSize()`, `reflects()`.

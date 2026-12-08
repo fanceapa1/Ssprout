@@ -14,6 +14,7 @@
  * stores the result in idle time.
  */
 import { paperTexture, type AnyCanvas, type Quality } from '../paint';
+import { sharpenShare, type FrameShare } from '../paint/frame-budget';
 import { paintCache, type PaintCache } from '../paint/persist';
 import type { Drawable, LayerId, System, SystemContext } from '../render/types';
 import { WORLD_H, WORLD_W, type Rect, type Viewport } from '../render/viewport';
@@ -68,6 +69,8 @@ export interface SceneSystemOptions {
   margin?: number;
   /** yield to the browser between paint slices (default: a macrotask) */
   yieldTo?: () => Promise<void>;
+  /** the detail painting's share of the frame (ADR 0396; default: the app's, none when `yieldTo` is given or there are no frames) */
+  detailShare?: FrameShare | null;
   /** monotonic ms clock used only for perf timings and slicing (default performance.now) */
   now?: () => number;
   /** the garden's daylight (sky phases, rim light on the boulders); default: pinned midday */
@@ -242,6 +245,7 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
   const tolerance = opts.rescaleTolerance ?? 0.1;
   const margin = opts.margin ?? 60;
   const yieldTo = opts.yieldTo ?? macrotask;
+  const detailShare = opts.detailShare !== undefined ? opts.detailShare : opts.yieldTo ? null : sharpenShare('scene');
   const now = opts.now ?? (() => performance.now());
   const invalidate = opts.invalidate ?? (() => {});
   const extendDelayMs = opts.extendDelayMs ?? 1500;
@@ -395,7 +399,8 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
       return first.painting;
     }
     try {
-      const res = await paintScene(art, view, { quality, yieldTo, now, cancelled: () => cancelled() || lateHit !== null });
+      const share = kind === SCENE_CACHE.detail ? detailShare : null;
+      const res = await paintScene(art, view, { quality, yieldTo, now, cancelled: () => cancelled() || lateHit !== null, share });
       counts.cacheMisses++;
       if (soften) softenCutEdges(res);
       return { ...res, stored: store(kind, res, answer) };
@@ -478,7 +483,7 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
     const cancelled = () => id !== detailJobId;
     const made: Promise<Painting> = cacheDetail
       ? produce(SCENE_CACHE.detail, view, cancelled, false, detailCounts)
-      : paintScene(art, view, { quality, yieldTo, now, cancelled });
+      : paintScene(art, view, { quality, yieldTo, now, cancelled, share: detailShare });
     detailJob = made
       .then((res) => {
         if (cancelled()) return retire(res);

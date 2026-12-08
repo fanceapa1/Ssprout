@@ -4,6 +4,7 @@
  * yielding to the browser between steps.
  */
 import { createPainter, makeCanvas, type AnyCanvas, type Painter, type Quality } from '../paint';
+import type { FrameShare } from '../paint/frame-budget';
 import type { Rect } from '../render/viewport';
 import type { SceneryId } from '../scenery/ids';
 import { GARDEN_PAINTERS } from '../scenery/japanese-garden/art';
@@ -209,6 +210,8 @@ export interface CooperativeOptions extends PaintRunOptions {
   sliceMs?: number;
   /** abort (rejects with PaintCancelled), e.g. when a newer job supersedes this one */
   cancelled?: () => boolean;
+  /** a share of the frame's sharpening time (ADR 0396): paints only while it has some left, then waits for the next frame */
+  share?: FrameShare | null;
 }
 
 /** Paint cooperatively on the main thread, yielding between steps. */
@@ -218,12 +221,23 @@ export async function paintScene(art: SceneArt, view: PaintView, opts: Cooperati
   // the scenery's painter chunk, the first time it paints (ADR 0341)
   if (!art.painters.get()) await art.painters.load();
   const job = paintJob(art, view, opts);
+  const share = opts.share;
   let sliceStart = now();
   for (;;) {
     if (opts.cancelled?.()) throw new PaintCancelled();
+    if (share && share.left() <= 0) {
+      await share.nextFrame();
+      sliceStart = now();
+      continue;
+    }
     const r = job.next();
+    if (share) {
+      const t = now();
+      share.spend(t - sliceStart);
+      sliceStart = t;
+    }
     if (r.done) return r.value;
-    if (now() - sliceStart > slice) {
+    if (!share && now() - sliceStart > slice) {
       await opts.yieldTo();
       sliceStart = now();
     }

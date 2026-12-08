@@ -7,6 +7,7 @@ import type { EventBus } from '../core/events';
 import { faunaSeenIn, faunaSeenKey, unlockedFauna, type FaunaUnlock } from '../core/fauna-unlocks';
 import { DEFAULT_SCENERY, type SceneryId } from '../core/sceneries';
 import { plantsIn, type GardenState, type Store } from '../core/state';
+import { sharpenShare } from '../paint/frame-budget';
 import type { Drawable, LayerId, System, SystemContext } from '../render/types';
 import type { Rect, Viewport } from '../render/viewport';
 import { JAPANESE_FAUNA } from '../scenery/japanese-garden/fauna';
@@ -104,13 +105,25 @@ export function createFaunaSystem(opts: FaunaSystemOptions): FaunaSystem {
   let camera: CameraView | null = null;
   let seenDetail = -1;
   let painting = false;
+  const share = sharpenShare('fauna');
   /** paint queued sharper parts a slice at a time in idle callbacks */
   const pumpParts = () => {
     if (painting || !sim || sim.world.art.pending === 0) return;
     painting = true;
     idle(() => {
+      const allow = share ? Math.min(PART_BUDGET_MS, share.left()) : PART_BUDGET_MS;
+      if (share && allow <= 0) {
+        void share.nextFrame().then(() => {
+          painting = false;
+          pumpParts();
+        });
+        return;
+      }
       painting = false;
-      if (sim && sim.world.art.paintPending(PART_BUDGET_MS) > 0) pumpParts();
+      const t0 = performance.now();
+      const left = sim ? sim.world.art.paintPending(allow) : 0;
+      share?.spend(performance.now() - t0);
+      if (left > 0) pumpParts();
     });
   };
 

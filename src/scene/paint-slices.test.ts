@@ -105,6 +105,38 @@ describe('scene paint slices (ADR 0226)', () => {
     }
   });
 
+  // ADR 0396: with a share of the frame the painter pauses where the frame's time is spent; the
+  // same canvas calls are made (hashes of repeated runs differ with the canvas pool's state, so the work is counted)
+  it('makes the same calls with a share of the frame, and waits for the next frame when it has none left', async () => {
+    let t = 0;
+    let used = 0;
+    let waits = 0;
+    const share = {
+      left: () => 12 - used,
+      spend: (ms: number) => void (used += ms),
+      nextFrame: async () => {
+        waits++;
+        used = 0;
+      },
+    };
+    const work = async (withShare: boolean) => {
+      const rec = new PaintRecorder();
+      const uninstall = rec.install();
+      try {
+        rec.mark();
+        await paintScene(GARDEN_ART, TRUNK, { only: ['trees'], sprites: false, now: () => (t += 3), yieldTo: async () => {}, share: withShare ? share : undefined });
+        const { calls, reads, pixels } = rec.mark();
+        return { calls, reads, pixels };
+      } finally {
+        uninstall();
+      }
+    };
+    await work(false);
+    const plain = await work(false);
+    expect(await work(true)).toEqual(plain);
+    expect(waits).toBeGreaterThan(100);
+  }, 60_000);
+
   it('the cooperative painter hands the main thread back between the parts of a step', async () => {
     const uninstall = new PaintRecorder().install();
     try {
