@@ -1,4 +1,4 @@
-// Garden words for garden keys (and later friend codes): 1,024 words, 3 to 7 letters a-z, unique
+// Garden words for garden keys and friend codes: 1,024 words, 3 to 7 letters a-z, unique
 // first four letters, no homophones, plurals, spelling variants or unkind words (docs/systems/accounts.md).
 export const WORDS: readonly string[] = `
   abbey able acorn acre adobe agate agave airy alcove alder alley almond aloe alpine
@@ -78,3 +78,20 @@ export const WORDS: readonly string[] = `
 `
   .trim()
   .split(/\s+/);
+
+const WORD_SET: ReadonlySet<string> = new Set(WORDS);
+
+export const FRIEND_CODE_WORDS = 3;
+/** A friend code as stored and shown: three garden words and two digits (`plum-wren-moss-73`). */
+export const FRIEND_CODE = /^[a-z]{3,7}-[a-z]{3,7}-[a-z]{3,7}-[0-9]{2}$/;
+
+/** A typed friend code read loosely (case, width, spaces or dashes), or null when it cannot be one. */
+export function canonicalFriendCode(raw: string): string | null {
+  if (raw.length > 100) return null;
+  const parts = raw.normalize('NFKC').toLowerCase().match(/[a-z]+|[0-9]+/g) ?? [];
+  if (parts.length !== FRIEND_CODE_WORDS + 1) return null;
+  const words = parts.slice(0, FRIEND_CODE_WORDS);
+  const digits = parts[FRIEND_CODE_WORDS] as string;
+  if (!words.every((w) => WORD_SET.has(w)) || !/^[0-9]{2}$/.test(digits)) return null;
+  return [...words, digits].join('-');
+}
