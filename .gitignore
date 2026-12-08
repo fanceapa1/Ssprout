@@ -1,8 +1,11 @@
 node_modules/
 dist/
+dist-accounts/
 artifacts/
 test-results/
+test-results-accounts/
 playwright-report/
+playwright-report-accounts/
 blob-report/
 playwright/.cache/
 coverage/

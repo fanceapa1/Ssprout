@@ -20,6 +20,7 @@ Helpers:
 - `tests/e2e/ui-helpers.ts` — `openUi` (garden with `?dev&fixtures&uitime=0.02`, reset, seeded),
   `plantSession` (the full start flow through the UI, from the dock's Start studying, or with `another: true` from the Study section's "Plant another"),
   `setMinutes`, `reloadUi`, `calmUiMotion`.
+- `tests/e2e/accounts-helpers.ts` — `test` for the account specs (below): `device()`, `newUser()`, `ok()`, `summarise()`.
 - Controls that exist twice since the app shell (ADR 0130) are scoped: `.panel` (the dock's session
   controls), `.pill` (the timer pill on the garden), `.menu` (corner tools), `.tool-list` (dock
   tools). Scrolling is read in-page, frame by frame (`ui-shell.spec` › `wheelAndSample`), and
@@ -204,12 +205,80 @@ The `E2E_CLOCK` runs, a loaded run and runs that began after 23:00 found four mo
 `.github/workflows/ci.yml` (push to main, pull requests, or by hand on any branch:
 `gh workflow run ci.yml --ref <branch>`) runs two jobs side by side: `check` (typecheck → unit →
 build → server build) and `e2e`, three shards on their own runners (`--shard=i/3`; install Chromium → e2e,
-`CI=true`: retries 1, 2 workers). One runner needed about 25 min for the whole suite, past the
+`CI=true`: retries 1, 2 workers); shard 3 then runs the account specs (`npm run e2e:accounts`, Account specs above). One runner needed about 25 min for the whole suite, past the
 20 min job timeout (devlog 59). Each shard uploads its HTML report (`playwright-report-<i>`) on
 every run that was not cancelled, and `test-results/` (`playwright-traces-<i>`) on failure.
 `.github/workflows/pages.yml` deploys to GitHub Pages **only after CI succeeded** for a push to
 `main` (`workflow_run`), building exactly that commit. It can also be run by hand
 (`workflow_dispatch`, deploys the current `main`).
+
+## Account specs
+
+The account layer (phase 16) needs a real API and a build of the site that knows its address
+(`VITE_API_URL`), so its specs run as their own Playwright project with their own servers. The
+default run never builds or starts either.
+
+```sh
+npm run e2e:accounts                                   # build the API and the accounts site, serve both, run the account specs
+E2E_WORKERS=1 E2E_PORT=4393 E2E_ACCOUNTS_PORT=4394 E2E_API_PORT=8795 npm run e2e:accounts -- --trace off   # own ports, one worker
+npm run e2e:accounts -- -g "stale push"                # one test
+```
+
+- **Two projects.** `playwright.config.ts` builds the project list from `E2E_ACCOUNTS`:
+  unset, the `chromium` project runs every spec except `accounts-*.spec.ts`; `=1` (what
+  `npm run e2e:accounts` sets), the `accounts` project runs only `accounts-*.spec.ts`. Name a spec
+  `accounts-<topic>.spec.ts` and it belongs to the second run and to no other.
+- **Two servers** (only in the accounts run), each ready when its URL answers, never after a sleep:
+  the API (`npm run server:build`, then `node server/dist/server.mjs`; `NODE_ENV=production`,
+  `DATABASE_URL=pglite:memory`, `HOST=127.0.0.1`, `PORT=$E2E_API_PORT`, `ALLOWED_ORIGINS` = the
+  site's origin, `TRUST_PROXY=1`; ready at `/v1/health`) and the site (`vite build --outDir
+  dist-accounts` with `VITE_API_URL=http://127.0.0.1:$E2E_API_PORT`, then `vite preview` on
+  `$E2E_ACCOUNTS_PORT`). The API is the production bundle with the production CORS list, on
+  in-memory PGlite. `dist-accounts/` is the only build output left behind (gitignored), next to
+  `test-results-accounts/` and `playwright-report-accounts/` (gitignored, so the two runs never
+  overwrite each other's reports). Defaults: `E2E_PORT` 4173, `E2E_ACCOUNTS_PORT` 4174,
+  `E2E_API_PORT` 8788.
+- **`E2E_REUSE=1`** reuses the site server only (rebuild after a `src/` change, as for the default
+  site). The API always starts fresh: its state lives in memory and a stale one would hold the
+  names of the previous run. A port still taken by an earlier API stops the run with Playwright's
+  "already used" message.
+- **State is not reset; it is never shared.** The server offers no reset and none was added.
+  Instead every test makes its own users: `newUser()` gives a sign-in name and a password valid
+  under the server's rules, derived from the test's id and retry number (never the clock or
+  random), so tests can run in any order, in parallel and on a retry against one server. The
+  same id seeds the device's garden rng (distinct session ids per device) and its client address.
+- **Rate limits are per address, so every device gets its own.** All browsers reach the API from
+  127.0.0.1, which would share one budget (60 accounts an hour, 30 sign-ins per 15 minutes) across
+  the whole run. The API trusts one proxy hop, and a device's context adds `X-Forwarded-For: 10.x.y.z`
+  (from the test id and the device label) to its API requests with `context.route`, after the
+  browser's CORS check (an `extraHTTPHeaders` header would fail the preflight, which does not
+  allow it). A spec that wants to see a limit trips it on one device and shows another is free.
+- **Devices.** `device({ label?, manual? })` opens a fresh browser context (its own storage) on the accounts
+  site with `?dev&fixtures&accounts` and calmed UI motion, waits for `sprout.account`, and closes
+  it after the test. It fails the test on a page error or a console error other than the browser's
+  own "Failed to load resource" line for a 4xx (the API answering as designed). Two devices are two
+  `device()` calls; two users are two `newUser()` calls. The sync engine runs in every device
+  (it pushes by itself at sign-in, five seconds after a change and so on), which would race a
+  test's own `push`: `manual: true` holds the engine's Web Lock from a second page of the context,
+  so its engine never becomes leader and only the test's calls reach the server. Engine specs leave
+  it on and wait with `sync()` (the hook's own result, `{ state: 'idle', … }`) instead of sleeping. `E2E_CLOCK` is not applied (these specs
+  read no time of day).
+- **Calls** are the `sprout.account` hook as awaited methods of `Device`: `create`, `claim(user)`,
+  `signIn(user)`, `signOut`, `me`, `pull`, `push(ifMatch?)`, `sync`, `syncStatus`, each resolving to the hook's result
+  (`ok | error | outdated | unreachable`); `ok(result)` returns the value or fails with the result
+  printed. `study(minutes)` plants and finishes a session on the dev clock (no waiting) and returns
+  its log id. `garden()` and `summarise(state)` give `{ logIds, plantIds, focusedMinutes,
+  completed }` for assertions. `adopt(doc)` and `pullAndAdopt()` put a pulled garden into the
+  device (`sprout.importState`): a stand-in for the sync engine until it exists, to be replaced by
+  waiting on its settled signal. `token()` reads the device token from storage, to prove what the
+  server does with it after a sign-out; it is never logged.
+- **The default build has no account code** (`default-build-no-accounts.spec.ts`, a default-run
+  spec: `?accounts` is ignored and `sprout.account` is undefined). The accounts build is also
+  checked the other way: without `?accounts` it loads no account chunk.
+- **CI.** The accounts run is a step of e2e shard 3 (`.github/workflows/ci.yml`), not a fourth
+  job: it reuses the shard's checkout, install and Chromium, and shard 3 was the shortest
+  (devlog 251 has the numbers). Its report and traces upload with the shard's. The Pages deploy
+  still waits for the whole CI workflow.
 
 ## v2 acceptance (ADR 0005 and later owner requests)
 
@@ -940,6 +1009,18 @@ Legend: unit tests as `folder/file › test`, under `src/` (`.test.ts` omitted).
 | AC6.6 | Tabs: only the Web Lock holder talks to the server and the lock passes on when it closes; the other tab adopts saves through the `storage` event with the merge, keeping its newer unsaved work and its device-local fields, with no back and forth; a reset in another tab is followed with a backup | account/sync (several tabs) | — (U8) | ◐ a field changed in two tabs at once can stay apart in the tab that does not sync (ADR 0409) |
 | AC6.7 | End to end, 120 seeded scenarios of two or three devices (sometimes a second tab) with random actions, syncs, races, lost connections, crashes and timers: every device converges on the server's garden, nothing seen anywhere is lost, minutes never shrink, stats equal the log | account/sync.property | — | ✔ |
 | AC6.8 | The base in IndexedDB `studysprout-sync` (one record per account, a second page sees it), the memory fallback, a record from an older app migrated, an unreadable one dropped; `sprout.account.sync()` and `syncStatus()` | account/sync-meta; account/debug | — (U8: a real IndexedDB) | ✔ |
+
+### Account harness (phase 16, U8, `tests/e2e/accounts-harness.spec.ts`, § Account specs)
+| ID | Behaviour | Unit | E2E | Status |
+|---|---|---|---|---|
+| AH1.1 | The accounts build loads its layer only under `?accounts` (the chunk and `sprout.account`), signed out at first, pointing at the test API | — | accounts-harness | ✔ |
+| AH1.2 | **The default build has no account code**: `?accounts` is ignored, `sprout.account` is undefined, no account record is stored | — | default-build-no-accounts | ✔ |
+| AH2.1 | Two devices (two contexts): A creates a silent account, studies, claims, pushes (revision 1); B signs in by name and password, pulls the same log, plants and minutes and adopts them; B studies and pushes (revision 2); A pulls and sees both sessions | — | accounts-harness | ✔ |
+| AH2.2 | A stale push is refused `412` with the current garden; the server still holds the other device's session and not the refused one, and the refused device keeps its own locally | — | accounts-harness | ✔ |
+| AH2.3 | The sync engine, run with `sprout.account.sync()` on a claimed device, leaves `idle` and `unsynced: false` and the garden on the server (another device reads its log); a device held `manual` never becomes the engine's leader | — | accounts-harness | ✔ |
+| AH3.1 | A second user cannot read the first's garden (`no_garden` of its own, its own garden only, the first's name with its password is `bad_credentials`); no token is `401` | — | accounts-harness | ✔ |
+| AH3.2 | Signing out on one device: its token is gone locally and `unknown_device` on the server, its calls fail, the other device carries on | — | accounts-harness | ✔ |
+| AH4.1 | Each device has its own rate-limit budget (31 wrong sign-ins from one is `too_many_requests`, another device is still free): the per-device address works | — | accounts-harness | ✔ |
 
 ### Beyond the SPEC (covered, listed for completeness)
 Rendering contracts (render/renderer), paint engine (paint/*), species growth continuity
