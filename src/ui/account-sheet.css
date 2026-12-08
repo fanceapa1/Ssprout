@@ -87,7 +87,8 @@
 }
 .task-input.acct-input {
   width: min(420px, 100%);
-  min-height: 44px;
+  min-height: 40px;
+  padding-top: 2px;
   font-size: 23px;
 }
 .task-input.acct-input[aria-invalid='true'] {
@@ -165,7 +166,8 @@ dialog .acct-back::after {
   gap: 8px 26px;
   margin: 6px 0 16px;
   padding: 20px 28px 22px;
-  max-width: 560px;
+  width: fit-content;
+  max-width: 100%;
   box-sizing: border-box;
   font-family: var(--ui-display);
   font-size: 26px;

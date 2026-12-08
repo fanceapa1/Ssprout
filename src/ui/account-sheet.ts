@@ -72,7 +72,7 @@ interface FieldParts {
   label: HTMLElement;
 }
 
-function field(o: { label: string; name: string; type?: 'text' | 'password'; autocomplete: string; hint?: string }): FieldParts {
+function field(o: { label: string; name: string; type?: 'text' | 'password'; autocomplete: string; hint?: string; placeholder?: string }): FieldParts {
   const id = `acct-${o.name}-${++uid}`;
   const hint = o.hint ? h('p.acct-hint', { id: `${id}-hint` }, o.hint) : null;
   const input = h('input.task-input.acct-input', {
@@ -82,6 +82,7 @@ function field(o: { label: string; name: string; type?: 'text' | 'password'; aut
     autocomplete: o.autocomplete,
     autocapitalize: 'none',
     spellcheck: 'false',
+    placeholder: o.placeholder,
     'aria-describedby': hint ? hint.id : undefined,
   });
   const label = h('label.acct-label', { for: id }, o.label);
@@ -179,10 +180,10 @@ export function createAccountSheet(host: GardenDataHost, entry: DataEntryHost, d
   const holding = h('p.acct-note.acct-holding', { hidden: true }, 'Nothing is replaced: it stays here as it is, and is not kept in step for now.');
   const signedInAs = h('p.acct-who', { hidden: true });
   const notice = h('p.acct-notice', { hidden: true });
-  const status = h('section.acct-status', { 'data-part': 'status' }, h('div.acct-status-line', {}, statusText, reloadBtn), holding, signedInAs, notice, live);
+  const status = h('section.acct-section.acct-status', { 'data-part': 'status' }, h('div.acct-status-line', {}, statusText, reloadBtn), holding, signedInAs, notice, live);
 
   // ── home: name your garden ─────────────────────────────────────────────────────────────────
-  const claimName = field({ label: NAME_LABEL, name: 'username', autocomplete: 'username', hint: NAME_HINT });
+  const claimName = field({ label: NAME_LABEL, name: 'username', autocomplete: 'username', hint: NAME_HINT, placeholder: 'fern.and.ink' });
   const claimPassword = field({ label: PASSWORD_LABEL, name: 'password', type: 'password', autocomplete: 'new-password', hint: PASSWORD_HINT });
   const claim: FormParts = form(
     'claim',
@@ -201,20 +202,21 @@ export function createAccountSheet(host: GardenDataHost, entry: DataEntryHost, d
 
   // ── home: open a garden named elsewhere ──────────────────────────────────────────────────────
   const openLead = h('p.acct-lead');
-  const openBtn = h('button.quiet.ink', { type: 'button', onclick: () => go('signIn', openBtn) }, 'Open my garden here');
+  const openBtn = h('button.quiet.ink', { type: 'button', onclick: () => go('signIn', openBtn) }, 'Sign in');
   const openSection = h('section.acct-section', { 'data-part': 'open' }, h('h3.acct-heading', {}, 'Open my garden here'), openLead, h('div.acct-actions', {}, openBtn));
 
   // ── home: signed-in devices ─────────────────────────────────────────────────────────────────
   const deviceList = h('ul.acct-devices', { role: 'list' });
   const devicesError = h('p.acct-error', { role: 'alert' });
-  const othersBtn = h('button.quiet', { type: 'button', hidden: true, onclick: () => void signOutOthers() }, 'Sign out the others');
+  const othersBtn = h('button.quiet', { type: 'button', onclick: () => void signOutOthers() }, 'Sign out the others');
+  const othersRow = h('div.acct-actions', { hidden: true }, othersBtn);
   const devicesSection = h(
     'section.acct-section',
     { 'data-part': 'devices' },
     h('h3.acct-heading', {}, 'Signed-in devices'),
     deviceList,
     devicesError,
-    h('div.acct-actions', {}, othersBtn),
+    othersRow,
   );
 
   // ── home: password and key ──────────────────────────────────────────────────────────────────
@@ -224,7 +226,7 @@ export function createAccountSheet(host: GardenDataHost, entry: DataEntryHost, d
     'section.acct-section',
     { 'data-part': 'secrets' },
     h('h3.acct-heading', {}, 'Password and garden key'),
-    h('p.acct-lead', {}, 'Forgot your password on another device? Change it here. A new key replaces the old one.'),
+    h('p.acct-lead', {}, 'Change your password here, or make a new garden key to replace the old one.'),
     h('div.acct-actions', {}, passwordBtn, newKeyBtn),
   );
 
@@ -467,7 +469,7 @@ export function createAccountSheet(host: GardenDataHost, entry: DataEntryHost, d
     claimSection.hidden = who.claimed || removed;
     openSection.hidden = who.claimed;
     setText(openLead, removed ? 'Sign in again with your garden’s name and password.' : 'Named your garden on another device? Open it here with its name and password.');
-    setText(openBtn, removed ? 'Sign in again' : 'Open my garden here');
+    setText(openBtn, removed ? 'Sign in again' : 'Sign in');
     devicesSection.hidden = !who.claimed;
     secretsSection.hidden = !who.claimed;
     leaveSection.hidden = !who.signedIn || !who.claimed;
@@ -495,7 +497,7 @@ export function createAccountSheet(host: GardenDataHost, entry: DataEntryHost, d
         return h('li.acct-device', { 'data-current': d.current ? 'true' : 'false' }, h('span.acct-device-name', {}, d.name), h('span.acct-device-meta', {}, meta), out);
       }),
     );
-    othersBtn.hidden = list.filter((d) => !d.current).length < 2;
+    othersRow.hidden = list.filter((d) => !d.current).length < 2;
   }
 
   async function loadDevices(): Promise<void> {

@@ -184,7 +184,7 @@ describe('the account sheet', () => {
   it('signs in on an empty device by taking the account’s garden, and drops the device’s unnamed copy', async () => {
     const t = setup({ signedIn: 'unnamed' });
     t.open();
-    t.button('Open my garden here').click();
+    t.button('Sign in').click();
     expect(t.sheet.view()).toBe('signIn');
     expect(t.q('form[data-form="signIn"] input[name="password"]').getAttribute('autocomplete')).toBe('current-password');
     await t.submit('signIn', { username: 'mika', password: 'lantern pond willow' });
@@ -199,7 +199,7 @@ describe('the account sheet', () => {
     const g = createDefaultState(T0);
     const t = setup({ garden: { ...g, plants: [{ id: 'p' } as GardenState['plants'][number]], stats: { ...g.stats, totalMinutes: 50 } } });
     t.open();
-    t.button('Open my garden here').click();
+    t.button('Sign in').click();
     await t.submit('signIn', { username: 'mika', password: 'lantern pond willow' });
     expect(t.sync.link).not.toHaveBeenCalled();
     expect(t.sync.sync).toHaveBeenCalled();
@@ -213,7 +213,7 @@ describe('the account sheet', () => {
     const t = setup();
     t.api.signIn.mockResolvedValueOnce(err('bad_credentials', 401));
     t.open();
-    t.button('Open my garden here').click();
+    t.button('Sign in').click();
     await t.submit('signIn', { username: 'mika', password: 'nope nope nope' });
     expect(t.q('form[data-form="signIn"] .acct-error').textContent).toBe("That name and password don't open a garden.");
     t.button('Use my garden key instead').click();
@@ -224,7 +224,7 @@ describe('the account sheet', () => {
   it('recovers with the garden key and shows the new key once', async () => {
     const t = setup();
     t.open();
-    t.button('Open my garden here').click();
+    t.button('Sign in').click();
     t.button('Use your garden key').click();
     expect(t.sheet.view()).toBe('recover');
     await t.submit('recover', { username: 'mika', 'garden-key': KEY, 'new-password': 'lantern pond willow two' });
