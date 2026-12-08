@@ -1,4 +1,7 @@
+import type { MergeWorld } from './merge';
+import type { PlacementSlot, PlacementSpecies } from './placement';
 import type { PlanBlock, StudyPlan } from './plans';
+import type { SceneryId } from './sceneries';
 import type { ActiveSession, PlantInstance, PressedFlower } from './state';
 
 /** Test fixtures for core state (imported by tests only). */
@@ -78,3 +81,32 @@ export function makePressed(over: Partial<PressedFlower> = {}): PressedFlower {
   const f = { speciesId: 'clover', sceneryId: 'japanese-garden' as const, seed: 3, plantedAt: T0, removedAt: T0 + 5, taskName: 'Pressed task', ...over };
   return { id: `pressed-${f.speciesId}-${f.sceneryId}-${f.seed}-${f.plantedAt}-${f.removedAt}`, ...f };
 }
+
+/**
+ * A small world for merge tests (ADR 0403): the Japanese garden has three meadow spots and the
+ * lotus's two pool spots, the coast two rock spots. Few spots, so devices clash often.
+ */
+export const MERGE_SLOTS: Record<'japanese-garden' | 'coast', PlacementSlot[]> = {
+  'japanese-garden': [
+    { id: 'm1', habitat: 'meadow', maxSize: 'large' },
+    { id: 'm2', habitat: 'meadow', maxSize: 'large' },
+    { id: 'm3', habitat: 'meadow', maxSize: 'large' },
+    { id: 'p1', habitat: 'water', maxSize: 'medium' },
+    { id: 'p2', habitat: 'water', maxSize: 'medium' },
+  ],
+  coast: [
+    { id: 'r1', habitat: 'rock', maxSize: 'medium' },
+    { id: 'r2', habitat: 'rock', maxSize: 'medium' },
+  ],
+};
+const MERGE_SPECIES: Record<string, PlacementSpecies & { tier: 1 }> = {
+  violet: { habitats: ['meadow', 'rock'], sizeClass: 'small', tier: 1 },
+  fern: { habitats: ['meadow'], sizeClass: 'medium', tier: 1 },
+  lotus: { habitats: ['water'], sizeClass: 'medium', tier: 1 },
+};
+const slotsIn = (sc: SceneryId): PlacementSlot[] => (sc === 'japanese-garden' || sc === 'coast' ? MERGE_SLOTS[sc] : []);
+export const mergeWorld: MergeWorld = {
+  getSpecies: (id) => MERGE_SPECIES[id],
+  getSlot: (sc, id) => slotsIn(sc).find((s) => s.id === id),
+  slotsOf: slotsIn,
+};
