@@ -111,3 +111,112 @@ app.get('/v1/garden', async (req) => {
 accounts whose `last_seen_at` is more than 13 calendar months before `now` (Postgres interval
 arithmetic), in batches, and returns the count. Nothing schedules it yet: the deploy task (U20)
 runs it nightly, or a later task adds a timer to `main.ts`.
+
+# Client (`src/account/`, phase 16, U6)
+
+The browser half: the foundation the sync engine (U7) and the sheet (U9) build on. Decisions: ADR
+0408 (flags) and ADR 0407 (the CSP). **It does nothing by itself**: no account is created, no
+request is sent and nothing is synced unless a test or `sprout.account` asks.
+
+## Invisible until released
+
+| Switch | What | Where |
+|---|---|---|
+| Build | `VITE_API_URL` non-empty: the layer is built (its own chunk) and the CSP `<meta>` is added. Without it the dynamic import is dropped and the site is the same as before | `flags.ts › accountsBuilt`, `vite.config.ts` |
+| Run | `?accounts` (until released). `ACCOUNTS_RELEASED = true` is the release | `flags.ts › accountsOn(location)` |
+| Dev | `?dev&api=<url>` overrides the API origin (not under the CSP of a build for another origin) | `flags.ts › apiBase(location)` |
+
+`main.ts` has one import (`flags.ts`) and one line: `if (accountsOn(location)) void
+import('./account').then((m) => m.start({ store, clock, dev }))`. `start` returns `{ api,
+accounts }` for the sync engine.
+
+## Files
+
+| File | Role |
+|---|---|
+| `flags.ts` | the switches above |
+| `wire.ts` | `API_ERROR_CODES`, the request and answer types, hand-written readers (`null` for anything not the documented shape) |
+| `api.ts` | `createApi({ base, token, fetch?, timeoutMs? })`: one method per route that exists today |
+| `account-store.ts` | the record under `studysprout:account`, its reader, change notification |
+| `debug.ts` | `sprout.account` (`?dev` only) |
+| `csp.ts` | `buildCsp(apiUrl)` for `vite.config.ts`; not in the bundle |
+| `index.ts` | `start()`: the chunk's entry |
+| `testing.ts` | tests only: routes the client's `fetch` into a server `app.inject()` |
+
+## The API client
+
+Every call resolves (never throws, never retries: the sync engine owns backoff) to one of:
+
+| `kind` | Meaning | Detail |
+|---|---|---|
+| `ok` | the documented answer | `status`, `value` (`undefined` for 204) |
+| `error` | the server refused | `code` (see `API_ERROR_CODES`, or `unknown` for a code this client has never heard of), `status`, `message`; `precondition_failed` has `current` (`{ revision, schemaVersion, doc }`, all null when the account has no garden); `invalid` has `path`; `too_many_requests` has `retryAfterSeconds` |
+| `outdated` | `409 client_outdated` (`side: 'client'`: the stored garden is newer than this app, stop syncing, ask the service worker for an update) or `409 server_outdated` (`side: 'server'`: back off and retry later) | |
+| `unreachable` | `reason`: `network` (offline, DNS, refused), `timeout` (8 s by default, covers the body), `server` (any 5xx), `bad-answer` (a 2xx that is not the documented shape, such as a captive portal) | |
+
+- **Branch on `code`, never on `status` alone**: four different errors are `401` (`unauthorized`,
+  `unknown_device`, `bad_credentials`, `current_password_required`). An unknown name, an impossible
+  name and a wrong password are one result (`bad_credentials`, one message).
+- **A signed-out call is not sent.** With no token, an authenticated method answers
+  `{ kind: 'error', code: 'unauthorized', status: 0 }` at once.
+- **`unknown_device`** means the server no longer knows this token (signed out elsewhere, deleted,
+  idle-deleted): the sync engine clears the record and shows the signed-out state. The client does
+  not clear it by itself.
+- **Garden:** `getGarden(known?)` answers `{ changed: true, revision, schemaVersion, doc }` or, for
+  a matching `known` revision (`If-None-Match`), `{ changed: false, revision }`. `doc` is `unknown`:
+  the sync engine migrates it with the core before merging. `putGarden(ifMatch, doc,
+  schemaVersion = STATE_VERSION)` takes the held revision or `'*'` (the first write), sends gzip when
+  `CompressionStream` exists, and answers `{ revision, schemaVersion, clientOutdated }`:
+  `clientOutdated` is true when the answer's `schemaVersion` is higher than the one sent (the
+  server migrated the document up; this app must update before it writes again).
+- **Requests** carry `Authorization: Bearer <token>` only on authenticated routes, `credentials:
+  'omit'`, `cache: 'no-store'` and `referrerPolicy: 'no-referrer'`. The token is not in any result
+  or message, and the client never logs.
+- **Methods:** `createAccount`, `claim`, `me`, `changePassword`, `newGardenKey`, `deleteAccount`,
+  `exportAccount`, `signIn` (password or garden key), `recover`, `signOut`, `devices`,
+  `removeDevice`, `removeOtherDevices`, `getGarden`, `putGarden`. Pairing and friends come with
+  their routes.
+
+## Keeping the client and the server from drifting
+
+The server's routes return inline objects and export no wire types, and `server/` must not import
+from `src/account`, so the client writes the types once (`wire.ts`) and **checks them against the
+running server in `wire.test.ts`**: (1) every `error` code the server's sources can send is in
+`API_ERROR_CODES` and no listed code is unused; (2) for each answer, the real server is called
+and the keys of its answer equal the keys the client's reader requires, and the reader accepts it.
+A server change that adds, renames or drops a field or code fails that test. The garden document
+is the core's own `GardenState` and `STATE_VERSION`, shared by both sides. (A type-level check
+needs the server to export its answer types; until it does the runtime check is the guard.)
+
+## The account store
+
+`createAccountStore(storage, { clock, onRecovered?, onError? })` (`storage` is `localStorage` or
+null, which keeps the record in memory for the page).
+
+- **Key `studysprout:account`**, value `{ version: 1, accountId, deviceId, token, claimed,
+  username? }`. Nothing else: no garden, no document, no revision (U7 keeps the sync base in
+  IndexedDB). The garden's key `studysprout:v1` is never read or written here, and the account
+  record is not in the garden export.
+- **Reader:** `readAccountRecord(raw)` never throws. Absent is signed out; the first, unversioned
+  shape is accepted; bad JSON, a missing or oversize field or a newer `version` is unreadable.
+  An unreadable value is copied to `studysprout:account:corrupt:<now>` (from the `Clock`), the key
+  is cleared and the device is signed out; if the copy cannot be written the original stays.
+- **API:** `status()` (`{ signedIn, accountId, deviceId, claimed, username }`, no token), `token()`
+  (for the API client), `set`, `update`, `clear`, `reload()` (read again after another tab wrote:
+  `start()` calls it on the `storage` event), `subscribe(fn)` (called with the status on a change).
+- **The token** is never logged, never in an error, never on `window`; `sprout.account.status()`
+  has `hasToken`.
+
+## `sprout.account` (`?dev&accounts`)
+
+`status()`, `create(deviceName?)` (an unnamed account), `claim(name, password)` (answers the garden
+key, shown once), `signIn(name, password | { gardenKey }, deviceName?)`, `signOut()` (clears the
+record unless the server was unreachable), `me()`, `pullGarden()` (remembers the revision),
+`pushGarden(ifMatch?)` (writes `sprout.state()` over the remembered revision, `'*'` before any).
+Results are the client's, with tokens removed. Thin on purpose: no merging, no retry.
+
+## CSP
+
+See ADR 0407. A build with `VITE_API_URL` gets a `<meta http-equiv="Content-Security-Policy">` in
+`index.html` and `studio.html` (same origin, same storage): `connect-src` allows `'self'` and exactly
+the API origin. The default build has none.
