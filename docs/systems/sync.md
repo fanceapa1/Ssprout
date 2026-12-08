@@ -3,7 +3,31 @@
 One garden on several devices (phase 16, `docs/research/user-gardens.md` §5.3). The server keeps
 the whole garden document with a revision and only does compare-and-swap; each device keeps the
 last document it agreed with the server on (its *base*) and merges in the client (ADR 0401).
-This page covers the merge (`src/core/merge.ts`, U3). The sync engine (U7) adds its own section.
+This page covers the merge (`src/core/merge.ts`, U3) and the server half of sync (U5). The sync
+engine (U7) adds its own section.
+
+## The server half: `GET` and `PUT /v1/garden`
+
+Details and every status are in `docs/systems/server.md` (The garden routes); ADR 0410 has the
+version rules. What the client engine can rely on:
+
+1. **Pull:** `GET /v1/garden` with `If-None-Match: "<revision>"`. `304`: nothing changed. `200`:
+   `{ revision, schemaVersion, doc }`. `404 no_garden`: nothing saved yet, push with `If-Match: *`.
+2. **Push:** `PUT /v1/garden` with `If-Match: "<revision>"` and `{ schemaVersion, doc }`, where
+   `schemaVersion` is the client's `STATE_VERSION` and equals `doc.version`. `200 { revision,
+   schemaVersion }`: that revision is now the base's. Gzip the body (`Content-Encoding: gzip`).
+3. **Lost the race:** `412` answers with the current `{ revision, schemaVersion, doc }`: merge and
+   push again (at most 3 times).
+4. **Versions:** `409 client_outdated` means the stored document is newer than this app: stop
+   syncing, keep working locally, ask for an update. `409 server_outdated` means the server is
+   older than this app (it should not happen; release the server first): back off and retry later.
+   A `schemaVersion` below the server's is accepted and stored migrated: the answer's
+   `schemaVersion` is the server's, so the client treats itself as outdated from then on.
+5. **Other answers:** `422 invalid` with `path` is a bug in the client's document, not a conflict;
+   `413` over 4 MiB raw; `428` a missing `If-Match`; `401 unknown_device` signed out; `429`
+   `Retry-After`.
+6. **Size:** a heavy garden (2,000 log entries, 1,000 pressed flowers) is 887 KiB raw and 69 KiB
+   gzipped (devlog 247), against the plan's 512 KB gzipped stop line.
 
 ## The merge
 
