@@ -43,7 +43,7 @@ const section: StudioSection = {
     region('shoreline', 'the waterline close up: the water thinning over the sand, lacy foam, wet sand, splash rocks', { x: 300, y: 690, w: 300, h: 150 }, IN_PLACE),
     region('seat', 'a splash rock seated in the shallows: its broken reflection, the dark wet foot with weed, the foam ring and lap mark', { x: 530, y: 625, w: 130, h: 72 }, IN_PLACE),
     region('beach', 'the beach and pools: shingle graded wet to dry, the wrack line and shells, still pools in the shelf', { x: 120, y: 730, w: 520, h: 210 }, IN_PLACE),
-    region('pool', 'a rock pool close up: clear water, a darker middle, the bottom, the far rim mirrored', { x: 330, y: 870, w: 140, h: 64 }, IN_PLACE),
+    region('pool', 'a rock pool close up: clear water, a darker middle, the bottom, the far rim mirrored', { x: 330, y: 806, w: 150, h: 60 }, IN_PLACE),
     region('caique', 'the moored caique close up: hull bands, mast and furled sail, mooring line and buoy, its reflection', { x: 330, y: 440, w: 150, h: 90 }, IN_PLACE),
     region('scene', 'the painting so far, with the water in it', { x: 0, y: 0, w: WORLD_W, h: WORLD_H }, undefined),
   ],

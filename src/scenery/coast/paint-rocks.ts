@@ -7,7 +7,8 @@ import type { Rng } from '../../core/rng';
 import { blob, createSimplex2D, mix, ribbon, type Painter, type Pigment } from '../../paint';
 import type { Pt } from '../../render/viewport';
 import type { Strokes } from '../../scene/paint-land';
-import { POOLS, SHELF, SHORE_EDGE, WALLS } from './layout';
+import { POOLS, SHELF_TOP, SHORE_EDGE, WALLS } from './layout';
+import { basin, inAnyPool } from './pool-shapes';
 import { inView, paintFlight } from './paint-land';
 import { SAND, SEA } from './paint-water';
 import { FOOT_BOULDER_SHAPES, FOOT_SHELF, FOOT_STONES, SHORE_RUNS } from './lip-shapes';
@@ -575,7 +576,7 @@ export function* paintCliffFoot(p: Painter, rng: Rng): Strokes {
 // The shore's rock
 
 /** The pools' holes in the shelf (their water is the water painter's). */
-const POOL_HOLES: readonly Pt[][] = POOLS.map((q) => ellipse(q.cx, q.cy, q.rx - 1, q.ry - 0.8, 36));
+const POOL_HOLES: readonly Pt[][] = POOLS.map((q) => basin(q, -1, -0.8, 40));
 
 export { SHORE_RUNS };
 
@@ -606,7 +607,7 @@ export function* paintShoreRocks(p: Painter, rng: Rng): Strokes {
 /** Stones at the beach's two ends: under the pine's rock on the left, by the flight's foot on the right. */
 const BEACH_STONES: readonly { x: number; y: number; w: number }[] = [
   { x: 108, y: 786, w: 26 }, { x: 136, y: 800, w: 16 }, { x: 70, y: 812, w: 20 }, { x: 160, y: 776, w: 12 },
-  { x: 610, y: 838, w: 22 }, { x: 640, y: 830, w: 18 }, { x: 588, y: 848, w: 14 }, { x: 658, y: 842, w: 9 },
+  { x: 612, y: 828, w: 22 }, { x: 640, y: 832, w: 18 }, { x: 566, y: 826, w: 14 }, { x: 658, y: 842, w: 9 },
 ];
 
 /** Rock tongues running up into the sand (d < 0) and hollows the sand drifts into (d > 0): centre, half-width, depth. */
@@ -615,7 +616,7 @@ const SHELF_LOBES: readonly { x: number; w: number; d: number }[] = [
   { x: 506, w: 26, d: -9 }, { x: 560, w: 18, d: 4 }, { x: 622, w: 22, d: -7 },
 ];
 export const shelfTopAt = (x: number): number =>
-  lineAt(SHELF.slice(0, 5), x) - 2 + SHELF_LOBES.reduce((s, l) => s + (Math.abs(x - l.x) < l.w ? l.d * Math.cos(((x - l.x) / l.w) * (Math.PI / 2)) ** 2 : 0), 0);
+  lineAt(SHELF_TOP, x) - 2 + SHELF_LOBES.reduce((s, l) => s + (Math.abs(x - l.x) < l.w ? l.d * Math.cos(((x - l.x) / l.w) * (Math.PI / 2)) ** 2 : 0), 0);
 
 /** The rock shelf in front of the beach: pale slabs with cracks and pits, wet round its pools, sand drifted into its hollows. */
 function* paintShelf(p: Painter, rng: Rng): Strokes {
@@ -624,9 +625,9 @@ function* paintShelf(p: Painter, rng: Rng): Strokes {
   // its right end meets the lower wall's foot and the flight's landing, leaving no bare strip
   const shelf = rough([...edge, { x: 675, y: 837 }, { x: 706, y: 835 }, { x: 712, y: 846 }, { x: 706, y: 860 }, { x: 698, y: 884 }, { x: 690, y: 930 }, { x: 678, y: 1030 }, { x: -30, y: 1030 }], rng, 1.6, 4);
   clipTo(p, shelf, POOL_HOLES);
-  fillUnder(p, box(-40, 820, 730, 1040), LIME.under);
+  fillUnder(p, box(-40, 780, 730, 1040), LIME.under);
   yield;
-  yield* p.parts.wetInWet(box(-40, 820, 730, 1040), mix(LIME.cream, LIME.body, 0.5), LIME.grey, { rng, angle: Math.PI / 2 - 0.3, split: 0.45, softness: 0.7, opacity: 0.5, deform: 0.03, spread: 0.03, edge: 0, granulation: 0.7, granules: 0.25, flow: 0.5, flowScale: 60 });
+  yield* p.parts.wetInWet(box(-40, 780, 730, 1040), mix(LIME.cream, LIME.body, 0.5), LIME.grey, { rng, angle: Math.PI / 2 - 0.3, split: 0.45, softness: 0.7, opacity: 0.5, deform: 0.03, spread: 0.03, edge: 0, granulation: 0.7, granules: 0.25, flow: 0.5, flowScale: 60 });
   yield;
   // slab edges: a dark crack with a lit lip above, the slabs' fronts a shade lower
   const cracks: Mark[] = [];
@@ -635,16 +636,16 @@ function* paintShelf(p: Painter, rng: Rng): Strokes {
   // GA1: joints across the beds, so the shelf breaks into slabs, and each slab its own grey
   const joints: Mark[] = [];
   const slabTone: Mark[] = [];
-  const inPool = (x: number, y: number, pad: number) => POOLS.some((q) => ((x - q.cx) / (q.rx + pad)) ** 2 + ((y - q.cy) / (q.ry + pad * 0.6)) ** 2 < 1);
+  const inPool = (x: number, y: number, pad: number) => inAnyPool(x, y, pad, pad * 0.6);
   const noise = createSimplex2D(rng.fork('slabs'));
-  for (let y = 858; y < 1010; y += rng.range(12, 26)) {
+  for (let y = 812; y < 1010; y += rng.range(12, 26)) {
     const tilt = rng.range(-0.04, 0.04);
     const at = (x: number) => Math.max(shelfTopAt(x) + 6, y + tilt * (x - 300) + noise(x / 60, y) * 3);
     for (let x = rng.range(-30, 40); x < 690; ) {
-      const len = rng.range(40, 200);
+      const len = rng.range(30, 120);
       const x1 = Math.min(690, x + len);
       if (rng.chance(0.7)) {
-        cracks.push({ poly: rough(band(x, x1, at, (q) => at(q) + rng.range(0.8, 1.5), 8), rng, 0.6, 3), alpha: rng.range(0.4, 0.7) });
+        cracks.push({ poly: rough(band(x, x1, at, (q) => at(q) + rng.range(0.8, 1.5), 8), rng, 0.6, 3), alpha: rng.range(0.3, 0.5) });
         const h = rng.range(3, 7);
         fronts.push({ poly: rough(band(x + 2, x1 - 2, (q) => at(q) + 1, (q) => at(q) + h, 8), rng, 0.8, 4), alpha: rng.range(0.18, 0.3) });
         lips.push({ poly: band(x + 3, x1 - 3, (q) => at(q) - 2, (q) => at(q) - 0.5, 8), alpha: 0.55 });
@@ -658,10 +659,10 @@ function* paintShelf(p: Painter, rng: Rng): Strokes {
     }
   }
   const pits: Mark[] = [];
-  for (let i = 0; i < 110; i++) {
+  for (let i = 0; i < 170; i++) {
     const x = rng.range(-10, 680);
-    const y = rng.range(852, 1000);
-    if (POOLS.some((q) => ((x - q.cx) / (q.rx + 6)) ** 2 + ((y - q.cy) / (q.ry + 5)) ** 2 < 1)) continue;
+    const y = rng.range(806, 1000);
+    if (y < shelfTopAt(x) + 3 || inAnyPool(x, y, 6, 5)) continue;
     pits.push({ poly: ellipse(x, y, rng.range(0.8, 2.6), rng.range(0.5, 1.4), 8), alpha: rng.range(0.3, 0.6) });
   }
   // the wet rock round each pool, the far inner wall in shade, a lit lip on the near rim
@@ -669,11 +670,15 @@ function* paintShelf(p: Painter, rng: Rng): Strokes {
   const wall: Mark[] = [];
   const nearLip: Mark[] = [];
   for (const q of POOLS) {
-    const outer = rough(ellipse(q.cx + 2, q.cy + 1, q.rx + 9, q.ry + 6, 40), rng, 2.5, 5);
+    const n = 48;
+    const outer = rough(basin(q, 9, 6, n).map((v) => ({ x: v.x + 2, y: v.y + 1 })), rng, 2.5, 5);
     wet.push({ poly: outer, alpha: 0.2 });
-    wet.push({ poly: rough(ellipse(q.cx + 1, q.cy + 0.5, q.rx + 4, q.ry + 2.6, 40), rng, 1.6, 4), alpha: 0.24 });
-    wall.push({ poly: band(q.cx - q.rx * 0.92, q.cx + q.rx * 0.92, (x) => q.cy - q.ry * Math.sqrt(Math.max(0, 1 - ((x - q.cx) / q.rx) ** 2)) - 1, (x) => q.cy - q.ry * Math.sqrt(Math.max(0, 1 - ((x - q.cx) / q.rx) ** 2)) * 0.55, 4), alpha: 0.45 });
-    nearLip.push({ poly: band(q.cx - q.rx * 0.7, q.cx + q.rx * 0.75, (x) => q.cy + q.ry * Math.sqrt(Math.max(0, 1 - ((x - q.cx) / q.rx) ** 2)) + 1.6, (x) => q.cy + q.ry * Math.sqrt(Math.max(0, 1 - ((x - q.cx) / q.rx) ** 2)) + 3.6, 4), alpha: 0.6 });
+    wet.push({ poly: rough(basin(q, 4, 2.6, n).map((v) => ({ x: v.x + 1, y: v.y + 0.5 })), rng, 1.6, 4), alpha: 0.24 });
+    const edge = basin(q, 1, 1, n);
+    const far = edge.slice(n / 2 + 2, n - 1);
+    wall.push({ poly: [...far, ...far.slice().reverse().map((v) => ({ x: v.x, y: q.cy + (v.y - q.cy) * 0.55 }))], alpha: 0.45 });
+    const near = edge.slice(4, n / 2 - 3);
+    nearLip.push({ poly: [...near.map((v) => ({ x: v.x, y: v.y + 0.6 })), ...near.slice().reverse().map((v) => ({ x: v.x, y: v.y + 2.6 }))], alpha: 0.6 });
   }
   // sand drifted into the shelf's hollows and cracks near the beach, thinning away from it
   const drifts: Mark[] = [];
@@ -681,7 +686,7 @@ function* paintShelf(p: Painter, rng: Rng): Strokes {
     const x = rng.range(-10, 676);
     const deep = SHELF_LOBES.find((l) => l.d > 0 && Math.abs(x - l.x) < l.w);
     const y = shelfTopAt(x) + (deep ? rng.range(0, 6) : rng.range(3, 20));
-    if (POOLS.some((q) => ((x - q.cx) / (q.rx + 14)) ** 2 + ((y - q.cy) / (q.ry + 8)) ** 2 < 1)) continue;
+    if (inAnyPool(x, y, 14, 8)) continue;
     const rx = deep ? rng.range(14, 30) : rng.range(5, 16);
     drifts.push({ poly: rough(ellipse(x, y, rx, rx * rng.range(0.14, 0.24), 16), rng, 1.2, 3), alpha: rng.range(0.4, 0.65) });
   }
@@ -704,8 +709,8 @@ function* paintShelf(p: Painter, rng: Rng): Strokes {
   p.ctx.restore();
   // the rims reach over the water's edge, so the pools sit in the rock
   const rims: Mark[] = POOLS.map((q) => {
-    const o = rough(ellipse(q.cx, q.cy, q.rx + 1.5, q.ry + 1.2, 40), rng, 1.1, 3);
-    const i = rough(ellipse(q.cx, q.cy, q.rx - 2.2, q.ry - 1.6, 40), rng, 0.7, 3);
+    const o = rough(basin(q, 1.5, 1.2, 48), rng, 1.1, 3);
+    const i = rough(basin(q, -2.2, -1.6, 48), rng, 0.7, 3);
     return { poly: [...o, o[0]!, i[0]!, ...i.reverse()], alpha: 0.4 };
   });
   yield* wetBatch(p, rims, LIME.wet, { edge: 0.3, sharpness: 0.7, granulation: 0.4 });
@@ -720,6 +725,16 @@ function* paintShelf(p: Painter, rng: Rng): Strokes {
     const r = rng.range(0.8, 2.6) * (rng.chance(0.15) ? 1.6 : 1);
     pebbles.push({ poly: ellipse(x, y, r, r * rng.range(0.55, 0.75), 8), alpha: rng.range(0.4, 0.75) });
     shades.push({ poly: ellipse(x + r * 0.35, y + r * 0.35, r * 0.85, r * 0.4, 8), alpha: 0.4 });
+  }
+  // GO8: stones the sea left round each pool, on the wet rock
+  for (const q of POOLS) {
+    for (let k = 0; k < 12; k++) {
+      const { x, y } = basin(q, rng.range(6, 18), rng.range(4, 9), 48)[rng.int(0, 47)]!;
+      if (y < shelfTopAt(x) + 3) continue;
+      const r = rng.range(1, 2.8) * (rng.chance(0.2) ? 1.5 : 1);
+      pebbles.push({ poly: ellipse(x, y, r, r * rng.range(0.5, 0.7), 8), alpha: rng.range(0.5, 0.8) });
+      shades.push({ poly: ellipse(x + r * 0.35, y + r * 0.4, r * 0.9, r * 0.4, 8), alpha: 0.5 });
+    }
   }
   yield* wetBatch(p, pebbles, mix(SAND.pebble, SAND.pebbleWarm, 0.3), { edge: 0.3, sharpness: 0.7, granulation: 0.4 });
   yield* wetBatch(p, shades, SAND.pebbleDark, { edge: 0.2, sharpness: 0.7 });

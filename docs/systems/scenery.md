@@ -801,7 +801,7 @@ y    0 ┌───────────────────────�
        │   shallows · splash rocks      bastion ╲  middle terrace                     │
   716  │                                  ╲cove  ═══ W2 (772→1620, y 716→694, h 44) ═ │
   760  │ ‾‾ beach waterline (y 742–812) ‾‾ steps ╲  lower terrace                     │
-  850  │   beach · rock shelf · pools (y 866–874)   ═ W3 (690→1620, y 855→834, h 48) ═ │
+  850  │   beach · rock shelf · pools (y 807–845)   ═ W3 (690→1620, y 855→834, h 48) ═ │
  1000  │   (paper margin)                 path ▒ foreground: the painting's foot      │
        └──────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -826,12 +826,15 @@ y    0 ┌───────────────────────�
   Lifts as the oasis (ADR 0300): lower 48, middle 92, top 132. The big olive stands on the top
   terrace at (1290, 540), right of the path; the gravel `PATH` climbs from the bottom edge (900,
   1000) up the three walls by stone flights (`STEPS`) to the olive.
-- **The sea edge** sits above the paper margin (the margins lift the bottom 166 units, and up
-  to 320 at the right side and 224 at the left near the bottom, ADR 0387): the beach's waterline runs y 742–812 and its back y
-  822–852, and three pools lie in the rock shelf at y 866–874 (GL1b, ADR 0384: 20–28 higher, so
-  they stay above the stage's bottom dissolve). Splash rocks stand in the shallows.
-- **The foreground** below the lowest wall (y 882–1000) is the painting's foot: ground, the path's
-  start, a jar and phrygana, fading into the paper margin and the stage's bottom dissolve. No slot
+- **The sea edge** sits above the paper margin (the coast's bottom margin is 66 units deep, GO8;
+  the sides lift up to 320 at the right and 224 at the left near the bottom, ADR 0387): the beach's
+  waterline runs y 742–812 and its back (`SHELF_TOP`) y 800–848, and three rock pools lie in the
+  shelf at y 807–845 (GO8, ADR 0397: basins 30–40 higher than GL1b's, their water within a
+  fifth of the stage's bottom dissolve even in the owner's 1470 × 694 window, which shows y
+  208–932 and dissolves from y ≈ 823). Splash rocks stand in the shallows.
+- **The foreground** below the lowest wall (y 882–1000) is the painting's foot: the wall's footing
+  (GO8), packed earth, the path's start, a jar and phrygana, letting go into the paper from y ≈ 925
+  (the coast's own 66-unit bottom margin, ADR 0397) and the stage's bottom dissolve. No slot
   stands there (ADR 0384): in a wide window it is under the dissolve or below the window.
 - **Water**: `SEA_WATER` (from the horizon to the promontory's foot, the shoreline and the waterline)
   is the still `pond`, waterline y 400. No streams. The rock pools are `POOL_WATER` (not on the
@@ -937,9 +940,15 @@ face toward the viewer, and the rims are painted as rims. Step `platform` (eleme
   reflection, then broken foam hugging the foot.
 - **The floor's lip**: along every rim a band of bare limestone 6–14 wide where the gravel thins
   out, cracks running in from the edge, the lit arris at the edge.
+- **The ledge** (GO8, ADR 0397, `LEDGE_FACE`): the middle terrace's back edge steps out once
+  between the top headland's foot and the bastion. From its west corner (750, 660) a rim runs east
+  to (812, 668); the face under it (22–32 units, painted as the headlands', its own bedding
+  `LEDGE_FORM`) drops to a foot over a sliver of water (`LEDGE_WATER`), where its shade, reflection
+  and foam stay. The back edge in front of it (`LEDGE_RIM`) hides its east end and keeps only its
+  narrow shade. No laps break on it: `FACE_FEET` are the two headlands'.
 - **Back edges** (`BACK_EDGES`, the runs that run down to the left: the top terrace's from the
-  cliff's foot to its headland, the middle terrace's from the top headland's foot to the bastion,
-  the lower terrace's from the bastion's foot to the steps): the lip and arris, a thin dark line
+  cliff's foot to its headland, the middle terrace's from the top headland's foot to the ledge and
+  from the ledge to the bastion, the lower terrace's from the bastion's foot to the steps): the lip and arris, a thin dark line
   where the rock drops away, and the water beyond in the rock's shade (GO6: darker and wider, 26
   units). No foam: the sea meets that rock out of sight. GO6: a kerb of set blocks stands on the
   rim (`paintKerb`), each block 2–4 edge samples long, 4.5–6.5 deep and 3.6–5.6 high, its top lit
@@ -1201,7 +1210,15 @@ from the upper left (shades and cast shadows fall lower right). Placement is dat
   research doc does not name it).
 - **Back** (`BACK_TUFTS`): five tufts of bleached grass in the sand against the shelf, none where
   the vegetation step paints its own.
-- **Pools** (`POOL_SHAPES`; the places stay `POOLS`): the shelf's smooth ring over each pool's
+- **Pools** (`POOL_SHAPES`; the places stay `POOLS`). GO8 (ADR 0397): each pool is a basin, its bowl
+  and two or three lobes that square its corners, each inside the bowl's box (`Pool.lobes`;
+  `pool-shapes.ts`: `basinReach`, `basin`, `inBasin`); the painted water, the rims, the shelf's holes
+  and its wet rings follow that outline. `POOL_WATER` stays the bowl's ellipse (inside the basin):
+  the octopus and the crab read a pool as an ellipse.
+  The far inner wall is deeper (a third of the bowl's depth); the water is deep blue-green in the
+  middle, pale and warm over the near ledge where the bottom shows, with floor stones (each with its
+  shade), weed tufts and broken streaks of sky; the rock round each pool is wet and dark, a lit lip
+  on the near rim, stones left by the sea round it. The shelf's slabs start at its new top. Before GO8: the shelf's smooth ring over each pool's
   edge is covered with paper and the shelf's own first wash again (its pigments over its box,
   clipped to the covers), out past the shelf's wet rings, so the cover reads as the shelf. On it:
   a low pitted platform, damp patches toward the water, the far inner wall in shade with a wet dark
@@ -1240,7 +1257,10 @@ over the sea. Shapes live in `coast/shapes.ts` (data only, devlog 149).
   height), where W1 and W2 meet their headland's face and W3 the beach steps' rock; the end is built
   of quoins, long and short in turn, its edge catching the light. The face stands in a cool glaze
   (deeper toward the foot) under the lit coping, and its cast shadow is dark where it meets the
-  terrace below before it softens. `WALL_TOPS` are the copings.
+  terrace below before it softens. `WALL_TOPS` are the copings. GO8: the lowest wall stands on a
+  footing (`paintFooting`): a course of large foundation blocks along its foot (each a lit top over
+  a face in light shade, dark where it meets the ground; gaps at the flight), packed earth in front,
+  all out of the bottom margin.
 - **Flights** (end of `walls`; the beach flight is painted by `shore-rocks`, ADR 0370): `FLIGHTS` from `STEPS`, each step a rough slab with a lit tread
   over a shaded riser, a worn lit nose, and the flight's shade cast right; GO1: the flight's west
   cheek, its stepped side lit from the sea with a dark seam on its outer edge.
@@ -1252,7 +1272,9 @@ over the sea. Shapes live in `coast/shapes.ts` (data only, devlog 149).
   lump with a lit top), and a ring of small edging stones lies round every bed (put back pale over
   the soil, each its own limestone, its shade on the lower right). GO6: the edging stones vary in
   size (one in seven larger), about a third are sunk low, and runs of two to four are missing; soil
-  spills over the near rim onto the gravel, and the damp side toward the coping is darker. They hold no plants: the player
+  spills over the near rim onto the gravel, and the damp side toward the coping is darker. GO8: what
+  survives at the overview: the furrows wider and darker along the bed's long axis with a lit ridge
+  above each, the damp near half darker, a weed tuft or two at a rim. They hold no plants: the player
   grows them. Then the two terracotta pithoi (`JARS`), off every slot.
 - Work whose box misses the canvas is skipped (`inView`): a close view paints only what it shows.
   Each wall, bed, flight and jar has its own rng, so skipping one changes nothing else.

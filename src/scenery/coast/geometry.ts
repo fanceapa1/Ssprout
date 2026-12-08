@@ -23,9 +23,9 @@ export const SEA_WATER: Pt[] = [
   ...WATERLINE_EDGE.slice().reverse(),
 ].map((q) => ({ ...q }));
 
-/** The rock pools in the shelf, as closed outlines. */
+/** The rock pools' bowls, as closed outlines: the water the motion and the creatures use (the painted basin squares their corners, GO8). */
 export const POOL_WATER: Pt[][] = POOLS.map((e) =>
-  Array.from({ length: 28 }, (_, i) => ({ x: e.cx + Math.cos((i / 28) * Math.PI * 2) * e.rx, y: e.cy + Math.sin((i / 28) * Math.PI * 2) * e.ry })),
+  Array.from({ length: 28 }, (_, i) => ({ x: e.cx + Math.cos((i / 28) * Math.PI * 2) * (e.rx - 1.5), y: e.cy + Math.sin((i / 28) * Math.PI * 2) * (e.ry - 1) })),
 );
 
 /** The coast's geometry (its scenery: `./index.ts`). No building, lantern or eave. */

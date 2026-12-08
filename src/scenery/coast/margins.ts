@@ -26,10 +26,38 @@ export function marginX(x: number): number {
 
 /** The coast's margin lift (0..1) at a world point; the noise is world-anchored, so every painting agrees. */
 export function coastMarginField(rng: Rng): (x: number, y: number) => number {
-  const field = marginField(createSimplex2D(rng.fork('margin')));
+  const field = footField(createSimplex2D(rng.fork('margin')));
   return (x, y) => {
     const a = field(marginX(x), y);
     return a > 0 ? a * (1 - pineHold(x, y)) : a;
+  };
+}
+
+/** How deep the bottom's lift is here (the shared field's is `MARGIN.bottom`): it starts under the lowest wall's footing (GO8). */
+export const COAST_BOTTOM = 66;
+
+/**
+ * The shared margin field (`marginField`, ADR 0185) with the bottom ramp `COAST_BOTTOM` deep, so
+ * the lowest wall and its footing stay painted and the picture lets go below them. Same noise,
+ * same sides and top; above the bottom ramp's reach it is the shared field.
+ */
+function footField(noise: (x: number, y: number) => number): (x: number, y: number) => number {
+  const shared = marginField(noise);
+  return (x, y) => {
+    if (y < WORLD_H - MARGIN.bottom - 60) return shared(x, y);
+    const yb = Math.max(0, Math.min(1, (y - WORLD_H / 2) / (WORLD_H / 2)));
+    const ws = MARGIN.side * (1 + (MARGIN.sideBottom - 1) * yb);
+    const nd = 26 * noise(x / 120, y / 120) + 9 * noise(x / 34 + 17.3, y / 34 - 4.1);
+    const ramp = (dist: number, width: number) => {
+      const t = (width + 10 - (dist + nd * (width / MARGIN.side) ** 0.5)) / (width + 10);
+      return t <= 0 ? 0 : t >= 1 ? 1 : t;
+    };
+    const m = 2.6;
+    const s = ramp(x, ws) ** m + ramp(WORLD_W - x, ws) ** m + ramp(WORLD_H - y, COAST_BOTTOM) ** m;
+    if (s <= 0) return 0;
+    const c = Math.min(1, s ** (1 / m));
+    const e = c * c * (2 - c);
+    return Math.min(MARGIN.maxLift, 1 - 0.8 ** (9 * e));
   };
 }
 

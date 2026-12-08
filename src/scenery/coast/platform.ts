@@ -11,25 +11,24 @@ import { SHORE_EDGE, WALLS, type Terrace } from './layout';
 export interface PlatformFace {
   id: string;
   terrace: Terrace;
-  /** the wall whose west end the face meets (it holds the same terrace) */
-  wall: number;
+  /** the wall whose west end the face meets (it holds the same terrace), or null: the face ends behind the floor in front of it */
+  wall: number | null;
   rim: readonly Pt[];
   foot: readonly Pt[];
-  /** the rim, down the wall's end to its foot, the face's foot back west, up the west corner */
+  /** the rim, down the wall's end (or behind the floor in front) to its foot, the face's foot back west, up the west corner */
   outline: readonly Pt[];
 }
 
 const at = (x: number, y: number): number => SHORE_EDGE.findIndex((q) => q.x === x && q.y === y);
 
-function face(id: string, terrace: Terrace, wall: number, corner: Pt, footFrom: Pt, footTo: Pt, rim: readonly Pt[]): PlatformFace {
-  const w = WALLS[wall]!;
-  const end = w.edge[0]!;
+function face(id: string, terrace: Terrace, wall: number | null, corner: Pt, footFrom: Pt, footTo: Pt, rim: readonly Pt[]): PlatformFace {
   const i0 = at(corner.x, corner.y);
   const f0 = at(footFrom.x, footFrom.y);
   const f1 = at(footTo.x, footTo.y);
   const west = SHORE_EDGE.slice(i0, f0 + 1);
   const foot = SHORE_EDGE.slice(f0, f1 + 1);
-  const outline = [...rim, { x: end.x, y: end.y + w.h }, ...foot.slice().reverse(), ...west.slice(1, -1).reverse()];
+  const end = wall === null ? [] : [{ x: WALLS[wall]!.edge[0]!.x, y: WALLS[wall]!.edge[0]!.y + WALLS[wall]!.h }];
+  const outline = [...rim, ...end, ...foot.slice().reverse(), ...west.slice(1, -1).reverse()];
   return { id, terrace, wall, rim, foot, outline };
 }
 
@@ -43,12 +42,27 @@ export const PLATFORM_FACES: readonly PlatformFace[] = [
   ]),
 ];
 
+/**
+ * The ledge (GO8): a low face where the middle terrace's back edge steps out, between the top
+ * headland's foot and the bastion. Its foot stands over a sliver of water; the rim in front of it
+ * (the next back edge) hides its east end. No swell breaks on it (the motion keeps its laps).
+ */
+export const LEDGE_FACE: PlatformFace = face('ledge', 'middle', null, { x: 750, y: 660 }, { x: 751, y: 692 }, { x: 806, y: 690 }, [
+  { x: 750, y: 660 }, { x: 772, y: 662 }, { x: 792, y: 665 }, { x: 812, y: 668 },
+]);
+
+/** The sliver of water at the ledge's foot, between its foot and the rim in front of it. */
+export const LEDGE_WATER: readonly Pt[] = SHORE_EDGE.slice(at(751, 692), at(752, 706) + 1);
+
 /** The floor's rim along the edges that run away from the viewer: the floor stops at the rock's edge over deeper water. */
 export const BACK_EDGES: readonly (readonly Pt[])[] = [
   SHORE_EDGE.slice(0, at(764, 552) + 1),
-  SHORE_EDGE.slice(at(848, 634), at(690, 726) + 1),
+  SHORE_EDGE.slice(at(848, 634), at(750, 660) + 1),
+  SHORE_EDGE.slice(at(806, 690), at(690, 726) + 1),
   SHORE_EDGE.slice(at(760, 789), at(684, 812) + 1),
 ];
+/** The back edge that stands in front of the ledge's face: only a narrow shade beyond it. */
+export const LEDGE_RIM = 2;
 
 /** Each face's foot every 3 units, where the swell breaks on the rock (the motion's laps). */
 export const FACE_FEET: readonly (readonly Pt[])[] = PLATFORM_FACES.map((f) => resample(f.foot, 3));
@@ -83,8 +97,12 @@ export interface FaceJoint {
   deep: boolean;
 }
 
-/** Each face's bedding and jointing, from its own seed: beds at uneven spacing, joints in blocks of their own width. */
-export const FACE_FORM: readonly { beds: FaceBed[]; joints: FaceJoint[] }[] = PLATFORM_FACES.map((pf) => {
+/** A face's bedding and jointing, from its own seed: beds at uneven spacing, joints in blocks of their own width. */
+export interface FaceForm {
+  beds: FaceBed[];
+  joints: FaceJoint[];
+}
+function faceForm(pf: PlatformFace): FaceForm {
   const rng = createRng(`coast-platform-${pf.id}`);
   const x0 = pf.rim[0]!.x;
   const x1 = pf.rim[pf.rim.length - 1]!.x;
@@ -104,4 +122,7 @@ export const FACE_FORM: readonly { beds: FaceBed[]; joints: FaceJoint[] }[] = PL
     joints.push({ x, lean: rng.range(-0.12, 0.12), from, to: Math.min(beds.length, from + rng.int(1, 3)), deep: rng.chance(0.5) });
   }
   return { beds, joints };
-});
+}
+
+export const FACE_FORM: readonly FaceForm[] = PLATFORM_FACES.map(faceForm);
+export const LEDGE_FORM: FaceForm = faceForm(LEDGE_FACE);

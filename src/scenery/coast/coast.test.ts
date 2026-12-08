@@ -16,8 +16,9 @@ import { faunaTable } from '../fauna';
 import { getScenery } from '../registry';
 import { COAST, COAST_ELEMENTS } from '.';
 import { coastScene, POOL_WATER, SEA_WATER } from './geometry';
+import { basin } from './pool-shapes';
 import {
-  BEACH, CAIQUE, CHAPEL, COAST_HABITAT_WORDS, COAST_SKY_LAYOUT, COLUMNS, copingAt, FAR_HILL, LAND, LIFT, OLIVE, openSky, PATH, PROMONTORY, SHELF, SHORE_EDGE,
+  BEACH, CAIQUE, CHAPEL, COAST_HABITAT_WORDS, COAST_SKY_LAYOUT, COLUMNS, copingAt, FAR_HILL, LAND, LIFT, OLIVE, openSky, PATH, POOLS, PROMONTORY, SHELF, SHORE_EDGE,
   silhouetteAt, skylineAt, SPLASH_ROCKS, STYLOBATE, TEMPLE_SHAPES, terraceScale, WALL_TERRACE, WALLS, WATERLINE_EDGE,
 } from './layout';
 import { coastSteps } from './painters';
@@ -158,6 +159,18 @@ describe('coast framing (ADR 0360)', () => {
       const fade = fadeHeight(h * 0.94) / v.scale;
       for (const s of slots) expect(s.y, `${w}×${h} ${s.id}`).toBeLessThanOrEqual(top + vh - fade * 0.7);
     }
+  });
+
+  it('lays the rock pools whole above the bottom dissolve in the owner’s window and in every landscape window (GO8)', () => {
+    for (const [w, h] of [[1470, 694], [1470, 750], [1440, 900], [1920, 1080], [1280, 720], [1366, 768]] as const) {
+      const v = createViewport(w - 28, h * 0.94, 1, COAST.view.focus);
+      const { y: top, h: vh } = v.visible;
+      const fade = fadeHeight(h * 0.94) / v.scale;
+      // at most a fifth into the dissolve: under a tenth of the way to paper
+      for (const [i, q] of POOLS.entries()) expect(Math.max(...basin(q).map((p) => p.y)), `${w}×${h} pool ${i + 1}`).toBeLessThanOrEqual(top + vh - fade * 0.8);
+    }
+    // the creatures read a pool as its bowl's ellipse: no lobe reaches past the bowl's box
+    for (const q of POOLS) for (const l of q.lobes) expect(Math.abs(l.dx) + l.rx <= q.rx && Math.abs(l.dy) + l.ry <= q.ry).toBe(true);
   });
 
   it('breaks the shoreline: it juts out and cuts back in, and is no straight line', () => {
@@ -507,6 +520,16 @@ describe('the coast’s paper margins and far headland (GA1, ADR 0387)', () => {
     for (const q of PINE_TRUNK) expect(coast(q.x, q.y), `trunk ${q.x},${q.y}`).toBe(0);
     for (const l of PINE_BRANCHES) for (const q of l) if (q.x >= 24) expect(coast(q.x, q.y), `limb ${q.x},${q.y}`).toBe(0);
     expect(coast(PINE_TRUNK[4]!.x - 40, PINE_TRUNK[4]!.y)).toBeGreaterThan(0);
+  });
+
+  it('keeps the lowest wall and its footing out of the bottom margin; the picture lets go below them (GO8)', () => {
+    const w = WALLS[2]!;
+    // the right side's own margin takes the wall's east end, as before
+    for (let x = w.edge[0]!.x; x <= 1250; x += 10) {
+      const foot = copingAt(w, x)! + w.h;
+      expect(coast(x, foot + 10), `${x}`).toBe(0);
+    }
+    for (const x of [700, 1000, 1300]) expect(coast(x, 990)).toBeGreaterThan(0.6);
   });
 
   it('shows the far headland only over the far hill’s left end, tucked a little under its crest', () => {

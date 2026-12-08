@@ -12,7 +12,7 @@ import type { Pt } from '../../render/viewport';
 import { perspectiveScale } from '../../scene/slots';
 import { COAST_FAUNA } from './fauna';
 import { POOL_WATER, SEA_WATER } from './geometry';
-import { PLATFORM_FACES } from './platform';
+import { LEDGE_FACE, PLATFORM_FACES } from './platform';
 import {
   ARCHITRAVE, BEACH, CAIQUE, COAST_SKY_LAYOUT, COLUMN_W, COLUMNS, DRUM, HORIZON, LAND, LIFT, OLIVE, PATH, PINE, PROMONTORY, SHORE_SCRUB, skylineAt,
   STYLOBATE, TEMPLE_SHAPES, WALL_TERRACE, WALLS, WATERLINE_EDGE,
@@ -350,7 +350,7 @@ function scrubSpot(id: string, x: number, y: number, rx: number, ry: number): Gr
   for (let k = 1; k > 0.3; k -= 0.1) {
     const g = { id, x, y, rx: round(rx * k), ry: round(Math.max(3, ry * k)) };
     const pts = ellipsePts(g);
-    if (pts.every((q) => pointInPolygon(q, LAND) && TERRACE_FACES.every((f) => !pointInPolygon(q, f.outline)) && PLATFORM_FACES.every((f) => !pointInPolygon(q, f.outline)))) return g.rx >= 8 ? g : null;
+    if (pts.every((q) => pointInPolygon(q, LAND) && TERRACE_FACES.every((f) => !pointInPolygon(q, f.outline)) && [...PLATFORM_FACES, LEDGE_FACE].every((f) => !pointInPolygon(q, f.outline)))) return g.rx >= 8 ? g : null;
   }
   return null;
 }
@@ -374,7 +374,7 @@ export const COAST_GROUND: GroundSpot[] = [
   pathSpot('path-lower', 790, 12),
   pathSpot('path-middle', 640, 10),
   beachSpot('beach-west', 100, 300),
-  beachSpot('beach-east', 380, 620),
+  beachSpot('beach-east', 370, 540),
   ...[
     ...SHORE_SCRUB.map((s, i) => scrubSpot(`scrub-shore-${i + 1}`, s.x, s.y + s.ry * 0.2, s.rx * 0.8, s.ry * 0.5)),
     ...PHRYGANA.filter((p) => p.y < 900).map((p) => scrubSpot(`scrub-${Math.round(p.x)}`, p.x, p.y - p.r * 0.2, p.r * 1.1, p.r * 0.35)),

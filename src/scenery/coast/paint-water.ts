@@ -9,6 +9,7 @@ import type { Pt, Rect } from '../../render/viewport';
 import type { Strokes } from '../../scene/paint-land';
 import { dryBrushDry, dryBrushInto } from '../oasis/paint-batch';
 import { BEACH, HORIZON, POOLS, VILLAGE, WATERLINE_EDGE } from './layout';
+import { basin } from './pool-shapes';
 import {
   CLIFF_FOOT, CLIFF_REFLECTION, DEPTH, FOAM_LINE, HILL_REFLECTION, REFLECTION_SQUEEZE, SAND_WINDOWS, SEA_RECT, SEABED_ROCKS, SEAGRASS,
   WRACK_LINE, seaward, shoreContour,
@@ -418,8 +419,8 @@ function* paintWaterline(p: Painter, rng: Rng): Strokes {
 export function* paintPools(p: Painter, rng: Rng): Strokes {
   for (const [i, pool] of POOLS.entries()) {
     const r = rng.fork(`pool-${i}`);
-    const water = blob(pool.cx, pool.cy, pool.rx + 2, pool.ry + 1.5, r, { irregularity: 0.1, points: 30 });
-    fillPaper(p, blob(pool.cx, pool.cy, pool.rx - 1, pool.ry - 1, r, { irregularity: 0.08, points: 30 }));
+    const water = basin(pool, 2, 1.5, 40);
+    fillPaper(p, basin(pool, -1, -1, 40));
     yield* p.parts.wash(water, SEA.aqua, { rng: r, opacity: 0.7, layers: 8, deform: 0.04, spread: 0.04, edge: 0.55, edgeWidth: 2, sharpness: 0.7, granulation: 0.3 });
     yield;
     clipTo(p, [water]);
