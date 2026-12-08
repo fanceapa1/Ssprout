@@ -138,3 +138,31 @@ Only what the merge itself did is noted; a change simply taken from the other si
   (names aside) and obeys the algebra. Every device converges on the server's document, and both
   orders give the same log ids, stats, plants and pressed ids. A failure names its run (`ONLY`
   replays it).
+
+## Unplaced sessions in the app
+
+A merge marks a session `unplaced` when its spot is taken and the garden has no free compatible
+spot for it (ADR 0402, 0403). It is real study time: it keeps growing, counts and is logged. It has
+no place in the garden, and when it completes its plant goes straight to the herbarium (ADR 0424).
+Every reader of an in-progress session that needs a position skips it; the rest treat it as normal.
+
+| Reader | With an unplaced session |
+|---|---|
+| `src/core` (`heldSlotIds`, one session per spot, `session/complete`) | holds no spot; completes into `pressed` (ADR 0402) |
+| `controller.complete()` | emits `session:complete { sessionId, plant: null, unplaced: true, pressed }`; no `plant:placed`, no `plant:swapped` |
+| plant system: `gardenOnView` (seedlings, displaced plants, `plants.state().seedlings`) | skipped: no seedling; the placed seedling or plant in the spot is the only one drawn |
+| camera follow (`session:start` and `session:switch` in `stage-camera.ts`), plant cards, the nearest-plant key, `camera.openCard` | skipped: no glide, no card (`plantStory` is null) |
+| scenery host (an active session brings its garden into view) | skipped: the garden on view stays |
+| pill "growing in another garden: Go" | skipped: no seedling to go to |
+| motes (`moteEmitters`) | no emitter for it; the plant in its spot emits as usual |
+| fauna, plant labels, finished-plant hit tests | read finished plants only: nothing to change |
+| audio (`session:complete` phrase, `plant:placed` chime) | the completion phrase plays; the bloom chime does not (no plant) |
+| ambience weather, fauna liveliness, wind (`state.session`) | the active session's weather and activity, as for any session |
+| timer, pill, session list, "Your plant" view, dock guide, calendar, statistics, widget, tab title, notifications | normal: it is a session |
+| completion line (`ui/index.ts`) | the same line, from the pressed flower's species and task; the words that tell the person where the plant went are a later task |
+| herbarium | the pressed flower, like any other |
+| wayfinding path | dock sections only: no session positions |
+
+For the UI task that words this: the event carries `sessionId`, `pressed` (its `id`, `speciesId`,
+`sceneryId`, `taskName`) and `unplaced: true`. The notification text still says the plant "has
+bloomed".
