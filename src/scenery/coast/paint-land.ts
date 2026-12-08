@@ -573,7 +573,7 @@ export function* paintBeds(p: Painter, rng: Rng): Strokes {
       const nFar = bed.poly.findIndex((q, j) => j > 0 && q.x < bed.poly[j - 1]!.x) - 3;
       const far = bed.poly.slice(0, Math.max(2, nFar));
       const near = far.map((q) => ({ x: q.x, y: copingY(bed.wall, q.x) - 3 }));
-      B.fill([...far.map((q, j) => ({ x: q.x, y: q.y + (near[j]!.y - q.y) * 0.55 })), ...near.slice().reverse()], EARTH.soilDark, r.range(0.16, 0.24));
+      B.fill([...far.map((q, j) => ({ x: q.x, y: q.y + (near[j]!.y - q.y) * 0.55 })), ...near.slice().reverse()], EARTH.soilDark, r.range(0.26, 0.34));
       // furrows at the bed's own spacing, some broken where the rake skipped
       const step = r.range(0.13, 0.2);
       const tilt = r.range(-0.012, 0.012);
@@ -587,7 +587,7 @@ export function* paintBeds(p: Painter, rng: Rng): Strokes {
     B.flush();
     yield;
     yield* B.dryParts({ opacity: 0.85, edge: 0.3, edgeWidth: 1.4, sharpness: 0.45, centreLift: 0.15, granulation: 0.6, granules: 0.3, flow: 0.45, flowScale: 16 });
-    const opts = { pigment: EARTH.soilDark, width: 1.8, dryness: 0.6, wetness: 0.1 };
+    const opts = { pigment: EARTH.soilDark, width: 2.4, dryness: 0.45, wetness: 0.1 };
     const F = batchLayer(p, area, { x: 0, y: 0, w: 80, h: 4 }, 3);
     for (const [i, m] of furrows.entries()) {
       if (m.pts.length > 1) dryBrushInto(F, p, m.pts, { ...opts, rng: m.rng });
@@ -598,7 +598,20 @@ export function* paintBeds(p: Painter, rng: Rng): Strokes {
     }
     F.flush();
     yield;
-    yield* F.dryParts({ ...dryBrushDry(opts), opacity: 0.45 });
+    yield* F.dryParts({ ...dryBrushDry(opts), opacity: 0.72 });
+    // GO8: each furrow's ridge caught by the light just above it, so the raking reads from afar
+    const ridgeOpts = { pigment: lighten(EARTH.soil, 0.5), width: 1.8, dryness: 0.5, wetness: 0.1 };
+    const R = batchLayer(p, area, { x: 0, y: 0, w: 80, h: 4 }, 3);
+    for (const [i, m] of furrows.entries()) {
+      if (m.pts.length > 1) dryBrushInto(R, p, m.pts.map((q) => ({ x: q.x, y: q.y - 2 })), { ...ridgeOpts, rng: m.rng });
+      if (i % 12 === 11) {
+        R.flush();
+        yield;
+      }
+    }
+    R.flush();
+    yield;
+    yield* R.dryParts({ ...dryBrushDry(ridgeOpts), opacity: 0.55, blend: 'source-over' });
     // the back edge against the gravel: a fine lit lip of raked-up grit
     const lips = beds.map((bed) => bed.poly.slice(0, Math.max(2, bed.poly.findIndex((q, j) => j > 0 && q.x < bed.poly[j - 1]!.x) - 3)).map((q) => ({ x: q.x, y: q.y - 1.2 })));
     const lipOpts = { rng, pigment: lighten(EARTH.gravel, 0.35), width: 2.4, dryness: 0.5, wetness: 0.15 };
@@ -608,6 +621,16 @@ export function* paintBeds(p: Painter, rng: Rng): Strokes {
     yield;
     yield* Lp.dryParts({ ...dryBrushDry(lipOpts), opacity: 0.7, blend: 'source-over' });
     yield* paintBedEdges(p, beds, area, rng.fork('kerbs'));
+    // a weed come up at a rim, here and there
+    const wr = rng.fork('bed-weeds');
+    for (const bed of beds) {
+      const b = bounds(bed.poly);
+      for (let k = wr.int(1, 2); k > 0; k--) {
+        const x = wr.chance(0.5) ? b.x + wr.range(4, 14) : b.x + b.w - wr.range(4, 14);
+        p.grassTuft({ x, y: b.y + b.h - wr.range(1, 4) }, { rng: wr, height: wr.range(6, 9), blades: wr.int(5, 8), spread: 5, lean: wr.range(-0.3, 0.3), pigments: ['#7f8a4e', '#6b7a43', mix(EARTH.straw, '#7f8a5a', 0.5)], ground: false, opacity: 0.75 });
+      }
+      yield;
+    }
   }
   for (const [i, jar] of JARS.entries()) if (inView(p, { x: jar.x - jar.h, y: jar.y - jar.h * 1.2, w: jar.h * 3, h: jar.h * 1.5 })) yield* paintJar(p, rng.fork(`jar-${i}`), jar);
 }
