@@ -5,7 +5,7 @@ import type { StudyPlan } from '../core/plans';
 import { createRng, type Rng } from '../core/rng';
 import { slotsOfAny, type SceneryId, type SlotsOf } from '../core/sceneries';
 import { blockStartMs, clampGoalMinutes, planPositionMs, sessionTimeline } from '../core/session';
-import type { ActiveSession, GardenState, PlantInstance, SessionLogEntry, Store } from '../core/state';
+import type { ActiveSession, GardenState, PlantInstance, PressedFlower, SessionLogEntry, Store } from '../core/state';
 import type { SpeciesDef, Tier } from '../plants/types';
 import type { Slot } from '../scene/geometry';
 import { extendDebug } from './debug';
@@ -43,7 +43,9 @@ export interface DebugStartOptions {
 
 /** A plant for `setState`; `sceneryId` may be left out (validation reads it as the default scenery). */
 export type DebugPlant = Omit<PlantInstance, 'sceneryId'> & { sceneryId?: SceneryId };
-export type DebugStatePatch = Partial<Omit<GardenState, 'plants'>> & { plants?: DebugPlant[] };
+/** A pressed flower for `setState`; `id` may be left out (validation derives it, ADR 0402). */
+export type DebugPressed = Omit<PressedFlower, 'id'> & { id?: string };
+export type DebugStatePatch = Partial<Omit<GardenState, 'plants' | 'pressed'>> & { plants?: DebugPlant[]; pressed?: DebugPressed[] };
 
 /** Core-logic additions to `window.sprout` (docs/systems/core.md › Debug API). */
 declare module './debug' {

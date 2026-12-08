@@ -6,8 +6,9 @@ import { DEFAULT_SCENERY, SCENERY_IDS, type SceneryId } from './sceneries';
 import { readSoundscape } from './soundscape';
 import {
   createDefaultState,
-  MAX_SESSIONS,
+  MAX_IN_PROGRESS,
   STATE_VERSION,
+  uniquePressedId,
   type ActiveSession,
   type GardenState,
   type PlantInstance,
@@ -18,7 +19,7 @@ import {
 } from './state';
 
 /**
- * Persistence (SPEC §9, ADRs 0033/0034, 0154, 0213, 0240): localStorage load/save with schema migrations,
+ * Persistence (SPEC §9, ADRs 0033/0034, 0154, 0213, 0240, 0402): localStorage load/save with schema migrations,
  * corrupt-data recovery, and JSON export/import with structural validation.
  *
  * The storage key stays `studysprout:v1` for the life of the app; the `version` field inside
@@ -63,8 +64,12 @@ const fail = (code: PersistErrorCode, message: string, path?: string): { ok: fal
 // ---------------------------------------------------------------------------------------------
 
 type Json = Record<string, unknown>;
+/** What a migration may know besides the document: the time of loading or importing, when known. */
+export interface MigrationContext {
+  now?: number;
+}
 /** Upgrades a document from version `n` (its key) to `n + 1`. Must not mutate its input. */
-export type Migration = (doc: Json) => Json;
+export type Migration = (doc: Json, ctx?: MigrationContext) => Json;
 export type Migrations = Readonly<Record<number, Migration>>;
 
 /** Every garden before v4 was the Japanese garden. */
@@ -120,11 +125,66 @@ export function migrateV3toV4(doc: Json): Json {
   return out;
 }
 
-export const MIGRATIONS: Migrations = { 1: migrateV1toV2, 2: migrateV2toV3, 3: migrateV3toV4 };
+const finiteNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+/** A v4 pressed flower's id: the same on every device that holds the same list (ADR 0402). */
+export const legacyPressedId = (f: { speciesId?: unknown; seed?: unknown; removedAt?: unknown }): string =>
+  `pressed-${String(f.speciesId)}-${String(f.seed)}-${String(f.removedAt)}`;
+
+/**
+ * `activeSince` for sessions stored without one (ADR 0402): a waiting session its start; the
+ * active one `startedAt + pausedTotalMs`, at most `pausedAt ?? now`, and never before a waiting one.
+ */
+export function derivedActiveSince(
+  s: { startedAt: number; pausedAt: number | null; pausedTotalMs: number },
+  waitingStarts: readonly number[],
+  now?: number,
+): number {
+  const cap = s.pausedAt ?? now ?? Infinity;
+  return Math.max(Math.min(s.startedAt + s.pausedTotalMs, cap), ...waitingStarts);
+}
+
+/**
+ * v4 → v5 (ADR 0402): what merging two devices' gardens needs. Every pressed flower gets an id
+ * (`legacyPressedId`, then `-2`, `-3` … in list order on a collision) and every session in
+ * progress an `activeSince` (`derivedActiveSince`). Pure; malformed parts are left for validation.
+ */
+export function migrateV4toV5(doc: Json, ctx: MigrationContext = {}): Json {
+  const out: Json = { ...doc, version: 5 };
+  if (Array.isArray(doc.pressed)) {
+    const taken = new Set<string>();
+    out.pressed = (doc.pressed as unknown[]).map((x) => {
+      if (!isObject(x)) return x;
+      const id = uniquePressedId(legacyPressedId(x), taken);
+      taken.add(id);
+      return { ...x, id };
+    });
+  }
+  const waiting = Array.isArray(doc.waiting) ? (doc.waiting as unknown[]) : null;
+  const starts: number[] = [];
+  if (waiting) {
+    out.waiting = waiting.map((x) => {
+      if (!isObject(x) || !finiteNum(x.startedAt)) return x;
+      starts.push(x.startedAt);
+      return { ...x, activeSince: x.startedAt };
+    });
+  }
+  const s = doc.session;
+  if (isObject(s) && finiteNum(s.startedAt)) {
+    const pausedTotalMs = finiteNum(s.pausedTotalMs) && s.pausedTotalMs > 0 ? s.pausedTotalMs : 0;
+    const pausedAt = finiteNum(s.pausedAt) ? s.pausedAt : null;
+    out.session = { ...s, activeSince: derivedActiveSince({ startedAt: s.startedAt, pausedAt, pausedTotalMs }, starts, ctx.now) };
+  }
+  return out;
+}
+
+export const MIGRATIONS: Migrations = { 1: migrateV1toV2, 2: migrateV2toV3, 3: migrateV3toV4, 4: migrateV4toV5 };
 
 export interface MigrateOptions {
   migrations?: Migrations;
   target?: number;
+  /** passed to the migrations (a running session's `activeSince` is never after it) */
+  now?: number;
 }
 
 export interface Migrated {
@@ -136,7 +196,7 @@ export interface Migrated {
 const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** Bring a parsed document up to `target` (default: the current schema) one step at a time. */
-export function migrate(raw: unknown, { migrations = MIGRATIONS, target = STATE_VERSION }: MigrateOptions = {}): Result<Migrated> {
+export function migrate(raw: unknown, { migrations = MIGRATIONS, target = STATE_VERSION, now }: MigrateOptions = {}): Result<Migrated> {
   if (!isObject(raw)) return fail('not-a-garden', 'expected a garden object');
   const from = raw.version;
   if (typeof from !== 'number' || !Number.isInteger(from) || from < 0) {
@@ -148,7 +208,7 @@ export function migrate(raw: unknown, { migrations = MIGRATIONS, target = STATE_
     const step = migrations[v];
     if (!step) return fail('unsupported-version', `no migration from version ${v}`);
     try {
-      doc = step(doc);
+      doc = step(doc, now === undefined ? {} : { now });
     } catch (err) {
       return fail('migration-failed', `migration ${v}→${v + 1} threw: ${String(err)}`);
     }
@@ -253,9 +313,11 @@ function readPlant(v: unknown, path: string): PlantInstance {
   };
 }
 
+/** `id` absent (a hand-written or dev document): filled in by `readPressedList` as the migration does. */
 function readPressed(v: unknown, path: string): PressedFlower {
   const o = obj(v, path);
   return {
+    id: opt(o, 'id', '', str, `${path}.id`),
     speciesId: str(o.speciesId, `${path}.speciesId`),
     sceneryId: sceneryId(o, `${path}.sceneryId`),
     seed: num(o.seed, `${path}.seed`),
@@ -263,6 +325,23 @@ function readPressed(v: unknown, path: string): PressedFlower {
     removedAt: num(o.removedAt, `${path}.removedAt`),
     taskName: taskName(o, `${path}.taskName`),
   };
+}
+
+/** Pressed flowers with unique ids (ADR 0402); absent ids are derived after every given one is known. */
+function readPressedList(v: unknown, path: string): PressedFlower[] {
+  const list = arr(v, path).map((x, i) => readPressed(x, `${path}[${i}]`));
+  const taken = new Set<string>();
+  list.forEach((f, i) => {
+    if (f.id === '') return;
+    if (taken.has(f.id)) throw new Invalid(`${path}[${i}].id`, `duplicate pressed flower id "${f.id}"`);
+    taken.add(f.id);
+  });
+  return list.map((f) => {
+    if (f.id !== '') return f;
+    const id = uniquePressedId(legacyPressedId(f), taken);
+    taken.add(id);
+    return { ...f, id };
+  });
 }
 
 function readPlan(v: unknown, path: string, goalMinutes: number): StudyPlan {
@@ -288,6 +367,7 @@ function readSession(v: unknown, path: string): ActiveSession | null {
   return readInProgress(v, path);
 }
 
+/** `activeSince` absent (a hand-written or dev document) reads as NaN here; `readState` derives it. */
 function readInProgress(v: unknown, path: string): ActiveSession {
   const o = obj(v, path);
   const goalMs = num(o.goalMs, `${path}.goalMs`, 1);
@@ -306,7 +386,7 @@ function readInProgress(v: unknown, path: string): ActiveSession {
       }), `${path}.waterings`),
     ),
   ];
-  return {
+  const session: ActiveSession = {
     id: str(o.id, `${path}.id`),
     taskName: taskName(o, `${path}.taskName`),
     goalMs,
@@ -327,7 +407,13 @@ function readInProgress(v: unknown, path: string): ActiveSession {
       if (!Number.isInteger(n)) throw new Invalid(p, 'expected a whole number');
       return n;
     }, `${path}.focusWaterings`),
+    activeSince: opt(o, 'activeSince', NaN, num, `${path}.activeSince`),
   };
+  if (o.unplaced !== undefined) {
+    if (o.unplaced !== true) throw new Invalid(`${path}.unplaced`, 'expected true');
+    session.unplaced = true;
+  }
+  return session;
 }
 
 function readWaiting(v: unknown, path: string): ActiveSession[] {
@@ -411,10 +497,10 @@ function readSchedules(v: unknown, path: string): Schedule[] {
   return list;
 }
 
-function readState(raw: unknown, now: number): GardenState {
+function readState(raw: unknown, now: number | undefined): GardenState {
   const o = obj(raw, '$');
   if (o.version !== STATE_VERSION) throw new Invalid('version', `expected version ${STATE_VERSION}`);
-  const createdAt = opt(o, 'createdAt', now, num, 'createdAt');
+  const createdAt = opt(o, 'createdAt', now ?? 0, num, 'createdAt');
   const d = createDefaultState(createdAt);
 
   const plants = opt(o, 'plants', d.plants, (v, p) => arr(v, p).map((x, i) => readPlant(x, `${p}[${i}]`)), 'plants');
@@ -441,7 +527,7 @@ function readState(raw: unknown, now: number): GardenState {
     createdAt,
     scenery: opt(o, 'scenery', d.scenery, (v, p) => oneOf(v, SCENERY_IDS, p), 'scenery'),
     plants,
-    pressed: opt(o, 'pressed', d.pressed, (v, p) => arr(v, p).map((x, i) => readPressed(x, `${p}[${i}]`)), 'pressed'),
+    pressed: opt(o, 'pressed', d.pressed, readPressedList, 'pressed'),
     session: opt(o, 'session', null, readSession, 'session'),
     waiting: opt(o, 'waiting', [] as ActiveSession[], readWaiting, 'waiting'),
     log: opt(o, 'log', [] as SessionLogEntry[], (v, p) => arr(v, p).map((x, i) => readLogEntry(x, `${p}[${i}]`)), 'log'),
@@ -476,12 +562,18 @@ function readState(raw: unknown, now: number): GardenState {
       ),
     },
   };
-  // sessions in progress: at most MAX_SESSIONS, unique ids not used by a plant or the log, one per garden slot
+  // absent activeSince (ADR 0402): derived as the v4 → v5 migration does
+  state.waiting = state.waiting.map((w) => (Number.isNaN(w.activeSince) ? { ...w, activeSince: w.startedAt } : w));
+  if (state.session && Number.isNaN(state.session.activeSince)) {
+    const starts = state.waiting.map((w) => w.startedAt);
+    state.session = { ...state.session, activeSince: derivedActiveSince(state.session, starts, now) };
+  }
+  // sessions in progress: at most MAX_IN_PROGRESS, unique ids not used by a plant or the log, one per garden slot (unplaced ones hold none)
   const inProgress: Array<[ActiveSession, string]> = [
     ...(state.session ? [[state.session, 'session'] as [ActiveSession, string]] : []),
     ...state.waiting.map((w, i) => [w, `waiting[${i}]`] as [ActiveSession, string]),
   ];
-  if (inProgress.length > MAX_SESSIONS) throw new Invalid('waiting', `at most ${MAX_SESSIONS} sessions in progress`);
+  if (inProgress.length > MAX_IN_PROGRESS) throw new Invalid('waiting', `at most ${MAX_IN_PROGRESS} sessions in progress`);
   const logged = new Set(state.log.map((e) => e.id));
   const sessionIds = new Set<string>();
   const heldSlots = new Set<string>();
@@ -489,8 +581,9 @@ function readState(raw: unknown, now: number): GardenState {
     if (ids.has(s.id)) throw new Invalid(`${path}.id`, 'the session id is already used by a finished plant');
     if (logged.has(s.id)) throw new Invalid(`${path}.id`, 'the session id is already in the log (it has ended)');
     if (sessionIds.has(s.id)) throw new Invalid(`${path}.id`, `duplicate session id "${s.id}"`);
-    if (heldSlots.has(slotKey(s))) throw new Invalid(`${path}.slotId`, `two sessions in slot "${slotKey(s)}"`);
     sessionIds.add(s.id);
+    if (s.unplaced) continue;
+    if (heldSlots.has(slotKey(s))) throw new Invalid(`${path}.slotId`, `two sessions in slot "${slotKey(s)}"`);
     heldSlots.add(slotKey(s));
   }
   return state;
@@ -514,7 +607,7 @@ export function unknownSpeciesIds(state: GardenState, isKnown: (id: string) => b
  */
 export function validateState(raw: unknown, opts: ValidateOptions = {}): Result<Validated> {
   try {
-    const state = readState(raw, opts.now ?? 0);
+    const state = readState(raw, opts.now);
     const unknownSpecies = opts.isKnownSpecies ? unknownSpeciesIds(state, opts.isKnownSpecies) : [];
     return { ok: true, value: { state, warnings: { unknownSpecies } } };
   } catch (err) {

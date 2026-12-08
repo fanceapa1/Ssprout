@@ -77,6 +77,7 @@ describe('session/start', () => {
       weather: 'rain',
       waterings: [],
       focusWaterings: 0,
+      activeSince: T0,
     });
     expect(s.settings.lastGoalMinutes).toBe(90);
     expect(s.plants).toEqual([]);
@@ -297,7 +298,7 @@ describe('session/complete', () => {
     const s = run(running({}, { ...fresh(), plants: [old, other] }), { type: 'session/complete', now: at(25) });
     expect(s.plants.map((p) => p.id)).toEqual(['other', 'session-1']);
     expect(s.pressed).toEqual([
-      { speciesId: 'cherry', sceneryId: 'japanese-garden', seed: old.seed, plantedAt: old.plantedAt, removedAt: at(25), taskName: 'Old task' },
+      { id: 'old', speciesId: 'cherry', sceneryId: 'japanese-garden', seed: old.seed, plantedAt: old.plantedAt, removedAt: at(25), taskName: 'Old task' },
     ]);
   });
 

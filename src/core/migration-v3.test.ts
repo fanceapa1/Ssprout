@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import v1Paused from './fixtures/garden-v1-paused.json';
 import v1Session from './fixtures/garden-v1-session.json';
 import v2Parallel from './fixtures/garden-v2-parallel.json';
-import { EXPORT_FORMAT, importState, loadState, migrate, migrateV1toV2, migrateV2toV3, migrateV3toV4, STORAGE_KEY, validateState, type StorageLike } from './persistence';
+import { EXPORT_FORMAT, importState, loadState, migrate, migrateV1toV2, migrateV2toV3, migrateV3toV4, migrateV4toV5, STORAGE_KEY, validateState, type StorageLike } from './persistence';
 import { makeSchedule } from './schedule';
 import { backfillLog } from './session-log';
 import { defaultSoundscape, levelsWith } from './soundscape';
 import { createDefaultState, STATE_VERSION } from './state';
-import { makePlant, makePressed, makeSession, MIN, T0 } from './testing';
+import { makePlant, makePressed, makeSession, MIN, T0, withoutActiveSince, withoutV5 } from './testing';
 
 function legacyGarden() {
   const plant = makePlant({ slotId: 'rock-1' });
@@ -31,10 +31,10 @@ describe('v2 → v3 sound preferences migration', () => {
     const upgraded = migrateV2toV3(legacy);
     expect(upgraded).toEqual({ ...legacy, version: 3 });
     expect(JSON.stringify(legacy)).toBe(before);
-    const result = validateState(migrateV3toV4(upgraded));
+    const result = validateState(migrateV4toV5(migrateV3toV4(upgraded)));
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.value.state).toEqual({ ...legacy, version: STATE_VERSION, scenery: 'japanese-garden' });
+      expect(withoutV5(result.value.state)).toEqual(withoutV5({ ...legacy, version: STATE_VERSION, scenery: 'japanese-garden' }));
       expect(result.value.state.settings.soundscape).toBeUndefined();
       expect(result.value.state.settings.muted).toBe(true);
     }
@@ -90,8 +90,8 @@ describe('v1 and v2 fixtures reach v3, then the current schema', () => {
     if (!v.ok) return;
     const state = v.value.state;
     expect(state.version).toBe(STATE_VERSION);
-    expect(state.session).toEqual(jp(v2Parallel.session));
-    expect(state.waiting).toEqual(v2Parallel.waiting.map(jp));
+    expect(withoutActiveSince(state.session)).toEqual(jp(v2Parallel.session));
+    expect(state.waiting.map(withoutActiveSince)).toEqual(v2Parallel.waiting.map(jp));
     expect(state.log).toEqual(v2Parallel.log.map(jp));
     expect(state.schedules).toEqual(v2Parallel.schedules);
     expect(state.plants).toEqual(v2Parallel.plants.map(jp));
@@ -123,12 +123,12 @@ describe('v1 and v2 fixtures reach v3, then the current schema', () => {
   it.each([
     ['running', v1Session],
     ['paused', v1Paused],
-  ])('a v1 garden with a %s session chains v1 → v2 → v3 → v4 to the same garden as the three steps', (_name, v1) => {
+  ])('a v1 garden with a %s session chains v1 → v2 → v3 → v4 → v5 to the same garden as the four steps', (_name, v1) => {
     const r = migrate(clone(v1));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.value.from).toBe(1);
-    expect(r.value.doc).toEqual(migrateV3toV4(migrateV2toV3(migrateV1toV2(clone(v1)))));
+    expect(r.value.doc).toEqual(migrateV4toV5(migrateV3toV4(migrateV2toV3(migrateV1toV2(clone(v1))))));
     const v = validateState(r.value.doc);
     expect(v.ok).toBe(true);
     if (!v.ok) return;
