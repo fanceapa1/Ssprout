@@ -40,6 +40,18 @@ async function numbers(d: Device): Promise<string[][]> {
 
 const shots = process.env.U11_SHOTS ?? '';
 
+/** With `U11_SHOTS=<dir>`: the state at 1470×752 and 390×844 (`ready` brings it into view after each resize). */
+async function shoot(d: Device, state: string, ready: () => Promise<void>): Promise<void> {
+  if (!shots) return;
+  await mkdir(shots, { recursive: true });
+  for (const [view, width, height] of [['desktop', 1470, 752], ['phone', 390, 844]] as const) {
+    await d.page.setViewportSize({ width, height });
+    await ready();
+    await d.page.screenshot({ path: `${shots}/u11-${state}-${view}.png` });
+  }
+  await d.page.setViewportSize({ width: 1280, height: 720 });
+}
+
 test.describe('first-run flows', () => {
   test.describe.configure({ timeout: 40_000 });
 
@@ -54,31 +66,28 @@ test.describe('first-run flows', () => {
     expect(pulled.changed && summarise(pulled.doc as GardenState).logIds).toEqual([id]);
     // nothing asked, nothing open, no note about it
     await expect(a.page.locator('dialog[open]')).toHaveCount(0);
-    await expect(a.page.locator('.tips [data-tip-id="name-garden"]')).toHaveCount(0);
+    await expect(a.page.locator('p.tip[data-tip-id="name-garden"]')).toHaveCount(0);
     await a.openSheet();
-    await expect(a.statusLine()).toHaveText(/^Kept safe · .* · only this device can open it\.$/);
+    await expect(a.statusLine()).toHaveText(/^Kept safe/); // (or the clock note: the dev clock moved on while studying)
+    expect((await a.syncStatus())?.lastSyncedAt).not.toBeNull();
   });
 
   test('the naming tip comes once, after the third session, and leads to naming the garden', async ({ device, newUser }) => {
     const a = await device();
-    const tip = a.page.locator('[data-tip-id="name-garden"]');
+    const tip = a.page.locator('p.tip[data-tip-id="name-garden"]');
     await a.study();
     await a.study();
     await a.backedUp();
     expect(await a.page.evaluate(() => window.sprout!.account!.lifecycle!.namingOffered())).toBe(true);
-    await expect(a.page.locator('.tips [data-tip-id]').first()).toBeVisible(); // another note has the stage
+    await expect(a.page.locator('.tips p.tip[data-tip-id]').first()).toBeVisible(); // another note has the stage
     await expect(tip).toHaveCount(0);
     await a.study(); // 75 minutes, three sessions
     await expect(tip).toBeVisible();
     await expect(tip).toHaveText(/^Your garden is growing\. Give it a name to keep it on every device\./);
-    if (shots) {
-      await mkdir(shots, { recursive: true });
-      await a.page.screenshot({ path: `${shots}/u11-tip-desktop.png` });
-      await a.page.setViewportSize({ width: 390, height: 844 });
-      await expect(tip).toBeVisible();
-      await a.page.screenshot({ path: `${shots}/u11-tip-phone.png` });
-      await a.page.setViewportSize({ width: 1280, height: 720 });
-    }
+    await shoot(a, 'tip', async () => {
+      await expect(a.page.locator('.quiet-line.is-in')).toHaveCount(0);
+      await expect(a.page.locator('p.tip.is-in[data-tip-id="name-garden"]')).toBeVisible();
+    });
     // it points at Garden & sign-in, which opens on the naming form
     await a.openSheet();
     await expect(a.sheet().locator('[data-part="claim"]')).toBeVisible();
@@ -91,7 +100,7 @@ test.describe('first-run flows', () => {
     await a.page.keyboard.press('Escape');
     await expect(accountSheet(a.page)).toBeHidden();
     await a.study();
-    await expect(a.page.locator('.tips [data-tip-id]').first()).toBeVisible();
+    await expect(a.page.locator('.tips p.tip[data-tip-id]').first()).toBeVisible();
     await expect(tip).toHaveCount(0); // never twice
   });
 
@@ -110,25 +119,12 @@ test.describe('first-run flows', () => {
     expect(rows[0]).toEqual(['', 'Here', user.name, 'Together']);
     expect(rows.find((r) => r[0] === 'Sessions')).toEqual(['Sessions', '2', '1', '3']);
     expect(rows.find((r) => r[0] === 'Time studied')).toEqual(['Time studied', '50 min', '25 min', '1 h 15 min']);
-    if (shots) {
-      await b.meet().scrollIntoViewIfNeeded();
-      await b.page.screenshot({ path: `${shots}/u11-meet-desktop.png` });
-      await b.page.setViewportSize({ width: 390, height: 844 });
-      await b.meet().getByRole('heading').first().scrollIntoViewIfNeeded();
-      await b.page.screenshot({ path: `${shots}/u11-meet-phone.png` });
-      await b.page.setViewportSize({ width: 1280, height: 720 });
-    }
+    await shoot(b, 'meet', () => b.meet().getByRole('heading').first().evaluate((el) => el.scrollIntoView({ block: 'start' })));
     await b.meet().getByRole('button', { name: 'Bring them together' }).click();
     const result = b.meet().locator('.acct-meet-result');
-    await expect(result).toHaveText(/^Your gardens are together: .*, 1 h 15 min studied\.$/);
+    await expect(result).toHaveText(/^Your gardens are together: .*, 1\sh\s15\smin studied\.$/);
     await expect(result).toBeFocused();
-    if (shots) {
-      await b.page.screenshot({ path: `${shots}/u11-combined-desktop.png` });
-      await b.page.setViewportSize({ width: 390, height: 844 });
-      await result.scrollIntoViewIfNeeded();
-      await b.page.screenshot({ path: `${shots}/u11-combined-phone.png` });
-      await b.page.setViewportSize({ width: 1280, height: 720 });
-    }
+    await shoot(b, 'combined', () => b.meet().evaluate((el) => el.scrollIntoView({ block: 'start' })));
     expect(await b.settled()).toMatchObject({ state: 'idle' });
     await a.sync();
     const all = [...fromA, ...fromB].sort();
@@ -174,7 +170,7 @@ test.describe('first-run flows', () => {
     await namedWithGarden(a, user, 1);
     const c = await device();
     ok(await c.signIn(user));
-    await c.sync();
+    await c.page.evaluate(() => window.sprout!.account!.link('remote')); // an empty device takes the garden (the sheet's way)
     expect(await c.settled()).toMatchObject({ state: 'idle' });
     const x = await device();
     const fileId = await x.study();

@@ -300,7 +300,9 @@ dialog .acct-back::after {
 }
 .acct-meet-table thead th {
   font-family: var(--ui-display);
+  font-size: 19.5px;
   letter-spacing: 0.04em;
+  vertical-align: bottom;
   border-bottom-color: var(--ui-ink-faint);
 }
 .acct-meet-table tbody tr:last-child > * {
@@ -371,10 +373,29 @@ dialog .acct-back::after {
   .acct-panel > .acct-heading {
     font-size: 21px;
   }
+  /* a phone: four even columns; a long garden name wraps in its heading */
+  .acct-meet-table {
+    width: 100%;
+    table-layout: fixed;
+  }
   .acct-meet-table th,
   .acct-meet-table td {
-    padding-left: 14px;
-    font-size: 19px;
+    padding-left: 8px;
+    font-size: 18px;
+  }
+  .acct-meet-table td:first-child,
+  .acct-meet-table th[scope='row'] {
+    width: 28%;
+    white-space: normal;
+  }
+  .acct-meet-table thead th {
+    font-size: 16.5px;
+    letter-spacing: 0.02em;
+    white-space: normal;
+  }
+  /* the garden's name may be long: only it breaks, anywhere */
+  .acct-meet-table thead th:nth-child(3) {
+    overflow-wrap: anywhere;
   }
 }
 @media (prefers-reduced-motion: reduce) {
