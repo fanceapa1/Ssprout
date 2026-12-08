@@ -32,7 +32,7 @@ scratch folder, compared, then deleted):
   default build grew an `account` chunk, a `flags` chunk and a different entry hash. The fix is the
   literal env test in `main.ts` (`import.meta.env.VITE_API_URL && accountsOn(location)`): Vite makes
   it `undefined`, the branch and the import go, and the output above results.
-- `tests/e2e/smoke.spec.ts` on the default build: SMOKE_RESULT.
+- `tests/e2e/smoke.spec.ts` on the default build: 3 of 3 pass (10 s).
 
 ## CSP
 A build with `VITE_API_URL=http://127.0.0.1:8794` (an `account` chunk and the `<meta>` in both
