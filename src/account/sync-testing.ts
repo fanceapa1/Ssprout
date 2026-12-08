@@ -113,9 +113,10 @@ export function createFakeTimers(clock: ManualClock) {
     },
     /** times of the pending timers */
     pending: (): number[] => [...entries].map((e) => e.at).sort((a, b) => a - b),
-    async advance(ms: number, settle: () => Promise<void> = async () => undefined): Promise<void> {
+    async advance(ms: number, settle: () => Promise<void> = async () => undefined, before: () => void = () => undefined): Promise<void> {
       const target = clock.now() + ms;
       for (;;) {
+        before(); // storage events arrive well within a timer's delay
         const due = [...entries].filter((e) => e.at <= target).sort((a, b) => a.at - b.at || a.seq - b.seq)[0];
         if (!due) break;
         entries.delete(due);
@@ -420,7 +421,7 @@ export async function syncWorld(db: Db, seed: string) {
     timers,
     devices,
     settle,
-    advance: (ms: number) => timers.advance(ms, settle),
+    advance: (ms: number) => timers.advance(ms, settle, () => { for (const s of new Set(live().map((d) => d.storage))) s.deliver(); }),
     device(o: Omit<DeviceOptions, 'server' | 'clock' | 'timers'>): Device {
       const d = createDevice({ ...o, server, clock, timers });
       devices.push(d);

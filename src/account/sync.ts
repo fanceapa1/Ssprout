@@ -269,8 +269,11 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
   let pendingLink: LinkChoice | null = null;
   /** the leader's last known record, for the synchronous `pagehide` push */
   let lastMeta: SyncMeta | null = null;
-  /** the document this tab last adopted from another tab (its base for the next adoption) */
+  /** the document in storage this tab last wrote or took in, and its raw text (the base of the next merge with another tab) */
   let tabBase: GardenState | null = null;
+  let tabRaw: string | null = null;
+  let tabWriting = false;
+  let tabQueued = false;
   const unsubscribers: Array<() => void> = [];
 
   const publish = (patch: Partial<SyncStatus>): SyncStatus => {
@@ -379,7 +382,10 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
     } finally {
       applyingRemote = false;
     }
-    if (storage) saveState(storage, store.get()); // on disk before the base moves (crash-safe order)
+    if (storage) {
+      saveState(storage, store.get()); // on disk before the base moves (crash-safe order)
+      noteWritten();
+    }
     publish({ notes });
   }
 
@@ -449,12 +455,14 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
     let baseRevision = meta?.revision ?? null;
     const lastSyncedAt = meta?.lastSyncedAt ?? null;
     if (choice === 'remote' && remote !== null) {
+      takeIn();
       const local = store.get();
       applyLocal(local, withDeviceLocal(remote, local), [], true);
       base = remote;
     }
 
     for (let attempt = 0; ; attempt++) {
+      takeIn(); // another tab may have saved since this tab last looked
       const local = store.get();
       let next = local;
       let push = true;
@@ -516,28 +524,61 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
 
   // --- tabs ------------------------------------------------------------------------------------
 
-  /** Takes another tab's saved garden in with the 3-way merge (ADR 0409). */
-  function adopt(incoming: GardenState, atStart = false): void {
-    const local = store.get();
-    if (sameShared(incoming, local)) {
-      tabBase = incoming;
-      return;
+  /** Remembers the document now in storage as the one this tab holds (its base for the next merge). */
+  function noteWritten(): void {
+    tabRaw = storage?.getItem(STORAGE_KEY) ?? null;
+    tabBase = store.get();
+  }
+
+  /** Dispatches `next` as an outside change and tells `subscribe` it is not a local edit to write. */
+  function applyFromTab(next: GardenState): void {
+    tabWriting = true;
+    try {
+      store.dispatch({ type: 'sync/apply', state: next });
+    } finally {
+      tabWriting = false;
     }
-    let next: GardenState;
-    if (incoming.createdAt !== local.createdAt) {
-      if (atStart) return; // this tab may have reset itself; its next save decides
-      next = withDeviceLocal(incoming, local); // the other tab replaced the garden
-    } else {
-      try {
-        next = mergeGardens(trustedBase(tabBase, incoming), local, incoming, world).state;
-      } catch {
-        return; // over nine in progress: keep this tab's copy
+  }
+
+  /**
+   * Takes in what another tab wrote (ADR 0409, tab rule). `storage` holds the newest document, so
+   * this reads it, not the event's value. A write by this tab or one already taken in is skipped.
+   */
+  function takeIn(atStart = false): void {
+    if (!storage) return;
+    const raw = storage.getItem(STORAGE_KEY);
+    if (raw === null || raw === tabRaw) return;
+    const parsed = parseGarden(raw, { now: clock.now() });
+    if (!parsed.ok) return;
+    const incoming = parsed.value.state;
+    const local = store.get();
+    if (!sameShared(incoming, local) && incoming.createdAt !== local.createdAt && atStart) return; // this tab may have reset itself; its next save decides
+    let next = local;
+    if (!sameShared(incoming, local)) {
+      if (incoming.createdAt !== local.createdAt) next = withDeviceLocal(incoming, local); // the other tab replaced the garden
+      else {
+        try {
+          next = mergeGardens(trustedBase(tabBase, incoming), local, incoming, world).state;
+        } catch {
+          return; // over nine in progress: keep this tab's copy
+        }
       }
     }
+    tabRaw = raw;
     tabBase = incoming;
-    if (next === local || deepEqual(next, local)) return;
-    if (storage && losesWork(local, next)) keepBackup(storage, local, clock.now());
-    store.dispatch({ type: 'sync/apply', state: next });
+    if (next !== local && !deepEqual(next, local)) {
+      if (losesWork(local, next)) keepBackup(storage, local, clock.now());
+      applyFromTab(next);
+    }
+    if (!sameShared(next, incoming) && saveState(storage, store.get()).ok) noteWritten(); // this tab was ahead: put the merge in storage
+  }
+
+  /** After this tab's own change: merge what another tab wrote meanwhile, then write at once.
+   *  Every write follows a read of the newest document, so the writes form one line. */
+  function writeThrough(): void {
+    if (!storage || stopped) return;
+    takeIn();
+    if (saveState(storage, store.get()).ok) noteWritten();
   }
 
   // --- the public face ----------------------------------------------------------------------------
@@ -555,9 +596,15 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
       started = true;
       unsubscribers.push(
         store.subscribe(() => {
-          if (applyingRemote) return; // a server merge; another tab's (`adopt`) is a change to push
+          if (applyingRemote) return; // a server merge; another tab's is a change to push
           publish({ unsynced: true });
           if (!backingOff()) schedule(CHANGE_DELAY_MS);
+          if (tabWriting || tabQueued || !storage) return;
+          tabQueued = true;
+          queueMicrotask(() => {
+            tabQueued = false;
+            writeThrough();
+          });
         }),
         accounts.subscribe((who) => {
           if (who.signedIn && current.state === 'paused' && (current.reason === 'signed-out' || current.reason === 'device-removed')) {
@@ -568,11 +615,7 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
           }
         }),
       );
-      const stored = storage?.getItem(STORAGE_KEY) ?? null;
-      if (stored !== null) {
-        const parsed = parseGarden(stored, { now: clock.now() });
-        if (parsed.ok) adopt(parsed.value.state, true);
-      }
+      takeIn(true);
       if (deps.locks) {
         void deps.locks
           .request(SYNC_LOCK, () => new Promise<void>((release) => {
@@ -621,8 +664,7 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
     },
     onStorage(key, newValue) {
       if (stopped || key !== STORAGE_KEY || newValue === null) return;
-      const parsed = parseGarden(newValue, { now: clock.now() });
-      if (parsed.ok) adopt(parsed.value.state);
+      takeIn();
     },
     onPageHide() {
       const meta = lastMeta;

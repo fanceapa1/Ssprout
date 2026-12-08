@@ -224,7 +224,7 @@ saved before the base moves, the base before the push, the push's answer last.
 | failure | 5 s, 10 s, 20 s … 5 min, or `Retry-After`; changes do not shorten the wait |
 | `sync()` / `link()` | at once, also during a backoff (a run in progress finishes first) |
 
-Server merges (`sync/apply` from the engine) are not changes; a merge adopted from another tab is
+Server merges (`sync/apply` from the engine) are not changes; a merge taken in from another tab is
 (the syncing tab pushes it). Time comes from `Clock`; `timers` is injected (tests use fake timers
 on a manual clock: nothing sleeps).
 
@@ -284,20 +284,26 @@ page lives on (the back/forward cache), the answer moves the base like any push.
 
 - Only the tab holding the Web Lock `studysprout-sync` talks to the server; when it closes, the
   next tab takes the lock and syncs. Without `navigator.locks` every tab syncs (still correct).
-- Every tab adopts another tab's saved garden (`storage` event on `studysprout:v1`) with the merge.
-  The base is the document this tab last adopted (at start: the stored garden, merged in with no
-  base when it differs), not its own last save, because the other tab may have saved without
-  seeing it. On top, the base loses the plants and sessions the incoming document neither holds
-  nor ended: absence is never read as a removal (a real one leaves a pressed flower or a log entry).
-- A tab keeps its own device-local fields and writes nothing back by itself; its saver saves the
-  adopted garden like any change. An incoming garden with another `createdAt` (a reset or an import
-  of another garden in the other tab) is taken whole, with a backup.
-- Limit: a field changed in two tabs before either saw the other's change (a name, which session
-  is active, a setting) is "local wins" in each, so the tab that does not sync may show its own
-  value until it changes it again or reloads. Every record converges.
-- Limit, three or more tabs: the last adopted document may hold a third tab's change the saving
-  tab has not seen yet; a schedule edit or setting from that tab can then be undone. Plants and
-  sessions are guarded (above).
+- **One line of writes.** Every tab with the account layer on writes the document through at each
+  change of its own (a microtask after the change, so a burst is one write; the saver's later write
+  of the same state changes nothing), and before it writes it reads the newest document in
+  `studysprout:v1` and merges it in. So the documents in storage form one line, each a merge of the
+  one before, and the base of a merge, the document this tab last wrote or took in, is always an
+  ancestor of both sides. Other tabs' writes are taken in the same way (on the `storage` event, at
+  start, and before every server merge); the event only says "look", the newest document in storage
+  is what is read, and one this tab wrote or already took in is skipped. A tab with no edit of its
+  own just takes the newest document, so a conflict is only ever settled in the tab that makes the
+  second change, "local wins" there, and everyone then takes that result: all tabs end with the
+  same document, and no change is undone (the tie of two edits to one field is last writer wins).
+- On top, the base loses the plants and sessions the incoming document neither holds nor ended:
+  absence is never read as a removal (a real one leaves a pressed flower or a log entry).
+- A tab keeps its own device-local fields. An incoming garden with another `createdAt` (a reset or
+  an import of another garden in the other tab) is taken whole, with a backup.
+- Assumption: a `storage` event reaches a tab before that tab's saver (300 ms) rewrites the
+  document. A tab that was blocked for longer can overwrite a newer document with its older one
+  (its state is what the saver holds); the other tabs keep their own copy and the next write by any
+  tab puts it back, but a reload in between would show the older one. Tabs of the same origin
+  without the account layer (no `?accounts`) do not merge before they write.
 
 ### Limits
 
@@ -320,13 +326,18 @@ page lives on (the back/forward cache), the answer moves the base like any push.
   `link('remote')`; a reset and `link('combine')`; `unlinked`; device-local fields; the triggers'
   timing and visibility; the clock skew; the `pagehide` push and its size rule; two tabs (only the
   lock holder syncs, adoption keeps newer unsaved work and device-local fields, no back and forth,
-  the lock passes on); a reset in the other tab; the helpers.
+  the lock passes on); a field changed in two tabs at once ends the same in both; three tabs keep
+  each other's settings and records; a reset in the other tab; the helpers.
 - `src/account/sync.property.test.ts`: 120 seeded scenarios built with the merge property test's
   action builder (copied into `sync-testing.ts › randomAction`): two or three devices, half of the
-  two-device runs with a second tab, random actions, syncs, races (concurrent, and forced between
+  two-device runs with a second and sometimes a third tab, random actions, syncs, races (concurrent, and forced between
   pull and push), lost connections, crashes at a random step and the engines' own timers. Then
-  every device converges on the server's garden (a second tab on every record), and every log
+  every device and every tab holds the server's garden, and every log
   entry, minute, session in progress, plant and pressed flower seen anywhere is kept; stats equal
-  the log. A failure names its seed (`ONLY` replays it). About 7 s.
+  the log. A failure names its seed (`ONLY` replays it). About 7 s. A second test runs 100 seeded
+  runs of two to four tabs of one device, each tab changing its own fields (the mute and the volume,
+  the last goal, one schedule's name, creatures seen and tips retired): all tabs and the server end
+  with every tab's last value. The harness delivers `storage` events before each timer fires
+  (the assumption above).
 - `src/account/sync-meta.test.ts`: the IndexedDB adapter against a small in-memory stand-in (open
   and upgrade, get, put, delete, a second page), the memory fallback and the record reader.

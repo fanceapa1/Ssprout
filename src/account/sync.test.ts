@@ -694,6 +694,57 @@ describe('several tabs', () => {
   }, 60_000);
 });
 
+describe('several tabs: one document', () => {
+  async function tabs(seed: string, count: number) {
+    const w = await syncWorld(db, seed);
+    const locks = createFakeLocks();
+    const storage = new SharedStorage();
+    const accountStorage = new SharedStorage();
+    const first = w.device({ name: 't0', initial: GARDEN, storage, accountStorage, locks });
+    await w.account(first);
+    const list = [first];
+    for (let i = 1; i < count; i++) {
+      const tab = w.device({ name: `t${i}`, storage, accountStorage, locks, meta: first.meta });
+      tab.accounts.reload();
+      list.push(tab);
+    }
+    await w.settle();
+    return { w, list };
+  }
+
+  it('a field changed in two tabs at the same moment ends the same in both, and nothing keeps trading', async () => {
+    const { w, list } = await tabs('tabs-conflict', 2);
+    const [a, b] = list as [Device, Device];
+    a.act({ type: 'settings/update', patch: { lastGoalMinutes: 20 } });
+    b.act({ type: 'settings/update', patch: { lastGoalMinutes: 40 } });
+    await w.advance(2000);
+    expect(sameShared(a.store.get(), b.store.get())).toBe(true);
+    expect([20, 40]).toContain(a.store.get().settings.lastGoalMinutes);
+    expect(a.storage.queue.length).toBe(0);
+    await w.advance(10 * MIN);
+    expect(a.storage.queue.length).toBe(0);
+    expect(sameShared(a.store.get(), await serverDoc(a))).toBe(true);
+  }, 60_000);
+
+  it('three tabs: settings and records saved in one tab survive what the others save meanwhile', async () => {
+    const { w, list } = await tabs('tabs-three', 3);
+    const [a, b, c] = list as [Device, Device, Device];
+    b.act({ type: 'settings/update', patch: { lastGoalMinutes: 30 } });
+    await w.settle(); // the others take it in
+    c.act({ type: 'fauna/seen', id: 'heron' }); // saved by a tab that already knows the setting
+    a.act({ type: 'tip/retire', id: 'tip-a' }); // saved by a tab that has not yet seen c's save
+    b.act({ type: 'settings/update', patch: { muted: false } });
+    await w.advance(2000);
+    for (const t of list) {
+      const g = t.store.get();
+      expect(g.settings, t.name).toMatchObject({ lastGoalMinutes: 30, muted: false });
+      expect(g.faunaSeen, t.name).toEqual(['heron']);
+      expect(Object.keys(g.tips), t.name).toEqual(['tip-a']);
+    }
+    expect(a.storage.queue.length).toBe(0);
+  }, 60_000);
+});
+
 describe('helpers', () => {
   const entry = (id: string): SessionLogEntry => ({ id, outcome: 'completed', taskName: id, speciesId: 'violet', sceneryId: 'japanese-garden', slotId: 'm1', seed: 1, plan: PLAN, goalMinutes: 25, focusedMinutes: 25, startedAt: T0, endedAt: T0 + 1 });
 
