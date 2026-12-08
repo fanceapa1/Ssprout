@@ -2,6 +2,7 @@ import './style.css';
 import { createGardenAudio } from './audio';
 import { installAudioDebug } from './audio/debug';
 import { addAmbience, createDaylightSource } from './ambience';
+import { accountsOn } from './account/flags';
 import { createSpeedClock, realClock, type Clock } from './core/clock';
 import { createSessionController } from './core/controller';
 import { createScheduler } from './core/schedule-controller';
@@ -244,6 +245,8 @@ async function boot(): Promise<void> {
   ambience.revealLightAfter(painted);
   void painted.then(() => ambience.onLight((grade) => applyUiLight(uiRoot, grade)));
   mark('done');
+  // the account layer (ADR 0408); the env test lets the bundler drop the import without an API URL
+  if (import.meta.env.VITE_API_URL && accountsOn(location)) void import('./account').then((m) => m.start({ store, clock, dev: speedClock !== null }));
 }
 
 void boot();
