@@ -182,6 +182,23 @@ export function noiseGrid(
   scale: number,
   opts: FbmOptions & { ox?: number; oy?: number } = {},
 ): NoiseGrid {
+  const parts = noiseGridParts(noise, w, h, cell, scale, opts, Infinity);
+  for (;;) {
+    const r = parts.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** `noiseGrid` pausing after every `rowsPerPart` lattice rows (ADR 0398): the same values. */
+export function* noiseGridParts(
+  noise: Noise2D,
+  w: number,
+  h: number,
+  cell: number,
+  scale: number,
+  opts: FbmOptions & { ox?: number; oy?: number },
+  rowsPerPart: number,
+): Generator<void, NoiseGrid, undefined> {
   const c = Math.max(1, cell);
   const cols = Math.max(2, Math.ceil(w / c) + 2);
   const rows = Math.max(2, Math.ceil(h / c) + 2);
@@ -194,6 +211,7 @@ export function noiseGrid(
       const v = fbm(noise, (q * c + ox) * inv, (r * c + oy) * inv, opts);
       data[r * cols + q] = Math.min(1, Math.max(0, v * 0.5 + 0.5));
     }
+    if ((r + 1) % rowsPerPart === 0 && r + 1 < rows) yield;
   }
   return {
     cols,

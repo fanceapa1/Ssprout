@@ -138,7 +138,10 @@ water (bands 1–3, rising `dawnMistRise` 26 units and thinning as the sun climb
 **dew glints** on the near grass. The sun's glaze and glints fade with the night weight. A zoomed-in
 view gets a sharp **detail plate** for its part of the world (`CAST_DETAIL_MAX` 2 px per unit),
 repainted a phase at a time (ADR 0163), in parts of 8 ms per idle callback (`paintDetailStep(budgetMs)`,
-`castPlateParts`, ADR 0390), each taken from the frame's shared sharpening budget (ADR 0396). In dark light the wash stops short of the
+`castPlateParts`, ADR 0390), each taken from the frame's shared sharpening budget (ADR 0396). A plate
+from the paint cache has no grade wash: its detail job first builds the wash field and the wash in parts of
+about 2 ms (`washFieldParts`, `gradePlateParts`; the lights' edge noise and pond mask only for a grade
+with lantern, ADR 0398). In dark light the wash stops short of the
 stage's dissolve with a watercolour edge instead of fading to a grey haze (`night-edge.ts`,
 `edgeStrength`: night 1, sunset 0.35, sunrise 0.15; ADR 0184). Details, the
 phase windows and the sky: docs/systems/daylight.md.

@@ -7,7 +7,7 @@
  */
 import { createRng } from '../core/rng';
 import { makeCanvas, type AnyCanvas } from '../paint/canvas';
-import { noiseGrid, createSimplex2D, type NoiseGrid } from '../paint/noise';
+import { noiseGridParts, createSimplex2D, type NoiseGrid } from '../paint/noise';
 import { pointInPolygon } from '../paint/geometry';
 import { WORLD_H, WORLD_W, type Pt } from '../render/viewport';
 import type { SceneGeometry } from '../scene/geometry';
@@ -50,6 +50,19 @@ export interface WashField {
   pond: Uint8Array | null;
   /** the scene's lights: where each is, its reserve radius and where it lies on the water (or null) */
   lights: readonly WashLight[];
+  /** build what only the lights read (`edge`, `pond`) in parts, ahead of a wash that needs it (ADR 0398) */
+  lightParts?(): Generator<void, void, undefined>;
+}
+
+/** Parts of the wash field and the grade wash: about this many fBm octave samples, or pixels, each (ADR 0398). */
+const PART_SAMPLES = 40_000;
+
+/** Run parts to the end (the one-call form). */
+function run<T>(parts: Generator<void, T, undefined>): T {
+  for (;;) {
+    const r = parts.next();
+    if (r.done) return r.value;
+  }
 }
 
 export interface WashLight {
@@ -68,11 +81,11 @@ const smoothstep = (a: number, b: number, v: number) => {
  * Paint the grade into `out` (RGBA, w*h*4): rgb = wash colour, alpha = wash strength. Composite
  * the result with `multiply`. Pure — unit-tested without a canvas.
  */
-export function paintGradeWash(out: Uint8ClampedArray, g: Grade, f: WashField): void {
-  const { w, h, scale } = f;
+export function paintGradeWash(out: Uint8ClampedArray, g: Grade, f: WashField, rows: readonly [number, number] = [0, f.h]): void {
+  const { w, scale } = f;
   const inv = 1 / scale;
   const [wr, wg, wb] = LIGHT.lanternWarm;
-  for (let py = 0; py < h; py++) {
+  for (let py = rows[0]; py < rows[1]; py++) {
     const wy = (py + 0.5) * inv;
     const fy = wy / WORLD_H;
     const skyF = (1 - clamp01(fy)) ** 2;
@@ -151,8 +164,15 @@ export function paintGradeWash(out: Uint8ClampedArray, g: Grade, f: WashField): 
 
 /** Pond mask at cache resolution (1 = water). */
 export function pondMask(pond: readonly Pt[], w: number, h: number, scale: number): Uint8Array {
+  return run(pondMaskParts(pond, w, h, scale));
+}
+
+/** `pondMask` pausing every few rows (ADR 0398). */
+function* pondMaskParts(pond: readonly Pt[], w: number, h: number, scale: number): Generator<void, Uint8Array, undefined> {
   const m = new Uint8Array(w * h);
   if (pond.length < 3) return m;
+  // a point-in-polygon edge test costs about a sixteenth of an fBm octave
+  const rows = Math.max(1, Math.floor((PART_SAMPLES * 16) / (w * pond.length)));
   let minY = Infinity;
   let maxY = -Infinity;
   for (const p of pond) {
@@ -165,6 +185,7 @@ export function pondMask(pond: readonly Pt[], w: number, h: number, scale: numbe
     for (let px = 0; px < w; px++) {
       if (pointInPolygon({ x: (px + 0.5) / scale, y: (py + 0.5) / scale }, pond)) m[py * w + px] = 1;
     }
+    if ((py - y0 + 1) % rows === 0 && py < y1) yield;
   }
   return m;
 }
@@ -256,9 +277,18 @@ const fields = new WeakMap<SceneGeometry, Map<string, WashField>>();
 
 /**
  * Noise grids and pond mask for a scene + seed at `scale` px per world unit (built once, shared
- * by every plate painted at that scale).
+ * by every plate painted at that scale). The lights' edge noise and the pond mask are built
+ * when first read: a scene without lights, or a grade without lantern, never needs them.
  */
 export function washField(scene: SceneGeometry, seed: string, scale: number = LIGHT.cacheScale): WashField {
+  return run(washFieldParts(scene, seed, scale));
+}
+
+/** Rows of a noise grid per part: about `PART_SAMPLES` octave samples. */
+const gridRows = (w: number, cell: number, octaves: number) => Math.max(1, Math.floor(PART_SAMPLES / ((Math.ceil(w / cell) + 2) * octaves)));
+
+/** `washField` in parts of a few ms (ADR 0398): the same field. */
+export function* washFieldParts(scene: SceneGeometry, seed: string, scale: number = LIGHT.cacheScale): Generator<void, WashField, undefined> {
   let bySeed = fields.get(scene);
   if (!bySeed) fields.set(scene, (bySeed = new Map()));
   const id = `${seed}@${scale}`;
@@ -267,19 +297,38 @@ export function washField(scene: SceneGeometry, seed: string, scale: number = LI
   const w = Math.ceil(WORLD_W * scale);
   const h = Math.ceil(WORLD_H * scale);
   const rng = createRng(seed);
-  const mottle: NoiseGrid = noiseGrid(createSimplex2D(rng.fork('mottle')), w, h, 3, 160 * scale, { octaves: 4 });
-  const bloom: NoiseGrid = noiseGrid(createSimplex2D(rng.fork('bloom')), w, h, 2, 240 * scale, { octaves: 3, gain: 0.55 });
-  const edge: NoiseGrid = noiseGrid(createSimplex2D(rng.fork('edge')), w, h, 1, 40 * scale, { octaves: 2 });
+  const mottle: NoiseGrid = yield* noiseGridParts(createSimplex2D(rng.fork('mottle')), w, h, 3, 160 * scale, { octaves: 4 }, gridRows(w, 3, 4));
+  const bloom: NoiseGrid = yield* noiseGridParts(createSimplex2D(rng.fork('bloom')), w, h, 2, 240 * scale, { octaves: 3, gain: 0.55 }, gridRows(w, 2, 3));
+  const edgeNoise = createSimplex2D(rng.fork('edge'));
+  let edge: NoiseGrid | null = null;
+  let pond: Uint8Array | null = null;
+  const edgeParts = () => noiseGridParts(edgeNoise, w, h, 1, 40 * scale, { octaves: 2 }, gridRows(w, 1, 2));
+  const lights = scene.lights.map((l) => ({ at: l.at, r: l.r, reflection: lanternReflection(scene, l.at) }));
   const field: WashField = {
     w,
     h,
     scale,
     mottle: (x, y) => mottle.sample(x, y),
     bloom: (x, y) => bloom.sample(x, y),
-    edge: (x, y) => edge.sample(x, y),
-    pond: pondMask(scene.pond, w, h, scale),
-    lights: scene.lights.map((l) => ({ at: l.at, r: l.r, reflection: lanternReflection(scene, l.at) })),
+    edge: (x, y) => (edge ??= run(edgeParts())).sample(x, y),
+    get pond() {
+      return (pond ??= pondMask(scene.pond, w, h, scale));
+    },
+    lights,
+    *lightParts() {
+      if (!lights.length) return;
+      if (!edge) {
+        const e = yield* edgeParts();
+        edge ??= e;
+      }
+      if (!pond && lights.some((l) => l.reflection)) {
+        const m = yield* pondMaskParts(scene.pond, w, h, scale);
+        pond ??= m;
+      }
+    },
   };
+  const raced = bySeed.get(id);
+  if (raced) return raced;
   bySeed.set(id, field);
   return field;
 }
@@ -289,11 +338,21 @@ export function washField(scene: SceneGeometry, seed: string, scale: number = LI
  * multiplied whole, and painted on with the watercolour engine afterwards). Browser only.
  */
 export function gradePlate(g: Grade, field: WashField): AnyCanvas {
+  return run(gradePlateParts(g, field));
+}
+
+/** `gradePlate` in parts of a few ms (ADR 0398): the same plate. */
+export function* gradePlateParts(g: Grade, field: WashField): Generator<void, AnyCanvas, undefined> {
+  if (g.lantern > 0.001 && field.lightParts) yield* field.lightParts();
   const { w, h } = field;
   const wash = makeCanvas(w, h);
   const wctx = wash.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
   const img = wctx.createImageData(w, h);
-  paintGradeWash(img.data, g, field);
+  const band = Math.max(1, Math.floor(PART_SAMPLES / w));
+  for (let y = 0; y < h; y += band) {
+    paintGradeWash(img.data, g, field, [y, Math.min(h, y + band)]);
+    yield;
+  }
   wctx.putImageData(img, 0, 0);
   const plate = makeCanvas(w, h);
   const ctx = plate.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
