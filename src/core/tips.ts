@@ -19,7 +19,8 @@ export type TipId =
   | 'pressed'
   | 'sound'
   | 'switch'
-  | 'schedule';
+  | 'schedule'
+  | 'name-garden';
 
 /** Facts the state alone cannot tell (supplied by the UI). */
 export interface TipContext {
@@ -29,13 +30,26 @@ export interface TipContext {
   swapAvailable?: boolean;
   /** The floating widget (Document PiP) is supported. Default true. */
   widgetSupported?: boolean;
+  /** The account layer is on: its tips exist (listed behind the ⓘ). Default false. */
+  accounts?: boolean;
+  /** The account layer offers naming this garden (unnamed, not "this device only"). Default false. */
+  naming?: boolean;
 }
 
 interface ResolvedContext {
   now: number | null;
   swapAvailable: boolean;
   widgetSupported: boolean;
+  accounts: boolean;
+  naming: boolean;
 }
+
+/** The naming tip's threshold (plan §2.4): the third finished session or 60 focused minutes. */
+export const NAME_TIP_SESSIONS = 3;
+export const NAME_TIP_MINUTES = 60;
+
+/** The garden has grown enough for the naming tip (stats count history from before the log too). */
+export const grownEnoughToName = (s: GardenState): boolean => s.stats.completed >= NAME_TIP_SESSIONS || s.stats.totalMinutes >= NAME_TIP_MINUTES;
 
 export interface TipDef {
   id: TipId;
@@ -43,6 +57,8 @@ export interface TipDef {
   anchor: string;
   copy: string;
   relevant(state: GardenState, ctx: ResolvedContext): boolean;
+  /** only some builds have it (default: always) */
+  exists?(ctx: ResolvedContext): boolean;
 }
 
 const idle = (s: GardenState) => s.session === null;
@@ -124,6 +140,14 @@ export const TIPS: readonly TipDef[] = [
     copy: 'Tap the speaker for quiet garden sounds. It starts muted.',
     relevant: () => true,
   },
+  {
+    // accounts only (ADR 0400): never during a session, retired once it has had its moment
+    id: 'name-garden',
+    anchor: 'data',
+    copy: 'Your garden is growing. Give it a name to keep it on every device.',
+    relevant: (s, ctx) => ctx.naming && s.session === null && grownEnoughToName(s),
+    exists: (ctx) => ctx.accounts,
+  },
 ];
 
 export const TIP_IDS: readonly TipId[] = TIPS.map((t) => t.id);
@@ -140,17 +164,22 @@ const resolve = (state: GardenState, ctx: TipContext = {}): ResolvedContext => (
   now: ctx.now ?? null,
   swapAvailable: ctx.swapAvailable ?? state.plants.length > 0,
   widgetSupported: ctx.widgetSupported ?? true,
+  accounts: ctx.accounts ?? false,
+  naming: (ctx.accounts ?? false) && (ctx.naming ?? false),
 });
+
+const exists = (t: TipDef, c: ResolvedContext): boolean => t.exists?.(c) ?? true;
 
 /** Tips to show right now: relevant and not retired, in registry order. */
 export function activeTips(state: GardenState, ctx?: TipContext): TipDef[] {
   const c = resolve(state, ctx);
-  return TIPS.filter((t) => !isRetired(state, t.id) && t.relevant(state, c));
+  return TIPS.filter((t) => exists(t, c) && !isRetired(state, t.id) && t.relevant(state, c));
 }
 
-/** Every tip with its retired flag — the ⓘ list. */
-export function allTips(state: GardenState): Array<TipDef & { retired: boolean }> {
-  return TIPS.map((t) => ({ ...t, retired: isRetired(state, t.id) }));
+/** Every tip this build has, with its retired flag — the ⓘ list. */
+export function allTips(state: GardenState, ctx?: TipContext): Array<TipDef & { retired: boolean }> {
+  const c = resolve(state, ctx);
+  return TIPS.filter((t) => exists(t, c)).map((t) => ({ ...t, retired: isRetired(state, t.id) }));
 }
 
 /**

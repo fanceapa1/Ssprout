@@ -126,6 +126,7 @@ export const TIP_GROUP: Readonly<Record<string, string>> = {
   pressed: 'menu',
   sound: 'menu',
   schedule: 'calendar',
+  'name-garden': 'menu',
 };
 
 /** Which relevant tips win when more are active than fit (first = most important); unknown ids last. */
@@ -133,6 +134,7 @@ export const TIP_PRIORITY: readonly string[] = [
   'placement',
   'swap',
   'water',
+  'name-garden',
   'task',
   'duration',
   'plan',
@@ -158,6 +160,7 @@ const TIP_SIDES: Readonly<Record<string, Side[]>> = {
   pressed: ['below', 'left', 'above'],
   sound: ['below', 'left', 'above'],
   schedule: ['below', 'left', 'above'],
+  'name-garden': ['below', 'left', 'above'],
 };
 
 /** Preferred sides for a tip's note around its control, best first. */

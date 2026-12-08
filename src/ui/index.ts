@@ -8,7 +8,7 @@ import { createCalendar, type Calendar } from './calendar';
 import { createDock } from './dock';
 import { guideLines } from './dock-guide';
 import { h } from './dom';
-import { createGardenData } from './garden-data';
+import { accountTipFacts, createGardenData } from './garden-data';
 import { createHerbarium } from './herbarium';
 import { createHints } from './hints';
 import { createNearView } from './near-view';
@@ -375,6 +375,7 @@ export function createUI(deps: UIDeps): UI {
   };
   const tips = createTips(ctx, {
     tipContext: () => ({
+      ...accountTipFacts(),
       now: deps.clock.now(),
       widgetSupported: !!deps.widget?.supported,
       swapAvailable: placement.isOpen() ? placement.firstSwapMarker() !== null : undefined,

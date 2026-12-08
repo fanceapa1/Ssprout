@@ -1,5 +1,6 @@
 import { exportFileName, exportState, importState, type PersistError } from '../core/persistence';
 import type { GardenState } from '../core/state';
+import type { TipContext } from '../core/tips';
 import type { UIContext } from './context';
 import { h, setText } from './dom';
 import { spokenMinutes } from './format';
@@ -175,3 +176,12 @@ export function whenHosts(fn: (data: GardenDataHost, entry: DataEntryHost) => vo
   waiting.push(fn);
   flush();
 }
+
+let tipFacts: (() => TipContext) | null = null;
+
+/** The account layer's facts for its tips (the naming tip, ADR 0414); none without it. */
+export function offerTipFacts(fn: () => TipContext): void {
+  tipFacts = fn;
+}
+
+export const accountTipFacts = (): TipContext => tipFacts?.() ?? {};

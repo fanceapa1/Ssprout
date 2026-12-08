@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadState, saveState, STORAGE_KEY, type StorageLike } from './persistence';
 import { createDefaultState, reducer, type Action, type GardenState } from './state';
 import { makePlant, makePressed, makeSession, MIN, plan, T0 } from './testing';
-import { activeTips, allTips, getTip, isRetired, TIP_IDS, TIPS, tipsRetiredBy } from './tips';
+import { activeTips, allTips, getTip, grownEnoughToName, isRetired, NAME_TIP_MINUTES, NAME_TIP_SESSIONS, TIP_IDS, TIPS, tipsRetiredBy } from './tips';
 
 const ids = (state: GardenState, ctx?: Parameters<typeof activeTips>[1]) => activeTips(state, ctx).map((t) => t.id);
 const run = (s: GardenState, ...a: Action[]) => a.reduce(reducer, s);
@@ -39,6 +39,7 @@ describe('tip registry', () => {
       'pressed',
       'schedule',
       'sound',
+      'name-garden',
     ]);
     for (const t of TIPS) {
       expect(t.copy.length).toBeGreaterThan(10);
@@ -88,8 +89,43 @@ describe('activeTips', () => {
 
   it('allTips lists every tip with its retired flag', () => {
     const list = allTips(run(idle(), { type: 'tip/retire', id: 'swap' }));
-    expect(list.map((t) => t.id)).toEqual(TIP_IDS);
+    expect(list.map((t) => t.id)).toEqual(TIP_IDS.filter((id) => id !== 'name-garden'));
     expect(list.filter((t) => t.retired).map((t) => t.id)).toEqual(['swap']);
+    expect(allTips(idle(), { accounts: true }).map((t) => t.id)).toEqual(TIP_IDS);
+  });
+});
+
+describe('the naming tip (accounts only, plan §2.4)', () => {
+  const finished = (completed: number, totalMinutes: number): GardenState => ({ ...idle(), stats: { ...idle().stats, completed, totalMinutes } });
+  const on = { accounts: true, naming: true };
+
+  it('waits for the third finished session or 60 focused minutes, whichever comes first', () => {
+    expect(ids(finished(2, 50), on)).not.toContain('name-garden');
+    expect(ids(finished(3, 30), on)).toContain('name-garden');
+    expect(ids(finished(1, 60), on)).toContain('name-garden');
+    expect(grownEnoughToName(finished(NAME_TIP_SESSIONS, 0))).toBe(true);
+    expect(grownEnoughToName(finished(0, NAME_TIP_MINUTES - 1))).toBe(false);
+  });
+
+  it('never without the account layer, nor when it does not offer naming (named, or this device only)', () => {
+    expect(ids(finished(5, 200))).not.toContain('name-garden');
+    expect(ids(finished(5, 200), { naming: true })).not.toContain('name-garden');
+    expect(ids(finished(5, 200), { accounts: true })).not.toContain('name-garden');
+    expect(ids(finished(5, 200), { accounts: true, naming: false })).not.toContain('name-garden');
+  });
+
+  it('never while a session grows, and never once retired', () => {
+    expect(ids({ ...finished(5, 200), session: makeSession({ plan: POMODORO }) }, { ...on, now: T0 + MIN })).not.toContain('name-garden');
+    expect(ids(run(finished(5, 200), { type: 'tip/retire', id: 'name-garden' }), on)).not.toContain('name-garden');
+  });
+
+  it('points at the Garden & sign-in tool, with the plan’s one line', () => {
+    expect(getTip('name-garden')).toMatchObject({ anchor: 'data', copy: 'Your garden is growing. Give it a name to keep it on every device.' });
+  });
+
+  it('no action retires it by itself: the account layer does (ADR 0414)', () => {
+    const s = finished(5, 200);
+    expect(tipsRetiredBy(startAction(), s, reducer(s, startAction()))).not.toContain('name-garden');
   });
 });
 
