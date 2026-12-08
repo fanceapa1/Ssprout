@@ -31,6 +31,8 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+      - name: Build server
+        run: npm run server:build
 
   # The suite (263 tests, about 25 min on one runner with 2 workers) runs in three shards in
   # parallel, each on its own runner, so each stays well inside the job timeout (devlog 59).
