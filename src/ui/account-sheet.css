@@ -197,7 +197,7 @@ dialog .acct-back::after {
 /* signed-in devices */
 .acct-devices {
   list-style: none;
-  margin: 0 0 4px;
+  margin: 0;
   padding: 0;
   max-width: 560px;
 }

@@ -5,7 +5,7 @@ import { backupKeys, keepBackup, type SyncEngine, type SyncStatus, type SyncStor
 import type { DeviceInfo } from '../account/wire';
 import type { Clock } from '../core/clock';
 import type { Store } from '../core/state';
-import { whenHosts, type DataEntryHost, type GardenDataHost } from './account-sheet-link';
+import { whenHosts, type DataEntryHost, type GardenDataHost } from './garden-data';
 import {
   entryNote,
   failureText,
@@ -850,7 +850,7 @@ export function createAccountSheet(host: GardenDataHost, entry: DataEntryHost, d
   };
 }
 
-/** Grows the sheet inside the Garden data sheet once the UI has offered it (`account-sheet-link.ts`). */
+/** Grows the sheet inside the Garden data sheet once the UI has offered it (the link at the end of `garden-data.ts`). */
 export function attachAccountSheet(deps: AccountSheetDeps): Promise<AccountSheet> {
   return new Promise((resolve) => void whenHosts((data, entry) => resolve(createAccountSheet(data, entry, deps))));
 }

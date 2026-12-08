@@ -1,6 +1,5 @@
 import { exportFileName, exportState, importState, type PersistError } from '../core/persistence';
 import type { GardenState } from '../core/state';
-import { offerGardenData } from './account-sheet-link';
 import type { UIContext } from './context';
 import { h, setText } from './dom';
 import { spokenMinutes } from './format';
@@ -123,4 +122,56 @@ export function createGardenData(ctx: UIContext): Sheet {
   if (import.meta.env.VITE_API_URL) offerGardenData({ ctx, sheet, summary, reset });
 
   return sheet;
+}
+
+// ── with accounts on: where the lazy account sheet meets this sheet and the tools entry (ADR 0412) ──
+// Called only behind a literal `import.meta.env.VITE_API_URL` test, so the default build drops it.
+
+export interface GardenDataHost {
+  ctx: UIContext;
+  /** the Garden data sheet: the account sheet grows inside it, so focus handling stays the UI's */
+  sheet: Sheet;
+  /** the sheet's subtitle (the garden summary) */
+  summary: HTMLElement;
+  /** clears the export and import rows' messages and refreshes the summary */
+  reset(): void;
+}
+
+export interface DataEntry {
+  name: string;
+  note(): string;
+  run(opener: HTMLButtonElement): void;
+}
+
+export interface DataEntryHost {
+  /** replaces the Garden tools entry for garden data; null puts the original back */
+  set(entry: DataEntry | null): void;
+  render(): void;
+}
+
+let data: GardenDataHost | null = null;
+let entry: DataEntryHost | null = null;
+let waiting: Array<(data: GardenDataHost, entry: DataEntryHost) => void> = [];
+
+function flush(): void {
+  if (!data || !entry) return;
+  const ready = waiting;
+  waiting = [];
+  for (const fn of ready) fn(data, entry);
+}
+
+export function offerGardenData(host: GardenDataHost): void {
+  data = host;
+  flush();
+}
+
+export function offerDataEntry(host: DataEntryHost): void {
+  entry = host;
+  flush();
+}
+
+/** Calls `fn` once both are offered (now, if they already are). */
+export function whenHosts(fn: (data: GardenDataHost, entry: DataEntryHost) => void): void {
+  waiting.push(fn);
+  flush();
 }

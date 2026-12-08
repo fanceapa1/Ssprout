@@ -5,7 +5,7 @@ import type { Api, ApiResult } from '../account/api';
 import type { SyncEngine, SyncStatus } from '../account/sync';
 import { createManualClock } from '../core/clock';
 import { createDefaultState, createStore, reducer, type GardenState } from '../core/state';
-import type { DataEntry, DataEntryHost } from './account-sheet-link';
+import type { DataEntry, DataEntryHost } from './garden-data';
 import { createAccountSheet, ENTRY_NAME } from './account-sheet';
 import type { UIContext } from './context';
 import { createGardenData } from './garden-data';

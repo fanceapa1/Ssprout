@@ -1,4 +1,4 @@
-import { offerDataEntry } from './account-sheet-link';
+import { offerDataEntry } from './garden-data';
 import type { UIContext } from './context';
 import { fragment, h, setText } from './dom';
 import { ICONS, type IconName } from './icons';
