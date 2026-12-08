@@ -112,6 +112,16 @@ export function faunaArrivalLine(sceneryId: SceneryId, id: string): string | nul
   return f && f.announce ? f.arrival : null;
 }
 
+/**
+ * The quiet line when a session completes. A session with no spot in the garden (an unplaced
+ * one, after two gardens met; ADR 0424) goes straight into the herbarium, and the line says so.
+ */
+export function completionLine(plant: string, task: string | undefined, pressed = false): string {
+  const t = task?.trim();
+  const whose = t ? `Your ${plant} for “${t}”` : `Your ${plant}`;
+  return pressed ? `${whose} went into your herbarium — the garden had no free spot for it.` : `${whose} has bloomed.`;
+}
+
 /** Where on screen a tip's anchor lives; at most one tip per group is shown. */
 export const TIP_GROUP: Readonly<Record<string, string>> = {
   task: 'sheet',

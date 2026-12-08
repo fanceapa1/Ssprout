@@ -8,6 +8,7 @@ import { createCalendar, type Calendar } from './calendar';
 import { createDock } from './dock';
 import { guideLines } from './dock-guide';
 import { h } from './dom';
+import { completionLine } from './format';
 import { accountTipFacts, createGardenData } from './garden-data';
 import { createHerbarium } from './herbarium';
 import { createHints } from './hints';
@@ -520,12 +521,11 @@ export function createUI(deps: UIDeps): UI {
     if (panel.view() !== before) ctx.changed();
     else queueGuide();
   });
-  const offComplete = bus.on('session:complete', ({ plant, pressed }) => {
+  const offComplete = bus.on('session:complete', ({ plant, pressed, unplaced }) => {
     const done = plant ?? pressed;
     if (!done) return;
     const name = deps.getSpecies(done.speciesId)?.name ?? 'Your plant';
-    const task = done.taskName?.trim();
-    const text = task ? `Your ${name} for “${task}” has bloomed.` : `Your ${name} has bloomed.`;
+    const text = completionLine(name, done.taskName, plant === null && unplaced === true);
     line.say(text, 'complete');
     ctx.announce(text);
   });

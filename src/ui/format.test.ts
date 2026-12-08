@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { crossedMilestone, faunaArrivalLine, formatTimer, habitatPhrase, inSentence, pickTips, placesPhrase, slotPlace, spokenMinutes, TIER_WORDS } from './format';
+import { completionLine, crossedMilestone, faunaArrivalLine, formatTimer, habitatPhrase, inSentence, pickTips, placesPhrase, slotPlace, spokenMinutes, TIER_WORDS } from './format';
 
 const MIN = 60_000;
 
@@ -111,5 +111,14 @@ describe('ui format helpers', () => {
       expect(pickTips(all, () => true, 2)).toEqual(['placement', 'task']);
       expect(pickTips([tip('mystery'), tip('sound')], () => true, 2)).toEqual(['sound', 'mystery']);
     });
+  });
+});
+
+describe('completionLine', () => {
+  it('blooms, or says the plant went into the herbarium when the garden had no spot for it', () => {
+    expect(completionLine('Japanese Iris', 'Biology ch. 4')).toBe('Your Japanese Iris for “Biology ch. 4” has bloomed.');
+    expect(completionLine('Japanese Iris', '  ')).toBe('Your Japanese Iris has bloomed.');
+    expect(completionLine('Japanese Iris', 'Biology ch. 4', true)).toBe('Your Japanese Iris for “Biology ch. 4” went into your herbarium — the garden had no free spot for it.');
+    expect(completionLine('Violet', undefined, true)).toBe('Your Violet went into your herbarium — the garden had no free spot for it.');
   });
 });

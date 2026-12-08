@@ -29,9 +29,10 @@ export type NotifyKind = 'break' | 'focus' | 'complete' | 'scheduled';
 
 /**
  * The text of each notification. `plant` is the species name, `task` the session's task (for
- * `scheduled`: the scheduled session's name; no plant is chosen yet).
+ * `scheduled`: the scheduled session's name; no plant is chosen yet). `pressed`: the completed
+ * plant had no spot and went straight into the herbarium (ADR 0424).
  */
-export function notificationText(kind: NotifyKind, plant: string, task: string): { title: string; body: string } {
+export function notificationText(kind: NotifyKind, plant: string, task: string, pressed = false): { title: string; body: string } {
   switch (kind) {
     case 'scheduled':
       return { title: `It’s time for “${task}”.`, body: 'Whenever you are ready, a card in your garden will start it.' };
@@ -40,7 +41,7 @@ export function notificationText(kind: NotifyKind, plant: string, task: string):
     case 'focus':
       return { title: `Back to focus — ${task}.`, body: `Your ${plant} is growing again.` };
     default:
-      return { title: 'Your session is complete', body: `Your ${plant} has bloomed — return to your garden.` };
+      return { title: 'Your session is complete', body: pressed ? `Your ${plant} went into your herbarium — return to your garden.` : `Your ${plant} has bloomed — return to your garden.` };
   }
 }
 
@@ -224,7 +225,8 @@ export function createNotifier({ controller, store, bus, clock, env, speciesName
     if (decision !== 'notify') return;
     notified.add(key);
     const plant = (s && speciesName?.(s.speciesId)) || 'plant';
-    const { title, body } = notificationText(kind, plant, s?.taskName || 'your study');
+    const pressed = kind === 'complete' && (payload as { unplaced?: unknown } | null)?.unplaced === true;
+    const { title, body } = notificationText(kind, plant, s?.taskName || 'your study', pressed);
     void env.show({
       title,
       body,
