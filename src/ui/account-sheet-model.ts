@@ -470,7 +470,8 @@ export function noteLines(notes: readonly MergeNote[], tense: 'will' | 'did'): s
 
 /** The line after a choice. */
 export function resultLine(choice: 'combine' | 'remote' | 'local', meeting: Meeting, name: string | null, after: GardenCounts): string {
-  if (choice === 'combine') return `Your gardens are together: ${plantsText(after.plants)}, ${shortMinutes(after.minutes)} studied.`;
+  // the minutes never break across lines ("1 h / 15 min")
+  if (choice === 'combine') return `Your gardens are together: ${plantsText(after.plants)}, ${shortMinutes(after.minutes).replace(/ /g, '\u00a0')} studied.`;
   if (choice === 'remote') {
     if (meeting === 'unlinked') return `This device now has your garden named ${name ?? 'from your other devices'}.`;
     return name ? 'This device has the garden from your other devices again.' : 'This device has the copy kept safe again.';

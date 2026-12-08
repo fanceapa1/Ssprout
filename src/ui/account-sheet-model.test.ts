@@ -308,7 +308,7 @@ describe('two gardens meeting (ADR 0411)', () => {
     ]);
     expect(noteLines(NOTES, 'will')[0]).toBe('2 plants go to your herbarium: both gardens have a plant in their spots, and the newer one stays.');
     expect(noteLines([], 'did')).toEqual([]);
-    expect(resultLine('combine', 'unlinked', 'moss', c(59, 820, 43))).toBe('Your gardens are together: 59 plants, 13 h 40 min studied.');
+    expect(resultLine('combine', 'unlinked', 'moss', c(59, 820, 43))).toBe('Your gardens are together: 59 plants, 13\u00a0h\u00a040\u00a0min studied.');
     expect(plantsText(1)).toBe('one plant');
   });
 });

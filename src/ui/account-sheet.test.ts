@@ -251,7 +251,7 @@ describe('the account sheet', () => {
     t.button('Bring them together').click();
     await vi.waitFor(() => expect(t.el.querySelector('.acct-meet-result')).not.toBeNull());
     expect(t.lifecycle.choose).toHaveBeenCalledWith('combine');
-    expect(t.q('.acct-meet-result').textContent).toBe('Your gardens are together: 58 plants, 13 h 40 min studied.');
+    expect(t.q('.acct-meet-result').textContent).toBe('Your gardens are together: 58 plants, 13\u00a0h\u00a040\u00a0min studied.');
     expect([...t.el.querySelectorAll('.acct-meet-notes li')].map((l) => l.textContent)).toEqual([
       'One plant went to your herbarium: both gardens had a plant in its spot, and the newer one stays.',
       'One seedling moved to a free spot: both gardens had one growing in the same place.',
@@ -259,7 +259,7 @@ describe('the account sheet', () => {
     expect(document.activeElement).toBe(t.q('.acct-meet-result'));
     t.button('Save the copy as a file').click();
     expect(t.downloads.at(-1)).toEqual(['study-sprout-garden-2026-12-08.json', '{"from":"studysprout:backup:5"}']);
-    expect(t.announced).toContain('Your gardens are together: 58 plants, 13 h 40 min studied.');
+    expect(t.announced).toContain('Your gardens are together: 58 plants, 13\u00a0h\u00a040\u00a0min studied.');
   });
 
   it('two gardens: “use only” asks once more with the numbers, and Back changes nothing', async () => {
