@@ -265,6 +265,8 @@ export type Action =
   | { type: 'settings/update'; patch: Partial<Settings> }
   | { type: 'fauna/seen'; id: string }
   | { type: 'state/replace'; state: GardenState }
+  /** the sync engine's merged garden (ADR 0409): like `state/replace`, but an outside change */
+  | { type: 'sync/apply'; state: GardenState }
   | { type: 'state/reset'; now: number }
   /** scheduled sessions (core/schedule-reducer.ts, ADR 0171) */
   | ScheduleAction;
@@ -529,6 +531,7 @@ export function createReducer(world?: ReducerWorld): Reducer {
         return { ...state, faunaSeen: [...state.faunaSeen, action.id] };
 
       case 'state/replace':
+      case 'sync/apply':
         if (!action.state || action.state.version !== STATE_VERSION || action.state === state) return state;
         return action.state;
 

@@ -7,6 +7,7 @@ import { createDefaultState } from '../core/state';
 import { createAccountStore } from './account-store';
 import { createApi } from './api';
 import { installAccountDebug, type AccountDebug } from './debug';
+import type { SyncEngine, SyncStatus } from './sync';
 import { injectFetch, TEST_API } from './testing';
 
 let db: Db;
@@ -72,6 +73,23 @@ describe('sprout.account', () => {
     installAccountDebug({ api, accounts: store, getState: () => createDefaultState(0), apiBase: TEST_API });
     expect(await (sprout.account as AccountDebug).signOut()).toMatchObject({ kind: 'unreachable' });
     expect(store.status().signedIn).toBe(true);
+  });
+
+  it('sync() and syncStatus() reach the sync engine (null without one)', async () => {
+    const store = createAccountStore(null, { clock: { now: () => 0 } });
+    const api = createApi({ base: TEST_API, token: store.token });
+    const status = { state: 'idle', reason: null, leader: true, lastSyncedAt: 5, nextAttemptAt: null, unsynced: false, skewMs: null, notes: [] } as SyncStatus;
+    const sync = { sync: vi.fn(async () => status), status: () => status } as unknown as SyncEngine;
+    const sprout: Record<string, unknown> = {};
+    vi.stubGlobal('window', { sprout });
+    installAccountDebug({ api, accounts: store, getState: () => createDefaultState(0), apiBase: TEST_API, sync });
+    const account = sprout.account as AccountDebug;
+    expect(await account.sync()).toBe(status);
+    expect(sync.sync).toHaveBeenCalledOnce();
+    expect(account.syncStatus()).toBe(status);
+    installAccountDebug({ api, accounts: store, getState: () => createDefaultState(0), apiBase: TEST_API });
+    expect(await (sprout.account as AccountDebug).sync()).toBeNull();
+    expect((sprout.account as AccountDebug).syncStatus()).toBeNull();
   });
 
   it('is not installed outside the dev API', () => {
