@@ -1,6 +1,8 @@
 import type { AccountStatus } from '../account/account-store';
 import type { ApiFailure } from '../account/api';
+import type { GardenCounts, Meeting } from '../account/lifecycle';
 import type { SyncStatus } from '../account/sync';
+import type { MergeNote } from '../core/merge';
 import type { GardenState } from '../core/state';
 
 /**
@@ -261,7 +263,7 @@ export function statusLine({ account, sync, localOnly, now, garden }: StatusInpu
   if (sync === null) return { key: 'kept-here', text: 'Kept on this device.', tone: 'calm' };
   if (sync.state === 'paused' && sync.reason === 'unlinked') return { key: 'own-garden', text: ownGardenLine(garden), tone: 'note' };
   if (sync.state === 'paused' && sync.reason === 'replaced') {
-    return { key: 'replaced', text: 'This garden came from a file, so it is not kept in step for now — nothing has been replaced.', tone: 'note' };
+    return { key: 'replaced', text: 'This garden is not the one kept for you — nothing is replaced until you choose.', tone: 'note' };
   }
   if (sync.state === 'offline') return { key: 'offline', text: 'Waiting for a connection — your garden is safe on this device.', tone: 'wait' };
   if (sync.state === 'error') {
@@ -353,3 +355,131 @@ export function keyFileText(username: string | null, key: string): string {
 
 /** The key's words, for showing one by one. */
 export const keyWords = (key: string): string[] => key.split(/\s+/).filter((w) => w !== '');
+
+// ── two gardens meeting (U11, ADR 0411) ──────────────────────────────────────────────────────
+
+const count = (n: number, one: string, many: string, none = `no ${many}`): string => (n === 0 ? none : n === 1 ? `one ${one}` : `${n} ${many}`);
+export const plantsText = (n: number): string => count(n, 'plant', 'plants');
+
+/** "Plants: 42 here, 17 in moss; 59 together." as a table's rows: label and the three cells. */
+export function meetRows(here: GardenCounts, there: GardenCounts, together: GardenCounts | null): Array<{ label: string; cells: [string, string, string] }> {
+  const t = (f: (c: GardenCounts) => string): string => (together ? f(together) : '—');
+  const rows: Array<{ label: string; cells: [string, string, string] }> = [
+    { label: 'Plants', cells: [String(here.plants), String(there.plants), t((c) => String(c.plants))] },
+    { label: 'Pressed flowers', cells: [String(here.pressed), String(there.pressed), t((c) => String(c.pressed))] },
+    { label: 'Time studied', cells: [shortMinutes(here.minutes), shortMinutes(there.minutes), t((c) => shortMinutes(c.minutes))] },
+    { label: 'Sessions', cells: [String(here.sessions), String(there.sessions), t((c) => String(c.sessions))] },
+  ];
+  if (here.growing + there.growing > 0) rows.push({ label: 'Growing now', cells: [String(here.growing), String(there.growing), t((c) => String(c.growing))] });
+  return rows;
+}
+
+export interface ChoiceCopy {
+  label: string;
+  text: string;
+  /** asked before a garden is put aside (null: no second step) */
+  confirm: string | null;
+}
+
+export interface MeetCopy {
+  heading: string;
+  lead: string;
+  /** the table's column names: here, the account's, together */
+  columns: [string, string, string];
+  caption: string;
+  /** in order; the first is the default */
+  choices: Array<{ choice: 'combine' | 'remote' | 'local' | 'leave' } & ChoiceCopy>;
+  backup: string;
+}
+
+const COMBINE_TEXT = 'Every plant and every minute from both. Where both have a plant in one spot, the newer one stays and the older is pressed into your herbarium.';
+const ASIDE_TEXT = 'it is put aside as a copy, which you can save as a file and bring back with Import a garden.';
+
+/** The words for the meeting of this device's garden and the account's (plan §2.6, ADR 0411). */
+export function meetCopy(meeting: Meeting, name: string | null, here: GardenCounts | null, there: GardenCounts | null): MeetCopy {
+  const amount = (c: GardenCounts | null): string => (c ? `${plantsText(c.plants)} and ${shortMinutes(c.minutes)} studied` : 'its plants and minutes');
+  const combine = { choice: 'combine' as const, label: 'Bring them together', text: COMBINE_TEXT, confirm: null };
+  if (meeting === 'unlinked') {
+    const n = name ?? 'your garden';
+    return {
+      heading: 'This device has its own garden',
+      lead: `Your garden named ${n} has its own too. Nothing changes until you choose how they meet.`,
+      columns: ['Here', n, 'Together'],
+      caption: `This device’s garden, the garden named ${n}, and both together`,
+      choices: [
+        combine,
+        { choice: 'remote', label: `Use only ${n}`, text: `This device’s garden is not lost: ${ASIDE_TEXT}`, confirm: `This device’s ${amount(here)} go into a copy, and ${n} takes their place here.` },
+        { choice: 'leave', label: 'Keep this garden as it is, and sign out', text: `Nothing changes here, and ${n} stays as it is on your other devices.`, confirm: null },
+      ],
+      backup: 'Before anything changes, a copy of this device’s garden is kept here for a while. To keep it for good, save it as a file.',
+    };
+  }
+  return {
+    heading: 'Two versions of your garden',
+    lead: name
+      ? `The garden here is not the one your other devices keep — a garden from a file, or a fresh start, does this. Nothing changes until you choose.`
+      : 'The garden here is not the copy kept safe — a garden from a file, or a fresh start, does this. Nothing changes until you choose.',
+    columns: ['Here', name ?? 'Kept safe', 'Together'],
+    caption: name ? `This device’s garden, the one your other devices keep, and both together` : 'This device’s garden, the copy kept safe, and both together',
+    choices: [
+      combine,
+      {
+        choice: 'local',
+        label: name ? 'Keep this one, on every device' : 'Keep this one safe instead',
+        text: `The garden ${name ? 'your other devices keep' : 'kept safe'} is not lost: ${ASIDE_TEXT}`,
+        confirm: `${name ? `The ${amount(there)} your other devices keep go` : `The ${amount(there)} kept safe go`} into a copy, and this garden takes their place${name ? ' on every device' : ''}.`,
+      },
+      {
+        choice: 'remote',
+        label: name ? 'Put back the garden from your other devices' : 'Put back the copy kept safe',
+        text: `This garden is not lost: ${ASIDE_TEXT}`,
+        confirm: `This garden’s ${amount(here)} go into a copy, and ${name ? 'the one from your other devices' : 'the copy kept safe'} takes their place here.`,
+      },
+    ],
+    backup: 'Before anything changes, a copy of the garden that is put aside is kept here for a while. To keep this one for good, save it as a file.',
+  };
+}
+
+/** What a merge did, or will do, in the product's words; only what would otherwise puzzle. */
+export function noteLines(notes: readonly MergeNote[], tense: 'will' | 'did'): string[] {
+  const n = (kind: MergeNote['kind']) => notes.filter((x) => x.kind === kind).length;
+  const will = tense === 'will';
+  const lines: string[] = [];
+  const pressed = n('pressedByMerge');
+  if (pressed > 0) {
+    const what = pressed === 1 ? 'One plant' : `${pressed} plants`;
+    lines.push(`${what} ${will ? (pressed === 1 ? 'goes' : 'go') : 'went'} to your herbarium: both gardens ${will ? 'have' : 'had'} a plant in ${pressed === 1 ? 'its spot' : 'their spots'}, and the newer one stays.`);
+  }
+  const moved = n('rehomed');
+  if (moved > 0) {
+    const what = moved === 1 ? 'One seedling' : `${moved} seedlings`;
+    lines.push(`${what} ${will ? (moved === 1 ? 'moves' : 'move') : 'moved'} to ${moved === 1 ? 'a free spot' : 'free spots'}: both gardens ${will ? 'have' : 'had'} one growing in the same place.`);
+  }
+  const unplaced = n('unplaced');
+  if (unplaced > 0) {
+    const what = unplaced === 1 ? 'One seedling' : `${unplaced} seedlings`;
+    lines.push(`${what} ${will ? (unplaced === 1 ? 'has' : 'have') : 'found'} no free spot: ${unplaced === 1 ? 'it keeps' : 'they keep'} growing out of sight, and ${unplaced === 1 ? 'goes' : 'go'} to your herbarium when ${unplaced === 1 ? 'it blooms' : 'they bloom'}.`);
+  }
+  const paused = n('pausedByMerge');
+  if (paused > 0) {
+    const what = paused === 1 ? 'One session' : `${paused} sessions`;
+    lines.push(`${what} growing on another device ${will ? (paused === 1 ? 'is' : 'are') + ' paused, to wait' : (paused === 1 ? 'was' : 'were') + ' paused; ' + (paused === 1 ? 'it waits' : 'they wait')} for you in Study.`);
+  }
+  return lines;
+}
+
+/** The line after a choice. */
+export function resultLine(choice: 'combine' | 'remote' | 'local', meeting: Meeting, name: string | null, after: GardenCounts): string {
+  if (choice === 'combine') return `Your gardens are together: ${plantsText(after.plants)}, ${shortMinutes(after.minutes)} studied.`;
+  if (choice === 'remote') {
+    if (meeting === 'unlinked') return `This device now has your garden named ${name ?? 'from your other devices'}.`;
+    return name ? 'This device has the garden from your other devices again.' : 'This device has the copy kept safe again.';
+  }
+  return name ? 'Every device now takes this garden.' : 'This garden is the one kept safe now.';
+}
+
+export const RESULT_BACKUP: Record<'combine' | 'remote' | 'local', string> = {
+  combine: 'This device’s garden as it was is kept as a copy here for a while. Save it as a file to keep it for good; Import a garden brings it back.',
+  remote: 'The garden that was here is kept as a copy for a while. Save it as a file to keep it for good; Import a garden brings it back.',
+  local: 'The garden it replaced is kept as a copy here for a while. Save it as a file to keep it for good; Import a garden brings it back.',
+};
