@@ -8,6 +8,7 @@ import { createRng } from '../../core/rng';
 import { createSimplex2D } from '../../paint/noise';
 import type { Pt } from '../../render/viewport';
 import { POOLS } from './layout';
+import { basinReach } from './pool-shapes';
 import { shelfTopAt } from './paint-rocks';
 import { lineAt } from './rock-kit';
 import { FOAM_LINE, WRACK_LINE } from './sea';
@@ -132,20 +133,22 @@ const N = 56;
 function poolShape(q: (typeof POOLS)[number], i: number): PoolShape {
   const rng = createRng(`coast-shore-pool-${i}`);
   const noise = createSimplex2D(rng.fork('edge'));
-  const wall = Math.max(2.4, q.ry * 0.22);
+  const wall = Math.max(3.2, q.ry * 0.34);
   // radii as (base, noise) pairs across and down; the noise only pulls in, so the water stays inside the old edge
+  // offsets from the basin's edge as (base, noise) pairs across and down; the noise only pulls in
   const at = (k: number, [bx, nx]: [number, number], [by, ny]: [number, number], drop = 0, seed = 0): Pt => {
     const a = (k / N) * Math.PI * 2;
     const s = Math.sin(a);
     const c = Math.cos(a);
+    const t = basinReach(q, a);
     const m = Math.max(0, Math.min(1, 0.5 + 0.4 * noise(c * 1.5 + seed, s * 1.5 + seed) + 0.25 * noise(c * 5 + seed, s * 5 - seed)));
-    return { x: q.cx + c * (bx + nx * m), y: q.cy + s * (by + ny * m) + (s < 0 ? drop * (-s) ** 1.3 : 0) };
+    return { x: q.cx + c * (t + bx + nx * m), y: q.cy + s * (t + by + ny * m) + (s < 0 ? drop * (-s) ** 1.3 : 0) };
   };
   const ks = Array.from({ length: N }, (_, k) => k);
-  const water = ks.map((k) => at(k, [q.rx - 2.6, -4.5], [q.ry - 1.9, -2], wall));
-  const top = ks.map((k) => at(k, [q.rx - 2, -2.8], [q.ry - 1.4, -1.2]));
-  const rim = ks.map((k) => at(k, [q.rx + 12, 3], [q.ry + 8, 1.5], 0, 5));
-  const platform = ks.map((k) => at(k, [q.rx + 18, 10], [q.ry + 9, 5], 0, 9));
+  const water = ks.map((k) => at(k, [-2.6, -5.5], [-1.9, -2.2], wall));
+  const top = ks.map((k) => at(k, [-2, -2.8], [-1.4, -1.2]));
+  const rim = ks.map((k) => at(k, [12, 3], [8, 1.5], 0, 5));
+  const platform = ks.map((k) => at(k, [18, 10], [9, 5], 0, 9));
   // the far side runs from angle π (left) up through 3π/2 to 2π (right): indices N/2..N
   const far = ks.slice(N / 2).concat([0]);
   const near = ks.slice(0, N / 2 + 1).reverse();

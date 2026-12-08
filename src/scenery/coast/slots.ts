@@ -19,19 +19,19 @@ const SPECS: Record<Habitat, SlotSpec[]> = {
     ['shallows-4', 520, 590, 'medium'],
     ['shallows-5', 188, 650, 'small'],
     ['shallows-6', 370, 610, 'medium'],
-    ['pool-1', 230, 868, 'small'],
-    ['pool-2', 400, 876, 'medium'],
-    ['pool-3', 566, 876, 'small'],
+    ['pool-1', 222, 820, 'small'],
+    ['pool-2', 404, 828, 'medium'],
+    ['pool-3', 500, 835, 'small'],
   ],
   // the pebble beach between the waterline and the rock shelf, all sea-washed sand (ADR 0383)
   shore: [
     ['beach-1', 160, 796, 'small', undefined, 'beach'],
-    ['beach-2', 300, 814, 'large', undefined, 'beach'],
-    ['beach-3', 450, 806, 'medium', undefined, 'beach'],
-    ['beach-4', 580, 830, 'small', undefined, 'beach'],
+    ['beach-2', 310, 792, 'large', undefined, 'beach'],
+    ['beach-3', 450, 804, 'medium', undefined, 'beach'],
+    ['beach-4', 590, 832, 'small', undefined, 'beach'],
     ['beach-5', 236, 772, 'small', undefined, 'beach'],
     // on the sand at the beach's west end, though its id says scrub (ids are kept in saved gardens)
-    ['scrub-2', 80, 826, 'small', undefined, 'beach'],
+    ['scrub-2', 80, 818, 'small', undefined, 'beach'],
   ],
   // the beds on the three terraces
   meadow: [

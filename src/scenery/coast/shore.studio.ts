@@ -41,7 +41,7 @@ const section: StudioSection = {
   order: 155,
   entries: [
     region('beach', 'the beach: the wet band under the waterline, fine sand low and the berm’s cobbles up the back, the Posidonia wrack and sea balls, dry tufts against the shelf', { x: 100, y: 730, w: 560, h: 130 }, ['sea', 'beach', 'stones', 'shore'], 800),
-    region('pool', 'a rock pool close up: the hand-cut edge in the shelf, the shaded far wall over a dark hollow, the lit near lip, pink crusts and weed at the waterline, the floor through clear water', { x: 330, y: 846, w: 140, h: 56 }, ['beach', 'stones', 'shore'], 700),
+    region('pool', 'a rock pool close up (GO8: a lobed basin in the shelf): the hand-cut edge, the shaded far wall over a dark hollow, the lit near lip, pink crusts and weed at the waterline, the floor through clear water', { x: 330, y: 806, w: 150, h: 56 }, ['beach', 'stones', 'shore'], 700),
   ],
 };
 

@@ -120,7 +120,7 @@ const BEACH = { x: 260, y: 700, w: 300, h: 130 };
 const BOAT = { x: 330, y: 440, w: 150, h: 100 };
 const ROCKS = { x: 520, y: 600, w: 300, h: 200 };
 const BOAT_WAKE = { x: 300, y: 430, w: 260, h: 160 };
-const POOLS = { x: 160, y: 860, w: 460, h: 70 };
+const POOLS = { x: 160, y: 800, w: 460, h: 70 };
 
 const section: StudioSection = {
   id: 'coast-motion',

@@ -16,8 +16,9 @@ import { faunaTable } from '../fauna';
 import { getScenery } from '../registry';
 import { COAST, COAST_ELEMENTS } from '.';
 import { coastScene, POOL_WATER, SEA_WATER } from './geometry';
+import { basin } from './pool-shapes';
 import {
-  BEACH, CAIQUE, CHAPEL, COAST_HABITAT_WORDS, COAST_SKY_LAYOUT, COLUMNS, copingAt, FAR_HILL, LAND, LIFT, OLIVE, openSky, PATH, PROMONTORY, SHELF, SHORE_EDGE,
+  BEACH, CAIQUE, CHAPEL, COAST_HABITAT_WORDS, COAST_SKY_LAYOUT, COLUMNS, copingAt, FAR_HILL, LAND, LIFT, OLIVE, openSky, PATH, POOLS, PROMONTORY, SHELF, SHORE_EDGE,
   silhouetteAt, skylineAt, SPLASH_ROCKS, STYLOBATE, TEMPLE_SHAPES, terraceScale, WALL_TERRACE, WALLS, WATERLINE_EDGE,
 } from './layout';
 import { coastSteps } from './painters';
@@ -157,6 +158,16 @@ describe('coast framing (ADR 0360)', () => {
       // every slot's foot in the first 30 % of the stage's bottom dissolve at most
       const fade = fadeHeight(h * 0.94) / v.scale;
       for (const s of slots) expect(s.y, `${w}×${h} ${s.id}`).toBeLessThanOrEqual(top + vh - fade * 0.7);
+    }
+  });
+
+  it('lays the rock pools whole above the bottom dissolve in the owner’s window and in every landscape window (GO8)', () => {
+    for (const [w, h] of [[1470, 694], [1470, 750], [1440, 900], [1920, 1080], [1280, 720], [1366, 768]] as const) {
+      const v = createViewport(w - 28, h * 0.94, 1, COAST.view.focus);
+      const { y: top, h: vh } = v.visible;
+      const fade = fadeHeight(h * 0.94) / v.scale;
+      // at most a fifth into the dissolve: under a tenth of the way to paper
+      for (const [i, q] of POOLS.entries()) expect(Math.max(...basin(q).map((p) => p.y)), `${w}×${h} pool ${i + 1}`).toBeLessThanOrEqual(top + vh - fade * 0.8);
     }
   });
 

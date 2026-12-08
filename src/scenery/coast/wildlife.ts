@@ -374,7 +374,7 @@ export const COAST_GROUND: GroundSpot[] = [
   pathSpot('path-lower', 790, 12),
   pathSpot('path-middle', 640, 10),
   beachSpot('beach-west', 100, 300),
-  beachSpot('beach-east', 380, 620),
+  beachSpot('beach-east', 370, 540),
   ...[
     ...SHORE_SCRUB.map((s, i) => scrubSpot(`scrub-shore-${i + 1}`, s.x, s.y + s.ry * 0.2, s.rx * 0.8, s.ry * 0.5)),
     ...PHRYGANA.filter((p) => p.y < 900).map((p) => scrubSpot(`scrub-${Math.round(p.x)}`, p.x, p.y - p.r * 0.2, p.r * 1.1, p.r * 0.35)),

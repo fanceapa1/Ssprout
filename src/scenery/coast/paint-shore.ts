@@ -302,12 +302,13 @@ function* paintPool(p: Painter, q: PoolShape, rng: Rng): Strokes {
   }
   yield* dry(pits, { opacity: 0.5, edge: 0.4, edgeWidth: 0.5, sharpness: 0.8, centreLift: 0.1, granulation: 0.3 });
   const damp = p.layer(area);
-  damp.fill(ring(grow(q.water, q.cx, q.cy, 2.2), q.water), mix(LIME.wet, LIME.algae, 0.5), 0.14);
+  damp.fill(ring(grow(q.water, q.cx, q.cy, 2.2), q.water), mix(LIME.wet, LIME.algae, 0.5), 0.3);
+  damp.fill(ring(grow(q.water, q.cx, q.cy, 7), q.water), mix(LIME.wet, LIME.grey, 0.4), 0.18);
   for (let k = 0; k < Math.round(q.rx / 5); k++) {
     const v = q.water[rng.int(0, q.water.length - 1)]!;
     const l = Math.hypot(v.x - q.cx, (v.y - q.cy) * 2) || 1;
     const out = rng.range(1, 4);
-    damp.fill(blob(v.x + ((v.x - q.cx) / l) * out, v.y + ((v.y - q.cy) / l) * out, rng.range(4, 10), rng.range(1.6, 3.4), rng, { irregularity: 0.35 }), mix(LIME.wet, LIME.algae, 0.6), 0.09);
+    damp.fill(blob(v.x + ((v.x - q.cx) / l) * out, v.y + ((v.y - q.cy) / l) * out, rng.range(4, 10), rng.range(1.6, 3.4), rng, { irregularity: 0.35 }), mix(LIME.wet, LIME.algae, 0.6), 0.16);
   }
   damp.lift(q.water, 1);
   yield* dry(damp, { opacity: 0.7, edge: 0.05, sharpness: 0.15, centreLift: 0, granulation: 0.3, flow: 0.5, flowScale: 10 });
@@ -319,37 +320,59 @@ function* paintPool(p: Painter, q: PoolShape, rng: Rng): Strokes {
   yield* dry(wall, { opacity: 0.65, edge: 0.2, edgeWidth: 0.8, sharpness: 0.5, centreLift: 0, granulation: 0.6, flow: 0.4 });
   const lip = p.layer(area);
   const inner = q.nearEdge.slice(3, -3);
-  lip.fill([...inner.map((v) => ({ x: v.x, y: v.y + 0.9 })), ...inner.slice().reverse().map((v) => ({ x: v.x, y: v.y + 2.3 }))], PAPER_WHITE, 0.8);
+  lip.fill([...inner.map((v) => ({ x: v.x, y: v.y + 0.8 })), ...inner.slice().reverse().map((v) => ({ x: v.x, y: v.y + 3 }))], PAPER_WHITE, 0.9);
   for (const c of q.crust) lip.fill(blob(c.x, c.y, c.r, c.r * 0.45, rng, { points: 8, irregularity: 0.3 }), PAPER_WHITE, 0.5);
   yield* dry(lip, { ...LIFT, opacity: 0.65, sharpness: 0.5 });
   const crust = p.layer(area);
   for (const c of q.crust) crust.fill(blob(c.x, c.y, c.r, c.r * 0.45, rng, { points: 8, irregularity: 0.3 }), SHORE.crust, 0.6);
   yield* dry(crust, { opacity: 0.6, edge: 0.3, edgeWidth: 0.5, sharpness: 0.45, centreLift: 0.2, granulation: 0.7, granules: 0.3, flow: 0.5, flowScale: 4 });
-  // the water: the hollow under the far wall, the floor, the weed, the sky's sheen
+  // the water: deep in the middle, shallow and pale over the near ledge, the hollow under the far wall, the floor, weed, the sky
   p.ctx.save();
   trace(p, q.water);
   p.ctx.clip();
-  yield* p.parts.glaze(q.water, mix(SEA.deepTeal, SEA.turquoise, 0.3), { rng, opacity: 0.3, layers: 6, deform: 0.05, spread: 0.1, edge: 0, fade: { angle: Math.PI / 2, start: 0.05, amount: 1, ragged: 0.5 } });
+  yield* p.parts.glaze(q.water, mix(SEA.deepTeal, SEA.turquoise, 0.3), { rng, opacity: 0.42, layers: 6, deform: 0.05, spread: 0.1, edge: 0, fade: { angle: Math.PI / 2, start: 0.05, amount: 1, ragged: 0.5 } });
   yield;
   const deep = p.layer(area);
   const foot = q.wallFoot;
-  deep.fill([...foot.map((v) => ({ x: v.x, y: v.y - 0.5 })), ...foot.slice().reverse().map((v, i, a) => ({ x: v.x, y: v.y + 1 + q.ry * 0.22 * Math.sin((Math.PI * i) / (a.length - 1)) ** 0.7 }))], SHORE.crevice, 0.75);
+  deep.fill(grow(q.water, q.cx, q.cy, -Math.min(q.rx, q.ry * 3) * 0.28, 0.32).map((v) => ({ x: v.x, y: v.y - q.ry * 0.12 })), mix(SEA.deepTeal, SEA.seagrass, 0.45), 0.7);
+  deep.fill([...foot.map((v) => ({ x: v.x, y: v.y - 0.5 })), ...foot.slice().reverse().map((v, i, a) => ({ x: v.x, y: v.y + 1.4 + q.ry * 0.3 * Math.sin((Math.PI * i) / (a.length - 1)) ** 0.7 }))], SHORE.crevice, 0.8);
   const notch = foot[Math.round(foot.length * 0.62)]!;
   deep.fill(blob(notch.x, notch.y + 1.2, q.rx * 0.16, q.ry * 0.16, rng, { points: 12, irregularity: 0.3 }), SHORE.crevice, 0.5);
-  yield* dry(deep, { opacity: 0.55, edge: 0.05, sharpness: 0.12, centreLift: 0, granulation: 0.3, flow: 0.5, flowScale: 6 });
+  yield* dry(deep, { opacity: 0.6, edge: 0.08, sharpness: 0.15, centreLift: 0, granulation: 0.35, flow: 0.5, flowScale: 6 });
+  // the near ledge under shallow water: the bottom's warm stone shows through
+  const shallow = p.layer(area);
+  const ne = q.nearEdge;
+  shallow.fill([...ne.map((v) => ({ x: v.x, y: v.y - 0.3 })), ...ne.slice().reverse().map((v) => ({ x: v.x + (q.cx - v.x) * 0.08, y: v.y - 2 - q.ry * 0.36 }))], mix(SHORE.floor, SAND.pebbleWarm, 0.5), 0.75);
+  yield* dry(shallow, { opacity: 0.7, edge: 0.05, sharpness: 0.1, centreLift: 0, granulation: 0.6, granules: 0.2, flow: 0.4, flowScale: 8 });
   const floor = p.layer(area);
-  for (const s of q.floor) floor.fill(blob(s.x, s.y, s.r, s.r * 0.55, rng, { points: 10, irregularity: 0.2 }), s.dark ? mix(SEA.seabed, SEA.deepTeal, 0.3) : SHORE.floor, s.dark ? 0.35 : 0.45);
+  for (const s of q.floor) {
+    floor.fill(blob(s.x, s.y, s.r, s.r * 0.55, rng, { points: 10, irregularity: 0.2 }), s.dark ? mix(SEA.seabed, SEA.deepTeal, 0.3) : SHORE.floor, s.dark ? 0.45 : 0.55);
+    floor.fill(blob(s.x + s.r * 0.3, s.y + s.r * 0.35, s.r * 0.8, s.r * 0.3, rng, { points: 8 }), SEA.seabed, 0.35);
+  }
   for (const w of q.weed) {
     for (let k = 0; k < 4; k++) {
       const a = Math.atan2(q.cy - w.y, q.cx - w.x) + rng.gaussian(0, 0.6);
       const l = w.r * rng.range(0.8, 1.6);
-      floor.fill(sliver({ x: w.x, y: w.y }, { x: w.x + Math.cos(a) * l, y: w.y + Math.sin(a) * l * 0.6 }, rng.range(0.5, 0.9), rng.range(-0.4, 0.4)), SHORE.weed, 0.6);
+      floor.fill(sliver({ x: w.x, y: w.y }, { x: w.x + Math.cos(a) * l, y: w.y + Math.sin(a) * l * 0.6 }, rng.range(0.5, 0.9), rng.range(-0.4, 0.4)), SHORE.weed, 0.7);
     }
   }
-  yield* dry(floor, { opacity: 0.5, edge: 0.15, edgeWidth: 0.6, sharpness: 0.3, centreLift: 0.1, granulation: 0.4, flow: 0.4 });
+  // tufts of weed on the bottom, olive and brown
+  for (let k = 0; k < 2 + Math.round(q.rx / 22); k++) {
+    const a = rng.range(0, Math.PI * 2);
+    const d = rng.range(0.2, 0.6);
+    const x = q.cx + Math.cos(a) * q.rx * d;
+    const y = q.cy + Math.sin(a) * q.ry * d * 0.7;
+    floor.fill(blob(x, y, rng.range(2.5, 5), rng.range(1.2, 2), rng, { points: 9, irregularity: 0.5 }), rng.chance(0.6) ? SHORE.weed : SHORE.leafOlive, 0.55);
+  }
+  yield* dry(floor, { opacity: 0.6, edge: 0.18, edgeWidth: 0.6, sharpness: 0.35, centreLift: 0.1, granulation: 0.45, flow: 0.4 });
+  // the sky on the water: a pale band across the middle, the far wall mirrored dark over it
   const sheen = p.layer(area);
-  sheen.fill(blob(q.cx - q.rx * 0.08, q.cy + q.ry * 0.12, q.rx * 0.36, q.ry * 0.3, rng, { irregularity: 0.25 }), PAPER_WHITE, 0.35);
-  sheen.fill(sliver({ x: q.cx - q.rx * 0.62, y: q.cy + q.ry * 0.38 }, { x: q.cx + q.rx * 0.1, y: q.cy + q.ry * 0.42 }, 0.9, 0.3), PAPER_WHITE, 0.7);
-  yield* dry(sheen, { ...LIFT, opacity: 0.5, sharpness: 0.2, flow: 0.4, flowScale: 10 });
+  for (let k = 0; k < 3; k++) {
+    const y = q.cy + q.ry * rng.range(-0.15, 0.2);
+    const x0 = q.cx + q.rx * rng.range(-1.3, 0.2);
+    sheen.fill(sliver({ x: x0, y }, { x: x0 + q.rx * rng.range(0.5, 1.1), y: y + rng.range(-0.4, 0.4) }, rng.range(0.8, 1.6), rng.range(-0.3, 0.3)), PAPER_WHITE, rng.range(0.4, 0.6));
+  }
+  sheen.fill(sliver({ x: q.cx - q.rx * 0.62, y: q.cy + q.ry * 0.36 }, { x: q.cx + q.rx * 0.2, y: q.cy + q.ry * 0.4 }, 1.1, 0.3), PAPER_WHITE, 0.8);
+  yield* dry(sheen, { ...LIFT, opacity: 0.6, sharpness: 0.25, flow: 0.4, flowScale: 10 });
   p.ctx.restore();
 }

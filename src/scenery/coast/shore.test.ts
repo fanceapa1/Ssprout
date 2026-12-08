@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { pointInPolygon } from '../../paint';
 import { COAST_ART } from '.';
 import { POOLS } from './layout';
+import { basin } from './pool-shapes';
 import { coastSteps } from './painters';
 import { BACK_TUFTS, BURIED, COBBLES, POOL_SHAPES, SEA_BALLS, backAt, foamAt } from './shore-shapes';
 import { COAST_SLOTS } from './slots';
@@ -44,13 +45,15 @@ describe('coast shore (GB2)', () => {
     for (const s of [...BURIED, ...SEA_BALLS]) expect(clear(s.x, s.y), `${s.x}`).toBeGreaterThan(14);
   });
 
-  it('cuts each pool’s water inside the old smooth edge, its rim over that edge, its slot in the water', () => {
+  it('cuts each pool’s water inside its basin’s edge, its rim over that edge, its slot in the water', () => {
     for (const [i, q] of POOL_SHAPES.entries()) {
       const e = POOLS[i]!;
-      // the shelf's ring ran from (rx - 2.2, ry - 1.6) to (rx + 1.5, ry + 1.2)
-      for (const v of q.water) expect(((v.x - e.cx) / (e.rx - 2.2)) ** 2 + ((v.y - e.cy) / (e.ry - 1.6)) ** 2, `pool ${i}`).toBeLessThanOrEqual(1);
-      for (const v of q.rim) expect(((v.x - e.cx) / (e.rx + 1.5)) ** 2 + ((v.y - e.cy) / (e.ry + 1.2)) ** 2, `pool ${i}`).toBeGreaterThanOrEqual(1);
-      expect(area(q.water) / (Math.PI * e.rx * e.ry), `pool ${i}`).toBeGreaterThan(0.5);
+      // the water inside the basin's edge, the rim out past the shelf's ring
+      const inner = basin(e, 0, 0, 96);
+      const outer = basin(e, 1.5, 1.2, 96);
+      for (const v of q.water) expect(pointInPolygon(v, inner), `pool ${i}`).toBe(true);
+      for (const v of q.rim) expect(pointInPolygon(v, outer), `pool ${i}`).toBe(false);
+      expect(area(q.water) / area(basin(e)), `pool ${i}`).toBeGreaterThan(0.5);
       const slot = COAST_SLOTS.find((s) => s.id === `pool-${i + 1}`)!;
       expect(pointInPolygon(slot, q.water), slot.id).toBe(true);
     }
