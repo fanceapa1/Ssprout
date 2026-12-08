@@ -56,7 +56,7 @@ detected and merges like an edit (nothing is lost). A tab that sees another tab'
 different `createdAt` takes it whole, with a backup, and the syncing tab then pauses.
 
 ## Tests
-43 new: `sync.test.ts` 34 (the real server on PGlite, devices with their own store, account
+44 new: `sync.test.ts` 35 (the real server on PGlite, devices with their own store, account
 record, base and engine; fake timers on a manual clock; nothing sleeps), `sync-meta.test.ts` 5 (the
 IndexedDB adapter against an in-memory stand-in, the memory fallback, the reader),
 `sync.property.test.ts` 1, `debug.test.ts` 1, `state.test.ts` 2. Matrix rows AC6.1–AC6.8.
