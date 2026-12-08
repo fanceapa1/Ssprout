@@ -210,6 +210,16 @@ compares `ctx.scenery.id` with the one it was built for and rebuilds what belong
 
 ## Core contracts
 
+### Core types without the DOM
+The API server compiles `src/core` with no DOM library (docs/systems/server.md), so what core
+imports, type-only imports included, must not lead to browser code. Core's data types therefore
+live in pure modules: `src/plants/species-data.ts` (`Tier`, `Habitat`, `SizeClass`, `Site`,
+`SpeciesData`: a species without `draw`, and the fit helpers), `src/render/points.ts` (`Pt`, `Rect`),
+`src/scene/geometry.ts` and `src/scene/slots.ts`. `plants/types.ts` re-exports `species-data` and adds
+`SpeciesDef = SpeciesData + draw(Painter)`; `render/viewport.ts` re-exports `Pt` and `Rect`. Core
+takes `SpeciesData`; every other module keeps importing `SpeciesDef`, `Pt` and `Rect` as before.
+`src/core/dom-free.test.ts` fails when core reaches a file outside its list.
+
 ### Species (`src/plants/types.ts`)
 ```ts
 export type Tier = 1 | 2 | 3 | 4;
