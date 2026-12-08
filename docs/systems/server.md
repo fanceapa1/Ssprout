@@ -3,7 +3,8 @@
 The API process for user gardens (phase 16, `docs/research/user-gardens.md` §5.4, ADR 0405). It
 lives in `server/`, is built into one file and never ships to the browser. The site does not
 import it and nothing under `src/` depends on it. This page covers the skeleton (U2): the process,
-the database layer, migrations and CORS. Routes arrive with U4 (accounts) and U5 (gardens).
+the database layer, migrations and CORS, and lists every route. The account lifecycle is in
+`docs/systems/accounts.md` (U4); gardens arrive with U5.
 
 ## Run it
 
@@ -29,6 +30,8 @@ a `pglite:` URL, so a production install never needs it.
 | `HOST` | `127.0.0.1`; `0.0.0.0` when `NODE_ENV=production` | the address to bind |
 | `NODE_ENV` | unset | `production` turns on the stricter defaults above and drops the loopback CORS origins |
 | `LOG_LEVEL` | `info` | `fatal` to `trace`, or `silent` |
+| `TRUST_PROXY` | off | how to find the client address behind a proxy: a hop count (`1` to `10`) or comma-separated proxy IPs/CIDRs. Never `true` (refused). Off means the socket address and `X-Forwarded-For` ignored (ADR 0407) |
+| `ARGON2_MEMORY_KIB`, `ARGON2_PASSES`, `ARGON2_PARALLELISM` | `19456`, `2`, `1` (OWASP's floor) | Argon2id cost for new hashes; may only be raised (at most 1048576 KiB, 20, 16). Older hashes upgrade at the next sign-in (ADR 0406) |
 
 A bad value stops the process before it listens, with a message that names the variable and never
 repeats the database URL (`Configuration error: PORT must be …`, exit code 1).
@@ -42,6 +45,32 @@ An `Origin` header is allowed when it is in `ALLOWED_ORIGINS`, or, outside produ
 `Authorization`, `Content-Type`, `Content-Encoding`, `If-Match`, `If-None-Match`; response headers
 `ETag` and `Retry-After` are exposed to scripts; preflights are cached for 7200 s.
 
+## Routes
+
+All under `/v1`, JSON in and out. "device" means `Authorization: Bearer <token>`; auth routes take
+at most 4 KiB, refuse unknown fields (`400`) and non-JSON bodies (`415`), and answer with
+`Cache-Control: no-store`. Times are ISO strings.
+
+| Route | Auth | Body → answer | Errors |
+|---|---|---|---|
+| `GET /health` | — | → `{ ok, version }` | — |
+| `POST /accounts` | — | `{ deviceName }` → `201 { accountId, deviceId, token }` (unnamed) | 400, 429 |
+| `POST /accounts/claim` | device | `{ username, password }` → `{ username, gardenKey }` | 409 `already_named`, 409 `username_taken`, 422 `bad_username`, 422 `weak_password`, 429 |
+| `GET /me` | device | → `{ accountId, named, username, createdAt, claimedAt }` | — |
+| `PUT /me/password` | device (named) | `{ current?, next, signOutOthers? = true }` → `{ signedOut }` | 401 `current_password_required` (no `current` and this device did not sign in within 24 h), 401 `bad_credentials`, 409 `not_named`, 422 `weak_password`, 429 |
+| `POST /me/garden-key` | device (named) | `{ password }` → `{ gardenKey }` (replaces the old key) | 401 `bad_credentials`, 409 `not_named`, 429 |
+| `DELETE /me` | device | named: `{ password }` or `{ gardenKey }`; unnamed: no body → `204` | 401 `current_password_required`, 401 `bad_credentials`, 429 |
+| `GET /me/export` | device | → `{ exportedAt, account, devices, …parts }` (no hashes; other areas add parts) | — |
+| `POST /sessions` | — | `{ username, password }` or `{ username, gardenKey }`, plus `deviceName` → `201 { accountId, username, deviceId, token }` | 401 `bad_credentials` (one answer for unknown name and wrong secret), 429 |
+| `POST /sessions/recover` | — | `{ username, gardenKey, newPassword, deviceName }` → `201 { accountId, username, deviceId, token, gardenKey }`; every other device is signed out | 401 `bad_credentials`, 422 `weak_password`, 429 |
+| `DELETE /sessions/current` | device | → `204` (an unnamed account with no device left is deleted) | — |
+| `GET /devices` | device | → `{ devices: [{ id, name, createdAt, lastSeenAt, current }] }` | — |
+| `DELETE /devices/:id` | device | → `204` | 404 `no_such_device` (unknown, malformed or another account's) |
+| `DELETE /devices/others` | device | → `{ signedOut }` | — |
+
+Every device route can also answer `401 unauthorized` (no or malformed `Authorization`),
+`401 unknown_device` (signed out, deleted, or idle-deleted) and `429` (300 a minute per device).
+
 ## Errors
 
 Every error is `{ error: <code>, message: <text> }`. A route throws `new ApiError(status, code,
@@ -49,6 +78,31 @@ message)` (`server/src/errors.ts`). Fastify's own client errors (bad JSON, too l
 status (`bad_request`, `payload_too_large`, …). A server error is logged and answered as
 `500 { error: 'internal', message: 'Something went wrong.' }` with no detail. An unknown route is
 `404 { error: 'not_found' }`.
+
+Fastify's own client errors carry a fixed message (`"That request couldn't be read."`), never the
+parser's, which can quote the body. Every `429` has `Retry-After` in seconds.
+
+| Code | Status | Meaning |
+|---|---|---|
+| `bad_request` | 400 | malformed JSON, unknown field, wrong type, missing field, bad `deviceName` |
+| `unauthorized` | 401 | no bearer token, or not 43 base64url characters |
+| `unknown_device` | 401 | no device has this token (signed out, account deleted or idle-deleted) |
+| `bad_credentials` | 401 | wrong password or key, or no such name (one answer) |
+| `current_password_required` | 401 | the action needs the password (or key) |
+| `origin_not_allowed` | 403 | CORS |
+| `not_found` / `no_such_device` | 404 | no route / not one of this account's devices |
+| `already_named` / `username_taken` / `not_named` | 409 | claim twice / name in use / needs a named account |
+| `payload_too_large` | 413 | over the route's body limit (4 KiB on auth routes) |
+| `unsupported_media_type` | 415 | not JSON |
+| `bad_username` / `weak_password` | 422 | name or password rules (the message says which) |
+| `too_many_requests` | 429 | a rate limit (ADR 0407) |
+| `internal` | 500 | anything else; logged, no detail answered |
+
+## Logs
+
+Request logs carry the method, URL, status and time only: no headers, no body, no client address
+(`loggerOptions` in `app.ts`). Database error `params` and `detail` are redacted. Keep secrets out
+of URLs; auth routes take them only in bodies. `lifecycle.test.ts › logs` checks this at `trace`.
 
 ## Layout
 
@@ -59,14 +113,21 @@ server/src/config.ts     loadConfig(env), ConfigError
 server/src/db.ts         the Db interface and its adapters
 server/src/migrate.ts    migrate(db, migrations), loadMigrations(), bundledMigrations()
 server/src/errors.ts     ApiError
-server/src/routes/*.ts   one file per area; health.ts for now
+server/src/routes/*.ts   one file per area: health, accounts (/accounts, /me), sessions (/sessions, /devices)
+server/src/auth/         hash (Argon2id), secrets (tokens, ids, garden keys), names, passwords, device (requireDevice),
+                         context (createAuth), answers (error answers), cleanup (idle accounts), testing + test-app (tests)
+server/src/ratelimit.ts  RateLimitStore, MemoryRateLimitStore, DEFAULT_RULES, enforce()
+server/src/validate.ts   readBody and field readers
+server/src/words.ts      the 1,024 garden words
 server/src/test/helpers.ts   testConfig(), openTestDb()
 server/migrations/NNN-*.sql
 server/build.mjs         the esbuild bundle
 server/tsconfig.json     Node types, no DOM; includes server/src and src/core
 ```
 
-`buildApp` decorates the instance with `app.db` and `app.config`. A route file exports a function
+`buildApp({ db, config, auth?, logStream? })` decorates the instance with `app.db`, `app.config`,
+`app.auth` (clock, random source, hasher, rate store and rules; tests inject them through `auth`)
+and `app.exportParts`. A route file exports a function
 that takes the instance and registers its routes; `buildApp` calls it.
 
 ## The `Db` contract

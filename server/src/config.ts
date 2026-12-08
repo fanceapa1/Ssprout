@@ -1,3 +1,6 @@
+import { isIP } from 'node:net';
+import { OWASP_FLOOR, meetsFloor, type HashCost } from './auth/hash.ts';
+
 export type DatabaseTarget =
   | { kind: 'pglite'; dir: string | undefined }
   | { kind: 'postgres'; url: string };
@@ -13,6 +16,9 @@ export interface Config {
   database: DatabaseTarget;
   allowedOrigins: string[];
   logLevel: LogLevel;
+  /** Fastify's `trustProxy`: off, a number of proxy hops, or the proxies' addresses (ADR 0407). */
+  trustProxy: false | number | string[];
+  argon2: HashCost;
 }
 
 export class ConfigError extends Error {}
@@ -64,6 +70,43 @@ function parsePort(raw: string): number {
   return port;
 }
 
+export function parseTrustProxy(raw: string): false | number | string[] {
+  if (raw === '' || raw === 'false') return false;
+  if (/^\d+$/.test(raw)) {
+    const hops = Number(raw);
+    if (hops < 1 || hops > 10) throw new ConfigError(`TRUST_PROXY must be 1 to 10 hops, or proxy addresses, got "${raw}"`);
+    return hops;
+  }
+  const list = raw.split(',').map((s) => s.trim()).filter((s) => s !== '');
+  for (const item of list) {
+    const [ip, bits, ...rest] = item.split('/');
+    const family = isIP(ip ?? '');
+    const max = family === 6 ? 128 : 32;
+    if (family === 0 || rest.length > 0 || (bits !== undefined && (!/^\d+$/.test(bits) || Number(bits) > max)))
+      throw new ConfigError(`TRUST_PROXY: "${item}" is not a hop count, an IP address or a CIDR range (never "true": that trusts any client)`);
+  }
+  return list;
+}
+
+function parseWhole(name: string, raw: string | undefined, fallback: number): number {
+  const text = raw?.trim() || String(fallback);
+  if (!/^\d{1,9}$/.test(text)) throw new ConfigError(`${name} must be a whole number, got "${text}"`);
+  return Number(text);
+}
+
+export function parseArgon2(env: Env): HashCost {
+  const cost = {
+    memoryKiB: parseWhole('ARGON2_MEMORY_KIB', env.ARGON2_MEMORY_KIB, OWASP_FLOOR.memoryKiB),
+    passes: parseWhole('ARGON2_PASSES', env.ARGON2_PASSES, OWASP_FLOOR.passes),
+    parallelism: parseWhole('ARGON2_PARALLELISM', env.ARGON2_PARALLELISM, OWASP_FLOOR.parallelism),
+  };
+  if (!meetsFloor(cost))
+    throw new ConfigError(`ARGON2_MEMORY_KIB, ARGON2_PASSES and ARGON2_PARALLELISM may only raise the cost above m=${OWASP_FLOOR.memoryKiB}, t=${OWASP_FLOOR.passes}, p=${OWASP_FLOOR.parallelism}`);
+  if (cost.memoryKiB > 1_048_576 || cost.passes > 20 || cost.parallelism > 16)
+    throw new ConfigError('ARGON2_MEMORY_KIB, ARGON2_PASSES and ARGON2_PARALLELISM are capped at 1048576 KiB, 20 passes and 16 lanes');
+  return cost;
+}
+
 export function loadConfig(env: Env = process.env): Config {
   const production = env.NODE_ENV === 'production';
   const databaseUrl = env.DATABASE_URL?.trim() || (production ? '' : 'pglite:memory');
@@ -81,5 +124,7 @@ export function loadConfig(env: Env = process.env): Config {
     database: parseDatabaseUrl(databaseUrl),
     allowedOrigins,
     logLevel,
+    trustProxy: parseTrustProxy(env.TRUST_PROXY?.trim() ?? ''),
+    argon2: parseArgon2(env),
   };
 }

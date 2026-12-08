@@ -40,9 +40,29 @@ describe('loadConfig', () => {
     ['LOG_LEVEL', { LOG_LEVEL: 'loud' }],
     ['DATABASE_URL', { NODE_ENV: 'production', ALLOWED_ORIGINS: 'https://a.github.io' }],
     ['ALLOWED_ORIGINS', { NODE_ENV: 'production', DATABASE_URL: 'postgres://u@db/app' }],
+    ['TRUST_PROXY', { TRUST_PROXY: 'true' }],
+    ['TRUST_PROXY', { TRUST_PROXY: '0' }],
+    ['TRUST_PROXY', { TRUST_PROXY: '11' }],
+    ['TRUST_PROXY', { TRUST_PROXY: '10.0.0.0/33' }],
+    ['TRUST_PROXY', { TRUST_PROXY: 'proxy.example' }],
+    ['ARGON2_MEMORY_KIB', { ARGON2_MEMORY_KIB: '19455' }],
+    ['ARGON2_PASSES', { ARGON2_PASSES: '1' }],
+    ['ARGON2_MEMORY_KIB', { ARGON2_MEMORY_KIB: '2000000' }],
+    ['ARGON2_PASSES', { ARGON2_PASSES: 'two' }],
   ])('fails fast naming %s', (name, env) => {
     expect(() => loadConfig(env)).toThrow(ConfigError);
     expect(() => loadConfig(env)).toThrow(name);
+  });
+
+  it('trusts no proxy by default, or a hop count, or listed addresses', () => {
+    expect(loadConfig({}).trustProxy).toBe(false);
+    expect(loadConfig({ TRUST_PROXY: '1' }).trustProxy).toBe(1);
+    expect(loadConfig({ TRUST_PROXY: '10.0.0.0/8, 127.0.0.1, ::1' }).trustProxy).toEqual(['10.0.0.0/8', '127.0.0.1', '::1']);
+  });
+
+  it('hashes at the OWASP floor by default and lets the cost only rise', () => {
+    expect(loadConfig({}).argon2).toEqual({ memoryKiB: 19_456, passes: 2, parallelism: 1 });
+    expect(loadConfig({ ARGON2_MEMORY_KIB: '47104', ARGON2_PASSES: '3' }).argon2).toEqual({ memoryKiB: 47_104, passes: 3, parallelism: 1 });
   });
 
   it('never repeats the database URL in an error', () => {
