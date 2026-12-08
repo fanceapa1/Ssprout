@@ -142,7 +142,8 @@ invisible in a soft violet glaze and kept, so the moon's left-falling night shad
 - **Close views** (ADR 0163): when the camera rests zoomed in, the sky composes a detail plate for
   the view (plates upscaled; sun, moon with its phase and stars punched at up to 3 px/unit) and
   the light plate repaints its marks for the view at up to 2 px/unit (`CAST_DETAIL_MAX`) over its
-  upscaled grade wash (kept per phase before the marks), one phase per idle callback; the moving
+  upscaled grade wash (kept per phase before the marks; over a plate from the paint cache the detail
+  job builds it first, in parts, ADR 0398), one phase at a time in parts (ADR 0390); the moving
   lights are lifted in the detail composite. Each is used only when it covers the whole view.
   `sprout.lightDetail()`, `skyStats().detail`.
 - **Sprites** (ADR 0146): rim light (screen, sunrise peach, sunset gold, from the scenery's sun
@@ -158,7 +159,8 @@ invisible in a soft violet glaze and kept, so the moon's left-falling night shad
 
 ## Caching and cost
 - Plates are painted on demand: a sky + water plate ≈ 80–100 ms, a light plate ≈ 30–60 ms with
-  its wash fields (M3, Chrome); the **next phase's plates are prepared in idle time** (`whenIdle`,
+  its wash fields (M3, Chrome; the lights' edge noise and pond mask are built only when a grade with
+  lantern reads them, ADR 0398); the **next phase's plates are prepared in idle time** (`whenIdle`,
   `nextPhase`).
 - **The paint cache** (ADR 0236): a phase's plates are looked up in `paintCache()` before they
   are painted and stored (in idle time) after a miss. The kinds are `sky-plate` (the sky with its

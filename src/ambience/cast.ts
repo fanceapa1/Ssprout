@@ -21,7 +21,7 @@ import { DEFAULT_SCENERY, type SceneryId } from '../scenery/ids';
 import { GARDEN_SKY_LAYOUT } from '../scenery/japanese-garden/sky';
 import { loaded, type Painters } from '../scenery/painters';
 import { PHASES, only, pinnedState, whenIdle, type DayPhase, type DaylightState, type PhaseWeights } from './daylight';
-import { gradePlate, washField, type WashField } from './lighting';
+import { gradePlate, gradePlateParts, washField, washFieldParts, type WashField } from './lighting';
 import { createPlateCache, cutImage, defaultPlateCache, fingerprint } from './plate-cache';
 import { castShadow, moonDisc, reserveStar, stars, sunDisc, sunSide, type CastShadow, type Disc, type SkyLayout } from './sky-layout';
 import { PHASE_GRADES, type Grade } from './timeofday';
@@ -63,12 +63,11 @@ export interface LightPainters {
   lights?(p: Painter, rng: Rng, scene: SceneGeometry, phase: DayPhase): void;
 }
 
-/** A detail plate being painted in parts (ADR 0390). */
+/** A detail plate being painted in parts (ADR 0390); its parts return the plate. */
 interface DetailJob {
   phase: DayPhase;
   key: string;
-  canvas: AnyCanvas;
-  parts: PaintParts;
+  parts: PaintParts<AnyCanvas>;
 }
 
 /** The radius of the warm pool of light lifted round each of the scene's lights. */
@@ -429,6 +428,15 @@ export function createCastLight(scene: SceneGeometry, art: LightArt, seed = 'cas
     if (!g) grades.set(phase, (g = gradePlate(phaseGrade(phase), field())));
     return g;
   };
+  /** `gradeOf` in parts: a plate from the paint cache comes without its wash (ADR 0398) */
+  function* gradeParts(phase: DayPhase): PaintParts<AnyCanvas> {
+    if (!grades.has(phase)) {
+      const f = washed ?? (washed = yield* washFieldParts(scene, `${seed}-wash`, CAST_SCALE));
+      const g = yield* gradePlateParts(phaseGrade(phase), f);
+      if (!grades.has(phase)) grades.set(phase, g);
+    }
+    return grades.get(phase)!;
+  }
 
   const pond = () => {
     if (!pondPath && typeof Path2D !== 'undefined') {
@@ -444,8 +452,9 @@ export function createCastLight(scene: SceneGeometry, art: LightArt, seed = 'cas
   const waiting = (state: DaylightState) => phasesOf(state).some((p) => !plates.has(p) && store.pending(p));
 
   /** a phase's plate repainted for the detail rect: the grade wash upscaled, then its marks at full resolution, in parts */
-  const startDetailPlate = (phase: DayPhase, d: { rect: Rect; scale: number; key: string }): DetailJob => {
-    const grade = gradeOf(phase);
+  const startDetailPlate = (phase: DayPhase, d: { rect: Rect; scale: number; key: string }): DetailJob => ({ phase, key: d.key, parts: detailParts(phase, d) });
+  function* detailParts(phase: DayPhase, d: { rect: Rect; scale: number; key: string }): PaintParts<AnyCanvas> {
+    const grade = yield* gradeParts(phase);
     const dw = Math.max(1, Math.ceil(d.rect.w * d.scale));
     const dh = Math.max(1, Math.ceil(d.rect.h * d.scale));
     const c = makeCanvas(dw, dh);
@@ -454,8 +463,9 @@ export function createCastLight(scene: SceneGeometry, art: LightArt, seed = 'cas
     cx.drawImage(grade as CanvasImageSource, d.rect.x * CAST_SCALE, d.rect.y * CAST_SCALE, d.rect.w * CAST_SCALE, d.rect.h * CAST_SCALE, 0, 0, dw, dh);
     const p = createPainter(c, { seed: `${seed}:${phase}` });
     p.ctx.setTransform(d.scale, 0, 0, d.scale, -d.rect.x * d.scale, -d.rect.y * d.scale);
-    return { phase, key: d.key, canvas: c, parts: castPlateParts(p, createRng(`${seed}:${phase}`), phase, scene, art) };
-  };
+    yield* castPlateParts(p, createRng(`${seed}:${phase}`), phase, scene, art);
+    return c;
+  }
   /** the detail plate under way: nothing else paints on its canvas between its parts */
   let detailJob: DetailJob | null = null;
 
@@ -637,15 +647,17 @@ export function createCastLight(scene: SceneGeometry, art: LightArt, seed = 'cas
       }
       const t0 = now();
       const job = (detailJob ??= startDetailPlate(next, want));
-      while (!job.parts.next().done) {
+      let r = job.parts.next();
+      while (!r.done) {
         if (now() - t0 >= budgetMs) {
           detailMs += now() - t0;
           return true;
         }
+        r = job.parts.next();
       }
       detailMs += now() - t0;
       detailJob = null;
-      detailPlates.set(next, { key: job.key, canvas: job.canvas });
+      detailPlates.set(next, { key: job.key, canvas: r.value });
       return missing.length > 1;
     },
     detail() {
