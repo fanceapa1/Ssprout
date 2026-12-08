@@ -40,15 +40,15 @@ Numbers from the last green CI run (47980328188): every e2e job spends about 28 
 setup, `npm ci` and the Chromium download before its tests, plus job start and upload; the site
 build is 3 s and the server build under 1 s. Shards ran 14.7, 10.5 and 12.7 minutes. A fourth job
 would add about 0.5 minutes of setup to the account tests and bill them as their own job (rounded up
-to a minute each); a step in shard 3 adds only the two builds and the tests (about 40 s locally on one
-worker, less on two) and keeps shard 3 (10.5 min) under shard 2 (14.7 min), so the wall clock does not
+to a minute each); a step in shard 3 adds only the two builds and the tests (50 s locally on one
+worker including both builds, on a loaded laptop) and keeps shard 3 (10.5 min) under shard 2 (14.7 min), so the wall clock does not
 move. Chosen: the step in shard 3, about +1 runner minute in total, against about +2 for a fourth job.
 If the shards rebalance, move the `matrix.shard == 3` condition to the shortest one. The deploy
 (`pages.yml`) waits for the whole CI run, so it still waits for this step.
 
 ## Tests
 `npm run e2e:accounts` on ports 4393, 4394, 8795, one worker: 6 passed. `smoke`, `session-rules` and
-`default-build-no-accounts` in the default project: see the report. `npm run typecheck` clean.
+`default-build-no-accounts` in the default project: 9 passed (the accounts spec is not picked up there). `npm run typecheck` clean.
 
 ## Left / for the next specs
 - The sync engine will make `adopt` unnecessary; replace `pullAndAdopt` by its settled signal.
