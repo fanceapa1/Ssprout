@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '../../server/src/db';
 import { openTestDb } from '../../server/src/test/helpers';
+import { createIntervalTicker, createSessionController } from '../core/controller';
+import { createEventBus, EVENT_NAMES } from '../core/events';
 import { logStats } from '../core/merge';
 import { STORAGE_KEY } from '../core/persistence';
 import { findPlan, type StudyPlan } from '../core/plans';
@@ -506,6 +508,24 @@ describe('what the engine refuses to guess', () => {
     await a.sync();
     expect(a.store.get().scenery).toBe('coast');
     expect(a.store.get().settings.notifications).toBe('granted');
+  }, 60_000);
+
+  it('a setting changed on another device reaches the settings listeners, and only that', async () => {
+    const { w, devices } = await world('settings-events');
+    const [a, b] = devices as [Device, Device];
+    const bus = createEventBus();
+    const events: string[] = [];
+    for (const name of EVENT_NAMES) bus.on(name, () => events.push(name));
+    const controller = createSessionController({ store: b.store, clock: w.clock, bus, species: [], slots: [], ticker: createIntervalTicker(), seed: 1 });
+    a.act({ type: 'settings/update', patch: { muted: false } });
+    a.act({ type: 'fauna/seen', id: 'heron' });
+    await a.sync();
+    await b.sync();
+    expect(b.store.get().settings.muted).toBe(false);
+    expect(events).toEqual(['settings:changed']);
+    await b.sync();
+    expect(events).toEqual(['settings:changed']);
+    controller.dispose();
   }, 60_000);
 });
 
