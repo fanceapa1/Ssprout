@@ -2,6 +2,7 @@ import { extendDebug } from '../dev/debug';
 import type { GardenState } from '../core/state';
 import type { Api, ApiResult, GardenPull, GardenPush } from './api';
 import type { AccountStatus, AccountStore } from './account-store';
+import type { SyncEngine, SyncStatus } from './sync';
 import type { Claimed, Me } from './wire';
 
 declare module '../dev/debug' {
@@ -25,6 +26,10 @@ export interface AccountDebug {
   pullGarden(): Promise<ApiResult<GardenPull>>;
   /** writes `sprout.state()` over the remembered revision (`*` before any), or over `ifMatch` */
   pushGarden(ifMatch?: number | '*'): Promise<ApiResult<GardenPush>>;
+  /** runs the sync engine now (also during a backoff) and resolves with its status once done */
+  sync(): Promise<SyncStatus | null>;
+  /** the sync engine's status (no token, no document) */
+  syncStatus(): SyncStatus | null;
 }
 
 export interface AccountDebugDeps {
@@ -32,6 +37,7 @@ export interface AccountDebugDeps {
   accounts: AccountStore;
   getState: () => GardenState;
   apiBase: string;
+  sync?: SyncEngine;
 }
 
 const DEFAULT_DEVICE = 'Debug device';
@@ -40,7 +46,7 @@ function mapOk<T, U>(result: ApiResult<T>, f: (value: T) => U): ApiResult<U> {
   return result.kind === 'ok' ? { ...result, value: f(result.value) } : result;
 }
 
-export function createAccountDebug({ api, accounts, getState, apiBase }: AccountDebugDeps): AccountDebug {
+export function createAccountDebug({ api, accounts, getState, apiBase, sync }: AccountDebugDeps): AccountDebug {
   let revision: number | null = null;
 
   return {
@@ -83,6 +89,8 @@ export function createAccountDebug({ api, accounts, getState, apiBase }: Account
       if (result.kind === 'ok') revision = result.value.revision;
       return result;
     },
+    sync: async () => (sync ? sync.sync() : null),
+    syncStatus: () => sync?.status() ?? null,
   };
 }
 
