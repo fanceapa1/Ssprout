@@ -9,7 +9,7 @@ import type { Strokes } from '../../scene/paint-land';
 import { inView } from './paint-land';
 import { SAND, SEA } from './paint-water';
 import { BEACH_FLIGHT, FLIGHTS } from './shapes';
-import { BACK_EDGES, FACE_FORM, lineY, PLATFORM_FACES, type PlatformFace } from './platform';
+import { BACK_EDGES, FACE_FORM, LEDGE_FACE, LEDGE_FORM, LEDGE_RIM, LEDGE_WATER, lineY, PLATFORM_FACES, type FaceForm, type PlatformFace } from './platform';
 import { LIME, band, clipBatch, fillUnder, liftBatch, rough, settle, streak, wetBatch, type Mark } from './rock-kit';
 
 /** Where the rock meets the sea: its shade and reflection on the water, the wet foot, weed, lichen, foam. */
@@ -26,9 +26,13 @@ const FOOT = {
 export function* paintPlatform(p: Painter, rng: Rng): Strokes {
   for (const [i, pf] of PLATFORM_FACES.entries()) {
     if (inView(p, padRect(bounds(pf.outline), 30))) {
-      yield* paintFace(p, pf, i, rng.fork(`face-${pf.id}`));
+      yield* paintFace(p, pf, FACE_FORM[i]!, rng.fork(`face-${pf.id}`));
       yield* settle(p);
     }
+  }
+  if (inView(p, padRect(bounds(LEDGE_FACE.outline), 30))) {
+    yield* paintFace(p, LEDGE_FACE, LEDGE_FORM, rng.fork('face-ledge'), LEDGE_WATER);
+    yield* settle(p);
   }
   yield* paintBackEdges(p, rng.fork('back-edges'));
   yield* settle(p);
@@ -77,8 +81,8 @@ function* paintStepsRock(p: Painter, rng: Rng): Strokes {
 }
 
 /** One headland's face: a body graded darker to the wet foot, beds and joints, the lit corner and rim, stains, the foot in the sea. */
-function* paintFace(p: Painter, pf: PlatformFace, i: number, rng: Rng): Strokes {
-  const { beds, joints } = FACE_FORM[i]!;
+function* paintFace(p: Painter, pf: PlatformFace, form: FaceForm, rng: Rng, sea?: readonly Pt[]): Strokes {
+  const { beds, joints } = form;
   const x0 = Math.min(...pf.outline.map((q) => q.x));
   const x1 = pf.rim[pf.rim.length - 1]!.x;
   const top = (x: number) => lineY(pf.rim, x);
@@ -102,8 +106,13 @@ function* paintFace(p: Painter, pf: PlatformFace, i: number, rng: Rng): Strokes 
       x = xb + rng.range(1, 5);
     }
   }
-  yield* wetBatch(p, water, FOOT.shade, { edge: 0.05, sharpness: 0.3, granulation: 0.3 });
-  yield* wetBatch(p, refl, FOOT.reflection, { edge: 0.08, sharpness: 0.4, granulation: 0.3 });
+  // a face over a sliver of water keeps its shade and reflection on that water
+  const onSea = function* (marks: Mark[], pig: Pigment, dry: Parameters<typeof wetBatch>[3]): Strokes {
+    if (sea) yield* clipBatch(p, [{ clip: [...sea], marks }], pig, dry);
+    else yield* wetBatch(p, marks, pig, dry);
+  };
+  yield* onSea(water, FOOT.shade, { edge: 0.05, sharpness: 0.3, granulation: 0.3 });
+  yield* onSea(refl, FOOT.reflection, { edge: 0.08, sharpness: 0.4, granulation: 0.3 });
 
   // the face: opaque under, a limestone body graded cooler and darker toward the sea
   fillUnder(p, clip, LIME.under);
@@ -223,7 +232,8 @@ function* paintFace(p: Painter, pf: PlatformFace, i: number, rng: Rng): Strokes 
     if (rng.chance(0.35)) foam.push({ poly: band(x, xb, (q) => bot(q) + 3.6, (q) => bot(q) + 3.6 + 0.8 * Math.sin(((q - x) / Math.max(1, xb - x)) * Math.PI), 2), alpha: 0.35 });
     x = xb + rng.range(0.8, 3);
   }
-  yield* liftBatch(p, foam, FOOT.foam, { edge: 0.05, sharpness: 0.6 });
+  if (sea) yield* clipBatch(p, [{ clip: [...sea], marks: foam }], FOOT.foam, { edge: 0.05, sharpness: 0.6 }, true);
+  else yield* liftBatch(p, foam, FOOT.foam, { edge: 0.05, sharpness: 0.6 });
 }
 
 /**
@@ -304,6 +314,8 @@ function* paintBackEdges(p: Painter, rng: Rng): Strokes {
       return [...s0, ...s1.reverse()];
     };
     const shade: Mark[] = [{ poly: rough(strip(0, 8), r, 1.6, 6), alpha: 0.46 }, { poly: rough(strip(5, 15), r, 2.4, 8), alpha: 0.26 }, { poly: rough(strip(12, 26), r, 3.2, 10), alpha: 0.12 }];
+    // in front of the ledge's face the water beyond is a sliver: only the narrow shade
+    if (k === LEDGE_RIM) shade.splice(1);
     // the rock's thickness at the edge, a sliver of its face with vertical cracks, then the drop's dark line
     const sliver: Mark[] = [{ poly: rough(strip(-0.6, 3), r, 0.5, 3), alpha: 0.6 }];
     const drop: Mark[] = [];

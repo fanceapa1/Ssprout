@@ -76,8 +76,11 @@ export const SHORE_EDGE: readonly Pt[] = [
   { x: 900, y: 498 }, { x: 876, y: 507 }, { x: 850, y: 516 }, { x: 824, y: 527 }, { x: 800, y: 536 }, { x: 780, y: 544 },
   { x: 764, y: 552 }, { x: 760, y: 580 }, { x: 762, y: 620 }, { x: 786, y: 625 }, { x: 810, y: 629 }, { x: 834, y: 633 },
   { x: 848, y: 634 },
-  // the middle terrace's back edge, the bastion's west corner and the foot of its face
-  { x: 822, y: 647 }, { x: 792, y: 662 }, { x: 762, y: 679 }, { x: 732, y: 697 }, { x: 706, y: 713 }, { x: 690, y: 726 },
+  // the middle terrace's back edge, broken by the ledge (GO8): its west corner, its low face's
+  // foot over a sliver of water, then the rim in front of it on to the bastion's west corner
+  { x: 822, y: 641 }, { x: 796, y: 648 }, { x: 772, y: 654 }, { x: 750, y: 660 },
+  { x: 748, y: 676 }, { x: 751, y: 692 }, { x: 772, y: 691 }, { x: 792, y: 690 }, { x: 806, y: 690 },
+  { x: 780, y: 698 }, { x: 752, y: 706 }, { x: 728, y: 712 }, { x: 706, y: 717 }, { x: 690, y: 726 },
   { x: 688, y: 752 }, { x: 691, y: 778 }, { x: 714, y: 782 }, { x: 738, y: 786 }, { x: 760, y: 789 },
   // the lower terrace's back edge down to the steps
   { x: 740, y: 797 }, { x: 716, y: 805 }, { x: 696, y: 810 }, { x: 684, y: 812 }, { x: 676, y: 846 },

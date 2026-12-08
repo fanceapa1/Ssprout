@@ -19,7 +19,7 @@ import { CAMPANILE, CHAPEL_ROAD, FAR_CYPRESSES, LANES, FAR_OLIVES, FIELD_TERRACE
 import { CLIFF_HOLLOWS, CLIFF_STONES, CRACK_PLANTS, LEDGE_SCRUB, SHORE_BOULDER_SHAPES, SPLASH_ROCK_SHAPES } from './shapes';
 import { COAST_WILDLIFE } from './wildlife';
 import { FOOT_BOULDER_SHAPES, FOOT_SHELF } from './lip-shapes';
-import { BACK_EDGES, FACE_FEET, PLATFORM_FACES } from './platform';
+import { BACK_EDGES, FACE_FEET, LEDGE_FACE, LEDGE_RIM, lineY, PLATFORM_FACES } from './platform';
 import { CLIFF_FOOT } from './sea';
 import { SEA_WATER } from './geometry';
 import { COAST_SLOTS } from './slots';
@@ -332,14 +332,14 @@ describe('the platform above the sea (GO1, ADR 0388) and the cliff’s wave-cut 
       for (const q of f.foot) expect(onShore(q), `${f.id} ${q.x},${q.y}`).toBe(true);
       // the rim runs from the headland's west corner to the coping of the wall that holds its terrace
       expect(onShore(f.rim[0]!), f.id).toBe(true);
-      expect(f.rim[f.rim.length - 1]).toEqual(WALLS[f.wall]!.edge[0]);
+      expect(f.rim[f.rim.length - 1]).toEqual(WALLS[f.wall!]!.edge[0]);
       for (let i = 1; i < f.foot.length; i++) expect(f.foot[i]!.x, f.id).toBeGreaterThan(f.foot[i - 1]!.x);
       // the foot lies below the rim all along: at least 45 units of rock, more than the wall's height
       for (const q of f.foot) {
         const rim = f.rim.reduce((a, r) => (Math.abs(r.x - q.x) < Math.abs(a.x - q.x) ? r : a));
         expect(q.y - rim.y, `${f.id} ${q.x}`).toBeGreaterThanOrEqual(45);
       }
-      expect(Math.max(...f.foot.map((q) => q.y)) - f.rim[f.rim.length - 1]!.y, f.id).toBeGreaterThan(WALLS[f.wall]!.h);
+      expect(Math.max(...f.foot.map((q) => q.y)) - f.rim[f.rim.length - 1]!.y, f.id).toBeGreaterThan(WALLS[f.wall!]!.h);
       // the face is land: the sea stops at its foot
       const b = bounds(f.outline);
       expect(pointInPolygon({ x: b.x + b.w / 2, y: b.y + b.h / 2 }, LAND), f.id).toBe(true);
@@ -351,8 +351,25 @@ describe('the platform above the sea (GO1, ADR 0388) and the cliff’s wave-cut 
     FACE_FEET.forEach((f, i) => expect(dist(f[0]!, PLATFORM_FACES[i]!.foot) + dist(f[f.length - 1]!, PLATFORM_FACES[i]!.foot)).toBeLessThan(1));
   });
 
+  it('steps the middle terrace’s back edge out over a low ledge face, its foot above the rim in front of it (GO8)', () => {
+    const f = LEDGE_FACE;
+    // its foot runs down to the right on the shoreline, so this view sees the face
+    for (const q of f.foot) expect(onShore(q), `${q.x},${q.y}`).toBe(true);
+    for (let i = 1; i < f.foot.length; i++) expect(f.foot[i]!.x).toBeGreaterThan(f.foot[i - 1]!.x);
+    // lower than the top headland's face, at least 24 units at its west corner
+    const h = (pf: typeof f) => Math.max(...pf.foot.map((q) => q.y - lineY(pf.rim, q.x)));
+    expect(h(f)).toBeGreaterThanOrEqual(24);
+    expect(h(f)).toBeLessThan(h(PLATFORM_FACES[0]!) - 15);
+    // a sliver of sea under its foot, the rim in front lower on the screen, the face itself land
+    const rim = BACK_EDGES[LEDGE_RIM]!;
+    for (const q of f.foot.slice(0, -1)) expect(lineY([...rim].reverse(), q.x) - q.y, `${q.x}`).toBeGreaterThan(0.5);
+    expect(pointInPolygon({ x: 756, y: 676 }, LAND)).toBe(true);
+    expect(pointInPolygon({ x: 756, y: 676 }, SEA_WATER)).toBe(false);
+    expect(pointInPolygon({ x: 756, y: 699 }, SEA_WATER)).toBe(true);
+  });
+
   it('runs every back edge down to the left on the shoreline: the floor’s rim over the water, its face turned away', () => {
-    expect(BACK_EDGES.length).toBe(3);
+    expect(BACK_EDGES.length).toBe(4);
     for (const e of BACK_EDGES) {
       for (const q of e) expect(onShore(q), `${q.x},${q.y}`).toBe(true);
       for (let i = 1; i < e.length; i++) expect(e[i]!.x).toBeLessThan(e[i - 1]!.x);

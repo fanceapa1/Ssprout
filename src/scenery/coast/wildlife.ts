@@ -12,7 +12,7 @@ import type { Pt } from '../../render/viewport';
 import { perspectiveScale } from '../../scene/slots';
 import { COAST_FAUNA } from './fauna';
 import { POOL_WATER, SEA_WATER } from './geometry';
-import { PLATFORM_FACES } from './platform';
+import { LEDGE_FACE, PLATFORM_FACES } from './platform';
 import {
   ARCHITRAVE, BEACH, CAIQUE, COAST_SKY_LAYOUT, COLUMN_W, COLUMNS, DRUM, HORIZON, LAND, LIFT, OLIVE, PATH, PINE, PROMONTORY, SHORE_SCRUB, skylineAt,
   STYLOBATE, TEMPLE_SHAPES, WALL_TERRACE, WALLS, WATERLINE_EDGE,
@@ -350,7 +350,7 @@ function scrubSpot(id: string, x: number, y: number, rx: number, ry: number): Gr
   for (let k = 1; k > 0.3; k -= 0.1) {
     const g = { id, x, y, rx: round(rx * k), ry: round(Math.max(3, ry * k)) };
     const pts = ellipsePts(g);
-    if (pts.every((q) => pointInPolygon(q, LAND) && TERRACE_FACES.every((f) => !pointInPolygon(q, f.outline)) && PLATFORM_FACES.every((f) => !pointInPolygon(q, f.outline)))) return g.rx >= 8 ? g : null;
+    if (pts.every((q) => pointInPolygon(q, LAND) && TERRACE_FACES.every((f) => !pointInPolygon(q, f.outline)) && [...PLATFORM_FACES, LEDGE_FACE].every((f) => !pointInPolygon(q, f.outline)))) return g.rx >= 8 ? g : null;
   }
   return null;
 }
