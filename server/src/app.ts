@@ -6,6 +6,7 @@ import type { Db } from './db.ts';
 import { ApiError, codeForStatus } from './errors.ts';
 import { RateLimitedError } from './ratelimit.ts';
 import { accountRoutes, type ExportPart } from './routes/accounts.ts';
+import { friendRoutes } from './routes/friends.ts';
 import { gardenRoutes } from './routes/garden.ts';
 import { healthRoutes } from './routes/health.ts';
 import { sessionRoutes } from './routes/sessions.ts';
@@ -95,6 +96,7 @@ export function buildApp({ db, config, auth, logStream }: BuildOptions): Fastify
     accountRoutes(scope, app.exportParts);
     sessionRoutes(scope);
     gardenRoutes(scope, app.exportParts);
+    friendRoutes(scope, app.exportParts);
   });
   return app;
 }
