@@ -29,8 +29,9 @@ Helpers:
 ## Running
 
 ```sh
-npm run typecheck                      # also type-checks tests/ and scripts/
-npm test                               # Vitest, all unit tests (a few seconds)
+npm run typecheck                      # also type-checks tests/, scripts/ and server/
+npm test                               # Vitest, all unit tests, server/ included (a few seconds)
+VITEST_WORKERS=1 npx vitest run server  # only the server
 npx vitest run src/core                # one folder
 npm run e2e                            # build + preview on :4173 + Playwright
 E2E_PORT=4187 npm run e2e              # another port (several checkouts at once)
@@ -202,7 +203,7 @@ The `E2E_CLOCK` runs, a loaded run and runs that began after 23:00 found four mo
 
 `.github/workflows/ci.yml` (push to main, pull requests, or by hand on any branch:
 `gh workflow run ci.yml --ref <branch>`) runs two jobs side by side: `check` (typecheck → unit →
-build) and `e2e`, three shards on their own runners (`--shard=i/3`; install Chromium → e2e,
+build → server build) and `e2e`, three shards on their own runners (`--shard=i/3`; install Chromium → e2e,
 `CI=true`: retries 1, 2 workers). One runner needed about 25 min for the whole suite, past the
 20 min job timeout (devlog 59). Each shard uploads its HTML report (`playwright-report-<i>`) on
 every run that was not cancelled, and `test-results/` (`playwright-traces-<i>`) on failure.
@@ -889,6 +890,16 @@ Legend: unit tests as `folder/file › test`, under `src/` (`.test.ts` omitted).
 | OP2.1 | Alfalfa: `smallSuite` (determinism, seed variety, continuity over 200 growths: stems, trefoils, cluster buds, flowers and pods all grow from nothing); meadow and path, small, inside the box; cultivated in n-africa-arabia only: the oasis pin gains `alfalfa`, the garden keeps its 25 and the waterfall its own | plants/species/alfalfa; scenery/flora | studio › every entry renders | ✔ |
 | GP2.1 | Ice plant: `smallSuite` (determinism, seed variety, continuity over 200 growths) plus magenta, hot pink and crimson all turn up over 60 seeds, 4–5 lobes with over 220 flowers (30 seeds) each opening after its lobe is under way, flower opening smooth to 1/400 of growth, every lobe outline inside the box (40 seeds), no wild range, cultivated in `mediterranean` only, offered by none of the three existing gardens and by a cultivated Mediterranean coast profile | plants/species/ice-plant | studio › every entry renders | ✔ |
 | GP1.1 | Olive: `treeSuite` plus one short fat trunk (length < 0.32 of the box, width/length > 0.3) parting into 3–4 limbs, a thin young stem that ages fat with a flared foot (`trunkOutline`), a broad broken crown of ≥ 6 clumps (width/height > 1.1) inside the box (12 seeds), > 800 small leaves with 10–40 % silver and every leaf inside the box, flower sprays and olives, the order whip leaves → crown → passing flowers → ripening olives, continuity of age, clumps, leaves and fruit over 400 growths; offered by a Mediterranean cultivated profile and the oasis, not the garden or the waterfall; the oasis pin gains `olive` | plants/species/olive; scenery/flora | studio › every entry renders | ✔ |
+
+### Server (phase 16, ADR 0405, docs/systems/server.md)
+| ID | Behaviour | Unit | E2E | Status |
+|---|---|---|---|---|
+| SV1.1 | `GET /v1/health` answers `{ ok: true, version }`; an unknown route and a thrown `ApiError`, a bad JSON body and a server error all answer `{ error, message }` (a server error with no detail); routes see `app.db` and `app.config` | server/app (health, errors) | — | ✔ |
+| SV1.2 | CORS: a preflight from an allowed origin passes with the documented methods, headers and max-age; another origin gets 403 `origin_not_allowed` (preflight and request); no `Origin` is served; loopback origins only outside production | server/app (cors) | — | ✔ |
+| SV1.3 | Config: defaults, the three variables, `postgres://`, `postgresql://` and `pglite:` forms; bad `PORT`, `DATABASE_URL`, `ALLOWED_ORIGINS`, `LOG_LEVEL` and missing production values fail fast naming the variable, never repeating the URL | server/config (all) | — | ✔ |
+| SV1.4 | `Db`: parameterised and multi-statement queries, `int8` as number or bigint, `tx` commits and rolls back on a throw or a failed statement, nested `tx` as a savepoint, concurrent transactions queue, a folder keeps its data across a restart; the `pg` adapter builds without a server and closes | server/db (all) | — | ✔ (no live Postgres anywhere; the `pg` adapter is only compiled and constructed) |
+| SV1.5 | Migrations apply on a fresh database in order and are recorded, a second run applies nothing, a new file applies alone, a failing file rolls back whole and records nothing, a badly named file is refused | server/migrate (all) | — | ✔ |
+| SV1.6 | The bundle starts and answers health from `node server/dist/server.mjs` with `DATABASE_URL=pglite:memory`; CI builds it (`server:build`) | — | smoke by hand in devlog 244; CI `Build server` step | ◐ no automated request against the bundle until the e2e harness starts it (U8) |
 
 ### Beyond the SPEC (covered, listed for completeness)
 Rendering contracts (render/renderer), paint engine (paint/*), species growth continuity
