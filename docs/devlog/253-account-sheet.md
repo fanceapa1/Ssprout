@@ -38,7 +38,17 @@ No `Garden & sign-in`, `acct-` or `local-only` string in any of them; only the e
 carries the new source lines.
 
 ## Tests
-RESULTS
+- Unit: `account-sheet-model.test.ts` (15: rule parity with the real server validators over a
+  table and 2,000 seeded strings each, the server's own words, every code × every flow, status
+  lines, small words), `account-sheet.test.ts` (15, jsdom, scripted client: every flow and state),
+  `debug.test.ts` (+1). Full suite after the last rebase: 320 files, 3,558 tests pass.
+- `tests/e2e/accounts-sheet.spec.ts`: 12 tests, all pass, with the 7 of `accounts-harness` (20 of
+  20 with the shot run). Default project: `smoke`, `default-build-no-accounts` (+1 test: Garden
+  data unchanged) and `garden-import`: 7 of 7.
+- Found on the way: the dev clock moves on when a test studies, so a device that studied shows the
+  clock note (now asserted); a separate link module became an `account-sheet-link-*.js` chunk
+  fetched by the accounts build without `?accounts` (the harness caught it; the link now lives in
+  `garden-data.ts`).
 
 ## Gaps worked around
 - **`unlinked` on an empty device.** A fresh device signing in has its own empty garden with
@@ -51,12 +61,16 @@ RESULTS
 
 ## Seams left
 - **U10:** *Add a device* goes into the named home between "Signed-in devices" and "Password and
-  garden key" (a section with `data-part="add-device"`); the fresh device's "Open my garden here"
-  panel gets the code as its default.
+  garden key" (a new section in `account-sheet.ts`'s home); the fresh device's "Open my garden
+  here" section gets the code as its default.
 - **U11:** the silent account reads `localOnly()`; the combine choice replaces the holding note
   (`.acct-holding`); `401 unknown_device` re-registration and the naming tip are not here.
-- The account layer's `src/ui/` chunk is loaded with `import()` from `start()`; a future section
-  (friends) can follow the same link pattern.
+- `src/main.ts` is not touched: the sheet is loaded by `start()` in `src/account/index.ts`.
 
 ## Shots
-SHOTS
+Looked at against the planting sheet at 390×844 and 1470×752: status (only here, kept, offline, the
+clock note), the claim form empty and with an error, the key, signed-in devices, the delete fold.
+After the first look: padding under the status line, input lines closer to their labels, a
+placeholder name in the planting sheet's italic, the key slip only as wide as its words, "Sign in"
+instead of a second "Open my garden here". Least happy with the delete fold on a phone: the fold
+body's rule and the password line make a narrow column.
