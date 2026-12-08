@@ -51,6 +51,7 @@ interface Tally {
   conflicts: number;
   followersApart: number;
   lost: number;
+  tabRuns: number;
 }
 
 async function scenario(run: number, tally: Tally): Promise<void> {
@@ -71,6 +72,7 @@ async function scenario(run: number, tally: Tally): Promise<void> {
   );
   await w.account(devices[0]!, ...devices.slice(1));
   if (tabs) {
+    tally.tabRuns++;
     const tab = w.device({ name: 'd0-tab', skew: skew0, storage, accountStorage, locks, meta: devices[0]!.meta });
     tab.accounts.reload();
     devices.push(tab);
@@ -190,7 +192,7 @@ async function scenario(run: number, tally: Tally): Promise<void> {
 
 describe('property: devices and tabs syncing one garden through the real server', () => {
   it(`${RUNS} seeded scenarios: devices converge, nothing seen is lost or counted twice`, async () => {
-    const tally: Tally = { syncs: 0, races: 0, crashes: 0, offline: 0, adopted: 0, conflicts: 0, followersApart: 0, lost: 0 };
+    const tally: Tally = { syncs: 0, races: 0, crashes: 0, offline: 0, adopted: 0, conflicts: 0, followersApart: 0, lost: 0, tabRuns: 0 };
     for (let run = 0; run < RUNS; run++) {
       if (ONLY !== null && run !== ONLY) continue;
       try {
