@@ -533,6 +533,7 @@ deterministic. `type Action =`
 | `fauna/seen` | `id` | creature announced (the key `faunaSeenKey(scenery, id)`) |
 | `state/replace` | `state` | import / load a whole state |
 | `state/reset` | `now` | fresh default state |
+| `sync/apply` | `state` | the sync engine's merged garden (another device or tab), applied like `state/replace` but an outside change: listeners may skip planting animations and camera glides; only `src/account/sync.ts` dispatches it, always with a validated state (ADR 0409) |
 | `schedule/add` | `schedule` | add a validated schedule (new id) — ADR 0170 |
 | `schedule/update` | `id, patch` | edit the whole rule (notes on dates it no longer has are dropped) |
 | `schedule/remove` | `id` | remove a schedule |

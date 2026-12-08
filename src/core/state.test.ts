@@ -110,3 +110,24 @@ describe('createStore', () => {
     expect(store.get().n).toBe(1);
   });
 });
+
+describe('sync/apply (ADR 0409)', () => {
+  it('replaces the garden like state/replace and reaches listeners as its own action', () => {
+    const before = createDefaultState(1);
+    const merged = { ...createDefaultState(1), faunaSeen: ['heron'] };
+    const store = createStore(before, reducer);
+    const seen = vi.fn();
+    store.subscribe(seen);
+    store.dispatch({ type: 'sync/apply', state: merged });
+    expect(store.get()).toBe(merged);
+    expect(seen).toHaveBeenCalledWith(merged, before, { type: 'sync/apply', state: merged });
+  });
+
+  it('ignores another schema version, a missing state and the same state', () => {
+    const s = createDefaultState(1);
+    expect(reducer(s, { type: 'sync/apply', state: { ...s, version: 4 } as never })).toBe(s);
+    expect(reducer(s, { type: 'sync/apply', state: null as never })).toBe(s);
+    expect(reducer(s, { type: 'sync/apply', state: s })).toBe(s);
+    expect(STATE_VERSION).toBe(5);
+  });
+});
