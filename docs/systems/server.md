@@ -5,7 +5,7 @@ lives in `server/`, is built into one file and never ships to the browser. The s
 import it and nothing under `src/` depends on it. This page covers the skeleton (U2): the process,
 the database layer, migrations and CORS, and lists every route. The account lifecycle is in
 `docs/systems/accounts.md` (U4); the garden routes (U5) are described below, the sync client in
-`docs/systems/sync.md`.
+`docs/systems/sync.md`, the friends routes (U13) in `docs/systems/friends.md`.
 
 ## Run it
 
@@ -71,6 +71,15 @@ at most 4 KiB, refuse unknown fields (`400`) and non-JSON bodies (`415`), and an
 
 | `GET /garden` | device | `If-None-Match: <rev>` → `200 { revision, schemaVersion, doc }` + `ETag`, or `304` | 404 `no_garden` |
 | `PUT /garden` | device | `If-Match: <rev>` or `*`, `{ schemaVersion, doc }` (gzip allowed) → `200 { revision, schemaVersion }` + `ETag` | 400, 409 `client_outdated`, 409 `server_outdated`, 412, 413, 415, 422 `invalid`, 428 |
+| `GET /friends` | device (named) | → `{ me, friends, incoming, outgoing, invites, blocked }` (`docs/systems/friends.md`) | 409 `not_named` |
+| `PATCH /friends/me` | device (named) | `{ displayName?, visibility?, newFriendCode?: true }` → `{ displayName, friendCode, visibility }` | 409 `no_display_name`, 422 `bad_display_name`, 429 |
+| `POST /friends/requests` | device (named) | `{ code }` → `201 { status: 'requested', request }` or `201 { status: 'friends', friend }` | 404 `no_such_code`, 409 `own_code` / `already_requested` / `already_friends` / `no_display_name`, 422 `request_limit` / `friend_limit`, 429 (30 an hour per account, 300 per address) |
+| `POST /friends/requests/:id/accept` · `DELETE /friends/requests/:id` | device (named) | accept → `{ friend }`; withdraw or decline (silent) → `204` | 404 `no_such_request`, 409 `no_display_name`, 422 `friend_limit` |
+| `POST /friends/invites` · `DELETE /friends/invites/:id` | device (named) | → `201 { id, token, expiresAt }` (7 days, single use); withdraw → `204` | 404 `no_such_invite`, 409 `no_display_name`, 422 `invite_limit`, 429 (10 a day) |
+| `POST /friends/invites/accept` | device (named) | `{ token }` → `{ friend }` | 410 `invite_gone` (one answer), 409 `own_invite` / `already_friends` / `no_display_name`, 422 `friend_limit`, 429 |
+| `DELETE /friends/:id` | device (named) | remove a friend (silent) → `204` | 404 `no_such_friend` |
+| `POST /friends/blocks` · `DELETE /friends/blocks/:id` | device (named) | `{ accountId }` → `204`; unblock → `204` | 404 `no_such_person` / `no_such_block` |
+| `POST /friends/reports` | device (named) | `{ accountId }` → `204` (the name as it was is kept for the owner) | 404 `no_such_person` |
 
 Every device route can also answer `401 unauthorized` (no or malformed `Authorization`),
 `401 unknown_device` (signed out, deleted, or idle-deleted) and `429` (300 a minute per device).
@@ -105,6 +114,13 @@ parser's, which can quote the body. Every `429` has `Retry-After` in seconds.
 | `precondition_failed` | 412 | `If-Match` is not the current revision; the body also carries `revision`, `schemaVersion` and `doc` |
 | `precondition_required` | 428 | `PUT /garden` without `If-Match` |
 | `invalid` | 422 | the document fails the core's validation; the body also carries `path` |
+| `own_code` / `own_invite` | 409 | your own friend code or invite |
+| `already_friends` / `already_requested` | 409 | already friends / your request already waits (also when it was silently declined) |
+| `no_display_name` | 409 | choose a display name before a friend-making action |
+| `bad_display_name` | 422 | display-name rules (the message says which) |
+| `friend_limit` / `request_limit` / `invite_limit` | 422 | 50 friends (either side) / 20 outgoing requests / 10 waiting invites |
+| `no_such_code` / `no_such_request` / `no_such_friend` / `no_such_person` / `no_such_block` / `no_such_invite` | 404 | the friends routes' unknowns (one answer each, whatever the reason) |
+| `invite_gone` | 410 | an invite unknown, used, withdrawn, expired or across a block (one answer) |
 | `too_many_requests` | 429 | a rate limit (ADR 0407) |
 | `internal` | 500 | anything else; logged, no detail answered |
 
@@ -165,13 +181,14 @@ server/src/config.ts     loadConfig(env), ConfigError
 server/src/db.ts         the Db interface and its adapters
 server/src/migrate.ts    migrate(db, migrations), loadMigrations(), bundledMigrations()
 server/src/errors.ts     ApiError
-server/src/routes/*.ts   one file per area: health, accounts (/accounts, /me), sessions (/sessions, /devices), garden (/garden)
+server/src/routes/*.ts   one file per area: health, accounts (/accounts, /me), sessions (/sessions, /devices), garden (/garden), friends (/friends)
 server/src/garden*.ts    garden.ts (limits, checkGardenDoc), garden-http.ts (gzip in and out), garden-snapshot.ts (the U14 hook)
 server/src/auth/         hash (Argon2id), secrets (tokens, ids, garden keys), names, passwords, device (requireDevice),
                          context (createAuth), answers (error answers), cleanup (idle accounts), testing + test-app (tests)
 server/src/ratelimit.ts  RateLimitStore, MemoryRateLimitStore, DEFAULT_RULES, enforce()
 server/src/validate.ts   readBody and field readers
-server/src/words.ts      the 1,024 garden words
+server/src/words.ts      the 1,024 garden words and the friend-code format
+server/src/friends/      names (display names), codes (friend codes, invite tokens), limits, store (SQL, friendTx)
 server/src/test/helpers.ts   testConfig(), openTestDb()
 server/migrations/NNN-*.sql
 server/build.mjs         the esbuild bundle
