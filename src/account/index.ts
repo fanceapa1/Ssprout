@@ -11,6 +11,7 @@ import { installAccountDebug } from './debug';
 import { apiBase } from './flags';
 import { createSyncEngine, observeServerDate, type SyncEngine, type SyncStorage } from './sync';
 import { openSyncMeta } from './sync-meta';
+import { deviceLabel } from '../ui/account-sheet-model';
 
 /**
  * The account layer's entry: its own lazy chunk, imported by `main.ts` only when
@@ -21,7 +22,15 @@ export interface AccountLayer {
   api: Api;
   accounts: AccountStore;
   sync: SyncEngine;
+  /** "Keep my garden on this device only" (plan §2.1): nothing is created or sent while on (U11 reads it) */
+  localOnly(): boolean;
+  setLocalOnly(on: boolean): void;
+  /** forgets the sync base kept for an account that left this device */
+  forget(accountId: string): Promise<void>;
 }
+
+/** The device's choice to keep its garden off the server; its own key, never in the garden export. */
+export const LOCAL_ONLY_KEY = 'studysprout:local-only';
 
 export interface StartDeps {
   store: Store;
@@ -57,13 +66,14 @@ export function start({ store, clock, dev }: StartDeps): AccountLayer {
   const fetchFn = globalThis.fetch.bind(globalThis);
   let sync: SyncEngine | null = null;
   const api = createApi({ base, token: accounts.token, fetch: observeServerDate(fetchFn, (date) => sync?.noteServerDate(date)) });
+  const meta = openSyncMeta(typeof indexedDB === 'undefined' ? null : indexedDB, () => console.warn('[sync] no IndexedDB: the base lasts for this page only'));
   const locks = typeof navigator !== 'undefined' && navigator.locks ? navigator.locks : null;
   sync = createSyncEngine({
     store,
     clock,
     api,
     accounts,
-    meta: openSyncMeta(typeof indexedDB === 'undefined' ? null : indexedDB, () => console.warn('[sync] no IndexedDB: the base lasts for this page only')),
+    meta,
     world: mergeWorld(dev && new URLSearchParams(location.search).has('fixtures')),
     storage,
     apiBase: base,
@@ -81,7 +91,63 @@ export function start({ store, clock, dev }: StartDeps): AccountLayer {
     if (document.visibilityState === 'visible') engine.onVisible();
   });
   addEventListener('pagehide', () => void engine.onPageHide());
+  let localOnlyMemory = false;
+  const layer: AccountLayer = {
+    api,
+    accounts,
+    sync: engine,
+    localOnly() {
+      try {
+        return storage ? storage.getItem(LOCAL_ONLY_KEY) === '1' : localOnlyMemory;
+      } catch {
+        return localOnlyMemory;
+      }
+    },
+    setLocalOnly(on) {
+      localOnlyMemory = on;
+      try {
+        if (on) storage?.setItem(LOCAL_ONLY_KEY, '1');
+        else storage?.removeItem(LOCAL_ONLY_KEY);
+      } catch {
+        // blocked storage: the choice lasts for this page
+      }
+    },
+    forget: async (accountId) => {
+      try {
+        await (await meta).remove(accountId);
+      } catch {
+        // nothing kept, or no IndexedDB: nothing to forget
+      }
+    },
+  };
   if (dev) installAccountDebug({ api, accounts, getState: store.get, apiBase: base, sync: engine });
   engine.start();
-  return { api, accounts, sync: engine };
+  // the "Garden & sign-in" sheet: its own chunk, grown inside the Garden data sheet (ADR 0412)
+  void import('../ui/account-sheet').then((m) =>
+    m.attachAccountSheet({
+      ...layer,
+      store,
+      clock,
+      storage,
+      deviceName: deviceLabel(navigator.userAgent),
+      reload: () => location.reload(),
+      copy: async (text) => {
+        try {
+          await navigator.clipboard.writeText(text);
+          return true;
+        } catch {
+          return false;
+        }
+      },
+      download: (name, text) => {
+        const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+        const a = Object.assign(document.createElement('a'), { href: url, download: name });
+        document.body.append(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      },
+    }),
+  );
+  return layer;
 }

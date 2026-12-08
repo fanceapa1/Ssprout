@@ -92,6 +92,32 @@ describe('sprout.account', () => {
     expect((sprout.account as AccountDebug).syncStatus()).toBeNull();
   });
 
+  it('devices, password, a new key and deleting: thin calls; settled() and link() reach the engine', async () => {
+    const store = createAccountStore(null, { clock: { now: () => 0 } });
+    const api = createApi({ base: TEST_API, token: store.token, fetch: injectFetch(app) });
+    const status = { state: 'idle', reason: null, leader: true, lastSyncedAt: 5, nextAttemptAt: null, unsynced: false, skewMs: null, notes: [] } as SyncStatus;
+    const sync = { whenIdle: vi.fn(async () => undefined), link: vi.fn(async () => status), status: () => status } as unknown as SyncEngine;
+    const sprout: Record<string, unknown> = {};
+    vi.stubGlobal('window', { sprout });
+    installAccountDebug({ api, accounts: store, getState: () => createDefaultState(0), apiBase: TEST_API, sync });
+    const account = sprout.account as AccountDebug;
+    expect(await account.settled()).toBe(status);
+    expect(sync.whenIdle).toHaveBeenCalledOnce();
+    expect(await account.link('combine')).toBe(status);
+    expect(sync.link).toHaveBeenCalledWith('combine');
+
+    await account.create('Chrome on Mac');
+    await account.claim('debug.more', 'three quiet cranes');
+    expect(await account.devices()).toMatchObject({ kind: 'ok', value: [{ name: 'Chrome on Mac', current: true }] });
+    expect(await account.changePassword('four quiet cranes now')).toMatchObject({ kind: 'ok', value: { signedOut: 0 } });
+    const key = await account.newGardenKey('four quiet cranes now');
+    expect(key).toMatchObject({ kind: 'ok' });
+    expect(await account.deleteAccount({ password: 'three quiet cranes' })).toMatchObject({ kind: 'error', code: 'bad_credentials' });
+    expect(store.status().signedIn).toBe(true);
+    expect(await account.deleteAccount({ password: 'four quiet cranes now' })).toMatchObject({ kind: 'ok' });
+    expect(store.status().signedIn).toBe(false);
+  }, 60_000);
+
   it('is not installed outside the dev API', () => {
     const win: { sprout?: unknown } = {};
     vi.stubGlobal('window', win);
