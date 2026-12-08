@@ -1,3 +1,5 @@
+// No DOM lib on purpose: src/core must not reach browser code, even through type imports.
+// If this fails in src/paint, src/scene, ...: see docs/systems/server.md, "src/core in the server".
 {
   "extends": "../tsconfig.json",
   "compilerOptions": {
