@@ -314,6 +314,7 @@ describe('GET /v1/me/export', () => {
       },
       devices: [{ id: d.deviceId, name: 'Firefox on Linux', createdAt: expect.any(String), lastSeenAt: expect.any(String), signedInAt: expect.any(String), current: true }],
       garden: null,
+      friends: { displayName: null, friendCode: null, visibility: 'friends', friends: [], incoming: [], outgoing: [], invites: [], blocked: [], reportsMade: [] },
       extra: { accountId: d.accountId, note: 'from another area' },
     });
     expect(res.body).not.toContain('$argon2id');

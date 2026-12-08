@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDefaultState } from '../../../src/core/state.ts';
 import { buildApp } from '../app.ts';
 import type { Db } from '../db.ts';
+import { befriend, friendsKit, PW, request } from '../routes/friends-kit.ts';
 import { openTestDb, testConfig } from '../test/helpers.ts';
 import { deleteIdleUnnamedAccounts } from './cleanup.ts';
 import { authApp, bearer, namedAccount, newAccount } from './test-app.ts';
@@ -93,6 +94,43 @@ describe('the account lifecycle', () => {
     expect((await call('POST', '/v1/accounts/claim', again.token, { username: 'juniper', password: 'a brand new start' })).statusCode).toBe(200);
     await app.close();
   });
+});
+
+describe('deleting an account with friends', () => {
+  it('removes its friendships, requests, invites, blocks both ways, reports about it and its name everywhere; keeps the reports it made, without its id', async () => {
+    const { app } = await authApp(db, 'friends-delete');
+    const kit = friendsKit(app, 'del');
+    const j = await kit.person('Juniperleaf');
+    const [fern, asked, asker, pest, blocker, reporter] = [await kit.person('Fern'), await kit.person(), await kit.person(), await kit.person(), await kit.person(), await kit.person()];
+    await befriend(j, fern);
+    await befriend(j, blocker);
+    await befriend(j, reporter);
+    await request(j, asked);
+    await request(asker, j);
+    await request(pest, j);
+    await j.call('POST', '/v1/friends/invites');
+    await j.call('POST', '/v1/friends/blocks', { accountId: pest.accountId });
+    await blocker.call('POST', '/v1/friends/blocks', { accountId: j.accountId });
+    await reporter.call('POST', '/v1/friends/reports', { accountId: j.accountId });
+    await j.call('POST', '/v1/friends/reports', { accountId: fern.accountId });
+    const tables = (await rowsMentioning(j.accountId)).map((r) => r.split(':')[0]);
+    expect(new Set(tables)).toEqual(new Set(['accounts', 'devices', 'friendships', 'friend_requests', 'invites', 'blocks', 'reports']));
+
+    expect((await j.call('DELETE', '/v1/me', { password: PW })).statusCode).toBe(204);
+    expect(await rowsMentioning(j.accountId)).toEqual([]);
+    expect(await rowsMentioning('Juniperleaf')).toEqual([]);
+    const kept = await db.query('SELECT reporter_id, reported_id, reported_name FROM reports WHERE reported_id = $1', [fern.accountId]);
+    expect(kept.rows).toEqual([{ reporter_id: null, reported_id: fern.accountId, reported_name: 'Fern' }]);
+    for (const p of [fern, asked, asker, pest, blocker, reporter]) {
+      const view = (await p.call('GET', '/v1/friends')).json();
+      expect([view.friends, view.incoming, view.outgoing, view.blocked]).toEqual([[], [], [], []]);
+    }
+    const counts = await db.query<{ friend_count: number; outgoing_count: number }>('SELECT friend_count, outgoing_count FROM accounts WHERE id = ANY($1::uuid[])', [
+      [fern, asker, blocker, reporter].map((p) => p.accountId),
+    ]);
+    expect(counts.rows).toEqual(Array(4).fill({ friend_count: 0, outgoing_count: 0 }));
+    await app.close();
+  }, 60_000);
 });
 
 describe('logs', () => {
