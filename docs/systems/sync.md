@@ -3,8 +3,8 @@
 One garden on several devices (phase 16, `docs/research/user-gardens.md` §5.3). The server keeps
 the whole garden document with a revision and only does compare-and-swap; each device keeps the
 last document it agreed with the server on (its *base*) and merges in the client (ADR 0401).
-This page covers the merge (`src/core/merge.ts`, U3) and the server half of sync (U5). The sync
-engine (U7) adds its own section.
+This page covers the merge (`src/core/merge.ts`, U3), the server half of sync (U5) and the sync
+engine in the browser (`src/account/sync.ts`, U7).
 
 ## The server half: `GET` and `PUT /v1/garden`
 
@@ -166,3 +166,164 @@ Every reader of an in-progress session that needs a position skips it; the rest 
 For the UI task that words this: the event carries `sessionId`, `pressed` (its `id`, `speciesId`,
 `sceneryId`, `taskName`) and `unplaced: true`. The notification text still says the plant "has
 bloomed".
+
+## The engine (`src/account/sync.ts`, U7, ADR 0409)
+
+The device's garden stays the working copy: the timer, planting and every local feature never wait
+for the network. The engine runs only with the account layer (ADR 0408) and only talks to the
+server when the device is signed in.
+
+```ts
+createSyncEngine({ store, clock, api, accounts, meta, world, storage, apiBase, timers?, locks?, visible?, send? }): SyncEngine
+// start() stop() status() subscribe(fn) sync() link('combine' | 'remote') whenIdle()
+// onVisible() onOnline() onStorage(key, newValue) onPageHide() noteServerDate(header)
+```
+
+`start()` in `src/account/index.ts` makes it with the IndexedDB record store, the merge world of
+the app's species and spots (`?fixtures` included), `localStorage`, `navigator.locks` and the
+`Date` header observer, wires `storage`, `online`, `visibilitychange` and `pagehide`, and returns
+`{ api, accounts, sync }`.
+
+### One sync
+
+| Step | What happens | Written |
+|---|---|---|
+| check | signed in? the record for this account (`sync-meta.ts`); the local garden replaced since the base? → `paused: replaced` | — |
+| pull | `GET /v1/garden` with `If-None-Match: "<revision>"`. `304`: the remote is the base. `404 no_garden`: the first write. A document equal to the record's `pushed` is our own push whose answer was lost: it becomes the base | — |
+| `pulled` | `mergeGardens(base, local, remote, world)`, `local` read now (not before the request), so edits made while waiting are merged, never overwritten. No base: same `createdAt` → merge with `base` null; another garden → `paused: unlinked` | — |
+| apply | if `changed.local`: a backup when risky, `sync/apply`, then `saveState` at once | local |
+| `applied` | the record: `{ base: remote, revision, pushed: changed.remote ? outgoing : null }` | base |
+| `based` | `PUT /v1/garden` with `If-Match` (`*` for the first write) when `changed.remote` | server |
+| `pushed` | `200`: the record `{ base: outgoing, revision, pushed: null }`; `412`: merge again with the returned garden over the same base, up to 3 more pushes, then `error: conflict` and the backoff | base |
+
+`outgoing` is the merged garden with the device-local fields set to neutral values (the default
+garden on view, `notifications: 'unasked'`), so they never leave the device; the merge keeps each
+device's own (ADR 0404).
+
+### Crash safety
+
+The step names are where a crash test stops the engine (`SyncDeps.step`, tests only). Local is
+saved before the base moves, the base before the push, the push's answer last.
+
+| Killed after | Next start | Cost |
+|---|---|---|
+| `pulled` | pulls again | one request |
+| `applied` | the record still has the older base: merges again from it (a common ancestor of both sides; records are kept by id and stats come from the log, so nothing doubles) | one merge; see Limits |
+| `based` | `304`; the merge of the base with itself is the local garden; pushes | none |
+| `pushed` (the server took it) | the pulled document equals `pushed`, so it is the base; nothing to push | none |
+
+### When
+
+| Trigger | When |
+|---|---|
+| boot | at `start()`, which `main.ts` calls after the garden has painted (once this tab holds the lock) |
+| a store change | 5 s after the first change; later changes do not move it, so a busy garden still syncs |
+| visible | at once (not during a backoff) |
+| `online` | at once, and the backoff is cleared |
+| while visible | every 2 minutes after a sync |
+| failure | 5 s, 10 s, 20 s … 5 min, or `Retry-After`; changes do not shorten the wait |
+| `sync()` / `link()` | at once, also during a backoff (a run in progress finishes first) |
+
+Server merges (`sync/apply` from the engine) are not changes; a merge adopted from another tab is
+(the syncing tab pushes it). Time comes from `Clock`; `timers` is injected (tests use fake timers
+on a manual clock: nothing sleeps).
+
+### Status
+
+`status()` and `subscribe(fn)`: `{ state, reason, leader, lastSyncedAt, nextAttemptAt, unsynced,
+skewMs, notes }`, with no token and no document.
+
+| `state` | `reason` | Meaning, and what resumes it |
+|---|---|---|
+| `idle` | — | in step (or nothing to do) |
+| `syncing` | — | a run is going |
+| `offline` | `network`, `timeout`, `server`, `bad-answer` | the API cannot be reached; backoff |
+| `error` | `overflow` | over nine sessions in progress: local kept, nothing pushed; retried with the backoff until sessions end |
+| `error` | `conflict` | four lost races in a row; backoff |
+| `error` | `server-outdated`, `rate-limited`, `rejected`, `bad-remote` | `409 server_outdated`; `429`; `422`, `413` or another refusal; a pulled garden that does not read. Backoff |
+| `paused` | `signed-out` | no account record; resumes on sign-in |
+| `paused` | `device-removed` | `401 unknown_device` (or `unauthorized` with a token): the record is cleared, the garden stays; resumes on sign-in |
+| `paused` | `client-outdated` | the server's garden is newer than this app: no more requests until a reload |
+| `paused` | `replaced` | an import or reset replaced the garden (below); `link()` |
+| `paused` | `unlinked` | no base and another garden on the server (a device signing in with its own garden); `link()` |
+
+`leader` is true in the tab that syncs. `unsynced` is true after a change until a sync finds the
+server holding it (a change to a device-local field counts until then); it only means something in
+the syncing tab. `skewMs` is the server's `Date` minus this device's clock (1 s resolution, and the
+API must expose `Date` to other origins, see devlog 249); nothing is corrected; U9 shows a note
+above 5 minutes. `notes` are the last applied merge's notes.
+
+**`link(choice)`** (for U11): `combine` merges the local garden into the account's with no base
+(both histories kept: the plan's "Bring it into my garden"); `remote` takes the account's garden.
+Both keep a backup of the local garden first.
+
+**Replaced** means the base's `createdAt` is earlier than the local one (a reset, or an import of
+a younger garden), or a log entry or pressed flower of the base is missing locally (both only
+grow). An import of a newer copy of the same garden is not detected: it merges like an edit. The
+check runs before any request.
+
+### Backups
+
+Before applying a server merge that changes the sessions in progress (any field) or removes a
+plant, and before `link()`, the local garden is kept as `studysprout:backup:<ts>` (the clock's time;
+the next free millisecond if taken). The last 3 are kept; when storage is full the oldest is
+dropped to make room, and if that is not enough the merge is applied without one.
+`keepBackup(storage, state, now)` and `backupKeys(storage)` are exported for U11. A tab adopting
+another tab's garden keeps one only when a plant or a session in progress would go without a trace
+(a whole-garden replacement), since ordinary adoptions change sessions all the time.
+
+### The `pagehide` push
+
+Only in the syncing tab, not during a run, not paused, with a base and a local change: `PUT` with
+`keepalive: true` over the base's revision (the local garden descends from it), uncompressed (the
+compression stream is asynchronous and the page is leaving), only if the body is under 60 KB
+(`KEEPALIVE_MAX_BYTES`). Otherwise the next open pushes; the local copy is already saved. If the
+page lives on (the back/forward cache), the answer moves the base like any push.
+
+### Several tabs
+
+- Only the tab holding the Web Lock `studysprout-sync` talks to the server; when it closes, the
+  next tab takes the lock and syncs. Without `navigator.locks` every tab syncs (still correct).
+- Every tab adopts another tab's saved garden (`storage` event on `studysprout:v1`) with the merge.
+  The base is the document this tab last adopted (at start: the stored garden, merged in with no
+  base when it differs), not its own last save, because the other tab may have saved without
+  seeing it. On top, the base loses the plants and sessions the incoming document neither holds
+  nor ended: absence is never read as a removal (a real one leaves a pressed flower or a log entry).
+- A tab keeps its own device-local fields and writes nothing back by itself; its saver saves the
+  adopted garden like any change. An incoming garden with another `createdAt` (a reset or an import
+  of another garden in the other tab) is taken whole, with a backup.
+- Limit: a field changed in two tabs before either saw the other's change (a name, which session
+  is active, a setting) is "local wins" in each, so the tab that does not sync may show its own
+  value until it changes it again or reloads. Every record converges.
+
+### Limits
+
+- **A crash right after saving local** (before the base is saved: milliseconds) makes the next
+  sync merge from the older base. Every record and minute is kept; a session changed on two devices
+  without a new activation (a watering, a skipped break) is then decided by the merge's fixed tie
+  order instead of by the base.
+- **Imports, resets and other gardens are never merged by guess.** U11 decides with `link()`.
+- **No IndexedDB** (some private modes): the base lasts for the page; after a reload the same garden
+  merges with no base, so a schedule removed on another device can come back.
+
+### Tests
+
+- `src/account/sync.test.ts` (the real server on PGlite; devices each with their own store, account
+  record, base and engine; fake timers on a manual clock): convergence and the first write; both
+  offline, then either order; a lost race; a `412` after `*`; three lost races then the backoff;
+  unreachable then back (the backoff sequence, changes do not hurry it, `online`); each crash point
+  against an uninterrupted reference; backups (when, content, the cap); overflow; outdated (pull,
+  push answer, `server_outdated`); `429`; a revoked device; signed out; an import and
+  `link('remote')`; a reset and `link('combine')`; `unlinked`; device-local fields; the triggers'
+  timing and visibility; the clock skew; the `pagehide` push and its size rule; two tabs (only the
+  lock holder syncs, adoption keeps newer unsaved work and device-local fields, no back and forth,
+  the lock passes on); a reset in the other tab; the helpers.
+- `src/account/sync.property.test.ts`: 120 seeded scenarios built with the merge property test's
+  action builder (copied into `sync-testing.ts › randomAction`): two or three devices, half of the
+  two-device runs with a second tab, random actions, syncs, races (concurrent, and forced between
+  pull and push), lost connections, crashes at a random step and the engines' own timers. Then
+  every device converges on the server's garden (a second tab on every record), and every log
+  entry, minute, session in progress, plant and pressed flower seen anywhere is kept; stats equal
+  the log. A failure names its seed (`ONLY` replays it). About 7 s.
+- `src/account/sync-meta.test.ts`: the IndexedDB adapter against a small in-memory stand-in (open
+  and upgrade, get, put, delete, a second page), the memory fallback and the record reader.
