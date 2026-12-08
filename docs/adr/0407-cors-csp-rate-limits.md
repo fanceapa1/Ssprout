@@ -1,6 +1,6 @@
 # ADR 0407: CORS, CSP and rate limits
 
-- Status: accepted (server half; the CSP `<meta>` is U6's and will be added here)
+- Status: accepted (server half from U4, the CSP `<meta>` from U6)
 - Date: 2026-12-08
 - Builds on: ADR 0405, ADR 0406
 
@@ -54,8 +54,35 @@ host's proxy set it to the number of proxies in front (`1`) or their addresses o
 `true` is refused. Addresses live only in the limiter's memory; logs do not carry them (ADR 0406,
 plan §5.9).
 
-### CSP
-U6 adds the `<meta>` (`default-src 'self'; connect-src 'self' <api>`) and records it here.
+### CSP (client half, U6)
+A `<meta http-equiv="Content-Security-Policy">` goes into `index.html` and `studio.html` of a build
+that has `VITE_API_URL`, through a Vite `transformIndexHtml` hook (`vite.config.ts`, text in
+`src/account/csp.ts`). The default build has none. The studio page gets it too: it shares the
+origin and `localStorage`, so a script injected there could read the device token. A `<meta>`
+cannot carry `frame-ancestors`, `report-uri` or `sandbox`; those wait for a host that sets headers.
+
+```
+default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:;
+font-src 'self'; connect-src 'self' <API origin>; worker-src 'self' blob:; manifest-src 'self';
+object-src 'none'; base-uri 'self'; form-action 'self'
+```
+
+What it had to allow, measured by loading an accounts build in a real browser (a session, plants,
+the widget card, the calendar, the Gardens previews, the service worker, a reload, the studio page
+and real calls to the API; devlog 248):
+- `connect-src 'self' <API origin>`: the API calls. The origin is `new URL(VITE_API_URL).origin`;
+  nothing else, no wildcard. The service worker does not touch API calls (cross-origin).
+- `style-src 'unsafe-inline'`: the app builds `<style>` elements at run time (`src/ui/paper.ts`,
+  `calendar-art.ts`, `widget/card.ts`); not tested without it. Inline styles cannot run script; scripts stay `'self'` only, no `unsafe-eval`.
+- `img-src data: blob:`: the page icon is a `data:` SVG; page paper and stage images are blob URLs.
+- `worker-src blob:`: the timer's tick worker is made from a blob (the plant sprite worker is
+  `'self'`).
+- `font-src 'self'`: the fonts are bundled files.
+
+Result: no violation on the app page (also after a reload under the service worker) or on the studio
+page; a `fetch` to another origin is blocked (the control); the account calls reach the API. The
+one failed request was a font fetch aborted by the reload. Not covered: Document Picture-in-Picture
+(headless Chrome has none; the card was mounted in its iframe harness) and the notification path.
 
 ## Consequences
 - With more than one instance the limits are per instance until the store moves to the database.

@@ -63,6 +63,7 @@ src/
   ambience/               session weather (sun/rain/mist), motes, wind field, the daylight (sun times,
                           four phases, the shared source, light plates) — docs/systems/daylight.md
   render/                 Renderer, layers, viewport (world↔screen), camera (zoom/pan over it), System interface, frame loop
+  account/                accounts client, its own lazy chunk (flags, api, account-store, debug) — docs/systems/accounts.md
   ui/                     the page: garden stage overlay (pill, corner tools, markers, labels, zoom chips,
                           plant card), the dock of sections (Study, Your plant, Calendar, Garden tools) and
                           its guiding path, the planting and schedule sheets, tips, herbarium, smooth
@@ -904,6 +905,10 @@ being read, draw state, layout count), `setSectionHidden(id, hidden)`,
 `waterPlantView()`, `onZoomGesture(fn)`, `widget` (fake only); `window.sprout.advance(ms)`,
 `window.sprout.advanceTo('HH:MM')` (forward to the next local time of day; `E2E_CLOCK=HH:MM` makes
 every e2e page do it on open, docs/TESTING.md).
+Accounts (`src/account/debug.ts`, only in a build with `VITE_API_URL` and `?dev&accounts`): `window.sprout.account` —
+`status()` (the record without its token, plus `hasToken` and `apiBase`), `create(deviceName?)`, `claim(name, password)`,
+`signIn(name, password | { gardenKey }, deviceName?)`, `signOut()`, `me()`, `pullGarden()`, `pushGarden(ifMatch?)`; each
+resolves to the client's result (`ok | error | outdated | unreachable`) with tokens removed.
 Query flags: `?fixtures` (dev `fx-*` species, ADR 0055), `?uitime=0.05` (UI delays),
 `?widget=fake`.
 
@@ -1042,6 +1047,20 @@ installs `installPreloadRecovery`: on `vite:preloadError` the page reloads once 
 gets this recovery for free. It reads the controller through the structural `WidgetController`
 (`src/widget/contract.ts`), which `SessionController` satisfies (type-checked in a test). Wiring
 and policies: `docs/systems/widget.md`.
+
+## Account layer (`src/account/`, ADRs 0407, 0408; docs/systems/accounts.md › Client)
+The browser half of user gardens (phase 16): flags, a typed API client, the device's account
+record and a debug hook. **Invisible until released.** `flags.ts` has `accountsBuilt` (true only
+when `VITE_API_URL` is set at build time), `accountsOn(location)` (built and `?accounts`, or
+`ACCOUNTS_RELEASED`) and `apiBase(location)`. `main.ts` imports only `flags.ts` and, behind
+`accountsOn`, the chunk `src/account/index.ts`: `start({ store, clock, dev }) → { api, accounts }`.
+Without `VITE_API_URL` the branch is dropped, so the default build has no account code, request,
+storage key or CSP. `api.ts` (`createApi({ base, token, fetch?, timeoutMs? })`) resolves every call
+to `ok | error (typed by code) | outdated | unreachable` and never throws or retries;
+`account-store.ts` keeps the record under `studysprout:account` and tells listeners the status,
+never the token; `wire.ts` holds the wire types, readers and error codes; `csp.ts` builds the
+policy for `vite.config.ts` (builds with `VITE_API_URL` only). `server/` never imports from
+`src/account`.
 
 ## Studio (`studio.html`, `src/studio/`)
 A dev page (also deployed at `/Ssprout/studio.html`) showing **every sprite, creature, effect
