@@ -87,7 +87,7 @@ export default defineConfig(({ command }) => ({
     strictPort: true,
   },
   test: {
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'server/**/*.test.ts'],
     environment: 'node',
     // The fs module cache does not invalidate import.meta.glob results when new files are
     // added (e.g. a new species), which made the registry miss species (ADR 0004).
