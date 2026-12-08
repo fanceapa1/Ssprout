@@ -101,16 +101,17 @@ test.describe('the Garden & sign-in sheet', () => {
     await expect(b.sheet().locator('.acct-device[data-current="false"]')).toContainText('Chrome on Mac');
   });
 
-  test('a device with its own garden is held, never replaced', async ({ device, newUser }) => {
+  test('a device with its own garden is never replaced: it waits for a choice (U11)', async ({ device, newUser }) => {
     const user = newUser();
     const a = await device();
     await namedWithGarden(a, user);
     const b = await device();
     const own = await b.study();
+    await b.backedUp(); // its silent account (U11)
     await signInThroughSheet(b, user);
     expect(await b.settled()).toMatchObject({ state: 'paused', reason: 'unlinked' });
     await expect(b.statusLine()).toHaveText(/^This device has its own garden: one plant, \d+ min studied\.$/);
-    await expect(b.sheet().locator('.acct-holding')).toBeVisible();
+    await expect(b.meet().getByRole('button', { name: 'Bring them together' })).toBeVisible();
     expect((await b.garden()).logIds).toEqual([own]);
   });
 

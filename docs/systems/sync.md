@@ -158,14 +158,15 @@ Every reader of an in-progress session that needs a position skips it; the rest 
 | fauna, plant labels, finished-plant hit tests | read finished plants only: nothing to change |
 | audio (`session:complete` phrase, `plant:placed` chime) | the completion phrase plays; the bloom chime does not (no plant) |
 | ambience weather, fauna liveliness, wind (`state.session`) | the active session's weather and activity, as for any session |
-| timer, pill, session list, "Your plant" view, dock guide, calendar, statistics, widget, tab title, notifications | normal: it is a session |
-| completion line (`ui/index.ts`) | the same line, from the pressed flower's species and task; the words that tell the person where the plant went are a later task |
+| timer, pill, session list, "Your plant" view, dock guide, calendar, statistics, widget | normal: it is a session |
+| notification, tab title | *Your Violet went into your herbarium — return to your garden.*; an unseen one is `Pressed · Study Sprout` (U11) |
+| completion line (`ui/index.ts`, `format.ts › completionLine`) | *Your Violet for “Latin” went into your herbarium — the garden had no free spot for it.* (U11) |
 | herbarium | the pressed flower, like any other |
 | wayfinding path | dock sections only: no session positions |
 
-For the UI task that words this: the event carries `sessionId`, `pressed` (its `id`, `speciesId`,
-`sceneryId`, `taskName`) and `unplaced: true`. The notification text still says the plant "has
-bloomed".
+The event carries `sessionId`, `pressed` (its `id`, `speciesId`, `sceneryId`, `taskName`) and
+`unplaced: true`; the completion line, the notification and the tab title read it (U11). The
+floating widget's card still says the plant "has bloomed" (it remembers the session, not the event).
 
 ## The engine (`src/account/sync.ts`, U7, ADR 0409)
 
@@ -254,8 +255,13 @@ origins, ADR 0407); nothing is corrected; U9 shows a note
 above 5 minutes. `notes` are the last applied merge's notes.
 
 **`link(choice)`** (for U11): `combine` merges the local garden into the account's with no base
-(both histories kept: the plan's "Bring it into my garden"); `remote` takes the account's garden.
-Both keep a backup of the local garden first.
+(both histories kept: the plan's "Bring it into my garden"); `remote` takes the account's garden;
+both keep a backup of the local garden first. `local` keeps a backup of the account's garden and
+pushes this one over it, unmerged (an import made the garden on every device; ADR 0409 amendment).
+
+**A garden replaced on another device.** A pulled garden that replaced the base (`replacedSince(base,
+remote)`; merges never do that, only `link('local')`) is taken whole, with a backup, when this
+device has nothing unsent; otherwise the engine pauses `replaced` and the person chooses here too.
 
 **Replaced** means the base's `createdAt` is earlier than the local one (a reset, or an import of
 a younger garden), or a log entry or pressed flower of the base is missing locally (both only
@@ -311,7 +317,8 @@ page lives on (the back/forward cache), the answer moves the base like any push.
   sync merge from the older base. Every record and minute is kept; a session changed on two devices
   without a new activation (a watering, a skipped break) is then decided by the merge's fixed tie
   order instead of by the base.
-- **Imports, resets and other gardens are never merged by guess.** U11 decides with `link()`.
+- **Imports, resets and other gardens are never merged by guess.** The person decides in the sheet
+  (U11, ADR 0411) with `link()`.
 - **No IndexedDB** (some private modes): the base lasts for the page; after a reload the same garden
   merges with no base, so a schedule removed on another device can come back.
 

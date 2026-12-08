@@ -5,10 +5,17 @@ import { normalisePassword, passwordProblem as serverPasswordProblem } from '../
 import type { AccountStatus } from '../account/account-store';
 import type { ApiFailure } from '../account/api';
 import type { SyncStatus } from '../account/sync';
+import type { MergeNote } from '../core/merge';
 import { API_ERROR_CODES } from '../account/wire';
 import { createRng } from '../core/rng';
 import { createDefaultState, type GardenState } from '../core/state';
 import {
+  meetCopy,
+  meetRows,
+  noteLines,
+  plantsText,
+  RESULT_BACKUP,
+  resultLine,
   ago,
   deviceLabel,
   entryNote,
@@ -169,7 +176,7 @@ describe('the status line', () => {
     expect(line(named, st({ state: 'paused', reason: 'client-outdated' }))).toMatchObject({ action: 'reload', text: 'A newer Study Sprout is ready — reload to keep your devices in step.' });
     expect(line(signedOut, st({ state: 'paused', reason: 'device-removed' })).text).toBe('This device was signed out. Sign in to keep it in step.');
     expect(line(named, st({ state: 'paused', reason: 'unlinked' }), false, garden(12, 580)).text).toBe('This device has its own garden: 12 plants, 9 h 40 min studied.');
-    expect(line(named, st({ state: 'paused', reason: 'replaced' })).text).toMatch(/came from a file/);
+    expect(line(named, st({ state: 'paused', reason: 'replaced' })).text).toBe('This garden is not the one kept for you — nothing is replaced until you choose.');
     expect(line(named, st({ lastSyncedAt: null, state: 'syncing', reason: null })).tone).toBe('wait');
   });
 
@@ -246,3 +253,70 @@ describe('small words', () => {
     expect(ownGardenLine(garden(1, 61))).toBe('This device has its own garden: one plant, 1 h 1 min studied.');
   });
 });
+
+describe('two gardens meeting (ADR 0411)', () => {
+  const c = (plants: number, minutes: number, sessions: number, growing = 0) => ({ plants, pressed: 0, minutes, sessions, growing });
+
+  it('the numbers, plain: here, the account’s, together', () => {
+    expect(meetRows(c(42, 580, 31), c(17, 240, 12), c(59, 820, 43))).toEqual([
+      { label: 'Plants', cells: ['42', '17', '59'] },
+      { label: 'Pressed flowers', cells: ['0', '0', '0'] },
+      { label: 'Time studied', cells: ['9 h 40 min', '4 h', '13 h 40 min'] },
+      { label: 'Sessions', cells: ['31', '12', '43'] },
+    ]);
+    expect(meetRows(c(1, 25, 1, 1), c(0, 0, 0), null).at(-1)).toEqual({ label: 'Growing now', cells: ['1', '0', '—'] });
+  });
+
+  it('a sign-in: combine first, then use only the account’s (asked twice), then stay as before', () => {
+    const m = meetCopy('unlinked', 'moss', c(42, 580, 31), c(17, 240, 12));
+    expect(m.choices.map((x) => [x.choice, x.label, x.confirm !== null])).toEqual([
+      ['combine', 'Bring them together', false],
+      ['remote', 'Use only moss', true],
+      ['leave', 'Keep this garden as it is, and sign out', false],
+    ]);
+    expect(m.columns).toEqual(['Here', 'moss', 'Together']);
+    expect(m.choices[1]!.confirm).toBe('This device’s 42 plants and 9 h 40 min studied go into a copy, and moss takes their place here.');
+  });
+
+  it('a replaced garden: combine, keep this one everywhere, or put the other back; unnamed words differ', () => {
+    expect(meetCopy('replaced', 'moss', null, null).choices.map((x) => x.choice)).toEqual(['combine', 'local', 'remote']);
+    const unnamed = meetCopy('replaced', null, c(1, 25, 1), c(3, 75, 3));
+    expect(unnamed.choices.map((x) => x.label)).toEqual(['Bring them together', 'Keep this one safe instead', 'Put back the copy kept safe']);
+    expect(unnamed.choices[1]!.confirm).toBe('The 3 plants and 1 h 15 min studied kept safe go into a copy, and this garden takes their place.');
+  });
+
+  it('the product’s voice: no exclamation marks, none of the words a person need not know', () => {
+    const all = [
+      ...(['unlinked', 'replaced'] as const).flatMap((k) => [meetCopy(k, 'moss', c(2, 50, 2), c(1, 25, 1)), meetCopy(k, null, null, null)]).flatMap((m) => [m.heading, m.lead, m.backup, m.caption, ...m.choices.flatMap((x) => [x.label, x.text, x.confirm ?? ''])]),
+      ...Object.values(RESULT_BACKUP),
+      ...(['combine', 'remote', 'local'] as const).flatMap((ch) => [resultLine(ch, 'unlinked', 'moss', c(2, 50, 2)), resultLine(ch, 'replaced', null, c(2, 50, 2))]),
+      ...noteLines(NOTES, 'will'),
+      ...noteLines(NOTES, 'did'),
+    ];
+    for (const text of all) {
+      expect(text).not.toMatch(/!/);
+      expect(text).not.toMatch(/\b(account|sync|merge|server|cloud|backup)\b/i);
+    }
+  });
+
+  it('what a combine did, counted, only where a person would be puzzled', () => {
+    expect(noteLines(NOTES, 'did')).toEqual([
+      '2 plants went to your herbarium: both gardens had a plant in their spots, and the newer one stays.',
+      'One seedling moved to a free spot: both gardens had one growing in the same place.',
+      'One seedling found no free spot: it keeps growing out of sight, and goes to your herbarium when it blooms.',
+      'One session growing on another device was paused; it waits for you in Study.',
+    ]);
+    expect(noteLines(NOTES, 'will')[0]).toBe('2 plants go to your herbarium: both gardens have a plant in their spots, and the newer one stays.');
+    expect(noteLines([], 'did')).toEqual([]);
+    expect(resultLine('combine', 'unlinked', 'moss', c(59, 820, 43))).toBe('Your gardens are together: 59 plants, 13\u00a0h\u00a040\u00a0min studied.');
+    expect(plantsText(1)).toBe('one plant');
+  });
+});
+
+const NOTES: MergeNote[] = [
+  { kind: 'pressedByMerge', plantId: 'a', flowerId: 'a', sceneryId: 'japanese-garden', slotId: 'm1', keptPlantId: 'b' },
+  { kind: 'pressedByMerge', plantId: 'c', flowerId: 'c', sceneryId: 'japanese-garden', slotId: 'm2', keptPlantId: 'd' },
+  { kind: 'rehomed', sessionId: 's', sceneryId: 'japanese-garden', from: 'm1', to: 'm3' },
+  { kind: 'unplaced', sessionId: 'u', sceneryId: 'japanese-garden', slotId: 'p1' },
+  { kind: 'pausedByMerge', sessionId: 'p', at: 1, activeId: 's' },
+];

@@ -75,6 +75,15 @@ describe('createTabSurfaces', () => {
     expect(icon()).toBe(ORIGINAL_ICON);
   });
 
+  it('an unseen completion that went into the herbarium says "Pressed"', () => {
+    const { controller, bus } = setup(status('focus', { progress: 0.99 }));
+    controller.set(status());
+    bus.emit('session:complete', { sessionId: 'u', plant: null, unplaced: true });
+    expect(document.title).toBe('Pressed · Study Sprout');
+    bus.emit('session:complete', { sessionId: 'v', plant: null });
+    expect(document.title).toBe('Bloomed · Study Sprout');
+  });
+
   it('a completion seen in the page goes straight back to the plain title', () => {
     const { controller, bus, setAttended } = setup(status('focus'));
     setAttended(true);

@@ -278,6 +278,81 @@ dialog .acct-back::after {
   max-width: 34em;
 }
 
+/* two gardens meeting (ADR 0411): the numbers as a small ledger, then the choices */
+.acct-meet-table {
+  border-collapse: collapse;
+  margin: 4px 0 14px;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.acct-meet-table th,
+.acct-meet-table td {
+  padding: 5px 0 5px 22px;
+  text-align: right;
+  font-weight: 400;
+  white-space: nowrap;
+  border-bottom: 1px dotted var(--ui-ink-ghost);
+}
+.acct-meet-table th[scope='row'] {
+  padding-left: 0;
+  text-align: left;
+  font-style: italic;
+  color: var(--ui-ink-soft);
+}
+.acct-meet-table thead th {
+  font-family: var(--ui-display);
+  font-size: 19.5px;
+  letter-spacing: 0.04em;
+  vertical-align: bottom;
+  border-bottom-color: var(--ui-ink-faint);
+}
+.acct-meet-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+.acct-meet-table td:last-child,
+.acct-meet-table thead th:last-child {
+  color: var(--ui-ink);
+}
+.acct-meet-table tbody td:last-child {
+  font-weight: 600;
+}
+.acct-meet-notes {
+  margin: 0 0 14px;
+  padding: 0 0 0 16px;
+  max-width: 34em;
+  border-left: 1px solid var(--ui-ink-ghost);
+  list-style: none;
+  font-style: italic;
+  font-size: 19px;
+  color: var(--ui-ink-soft);
+}
+.acct-meet-notes li + li {
+  margin-top: 4px;
+}
+.acct-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 6px 0 8px;
+}
+.acct-choice-text {
+  margin: 4px 0 0;
+  max-width: 34em;
+  font-size: 19px;
+  color: var(--ui-ink-soft);
+}
+.acct-meet[aria-busy] .acct-choices {
+  opacity: 0.6;
+}
+.acct-meet-result:focus {
+  outline: none;
+}
+.acct-meet-backup {
+  margin-top: 10px;
+}
+.acct-meet-backup .acct-lead {
+  margin-bottom: 4px;
+}
+
 /* the export and import rows keep their own look; their first row sits under the heading */
 .acct-data .data-row:first-of-type {
   padding-top: 0;
@@ -297,6 +372,30 @@ dialog .acct-back::after {
   }
   .acct-panel > .acct-heading {
     font-size: 21px;
+  }
+  /* a phone: four even columns; a long garden name wraps in its heading */
+  .acct-meet-table {
+    width: 100%;
+    table-layout: fixed;
+  }
+  .acct-meet-table th,
+  .acct-meet-table td {
+    padding-left: 8px;
+    font-size: 18px;
+  }
+  .acct-meet-table td:first-child,
+  .acct-meet-table th[scope='row'] {
+    width: 28%;
+    white-space: normal;
+  }
+  .acct-meet-table thead th {
+    font-size: 16.5px;
+    letter-spacing: 0.02em;
+    white-space: normal;
+  }
+  /* the garden's name may be long: only it breaks, anywhere */
+  .acct-meet-table thead th:nth-child(3) {
+    overflow-wrap: anywhere;
   }
 }
 @media (prefers-reduced-motion: reduce) {

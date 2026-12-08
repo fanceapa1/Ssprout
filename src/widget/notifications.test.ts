@@ -73,6 +73,8 @@ describe('notificationText', () => {
       title: 'Your session is complete',
       body: 'Your Japanese Iris has bloomed — return to your garden.',
     });
+    // a session with no spot in the garden: its plant went straight into the herbarium (ADR 0424)
+    expect(notificationText('complete', 'Japanese Iris', 'Biology', true).body).toBe('Your Japanese Iris went into your herbarium — return to your garden.');
   });
 });
 

@@ -26,6 +26,7 @@ describe('titleFor', () => {
   it('paused, bloomed and idle', () => {
     expect(titleFor({ phase: 'paused', timeline: tl(1000) })).toBe('Paused · Study Sprout');
     expect(titleFor({ phase: 'idle', timeline: null, bloomed: true })).toBe('Bloomed · Study Sprout');
+    expect(titleFor({ phase: 'idle', timeline: null, bloomed: true, pressed: true })).toBe('Pressed · Study Sprout');
     expect(titleFor({ phase: 'idle', timeline: null })).toBe('Study Sprout');
     // a running session always wins over an old unseen bloom
     expect(titleFor({ phase: 'focus', timeline: tl(60_000), bloomed: true })).toBe('1:00 · Study Sprout');

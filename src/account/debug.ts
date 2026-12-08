@@ -2,6 +2,7 @@ import { extendDebug } from '../dev/debug';
 import type { GardenState } from '../core/state';
 import type { Api, ApiResult, GardenPull, GardenPush } from './api';
 import type { AccountStatus, AccountStore } from './account-store';
+import type { Choice, ChoiceResult, Lifecycle, LifecycleStatus, Preview } from './lifecycle';
 import type { LinkChoice, SyncEngine, SyncStatus } from './sync';
 import type { Claimed, DeviceInfo, Me, NewKey, Proof, SignedOutCount } from './wire';
 
@@ -40,6 +41,20 @@ export interface AccountDebug {
   newGardenKey(password: string): Promise<ApiResult<NewKey>>;
   /** deletes the account on the server and forgets it here; the garden stays on the device */
   deleteAccount(proof?: Proof): Promise<ApiResult<undefined>>;
+  /** U11: silent creation, the naming tip's facts, the meeting of two gardens */
+  lifecycle?: LifecycleDebug;
+}
+
+export interface LifecycleDebug {
+  status(): LifecycleStatus;
+  /** resolves once no account is being created, with the status */
+  settled(): Promise<LifecycleStatus>;
+  /** the naming tip is offered (the account layer's half of its rule) */
+  namingOffered(): boolean;
+  preview(): Promise<Preview | null>;
+  choose(choice: Choice): Promise<ChoiceResult>;
+  /** the backup keys on this device, oldest first */
+  backups(): string[];
 }
 
 export interface AccountDebugDeps {
@@ -48,6 +63,7 @@ export interface AccountDebugDeps {
   getState: () => GardenState;
   apiBase: string;
   sync?: SyncEngine;
+  lifecycle?: Lifecycle;
 }
 
 const DEFAULT_DEVICE = 'Debug device';
@@ -56,7 +72,21 @@ function mapOk<T, U>(result: ApiResult<T>, f: (value: T) => U): ApiResult<U> {
   return result.kind === 'ok' ? { ...result, value: f(result.value) } : result;
 }
 
-export function createAccountDebug({ api, accounts, getState, apiBase, sync }: AccountDebugDeps): AccountDebug {
+function lifecycleDebug(lifecycle: Lifecycle): LifecycleDebug {
+  return {
+    status: () => lifecycle.status(),
+    async settled() {
+      await lifecycle.whenIdle();
+      return lifecycle.status();
+    },
+    namingOffered: () => lifecycle.tipFacts().naming === true,
+    preview: () => lifecycle.preview(),
+    choose: (choice) => lifecycle.choose(choice),
+    backups: () => Object.keys(localStorage).filter((k) => k.startsWith('studysprout:backup:')).sort(),
+  };
+}
+
+export function createAccountDebug({ api, accounts, getState, apiBase, sync, lifecycle }: AccountDebugDeps): AccountDebug {
   let revision: number | null = null;
 
   return {
@@ -117,6 +147,7 @@ export function createAccountDebug({ api, accounts, getState, apiBase, sync }: A
       revision = null;
       return result;
     },
+    ...(lifecycle ? { lifecycle: lifecycleDebug(lifecycle) } : {}),
   };
 }
 

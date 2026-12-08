@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createAccountStore } from '../account/account-store';
 import type { Api, ApiResult } from '../account/api';
+import type { ChoiceResult, GardenCounts, Lifecycle, Preview } from '../account/lifecycle';
 import type { SyncEngine, SyncStatus } from '../account/sync';
 import { createManualClock } from '../core/clock';
 import { createDefaultState, createStore, reducer, type GardenState } from '../core/state';
@@ -80,6 +81,19 @@ function setup(opts: { garden?: GardenState; signedIn?: 'unnamed' | 'named'; syn
   };
   let localOnly = false;
   const downloads: Array<[string, string]> = [];
+  const c = (plants: number, minutes: number, sessions = plants): GardenCounts => ({ plants, pressed: 0, minutes, sessions, growing: 0 });
+  const preview: Preview = { meeting: 'unlinked', here: c(42, 580, 31), there: c(17, 240, 12), together: { ...c(59, 820, 43), pressed: 2 }, notes: [], name: 'moss' };
+  const lifecycle = {
+    preview: vi.fn(async () => preview),
+    choose: vi.fn(async (choice: string): Promise<ChoiceResult> => ({ ok: true, status, backupKey: choice === 'leave' ? null : 'studysprout:backup:1', notes: [], after: c(59, 820) })),
+    signedIn: vi.fn(async (record: Parameters<Lifecycle['signedIn']>[0]) => {
+      accounts.set(record);
+      const g = store.get();
+      return g.plants.length > 0 || g.log.length > 0 ? sync.sync() : sync.link('remote');
+    }),
+    tipFollowed: vi.fn(),
+    backupFile: vi.fn((key: string) => ({ name: 'study-sprout-garden-2026-12-08.json', text: `{"from":"${key}"}` })),
+  };
   const sheet = createAccountSheet(
     { ctx, sheet: data, summary: data.el.querySelector('.data-summary')!, reset: () => undefined },
     entryHost,
@@ -97,6 +111,7 @@ function setup(opts: { garden?: GardenState; signedIn?: 'unnamed' | 'named'; syn
       reload: vi.fn(),
       copy: vi.fn(async () => true),
       download: (name, text) => void downloads.push([name, text]),
+      lifecycle: lifecycle as unknown as Lifecycle,
     },
   );
   const el = data.el;
@@ -113,7 +128,7 @@ function setup(opts: { garden?: GardenState; signedIn?: 'unnamed' | 'named'; syn
     await vi.waitFor(() => expect(f.getAttribute('aria-busy')).toBeNull());
   };
   const visible = (part: string) => !q(`[data-part="${part}"]`).closest('[hidden]') && !q(`[data-part="${part}"]`).hidden;
-  return { sheet, el, q, api, sync, setSync, accounts, store, clock, open, button, submit, visible, announced, downloads, storage, entry: () => entry!, isLocal: () => localOnly };
+  return { sheet, el, q, api, sync, setSync, lifecycle, preview, accounts, store, clock, open, button, submit, visible, announced, downloads, storage, entry: () => entry!, isLocal: () => localOnly };
 }
 
 describe('the account sheet', () => {
@@ -189,13 +204,13 @@ describe('the account sheet', () => {
     expect(t.q('form[data-form="signIn"] input[name="password"]').getAttribute('autocomplete')).toBe('current-password');
     await t.submit('signIn', { username: 'mika', password: 'lantern pond willow' });
     expect(t.api.signIn).toHaveBeenCalledWith('mika', { password: 'lantern pond willow' }, 'Chrome on Mac');
-    expect(t.api.signOut).toHaveBeenCalledTimes(1);
+    expect(t.lifecycle.signedIn).toHaveBeenCalledWith({ accountId: 'acc-2', deviceId: 'dev-2', token: 's'.repeat(43), claimed: true, username: 'mika' });
     expect(t.accounts.status()).toMatchObject({ accountId: 'acc-2', claimed: true, username: 'mika' });
     expect(t.sync.link).toHaveBeenCalledWith('remote');
     expect(t.sheet.view()).toBe('home');
   });
 
-  it('a device with its own garden is never replaced: it waits, with the plan’s holding message', async () => {
+  it('a device with its own garden is never replaced: it shows both gardens in numbers and waits for a choice', async () => {
     const g = createDefaultState(T0);
     const t = setup({ garden: { ...g, plants: [{ id: 'p' } as GardenState['plants'][number]], stats: { ...g.stats, totalMinutes: 50 } } });
     t.open();
@@ -205,8 +220,91 @@ describe('the account sheet', () => {
     expect(t.sync.sync).toHaveBeenCalled();
     t.setSync({ state: 'paused', reason: 'unlinked' });
     expect(t.q('.acct-status-text').textContent).toBe('This device has its own garden: one plant, 50 min studied.');
-    expect(t.q('.acct-holding').hidden).toBe(false);
-    expect(t.el.querySelector('button.seal:not([hidden])')?.textContent).not.toMatch(/replace|use only/i);
+    expect(t.visible('meet')).toBe(true);
+    await vi.waitFor(() => expect(t.el.querySelector('.acct-meet-table')).not.toBeNull());
+    const rows = [...t.el.querySelectorAll('.acct-meet-table tr')].map((r) => [...r.children].map((x) => x.textContent));
+    expect(rows).toEqual([
+      ['', 'Here', 'moss', 'Together'],
+      ['Plants', '42', '17', '59'],
+      ['Pressed flowers', '0', '0', '2'],
+      ['Time studied', '9 h 40 min', '4 h', '13 h 40 min'],
+      ['Sessions', '31', '12', '43'],
+    ]);
+    expect(t.el.querySelector('[data-part="meet"] button.seal')?.textContent).toBe('Bring them together');
+    expect(t.lifecycle.choose).not.toHaveBeenCalled();
+  });
+
+  it('two gardens: combining says what is true afterwards and offers the copy as a file', async () => {
+    const t = setup({ signedIn: 'named', sync: { state: 'paused', reason: 'unlinked' } });
+    t.lifecycle.choose.mockResolvedValueOnce({
+      ok: true,
+      status: { state: 'idle' } as SyncStatus,
+      backupKey: 'studysprout:backup:5',
+      notes: [
+        { kind: 'pressedByMerge', plantId: 'a', flowerId: 'a', sceneryId: 'japanese-garden', slotId: 's', keptPlantId: 'b' },
+        { kind: 'rehomed', sessionId: 'x', sceneryId: 'japanese-garden', from: 's1', to: 's2' },
+      ],
+      after: { plants: 58, pressed: 1, minutes: 820, sessions: 43, growing: 1 },
+    });
+    t.open();
+    await vi.waitFor(() => expect(t.el.querySelector('.acct-meet-table')).not.toBeNull());
+    t.button('Bring them together').click();
+    await vi.waitFor(() => expect(t.el.querySelector('.acct-meet-result')).not.toBeNull());
+    expect(t.lifecycle.choose).toHaveBeenCalledWith('combine');
+    expect(t.q('.acct-meet-result').textContent).toBe('Your gardens are together: 58 plants, 13\u00a0h\u00a040\u00a0min studied.');
+    expect([...t.el.querySelectorAll('.acct-meet-notes li')].map((l) => l.textContent)).toEqual([
+      'One plant went to your herbarium: both gardens had a plant in its spot, and the newer one stays.',
+      'One seedling moved to a free spot: both gardens had one growing in the same place.',
+    ]);
+    expect(document.activeElement).toBe(t.q('.acct-meet-result'));
+    t.button('Save the copy as a file').click();
+    expect(t.downloads.at(-1)).toEqual(['study-sprout-garden-2026-12-08.json', '{"from":"studysprout:backup:5"}']);
+    expect(t.announced).toContain('Your gardens are together: 58 plants, 13\u00a0h\u00a040\u00a0min studied.');
+  });
+
+  it('two gardens: “use only” asks once more with the numbers, and Back changes nothing', async () => {
+    const t = setup({ signedIn: 'named', sync: { state: 'paused', reason: 'unlinked' } });
+    t.open();
+    await vi.waitFor(() => expect(t.el.querySelector('.acct-meet-table')).not.toBeNull());
+    t.button('Use only moss').click();
+    expect(t.lifecycle.choose).not.toHaveBeenCalled();
+    expect(t.q('[data-confirm="remote"] p').textContent).toBe('This device’s 42 plants and 9 h 40 min studied go into a copy, and moss takes their place here.');
+    await vi.waitFor(() => expect(document.activeElement?.closest('[data-confirm]')).not.toBeNull());
+    t.q<HTMLButtonElement>('[data-confirm="remote"] .quiet').click();
+    expect(t.el.querySelector('[data-confirm]')).toBeNull();
+    t.button('Use only moss').click();
+    t.q<HTMLButtonElement>('[data-confirm="remote"] .seal').click();
+    await vi.waitFor(() => expect(t.lifecycle.choose).toHaveBeenCalledWith('remote'));
+    await vi.waitFor(() => expect(t.q('.acct-meet-result').textContent).toBe('This device now has your garden named moss.'));
+  });
+
+  it('two gardens: a copy of this device’s garden can be saved as a file before choosing; staying as before signs out', async () => {
+    const t = setup({ signedIn: 'named', sync: { state: 'paused', reason: 'unlinked' } });
+    t.open();
+    t.button('Save a copy as a file').click();
+    expect(t.downloads.at(-1)?.[0]).toBe('study-sprout-garden-2026-12-08.json');
+    expect(JSON.parse(t.downloads.at(-1)![1])).toMatchObject({ format: 'study-sprout-garden' });
+    t.button('Keep this garden as it is, and sign out').click();
+    await vi.waitFor(() => expect(t.lifecycle.choose).toHaveBeenCalledWith('leave'));
+    await vi.waitFor(() => expect(t.q('.acct-notice').textContent).toBe('Signed out. This device’s garden stays as it was.'));
+  });
+
+  it('a replaced garden: combine, keep this one everywhere, or put the account’s back; a failure changes nothing', async () => {
+    const t = setup({ signedIn: 'named', sync: { state: 'paused', reason: 'replaced' } });
+    t.lifecycle.preview.mockResolvedValue({ ...t.preview, meeting: 'replaced' });
+    t.lifecycle.choose.mockResolvedValueOnce({ ok: false, status: { state: 'offline', reason: 'network' } as SyncStatus, backupKey: null, notes: [], after: t.preview.here });
+    t.open();
+    expect(t.q('.acct-status-text').textContent).toBe('This garden is not the one kept for you — nothing is replaced until you choose.');
+    await vi.waitFor(() => expect(t.el.querySelector('.acct-meet-table')).not.toBeNull());
+    expect([...t.el.querySelectorAll('[data-part="meet"] [data-choice]')].map((b) => b.textContent)).toEqual([
+      'Bring them together',
+      'Keep this one, on every device',
+      'Put back the garden from your other devices',
+    ]);
+    t.button('Keep this one, on every device').click();
+    t.q<HTMLButtonElement>('[data-confirm="local"] .seal').click();
+    await vi.waitFor(() => expect(t.q('[data-part="meet"] .acct-error').textContent).toMatch(/^Couldn't connect just now/));
+    expect(t.el.querySelector('.acct-meet-result')).toBeNull();
   });
 
   it('a wrong password reads like an unknown name; the garden key can be used instead', async () => {

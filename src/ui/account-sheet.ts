@@ -1,7 +1,9 @@
 import './account-sheet.css';
 import type { AccountStore } from '../account/account-store';
 import type { Api, ApiFailure, ApiResult } from '../account/api';
+import type { Choice, ChoiceResult, Lifecycle, Meeting, Preview } from '../account/lifecycle';
 import { backupKeys, keepBackup, type SyncEngine, type SyncStatus, type SyncStorage } from '../account/sync';
+import { exportFileName, exportState } from '../core/persistence';
 import type { DeviceInfo } from '../account/wire';
 import type { Clock } from '../core/clock';
 import type { Store } from '../core/state';
@@ -13,6 +15,12 @@ import {
   KEY_FILE_NAME,
   keyFileText,
   keyWords,
+  meetCopy,
+  meetRows,
+  noteLines,
+  RESULT_BACKUP,
+  resultLine,
+  UNREACHABLE,
   NAME_HINT,
   NAME_LABEL,
   NAME_TEXT,
@@ -51,6 +59,7 @@ export interface AccountSheetDeps {
   reload(): void;
   copy(text: string): Promise<boolean>;
   download(name: string, text: string): void;
+  lifecycle: Lifecycle;
 }
 
 export type View = 'home' | 'signIn' | 'recover' | 'key' | 'password' | 'newKey' | 'signOut' | 'deleted';
@@ -177,10 +186,13 @@ export function createAccountSheet(host: GardenDataHost, entry: DataEntryHost, d
   const statusText = h('p.acct-status-text');
   const reloadBtn = h('button.quiet.ink.acct-reload', { type: 'button', hidden: true, onclick: () => deps.reload() }, 'Reload');
   const live = h('p.visually-hidden', { role: 'status' });
-  const holding = h('p.acct-note.acct-holding', { hidden: true }, 'Nothing is replaced: it stays here as it is, and is not kept in step for now.');
   const signedInAs = h('p.acct-who', { hidden: true });
   const notice = h('p.acct-notice', { hidden: true });
-  const status = h('section.acct-section.acct-status', { 'data-part': 'status' }, h('div.acct-status-line', {}, statusText, reloadBtn), holding, signedInAs, notice, live);
+  const status = h('section.acct-section.acct-status', { 'data-part': 'status' }, h('div.acct-status-line', {}, statusText, reloadBtn), signedInAs, notice, live);
+
+  // ── home: two gardens meeting (U11, ADR 0411) ───────────────────────────────────────────────
+  const meet = h('section.acct-section.acct-meet', { 'data-part': 'meet', hidden: true, 'aria-labelledby': `acct-meet-h-${++uid}` });
+  const meetHeadingId = `acct-meet-h-${uid}`;
 
   // ── home: name your garden ─────────────────────────────────────────────────────────────────
   const claimName = field({ label: NAME_LABEL, name: 'username', autocomplete: 'username', hint: NAME_HINT, placeholder: 'fern.and.ink' });
@@ -265,7 +277,7 @@ export function createAccountSheet(host: GardenDataHost, entry: DataEntryHost, d
   );
   const leaveSection = h('section.acct-section', { 'data-part': 'leave' }, h('div.acct-actions', {}, signOutBtn), deleteFold);
 
-  const home = h('div.acct-home', { 'data-view': 'home' }, status, claimSection, openSection, devicesSection, secretsSection, dataSection, localSection, leaveSection);
+  const home = h('div.acct-home', { 'data-view': 'home' }, status, meet, claimSection, openSection, devicesSection, secretsSection, dataSection, localSection, leaveSection);
 
   // ── panel: sign in ──────────────────────────────────────────────────────────────────────────
   const signInName = field({ label: 'Your sign-in name', name: 'username', autocomplete: 'username' });
@@ -462,7 +474,7 @@ export function createAccountSheet(host: GardenDataHost, entry: DataEntryHost, d
 
     const removed = !who.signedIn && s?.state === 'paused' && s.reason === 'device-removed';
     const waiting = who.signedIn && s?.state === 'paused' && (s.reason === 'unlinked' || s.reason === 'replaced');
-    holding.hidden = !(who.signedIn && s?.state === 'paused' && s.reason === 'unlinked');
+    renderMeet(waiting && s?.state === 'paused' ? (s.reason as Meeting) : null);
     signedInAs.hidden = !(who.signedIn && who.claimed && who.username);
     setText(signedInAs, who.username ? `Signed in as ${who.username}.` : '');
 
@@ -568,16 +580,11 @@ export function createAccountSheet(host: GardenDataHost, entry: DataEntryHost, d
     if (me.kind === 'ok') accounts.update({ claimed: me.value.named, ...(me.value.username === null ? {} : { username: me.value.username }) });
   }
 
-  /** After a sign-in: an empty device takes the account's garden; one with its own waits (U11). */
+  /** After a sign-in: an empty device takes the account's garden; one with its own meets it (U11). */
   async function adopt(record: { accountId: string; deviceId: string; token: string; username: string }): Promise<void> {
-    const before = accounts.status();
-    if (before.signedIn && !before.claimed) await api.signOut(); // the device's own unnamed copy, with its last device gone
-    if (before.accountId) await deps.forget(before.accountId);
-    deps.setLocalOnly(false);
-    accounts.set({ accountId: record.accountId, deviceId: record.deviceId, token: record.token, claimed: true, username: record.username });
     devices = null;
-    if (!hasProgress(store.get())) await sync.link('remote');
-    else await sync.sync();
+    meetState = null;
+    await deps.lifecycle.signedIn({ accountId: record.accountId, deviceId: record.deviceId, token: record.token, claimed: true, username: record.username });
   }
 
   async function doSignIn(): Promise<void> {
@@ -593,6 +600,7 @@ export function createAccountSheet(host: GardenDataHost, entry: DataEntryHost, d
     signInPassword.input.value = '';
     signInKey.input.value = '';
     goHome();
+    if (!meet.hidden) meet.querySelector<HTMLElement>('.acct-heading')?.focus({ preventScroll: false }); // two gardens: the choice is next
     say(hasProgress(store.get()) && sync.status().state === 'paused' ? 'Signed in.' : 'Signed in. Your garden is here.');
   }
 
@@ -808,9 +816,177 @@ export function createAccountSheet(host: GardenDataHost, entry: DataEntryHost, d
     say('Your garden stays on this device only.');
   }
 
+  // ── two gardens meeting ───────────────────────────────────────────────────────────────────────
+  type ChooseState = { kind: 'choose'; meeting: Meeting; preview: Preview | null; loading: boolean; failed: boolean; confirming: Choice | null; busy: boolean; error: string };
+  /** `seen`: the engine's status when the choice was made; a later pause is a new meeting */
+  type MeetState = ChooseState | { kind: 'done'; meeting: Meeting; choice: 'combine' | 'remote' | 'local'; result: ChoiceResult; name: string | null; seen: SyncStatus };
+  let meetState: MeetState | null = null;
+  let meetShown = '';
+
+  const redraw = (): void => {
+    meetShown = '';
+    render();
+  };
+
+  function saveFile(name: string, text: string, note: HTMLElement): void {
+    deps.download(name, text);
+    setText(note, `Saved as ${name}.`);
+  }
+
+  function loadPreview(state: ChooseState): void {
+    state.loading = true;
+    void deps.lifecycle.preview().then((p) => {
+      if (meetState !== state) return;
+      state.loading = false;
+      state.preview = p;
+      state.failed = p === null;
+      redraw();
+    });
+  }
+
+  function choose(state: ChooseState, choice: Choice): void {
+    if (state.busy) return;
+    state.busy = true;
+    state.error = '';
+    redraw();
+    const name = state.preview?.name ?? accounts.status().username;
+    void deps.lifecycle.choose(choice).then((result) => {
+      state.busy = false;
+      if (choice === 'leave') {
+        meetState = null;
+        redraw();
+        say('Signed out. This device’s garden stays as it was.');
+        title?.focus({ preventScroll: true });
+        return;
+      }
+      if (!result.ok) {
+        state.error = result.status.state === 'offline' ? UNREACHABLE : 'That didn’t work just now. Nothing has changed — please try again.';
+        state.confirming = null;
+        redraw();
+        meet.querySelector<HTMLElement>('.acct-error')?.focus();
+        return;
+      }
+      meetState = { kind: 'done', meeting: state.meeting, choice, result, name, seen: sync.status() };
+      redraw();
+      const line = meet.querySelector<HTMLElement>('.acct-meet-result');
+      line?.focus({ preventScroll: true });
+      if (line) ctx.announce(line.textContent ?? '');
+    });
+  }
+
+  function choiceBlock(state: ChooseState, c: ReturnType<typeof meetCopy>['choices'][number], first: boolean): HTMLElement {
+    const confirming = state.confirming === c.choice;
+    const busy = state.busy ? 'true' : undefined;
+    const btn = h(
+      first ? 'button.seal' : 'button.quiet.ink',
+      {
+        type: 'button',
+        'data-choice': c.choice,
+        'aria-disabled': busy,
+        'aria-expanded': c.confirm ? String(confirming) : undefined,
+        onclick: () => {
+          if (state.busy) return;
+          if (!c.confirm || confirming) return choose(state, c.choice);
+          state.confirming = c.choice;
+          redraw();
+          queueMicrotask(() => meet.querySelector<HTMLElement>(`[data-confirm="${c.choice}"] .seal`)?.focus({ preventScroll: true }));
+        },
+      },
+      c.label,
+    );
+    const block = h('div.acct-choice', { 'data-choice-block': c.choice }, h('div.acct-actions', {}, btn), h('p.acct-choice-text', {}, c.text));
+    if (c.confirm && confirming) {
+      const yes = h('button.seal', { type: 'button', 'aria-disabled': busy, onclick: () => choose(state, c.choice) }, c.label);
+      const back = h(
+        'button.quiet',
+        {
+          type: 'button',
+          onclick: () => {
+            state.confirming = null;
+            redraw();
+            meet.querySelector<HTMLElement>(`[data-choice="${c.choice}"]`)?.focus({ preventScroll: true });
+          },
+        },
+        'Back',
+      );
+      block.append(h('div.confirm.acct-confirm', { role: 'group', 'data-confirm': c.choice }, h('p', {}, c.confirm), h('div.acct-actions', {}, yes, back)));
+    }
+    return block;
+  }
+
+  function renderMeet(waitingFor: Meeting | null): void {
+    const fresh = !(meetState?.kind === 'done' && meetState.seen === sync.status());
+    if (waitingFor && fresh && (meetState?.kind !== 'choose' || meetState.meeting !== waitingFor)) {
+      meetState = { kind: 'choose', meeting: waitingFor, preview: null, loading: false, failed: false, confirming: null, busy: false, error: '' };
+      meetShown = '';
+    }
+    if (!waitingFor && meetState?.kind === 'choose' && !meetState.busy) meetState = null;
+    const state = meetState;
+    const appearing = meet.hidden && state !== null;
+    meet.hidden = state === null;
+    // e.g. after an import further down: bring the choice into view without moving focus
+    if (appearing && sheet.isOpen()) queueMicrotask(() => meet.scrollIntoView?.({ block: 'nearest' }));
+    if (state === null) {
+      meetShown = '';
+      meet.replaceChildren();
+      return;
+    }
+    if (state.kind === 'choose' && !state.preview && !state.loading && !state.failed && sheet.isOpen()) loadPreview(state);
+    // redrawn only when something the person sees changed, so focus stays where it is
+    const key = JSON.stringify(state.kind === 'choose' ? [state.meeting, state.preview, state.loading, state.failed, state.confirming, state.busy, state.error] : [state.choice]);
+    if (key === meetShown) return;
+    meetShown = key;
+    // a redraw keeps focus on the same control (the numbers arrive while the heading has it)
+    const had = document.activeElement instanceof HTMLElement && meet.contains(document.activeElement) ? document.activeElement : null;
+    const again = had?.dataset.choice ? `[data-choice="${had.dataset.choice}"]` : had?.classList.contains('acct-heading') ? '.acct-heading' : null;
+    if (again) queueMicrotask(() => meet.querySelector<HTMLElement>(again)?.focus({ preventScroll: true }));
+    const note = h('p.acct-status-note', { role: 'status' });
+    if (state.kind === 'done') {
+      const { result, choice, meeting, name } = state;
+      const lines = choice === 'combine' ? noteLines(result.notes, 'did') : [];
+      const file = result.backupKey ? deps.lifecycle.backupFile(result.backupKey) : null;
+      meet.removeAttribute('aria-busy');
+      meet.replaceChildren(
+        h('h3.acct-heading', { id: meetHeadingId }, 'Your garden'),
+        h('p.acct-lead.acct-meet-result', { tabindex: -1 }, resultLine(choice, meeting, name, result.after)),
+        lines.length ? h('ul.acct-meet-notes', { role: 'list' }, ...lines.map((l) => h('li', {}, l))) : '',
+        file ? h('p.acct-lead.acct-soft', {}, RESULT_BACKUP[choice]) : '',
+        file ? h('div.acct-actions', {}, h('button.quiet.ink', { type: 'button', onclick: () => saveFile(file.name, file.text, note) }, 'Save the copy as a file')) : '',
+        note,
+      );
+      return;
+    }
+    const p = state.preview;
+    const copy = meetCopy(state.meeting, p?.name ?? accounts.status().username, p?.here ?? null, p?.there ?? null);
+    const table = p
+      ? h(
+          'table.acct-meet-table',
+          {},
+          h('caption.visually-hidden', {}, copy.caption),
+          h('thead', {}, h('tr', {}, h('td', {}), ...copy.columns.map((c) => h('th', { scope: 'col' }, c)))),
+          h('tbody', {}, ...meetRows(p.here, p.there, p.together).map((r) => h('tr', {}, h('th', { scope: 'row' }, r.label), ...r.cells.map((c) => h('td', {}, c))))),
+        )
+      : h('p.acct-lead.acct-soft', {}, state.failed ? 'The numbers need a connection; they show here once it is back.' : 'Counting both gardens…');
+    const ahead = p ? noteLines(p.notes, 'will') : [];
+    const saveHere = h('button.quiet.ink', { type: 'button', onclick: () => saveFile(exportFileName(clock.now()), exportState(store.get(), clock.now()), note) }, 'Save a copy as a file');
+    meet.toggleAttribute('aria-busy', state.busy);
+    meet.replaceChildren(
+      h('h3.acct-heading', { id: meetHeadingId, tabindex: -1 }, copy.heading),
+      h('p.acct-lead', {}, copy.lead),
+      table,
+      ahead.length ? h('ul.acct-meet-notes', { role: 'list', 'aria-label': 'If you bring them together' }, ...ahead.map((l) => h('li', {}, l))) : '',
+      h('div.acct-choices', {}, ...copy.choices.map((c, i) => choiceBlock(state, c, i === 0))),
+      h('p.acct-error', { role: 'alert', tabindex: -1 }, state.error),
+      h('div.acct-meet-backup', {}, h('p.acct-lead.acct-soft', {}, copy.backup), h('div.acct-actions', {}, saveHere)),
+      note,
+    );
+  }
+
   // ── wiring ──────────────────────────────────────────────────────────────────────────────────
   function open(opener: HTMLButtonElement): void {
+    deps.lifecycle.tipFollowed(); // the naming tip led here: it has done its work
     host.reset();
+    if (meetState?.kind === 'done') meetState = null;
     if (view !== 'key' || !pendingKey) {
       showView('home');
       localConfirm.hidden = true;

@@ -100,6 +100,19 @@ export class Device {
   settled() {
     return this.page.evaluate(() => window.sprout!.account!.settled());
   }
+  /** The first-run lifecycle's status (U11): silent creation, the held account of a sign-in */
+  lifecycle() {
+    return this.page.evaluate(() => window.sprout!.account!.lifecycle!.status());
+  }
+  /** Wait until no account is being created, then until no sync runs: the garden is where it goes */
+  async backedUp() {
+    await this.page.evaluate(() => window.sprout!.account!.lifecycle!.settled());
+    return this.settled();
+  }
+  /** The sheet's "two gardens" part (ADR 0411) */
+  meet() {
+    return this.sheet().locator('[data-part="meet"]');
+  }
 
   /** The "Garden & sign-in" sheet (ADR 0412): the Garden data dialog, grown when accounts are on. */
   sheet() {

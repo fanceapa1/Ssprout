@@ -52,6 +52,7 @@ export function createTabSurfaces(deps: TabSurfacesDeps): TabSurfaces {
   let appliedHref: string | null = null;
   const iconCache = new Map<string, string>();
   let bloomed = false;
+  let pressed = false;
 
   const setIcon = (href: string | null): void => {
     if (href === null) {
@@ -80,7 +81,7 @@ export function createTabSurfaces(deps: TabSurfacesDeps): TabSurfaces {
   const update = (): void => {
     if (disposed) return;
     const st = deps.controller.status();
-    const input = { phase: st.phase, timeline: st.timeline, bloomed };
+    const input = { phase: st.phase, timeline: st.timeline, bloomed, pressed };
     const title = titleFor(input, baseTitle);
     if (doc.title !== title) doc.title = title;
 
@@ -115,8 +116,9 @@ export function createTabSurfaces(deps: TabSurfacesDeps): TabSurfaces {
       bloomed = false;
       update();
     }),
-    deps.bus.on('session:complete', () => {
+    deps.bus.on('session:complete', (payload) => {
       bloomed = !deps.attended();
+      pressed = (payload as { unplaced?: unknown } | null)?.unplaced === true;
       update();
     }),
   ];

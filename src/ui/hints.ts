@@ -1,5 +1,6 @@
 import { allTips } from '../core/tips';
 import type { UIContext } from './context';
+import { accountTipFacts } from './garden-data';
 import { clear, fragment, h } from './dom';
 import { ICONS } from './icons';
 import { createSheet, type Sheet } from './sheet';
@@ -18,7 +19,7 @@ export function createHints(ctx: UIContext): Sheet {
 
   function fill(): void {
     clear(list);
-    for (const t of allTips(store.get())) {
+    for (const t of allTips(store.get(), accountTipFacts())) {
       list.appendChild(
         h(
           'li.hint',

@@ -114,11 +114,12 @@ runs it nightly, or a later task adds a timer to `main.ts`.
 
 # Client (`src/account/`, phase 16, U6)
 
-The browser half: the API client, the device's account record and the sync engine (U7); the sheet
-(U9) builds on them. Decisions: ADR 0408 (flags), ADR 0407 (the CSP), ADR 0409 (the engine). **It
-creates no account by itself.** Signed out, no request is sent and nothing is synced. Once the
-device holds an account record (a test, `sprout.account`, or later the sheet's flows), the engine
-syncs the garden by itself (see Syncing).
+The browser half: the API client, the device's account record, the sync engine (U7) and the
+first-run lifecycle (U11); the sheet (U9) builds on them. Decisions: ADR 0408 (flags), ADR 0407
+(the CSP), ADR 0409 (the engine), ADRs 0400, 0411 and 0414 (the lifecycle). Signed out, no request
+is sent and nothing is synced **until the first finished session**, when the lifecycle creates an
+unnamed account in the background (see The lifecycle). Once the device holds an account record,
+the engine syncs the garden by itself (see Syncing).
 
 ## Invisible until released
 
@@ -144,7 +145,8 @@ account store and the sync engine, wires the browser's events and returns `{ api
 | `csp.ts` | `buildCsp(apiUrl)` for `vite.config.ts`; not in the bundle |
 | `sync.ts` | the sync engine: the loop, triggers, backoff, backups, tabs, status (docs/systems/sync.md) |
 | `sync-meta.ts` | the engine's memory per account (the base and its revision) in IndexedDB `studysprout-sync` |
-| `index.ts` | `start()`: the chunk's entry; wires the engine, `storage`, `online`, `visibilitychange`, `pagehide`; returns `{ api, accounts, sync, localOnly, setLocalOnly, forget }` and loads the sheet's chunk (`src/ui/account-sheet.ts`) |
+| `lifecycle.ts` | the first-run flows (U11): the silent account, the naming tip's facts, re-registration after `unknown_device`, a sign-in that holds the device's own account, the preview and the choices when two gardens meet |
+| `index.ts` | `start()`: the chunk's entry; wires the engine and the lifecycle, `storage`, `online`, `visibilitychange`, `pagehide`; offers the tip facts to the UI (`offerTipFacts`); returns `{ api, accounts, sync, localOnly, setLocalOnly, forget, lifecycle }` and loads the sheet's chunk (`src/ui/account-sheet.ts`) |
 | `testing.ts`, `sync-testing.ts` | tests only: routes the client's `fetch` into a server `app.inject()`; devices, tabs, timers and locks around the engine |
 
 ## The API client
@@ -220,8 +222,37 @@ record unless the server was unreachable), `me()`, `pullGarden()` (remembers the
 `sync()` runs the engine now (also during a backoff) and answers its status, `syncStatus()` reads
 it, `settled()` resolves once no sync runs (with the status), `link('combine' | 'remote')` runs the
 engine with that choice; `devices()`, `changePassword(next, current?, signOutOthers?)`,
-`newGardenKey(password)` and `deleteAccount(proof?)` (clears the record on success). Results are the client's, with tokens removed. The first methods are thin on purpose: no merging,
+`newGardenKey(password)` and `deleteAccount(proof?)` (clears the record on success);
+`lifecycle.status()`, `settled()` (no account being made), `namingOffered()`, `preview()`,
+`choose(choice)`, `backups()`. Results are the client's, with tokens removed. The first methods are thin on purpose: no merging,
 no retry; the engine does that.
+
+## The lifecycle (`lifecycle.ts`, U11; ADRs 0400, 0411, 0414)
+
+```ts
+createLifecycle({ store, clock, api, apiWith(token), accounts, sync, storage, world, localOnly, setLocalOnly, forget, deviceName, timers?, locks?, silent? }): Lifecycle
+// start() stop() status() subscribe(fn) whenIdle() onOnline() onVisible() localOnlyChanged(on)
+// tipFacts() tipFollowed() signedIn(record) preview() choose(choice) backupFile(key)
+```
+
+Nothing here waits in front of the timer: every call runs in the background, a failure only
+schedules another try, and nothing is shown outside the sheet.
+
+| Moment | What happens |
+|---|---|
+| a session completes in this tab (`session/complete` raising `stats.completed`), no account, not "this device only", not signed out elsewhere | `studysprout:account-wanted` = `'1'`; `POST /v1/accounts` under the Web Lock `studysprout-account-create`; the unnamed record is set and the engine's first push follows. Unreachable or refused: tried again after 5 s, 10 s … 5 min (or `Retry-After`), on `online`, on visible, at the next start, at the next finished session |
+| `SILENT_ACCOUNTS = false` | none of the above: naming in the sheet is the only way an account is made (ADR 0400) |
+| the engine pauses `device-removed` after an **unnamed** record | the old base is forgotten and a new unnamed account made at once; the engine pushes the whole garden (`If-Match: *`) |
+| … after a **named** record | nothing: the garden stays, the sheet asks to sign in again, no account is made in its place |
+| the sheet signs in (`signedIn(record)`) | the device's own record and its "this device only" choice are held; the new record is set; an empty device takes the account's garden (`link('remote')`), otherwise a sync: the same garden merges by itself, another one pauses `unlinked`. After a sync of the new account, the held unnamed account is signed out on the server (deleting it) and its base forgotten |
+| two gardens meet (`unlinked`, `replaced`) | `preview()` pulls the account's garden and counts *here*, *there* and `mergeGardens(null, local, remote)` *together* (with its notes) without applying anything; `choose('combine' \| 'remote' \| 'local')` runs `sync.link(…)` and returns the backup key (one is kept even when nothing changed here), the notes and the garden after; `choose('leave')` signs out of the named account and puts the held record back (or "this device only") |
+| a kept copy as a file | `backupFile(key)`: the backup as the ordinary export (`study-sprout-garden-<date>.json`); *Import a garden…* brings it back |
+
+**The naming tip** (`name-garden`, ADR 0400): `tipFacts()` is `{ accounts: true, naming }`, with
+`naming` true while the garden is unnamed, not "this device only" and not signed out elsewhere. The
+core adds: no active session, and 3 finished sessions or 60 focused minutes. The lifecycle retires
+it when a session starts while it was relevant, when the garden is named (the record's `claimed`),
+when "this device only" is chosen, and when the sheet opens while it is relevant (`tipFollowed`).
 
 ## Syncing
 
@@ -273,6 +304,7 @@ this code (devlog 253).
 | Account | Parts |
 |---|---|
 | none (fresh, signed out, or "this device only") | status · Name your garden · Open my garden here · Garden data · this device only |
+| named, two gardens meeting (`unlinked`, `replaced`) | status · **the meeting** (ADR 0411) · Signed-in devices · … as named |
 | signed out elsewhere (`device-removed`) | status · Sign in again · Garden data · this device only |
 | unnamed (backed up) | status · Name your garden · Open my garden here · Garden data · Keep my garden on this device only |
 | named | status, "Signed in as …" · Signed-in devices · Password and garden key · Garden data · Sign out on this device · the fold *Delete my garden from the server* |
@@ -288,8 +320,20 @@ safe · a minute ago · only this device can open it.* · *Kept safe · in step 
 garden is safe on this device, and it tries again by itself.* · *Kept safe, but this device's clock
 is 12 minutes slow — …* (skew over 5 min) · *A newer Study Sprout is ready — reload …* (with
 *Reload*) · *This device was signed out. Sign in to keep it in step.* · the holding line *This
-device has its own garden: 12 plants, 9 h 40 min studied.* (`unlinked`) · *This garden came from a
-file …* (`replaced`). Syncing keeps the last line: nothing spins and nothing waits on it.
+device has its own garden: 12 plants, 9 h 40 min studied.* (`unlinked`) · *This garden is not the
+one kept for you — nothing is replaced until you choose.* (`replaced`). Syncing keeps the last line:
+nothing spins and nothing waits on it.
+
+**The meeting** (`data-part="meet"`, ADR 0411; words in `account-sheet-model.ts › meetCopy`,
+`meetRows`, `noteLines`, `resultLine`): a heading (*This device has its own garden* / *Two versions
+of your garden*), one line, a small table (plants, pressed flowers, time studied, sessions, growing
+now; columns *Here*, the account's name, *Together*; a caption for screen readers), what combining
+will do (counted notes), the choices (the default as the seal; *Use only …*, *Keep this one …* and
+*Put back …* ask once more with the numbers), *Save a copy as a file*, and an error line. The
+numbers load when the sheet is open (*Counting both gardens…*, or *The numbers need a connection*).
+After a choice: the result line (focused and announced), the notes after combining, the copy's line
+and *Save the copy as a file*. Focus stays on its control through redraws; after a sign-in it goes
+to the meeting's heading; the part scrolls into view when it appears (an import further down).
 
 **Rules shown before sending.** The name hint and the password label say the server's rules; the
 sheet checks the name's shape and the password's length and "not the name" before sending, with
@@ -309,9 +353,8 @@ focus, the error in `aria-describedby`). An unknown name and a wrong password re
 **Device names** are coarse: "Chrome on Mac" from the user agent (`deviceLabel`), never more.
 
 **Seams.** *Add a device* (U10) is a section of the named home (between devices and the password
-part). U11's silent account reads `localOnly()`; its combine choice replaces the holding note (the
-sheet already detects `unlinked` and leaves the engine paused); its "sign out with unsynced
-changes" is this sheet's *Wait / Sign out anyway*.
+part). The sheet's sign-in and recovery call `lifecycle.signedIn`; opening the sheet calls
+`lifecycle.tipFollowed`; "sign out with unsynced changes" is this sheet's *Wait / Sign out anyway*.
 
 ## CSP
 
