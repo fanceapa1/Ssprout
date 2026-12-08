@@ -3,9 +3,9 @@ import { TIER_MIN_MINUTES } from '../core/rewards';
 import type { Rng } from '../core/rng';
 import type { SceneryId } from '../core/sceneries';
 import type { GardenState, PlantInstance } from '../core/state';
-import type { SpeciesDef, Tier } from '../plants/types';
+import type { SpeciesData, Tier } from '../plants/species-data';
 
-type FillSpecies = Pick<SpeciesDef, 'id' | 'tier'> & PlacementSpecies;
+type FillSpecies = Pick<SpeciesData, 'id' | 'tier'> & PlacementSpecies;
 
 /** Sample task names for dev-planted gardens. */
 export const SAMPLE_TASKS: readonly string[] = [

@@ -1,4 +1,4 @@
-import type { SpeciesDef, Tier } from '../plants/types';
+import type { SpeciesData, Tier } from '../plants/species-data';
 
 /**
  * Tiers (SPEC §3, ADR 0036). The total session length earns a tier; every species with
@@ -17,7 +17,7 @@ export function tierForMinutes(totalMinutes: number): Tier {
   return 1;
 }
 
-export interface SelectableSpecies<S extends Pick<SpeciesDef, 'id' | 'tier' | 'name'> = SpeciesDef> {
+export interface SelectableSpecies<S extends Pick<SpeciesData, 'id' | 'tier' | 'name'> = SpeciesData> {
   species: S;
   /** tier above the one earned by this total (shown, not plantable) */
   locked: boolean;
@@ -31,7 +31,7 @@ export interface SelectableSpecies<S extends Pick<SpeciesDef, 'id' | 'tier' | 'n
  * Every species with its availability for a session of `totalMinutes`, ordered: earned tier
  * first, then lower tiers (highest first), then locked tiers (lowest first); by name within a tier.
  */
-export function selectableSpecies<S extends Pick<SpeciesDef, 'id' | 'tier' | 'name'>>(
+export function selectableSpecies<S extends Pick<SpeciesData, 'id' | 'tier' | 'name'>>(
   species: readonly S[],
   totalMinutes: number,
 ): SelectableSpecies<S>[] {

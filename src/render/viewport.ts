@@ -7,6 +7,9 @@
  * (the world's own margins already dissolve into paper). Screen coordinates are CSS pixels.
  */
 import { GARDEN_VIEW } from '../scenery/japanese-garden/view';
+import type { Pt, Rect } from './points';
+
+export type { Pt, Rect };
 
 export const WORLD_W = 1600;
 export const WORLD_H = 1000;
@@ -15,18 +18,6 @@ export const MAX_DPR = 2;
 export const DEFAULT_FOCUS: Pt = GARDEN_VIEW.focus;
 /** Narrowest slice of the world a portrait screen shows (world units). */
 export const MIN_VISIBLE_W = 600;
-
-export interface Pt {
-  x: number;
-  y: number;
-}
-
-export interface Rect {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
 
 export interface Viewport {
   /** canvas size in CSS pixels */
