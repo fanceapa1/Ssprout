@@ -42,6 +42,7 @@ const section: StudioSection = {
     coastRegion('wall', 'a dry-stone wall close up with the bed above it: fitted limestone, dark joints, the lit coping, lichen, a crack slot', { x: 1180, y: 640, w: 320, h: 200 }, IN_PLACE),
     coastRegion('beds', 'the middle terrace’s empty beds side by side: each its own outline, soil and furrows, all quiet and mid-toned', { x: 760, y: 610, w: 820, h: 120 }, IN_PLACE),
     coastRegion('steps', 'the path climbing the walls by its stone flights, and the flight down to the beach', { x: 620, y: 680, w: 440, h: 320 }, IN_PLACE),
+    coastRegion('foot', 'the lowest wall on its footing (GO8): lit coping, shaded face, the foundation course and packed earth, the picture letting go below', { x: 640, y: 820, w: 600, h: 180 }, IN_PLACE),
     coastRegion('scene', 'the painting with the land in it', { x: 0, y: 0, w: WORLD_W, h: WORLD_H }, undefined),
   ],
 };

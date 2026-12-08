@@ -520,6 +520,16 @@ describe('the coast’s paper margins and far headland (GA1, ADR 0387)', () => {
     expect(coast(PINE_TRUNK[4]!.x - 40, PINE_TRUNK[4]!.y)).toBeGreaterThan(0);
   });
 
+  it('keeps the lowest wall and its footing out of the bottom margin; the picture lets go below them (GO8)', () => {
+    const w = WALLS[2]!;
+    // the right side's own margin takes the wall's east end, as before
+    for (let x = w.edge[0]!.x; x <= 1250; x += 10) {
+      const foot = copingAt(w, x)! + w.h;
+      expect(coast(x, foot + 10), `${x}`).toBe(0);
+    }
+    for (const x of [700, 1000, 1300]) expect(coast(x, 990)).toBeGreaterThan(0.6);
+  });
+
   it('shows the far headland only over the far hill’s left end, tucked a little under its crest', () => {
     const ridge = HEADLANDS[0]!;
     const tip = ridge.findIndex((q) => q.x === Math.max(...ridge.map((r) => r.x)));

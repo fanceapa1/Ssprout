@@ -10,7 +10,7 @@ import type { Pt } from '../../render/viewport';
 import type { Strokes } from '../../scene/paint-land';
 import { perspectiveScale } from '../../scene/slots';
 import { batchLayer, dryBrushDry, dryBrushInto } from '../oasis/paint-batch';
-import { settle } from './rock-kit';
+import { band, liftBatch, rough, settle, wetBatch, type Mark } from './rock-kit';
 import { LAND, PATH, STEPS, WALLS } from './layout';
 import { BEACH_FLIGHT, BEDS, copingY, FLIGHTS, JARS, wallDrop, WALL_FACES, WALL_GRASS, WALL_TOPS } from './shapes';
 import { COAST_SLOTS } from './slots';
@@ -453,9 +453,55 @@ export function* paintWalls(p: Painter, rng: Rng): Strokes {
       if (wi !== i) continue;
       p.grassTuft({ x, y: copingY(i, x) + d }, { rng: r, height: 16, blades: r.int(7, 11), spread: 10, lean: r.range(-0.3, 0.1), pigments: [lighten(EARTH.straw, 0.1), EARTH.straw, EARTH.strawDark, mix(EARTH.strawDark, '#7f8a5a', 0.4)], ground: false, opacity: 0.7 });
     }
+    if (i === WALLS.length - 1) yield* paintFooting(p, r.fork('footing'));
     yield;
   }
   yield* paintFlights(p, rng.fork('steps'));
+}
+
+/** Where the lowest wall's footing gives way: the flight up it and the path at its foot. */
+const FOOTING_GAPS: readonly [number, number][] = [[898, 958]];
+
+/**
+ * The lowest wall's footing (GO8): a course of large, roughly set foundation blocks along its foot,
+ * each a lit top over a face in light shade, dark where it meets the ground, then packed earth.
+ */
+function* paintFooting(p: Painter, rng: Rng): Strokes {
+  const w = WALLS[2]!;
+  const x0 = w.edge[0]!.x;
+  const x1 = w.edge[w.edge.length - 1]!.x;
+  const foot = (x: number) => copingY(2, x) + w.h;
+  const tops: Mark[] = [];
+  const faces: Mark[] = [];
+  const lips: Mark[] = [];
+  const dark: Mark[] = [];
+  const ground: Mark[] = [];
+  for (let x = x0 + rng.range(2, 8); x < x1; ) {
+    const len = rng.range(26, 64);
+    const xb = Math.min(x1, x + len);
+    if (!FOOTING_GAPS.some(([a, b]) => xb > a && x < b) && !rng.chance(0.08)) {
+      const h = rng.range(5, 8);
+      const out = rng.range(1.5, 3);
+      const lean = rng.range(-0.6, 0.6);
+      const top = (q: number) => foot(q) - 1 + lean * ((q - x) / len - 0.5);
+      tops.push({ poly: rough(band(x + 1, xb - 1, top, (q) => top(q) + out, 6), rng, 0.4, 3), alpha: 0.6 });
+      faces.push({ poly: rough(band(x + 1.5, xb - 1.5, (q) => top(q) + out, (q) => top(q) + out + h, 6), rng, 0.6, 3), alpha: rng.range(0.4, 0.55) });
+      lips.push({ poly: band(x + 2, xb - 3, (q) => top(q) + 0.2, (q) => top(q) + out * 0.7, 6), alpha: 0.7 });
+      dark.push({ poly: band(x + 1, xb - 1, (q) => top(q) + out + h - 1, (q) => top(q) + out + h + 1.2, 6), alpha: 0.5 });
+      dark.push({ poly: band(xb - 1.6, xb + 0.6, (q) => top(q) + 0.5, (q) => top(q) + out + h, 2), alpha: 0.45 });
+    }
+    x = xb + rng.range(0.6, 2);
+  }
+  // packed earth in front of the footing, darker under the wall's shade
+  for (let x = x0; x < x1; x += rng.range(60, 140)) {
+    const xb = Math.min(x1, x + rng.range(80, 200));
+    ground.push({ poly: rough(band(x, xb, (q) => foot(q) + 6, (q) => foot(q) + rng.range(14, 22), 10), rng, 2, 6), alpha: rng.range(0.25, 0.4) });
+  }
+  yield* wetBatch(p, ground, mix(EARTH.earthDark, EARTH.gravelShade, 0.4), { edge: 0.06, sharpness: 0.3, granulation: 0.7, granules: 0.3 });
+  yield* wetBatch(p, tops, mix(EARTH.stone, EARTH.stoneCool, 0.4), { edge: 0.2, sharpness: 0.55, granulation: 0.6 });
+  yield* wetBatch(p, faces, mix(EARTH.stoneCool, EARTH.shadow, 0.45), { edge: 0.25, sharpness: 0.6, granulation: 0.6, granules: 0.2 });
+  yield* wetBatch(p, dark, EARTH.joint, { edge: 0.25, sharpness: 0.75, granulation: 0.3 });
+  yield* liftBatch(p, lips, lighten(EARTH.stone, 0.5), { edge: 0.05 });
 }
 
 /** The stone flights up the walls (the beach flight is painted over the shore's rock, `paintShoreRocks`). */
