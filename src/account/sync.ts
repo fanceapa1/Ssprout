@@ -89,7 +89,7 @@ export interface SyncDeps {
   step?: (step: SyncStep) => void | Promise<void>;
 }
 
-export type LinkChoice = 'combine' | 'remote';
+export type LinkChoice = 'combine' | 'remote' | 'local';
 
 export interface SyncEngine {
   /** takes the lock (or waits for it) and syncs once it holds it */
@@ -101,7 +101,8 @@ export interface SyncEngine {
   sync(): Promise<SyncStatus>;
   /**
    * U11's way out of `unlinked` and `replaced`: `combine` merges this garden into the account's
-   * (no common base), `remote` keeps a backup of this one and takes the account's.
+   * (no common base), `remote` keeps a backup of this one and takes the account's, `local` keeps a
+   * backup of the account's and puts this one in its place.
    */
   link(choice: LinkChoice): Promise<SyncStatus>;
   /** resolves when no sync is running */
@@ -460,13 +461,26 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
       applyLocal(local, withDeviceLocal(remote, local), [], true);
       base = remote;
     }
+    if (choice === 'local' && remote !== null && storage) keepBackup(storage, withDeviceLocal(remote, store.get()), clock.now());
+    if (choice === null && remote !== null && meta?.base && replacedSince(meta.base, remote)) {
+      // another device put a garden in place of the account's (`link('local')`): take it if this
+      // one has nothing unsent, else wait for a person (ADR 0409, 2026-12-08)
+      takeIn();
+      const local = store.get();
+      if (!sameShared(local, meta.base)) throw paused('replaced');
+      applyLocal(local, withDeviceLocal(remote, local), [], true);
+      base = remote;
+    }
 
     for (let attempt = 0; ; attempt++) {
       takeIn(); // another tab may have saved since this tab last looked
       const local = store.get();
       let next = local;
       let push = true;
-      if (remote !== null) {
+      if (remote !== null && choice === 'local') {
+        base = remote; // this garden goes in place of the account's, as it is
+        baseRevision = revision;
+      } else if (remote !== null) {
         if (base === null && choice !== 'combine' && remote.createdAt !== local.createdAt) throw paused('unlinked');
         let merged;
         try {
