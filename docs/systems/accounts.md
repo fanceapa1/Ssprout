@@ -144,7 +144,7 @@ account store and the sync engine, wires the browser's events and returns `{ api
 | `csp.ts` | `buildCsp(apiUrl)` for `vite.config.ts`; not in the bundle |
 | `sync.ts` | the sync engine: the loop, triggers, backoff, backups, tabs, status (docs/systems/sync.md) |
 | `sync-meta.ts` | the engine's memory per account (the base and its revision) in IndexedDB `studysprout-sync` |
-| `index.ts` | `start()`: the chunk's entry; wires the engine, `storage`, `online`, `visibilitychange`, `pagehide` |
+| `index.ts` | `start()`: the chunk's entry; wires the engine, `storage`, `online`, `visibilitychange`, `pagehide`; returns `{ api, accounts, sync, localOnly, setLocalOnly, forget }` and loads the sheet's chunk (`src/ui/account-sheet.ts`) |
 | `testing.ts`, `sync-testing.ts` | tests only: routes the client's `fetch` into a server `app.inject()`; devices, tabs, timers and locks around the engine |
 
 ## The API client
@@ -218,7 +218,9 @@ key, shown once), `signIn(name, password | { gardenKey }, deviceName?)`, `signOu
 record unless the server was unreachable), `me()`, `pullGarden()` (remembers the revision),
 `pushGarden(ifMatch?)` (writes `sprout.state()` over the remembered revision, `'*'` before any).
 `sync()` runs the engine now (also during a backoff) and answers its status, `syncStatus()` reads
-it. Results are the client's, with tokens removed. The first methods are thin on purpose: no merging,
+it, `settled()` resolves once no sync runs (with the status), `link('combine' | 'remote')` runs the
+engine with that choice; `devices()`, `changePassword(next, current?, signOutOthers?)`,
+`newGardenKey(password)` and `deleteAccount(proof?)` (clears the record on success). Results are the client's, with tokens removed. The first methods are thin on purpose: no merging,
 no retry; the engine does that.
 
 ## Syncing
@@ -252,6 +254,64 @@ leave it (they go out as neutral values and a merge keeps the device's own). The
 merges in `studysprout:backup:<ts>` (the last 3). The server holds the garden: plants, pressed
 flowers, sessions, the log, schedules, settings and tips. Other tabs of the browser share one
 document (`studysprout:v1`) and keep each other's changes (docs/systems/sync.md › Several tabs).
+
+## The sheet: "Garden & sign-in" (U9, ADR 0412)
+
+With accounts on, the Garden tools entry "Garden data" becomes **Garden & sign-in** and its sheet
+grows the account's parts around today's export and import rows. With accounts off (or a build
+without an API URL) the entry and the sheet are exactly as before; the default build has none of
+this code (devlog 253).
+
+| File | Role |
+|---|---|
+| `src/ui/garden-data.ts` (its end) | where the lazy sheet meets the UI: `offerGardenData` (this sheet), `offerDataEntry` (from `tools.ts`) and `whenHosts`, called only behind a literal `import.meta.env.VITE_API_URL` test |
+| `src/ui/account-sheet.ts` | the DOM and the flows; loaded by `src/account/index.ts` as its own chunk with `account-sheet.css` |
+| `src/ui/account-sheet-model.ts` | pure: the server's name and password rules, every copy line, the status line, the entry's note, device names, the key file |
+
+**What a person sees** (home, top to bottom; each part only where it applies):
+
+| Account | Parts |
+|---|---|
+| none (fresh, signed out, or "this device only") | status · Name your garden · Open my garden here · Garden data · this device only |
+| signed out elsewhere (`device-removed`) | status · Sign in again · Garden data · this device only |
+| unnamed (backed up) | status · Name your garden · Open my garden here · Garden data · Keep my garden on this device only |
+| named | status, "Signed in as …" · Signed-in devices · Password and garden key · Garden data · Sign out on this device · the fold *Delete my garden from the server* |
+
+Panels replace the home in place, each with *Back* and focus on its heading: sign in (password, or
+"Use my garden key instead"; "Forgot your password? Use your garden key"), recovery, the garden key,
+change password, a new key, sign out, and after deleting.
+
+**The status line** (`statusLine`, one sentence, `role=status` speaking only a change of kind, never
+the minutes ticking): *Only on this device for now.* · *Only on this device, as you chose.* · *Kept
+safe · a minute ago · only this device can open it.* · *Kept safe · in step · a minute ago.* ·
+*Waiting for a connection — your garden is safe on this device.* · *Not in step just now — your
+garden is safe on this device, and it tries again by itself.* · *Kept safe, but this device's clock
+is 12 minutes slow — …* (skew over 5 min) · *A newer Study Sprout is ready — reload …* (with
+*Reload*) · *This device was signed out. Sign in to keep it in step.* · the holding line *This
+device has its own garden: 12 plants, 9 h 40 min studied.* (`unlinked`) · *This garden came from a
+file …* (`replaced`). Syncing keeps the last line: nothing spins and nothing waits on it.
+
+**Rules shown before sending.** The name hint and the password label say the server's rules; the
+sheet checks the name's shape and the password's length and "not the name" before sending, with
+the server's own words. Reserved names and common passwords stay the server's: their answers
+(`bad_username`, `weak_password`) are shown as the same words. `account-sheet-model.test.ts` runs
+the real validators over a table and 2,000 seeded strings each.
+
+**Errors** (`failureText`): every code the client can get, plus unreachable and outdated, has the
+sheet's own words (server text is never shown) and names the field it is about (`aria-invalid`,
+focus, the error in `aria-describedby`). An unknown name and a wrong password read the same.
+
+**Password managers:** real `<form>`s, submit on Enter, `autocomplete` `username`, `new-password`
+(naming, recovery, change) and `current-password` (sign-in, new key, delete; a hidden read-only
+`username` field beside them), no blocked paste. The garden key is typed in a plain field with
+`autocomplete="off"`.
+
+**Device names** are coarse: "Chrome on Mac" from the user agent (`deviceLabel`), never more.
+
+**Seams.** *Add a device* (U10) is a section of the named home (between devices and the password
+part). U11's silent account reads `localOnly()`; its combine choice replaces the holding note (the
+sheet already detects `unlinked` and leaves the engine paused); its "sign out with unsynced
+changes" is this sheet's *Wait / Sign out anyway*.
 
 ## CSP
 

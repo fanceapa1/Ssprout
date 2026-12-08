@@ -1,0 +1,306 @@
+/*
+ * Garden & sign-in (ADR 0412): the account sheet, grown inside the Garden data sheet. Loaded with
+ * the account chunk only. It reuses the sheet, the planting sheet's ink line (.task-input), the
+ * seal, the ink slip and the quiet word; what is new here is only what had no control yet.
+ */
+.sheet-account .acct-section {
+  padding: 16px 0 18px;
+  border-top: 1px dotted var(--ui-ink-faint);
+}
+.sheet-account .acct-home > .acct-section:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.acct-heading {
+  margin: 0 0 8px;
+  font-family: var(--ui-display);
+  font-weight: 500;
+  font-size: 19.5px;
+  letter-spacing: 0.05em;
+}
+.acct-heading:focus {
+  outline: none;
+}
+.acct-panel > .acct-heading {
+  font-size: 23px;
+  margin-bottom: 10px;
+}
+.acct-lead {
+  margin: 0 0 12px;
+  max-width: 34em;
+}
+.acct-soft,
+.acct-note,
+.acct-who,
+.acct-notice,
+.acct-status-note {
+  font-style: italic;
+  font-size: 19px;
+  color: var(--ui-ink-soft);
+}
+.acct-note,
+.acct-who,
+.acct-notice {
+  margin: 6px 0 0;
+  max-width: 34em;
+}
+.acct-status-note {
+  margin: 8px 0 0;
+}
+.acct-status-note:empty,
+.acct-error:empty {
+  display: none;
+}
+
+/* the status line: one quiet sentence, in ink; a note is the same ink, never an alarm */
+.acct-status-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+}
+.acct-status-text {
+  margin: 0;
+  max-width: 32em;
+  font-style: italic;
+  font-size: 22px;
+}
+.acct-status[data-tone='wait'] .acct-status-text {
+  color: var(--ui-ink-soft);
+}
+
+/* fields: a label, the planting sheet's ink line, a hint in soft italics */
+.acct-form {
+  margin: 4px 0 0;
+}
+.acct-field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin: 0 0 14px;
+}
+.acct-field[hidden] {
+  display: none;
+}
+.acct-label {
+  font-size: 19.5px;
+}
+.task-input.acct-input {
+  width: min(420px, 100%);
+  min-height: 40px;
+  padding-top: 2px;
+  font-size: 23px;
+}
+.task-input.acct-input[aria-invalid='true'] {
+  border-bottom-color: var(--ui-vermilion-ink);
+}
+.acct-hint {
+  margin: 5px 0 0;
+  max-width: 30em;
+  font-style: italic;
+  font-size: 18px;
+  line-height: 1.35;
+  color: var(--ui-ink-soft);
+}
+.acct-error {
+  margin: 0 0 8px;
+  max-width: 34em;
+  font-style: italic;
+  color: var(--ui-vermilion-ink);
+}
+.acct-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-top: 4px;
+}
+.acct-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-top: 8px;
+}
+.acct-foot:empty {
+  display: none;
+}
+.acct-toggle,
+.acct-forgot .quiet {
+  min-height: 40px;
+  padding-left: 0;
+  padding-right: 0;
+  font-size: 19.5px;
+}
+.acct-forgot {
+  margin: 0;
+  font-size: 19.5px;
+  color: var(--ui-ink-soft);
+}
+.acct-forgot .quiet {
+  margin-left: 2px;
+}
+.acct-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin: -8px 0 4px -6px;
+  padding-left: 2px;
+  font-size: 19.5px;
+}
+.acct-back .ink-icon {
+  width: 20px;
+  height: 20px;
+}
+.ui-root .acct-back::after,
+dialog .acct-back::after {
+  left: 28px;
+}
+.acct-confirm {
+  margin-top: 12px;
+}
+
+/* the garden key: six words on a slip, numbered like the planting sheet's steps */
+.acct-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 26px;
+  margin: 6px 0 16px;
+  padding: 20px 28px 22px;
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  font-family: var(--ui-display);
+  font-size: 26px;
+  letter-spacing: 0.05em;
+  counter-reset: key-word;
+  background-image: var(--grain), var(--slip-1);
+  background-size: auto, 100% 100%;
+  background-repeat: repeat, no-repeat;
+  user-select: text;
+}
+.acct-key-word {
+  white-space: nowrap;
+}
+.acct-key-word::before {
+  counter-increment: key-word;
+  content: counter(key-word, cjk-decimal);
+  content: counter(key-word, cjk-decimal) / '';
+  margin-right: 7px;
+  font-size: 15.5px;
+  color: var(--ui-vermilion-ink);
+  vertical-align: 0.25em;
+}
+.acct-kept {
+  margin-top: 18px;
+}
+
+/* signed-in devices */
+.acct-devices {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-width: 560px;
+}
+.acct-device {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+  padding: 4px 0;
+  border-bottom: 1px dotted var(--ui-ink-ghost);
+}
+.acct-device:last-child {
+  border-bottom: 0;
+}
+.acct-device-name {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+}
+.acct-device-meta {
+  flex: 1;
+  font-style: italic;
+  font-size: 19px;
+  color: var(--ui-ink-soft);
+}
+.acct-device[data-current='true'] .acct-device-meta {
+  color: var(--ui-ink);
+}
+.acct-device-out {
+  min-height: 40px;
+  padding-right: 0;
+}
+
+/* the quiet fold for deleting */
+.acct-fold {
+  margin-top: 14px;
+}
+.acct-fold > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 19.5px;
+  color: var(--ui-ink-soft);
+}
+.acct-fold > summary::-webkit-details-marker {
+  display: none;
+}
+.acct-fold > summary::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  border-radius: 0 1px 0 1px;
+  rotate: -45deg;
+  transition: rotate var(--hover-ms) var(--hover-ease);
+}
+.acct-fold[open] > summary::before {
+  rotate: 45deg;
+}
+@media (hover: hover) {
+  .acct-fold > summary:hover {
+    color: var(--ui-ink);
+  }
+}
+.acct-fold > summary:focus-visible {
+  color: var(--ui-ink);
+}
+.acct-fold-body {
+  padding: 2px 0 4px 16px;
+  border-left: 1px solid var(--ui-ink-ghost);
+}
+.acct-fold-body > p {
+  margin: 0 0 10px;
+  max-width: 34em;
+}
+
+/* the export and import rows keep their own look; their first row sits under the heading */
+.acct-data .data-row:first-of-type {
+  padding-top: 0;
+}
+
+@media (max-width: 600px) {
+  .acct-status-text {
+    font-size: 21px;
+  }
+  .acct-key {
+    gap: 6px 20px;
+    padding: 16px 18px 18px;
+    font-size: 23px;
+  }
+  .task-input.acct-input {
+    font-size: 22px;
+  }
+  .acct-panel > .acct-heading {
+    font-size: 21px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .acct-fold > summary::before {
+    transition: none;
+  }
+}

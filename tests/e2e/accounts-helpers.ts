@@ -96,6 +96,25 @@ export class Device {
   syncStatus() {
     return this.page.evaluate(() => window.sprout!.account!.syncStatus());
   }
+  /** Wait until no sync is running; the engine's status then */
+  settled() {
+    return this.page.evaluate(() => window.sprout!.account!.settled());
+  }
+
+  /** The "Garden & sign-in" sheet (ADR 0412): the Garden data dialog, grown when accounts are on. */
+  sheet() {
+    return accountSheet(this.page);
+  }
+  /** Open the sheet from the garden's corner tools, once the account layer has renamed the entry. */
+  async openSheet() {
+    await this.page.locator('.menu').getByRole('button', { name: ENTRY }).click();
+    await expect(this.sheet()).toBeVisible();
+    await expect(this.sheet().locator('.title')).toHaveText(ENTRY);
+  }
+  /** The sheet's status line, as the person reads it. */
+  statusLine() {
+    return this.sheet().locator('.acct-status-text');
+  }
 
   /** Study one short session to the end on the dev clock (no waiting); returns its log id. */
   study(minutes = 25): Promise<string> {
@@ -135,6 +154,9 @@ export class Device {
 }
 
 const SYNC_LOCK = 'studysprout-sync'; // src/account/sync.ts
+const ENTRY = 'Garden & sign-in'; // src/ui/account-sheet.ts
+
+export const accountSheet = (page: Page) => page.locator('dialog[data-dialog="data"]');
 
 /** Hold the sync engine's Web Lock from another page of the context, so its engine never becomes leader. */
 async function holdSyncLock(context: BrowserContext): Promise<void> {
@@ -162,6 +184,7 @@ async function openDevice(browser: Browser, label: string, key: string, manual: 
   await calmUiMotion(page);
   await openDev(page, 'fixtures&uitime=0.02&accounts');
   await page.waitForFunction(() => window.sprout!.account !== undefined);
+  await expect(page.locator('.menu').getByRole('button', { name: ENTRY })).toHaveCount(1);
   await page.evaluate((seed) => window.sprout!.seed(seed), fnv(key) % 1_000_000);
   return new Device(context, page, label);
 }

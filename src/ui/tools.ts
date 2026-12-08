@@ -1,3 +1,4 @@
+import { offerDataEntry } from './garden-data';
 import type { UIContext } from './context';
 import { fragment, h, setText } from './dom';
 import { ICONS, type IconName } from './icons';
@@ -168,6 +169,24 @@ export function createTools(ctx: UIContext, actions: ToolActions): Tools {
 
   const offWidget = widget?.supported ? widget.onChange?.(() => render()) : undefined;
   render();
+
+  // with accounts on, garden data becomes "Garden & sign-in" (ADR 0412); gone from the default build
+  if (import.meta.env.VITE_API_URL) {
+    const dataDef = defs.find((d) => d.id === 'data')!;
+    const original = { ...dataDef };
+    offerDataEntry({
+      set(entry) {
+        Object.assign(dataDef, entry ? { name: entry.name, label: () => entry.name, note: entry.note, run: entry.run } : original);
+        for (const b of all.get('data') ?? []) {
+          b.setAttribute('aria-label', dataDef.name);
+          const name = b.querySelector('.tool-name');
+          if (name) setText(name, dataDef.name);
+        }
+        render();
+      },
+      render,
+    });
+  }
 
   return {
     corner,

@@ -2,8 +2,8 @@ import { extendDebug } from '../dev/debug';
 import type { GardenState } from '../core/state';
 import type { Api, ApiResult, GardenPull, GardenPush } from './api';
 import type { AccountStatus, AccountStore } from './account-store';
-import type { SyncEngine, SyncStatus } from './sync';
-import type { Claimed, Me } from './wire';
+import type { LinkChoice, SyncEngine, SyncStatus } from './sync';
+import type { Claimed, DeviceInfo, Me, NewKey, Proof, SignedOutCount } from './wire';
 
 declare module '../dev/debug' {
   interface SproutDebug {
@@ -30,6 +30,16 @@ export interface AccountDebug {
   sync(): Promise<SyncStatus | null>;
   /** the sync engine's status (no token, no document) */
   syncStatus(): SyncStatus | null;
+  /** resolves once no sync is running, with the engine's status */
+  settled(): Promise<SyncStatus | null>;
+  /** the way out of `unlinked` and `replaced` (U11's choice): runs the engine with it */
+  link(choice: LinkChoice): Promise<SyncStatus | null>;
+  devices(): Promise<ApiResult<DeviceInfo[]>>;
+  changePassword(next: string, current?: string, signOutOthers?: boolean): Promise<ApiResult<SignedOutCount>>;
+  /** a new garden key (shown once); the old one stops */
+  newGardenKey(password: string): Promise<ApiResult<NewKey>>;
+  /** deletes the account on the server and forgets it here; the garden stays on the device */
+  deleteAccount(proof?: Proof): Promise<ApiResult<undefined>>;
 }
 
 export interface AccountDebugDeps {
@@ -91,6 +101,22 @@ export function createAccountDebug({ api, accounts, getState, apiBase, sync }: A
     },
     sync: async () => (sync ? sync.sync() : null),
     syncStatus: () => sync?.status() ?? null,
+    async settled() {
+      if (!sync) return null;
+      await sync.whenIdle();
+      return sync.status();
+    },
+    link: async (choice) => (sync ? sync.link(choice) : null),
+    devices: () => api.devices(),
+    changePassword: (next, current, signOutOthers) =>
+      api.changePassword({ next, ...(current === undefined ? {} : { current }), ...(signOutOthers === undefined ? {} : { signOutOthers }) }),
+    newGardenKey: (password) => api.newGardenKey(password),
+    async deleteAccount(proof = {}) {
+      const result = await api.deleteAccount(proof);
+      if (result.kind === 'ok') accounts.clear();
+      revision = null;
+      return result;
+    },
   };
 }
 
