@@ -96,8 +96,8 @@ the earlier steps' raster settling (devlog 229).
 `coast-rock/platform` names the ledge, and `coast-land/foot` is new (the wall on its footing).
 
 ## Tests
-`src/scenery/coast` (13 files, 196 tests) and `VITEST_WORKERS=1 npm test` after the last rebase;
-e2e `sceneries`, `scene`, `fauna` and `studio` one at a time with one worker (see the report).
+the coast's tests, the octopus's and the rock crab's, and `VITEST_WORKERS=1 npm test` after the last rebase;
+e2e `sceneries` (13), `scene` (5), `fauna` (6) and `studio` (38) one at a time with one worker: all passed. The full unit suite: 3188 passed; the three server files failed only on a dependency missing from this worktree's copied `node_modules` and passed (45) once it was added.
 
 ## Left
 - In a 1470 × 694 window the stage's dissolve still takes the lowest wall's foot and the pools'
