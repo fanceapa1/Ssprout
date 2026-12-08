@@ -402,7 +402,8 @@ single wing (butterflies horizontally, heron vertically).
 scale, or a zoomed resting view's (`faunaResolution`) — so the bee on the flower you look at is as
 sharp as the flower. Parts are cached per key and resolution; a part missing at the new resolution
 is painted at once only if no other resolution has it, otherwise the softer copy keeps drawing and
-the sharp one is painted from idle callbacks, 8 ms at a time (`ArtCache.paintPending`). A big
+the sharp one is painted from idle callbacks, 8 ms at a time (`ArtCache.paintPending`), within the
+frame's shared sharpening budget (ADR 0396). A big
 set registered with `getParts` is painted a sprite at a time, so one idle callback never paints a
 whole set (ADR 0391); every creature with more than one sprite does (`paintXParts`, a generator over
 `paintSet`, with `paintX` its drained form for the studio, ADR 0392). A creature drawn for the first

@@ -6,6 +6,7 @@
 import { createRng } from '../core/rng';
 import type { SessionPhase } from '../core/session';
 import type { Weather } from '../core/state';
+import { sharpenShare } from '../paint/frame-budget';
 import { bounds, type Rect } from '../paint/geometry';
 import { WORLD_H, WORLD_W } from '../render/viewport';
 import type { SceneGeometry } from '../scene/geometry';
@@ -214,6 +215,7 @@ export function createAmbience(opts: AmbienceOptions): Ambience {
   let flameT = 0;
   let pondPath: Path2D | null = null;
   let detailing = false;
+  const share = sharpenShare('light');
   /** whether the night edge should be kept built (null until the first update) */
   let edgeWant: boolean | null = null;
   const idleSoon = (fn: () => void) => {
@@ -226,8 +228,19 @@ export function createAmbience(opts: AmbienceOptions): Ambience {
     if (detailing) return;
     detailing = true;
     idleSoon(() => {
+      const allow = share ? Math.min(DETAIL_BUDGET_MS, share.left()) : DETAIL_BUDGET_MS;
+      if (share && allow <= 0) {
+        void share.nextFrame().then(() => {
+          detailing = false;
+          scheduleDetail();
+        });
+        return;
+      }
       detailing = false;
-      if (cast().paintDetailStep(DETAIL_BUDGET_MS)) scheduleDetail();
+      const t0 = performance.now();
+      const more = cast().paintDetailStep(allow);
+      share?.spend(performance.now() - t0);
+      if (more) scheduleDetail();
     });
   };
 

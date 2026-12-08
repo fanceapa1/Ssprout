@@ -178,6 +178,8 @@ ADR 0227; docs/systems/paint.md › Persistence):
   settles a fade at once, so screenshots are never half-faded.
 - Paint runs as a generator (`paintJob`) driven cooperatively: it yields to the browser every
   ~20 ms, so the frame loop and input stay alive during a paint.
+  The detail repaint after a zoom takes a share of the frame's sharpening budget instead of a 20 ms
+  slice, so it takes turns with the light plates and the creatures' sprites (ADR 0396).
 - **Steps paint in parts** (ADR 0226): the paint functions are generators (`Strokes`) that `yield`
   after each painter call (a wash, a stroke, a foliage clump, a stone) or batch of marks (a row of
   meadow cells, a tree's reflections). `paintJob` yields after every part, so a slice ends within
