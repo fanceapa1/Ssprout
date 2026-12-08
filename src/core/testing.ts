@@ -42,6 +42,9 @@ export function makeSession(over: Partial<ActiveSession> = {}): ActiveSession {
   };
 }
 
+/** A session with no spot of its own (ADR 0402); share `slotId` with a placed one to test the skip. */
+export const makeUnplaced = (over: Partial<ActiveSession> = {}): ActiveSession => makeSession({ id: 'u1', seed: 43, unplaced: true, ...over });
+
 export function makePlant(over: Partial<PlantInstance> = {}): PlantInstance {
   return {
     id: 'p1',
