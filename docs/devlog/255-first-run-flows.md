@@ -104,7 +104,9 @@ notification code (+265 bytes, the wording), plus the hashes that name them in `
   end with everything, the own account gone); use only the account's garden (the file brings the
   old one back); an import made the garden on every device; an unnamed account removed on the
   server, re-registered in silence.
-- Results: see the end of this entry.
+- Results, after the last rebase on `main` (477d6fe): the full unit suite, 327 files and 3,732 tests,
+  pass; the whole accounts project, 25 of 25 (flows 6, sheet 12, harness 7) with the shot run;
+  default project `smoke`, `session-rules` and `ui-menu` (tips and the ⓘ list): 15 of 15.
 
 ## Shots
 `u11-tip-*`, `u11-meet-*`, `u11-combined-*` (`-phone` 390×844, `-desktop` 1470×752), taken by the
