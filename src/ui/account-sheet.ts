@@ -889,7 +889,7 @@ export function createAccountSheet(host: GardenDataHost, entry: DataEntryHost, d
           if (!c.confirm || confirming) return choose(state, c.choice);
           state.confirming = c.choice;
           redraw();
-          meet.querySelector<HTMLElement>(`[data-confirm="${c.choice}"] .seal`)?.focus({ preventScroll: true });
+          queueMicrotask(() => meet.querySelector<HTMLElement>(`[data-confirm="${c.choice}"] .seal`)?.focus({ preventScroll: true }));
         },
       },
       c.label,
@@ -936,6 +936,10 @@ export function createAccountSheet(host: GardenDataHost, entry: DataEntryHost, d
     const key = JSON.stringify(state.kind === 'choose' ? [state.meeting, state.preview, state.loading, state.failed, state.confirming, state.busy, state.error] : [state.choice]);
     if (key === meetShown) return;
     meetShown = key;
+    // a redraw keeps focus on the same control (the numbers arrive while the heading has it)
+    const had = document.activeElement instanceof HTMLElement && meet.contains(document.activeElement) ? document.activeElement : null;
+    const again = had?.dataset.choice ? `[data-choice="${had.dataset.choice}"]` : had?.classList.contains('acct-heading') ? '.acct-heading' : null;
+    if (again) queueMicrotask(() => meet.querySelector<HTMLElement>(again)?.focus({ preventScroll: true }));
     const note = h('p.acct-status-note', { role: 'status' });
     if (state.kind === 'done') {
       const { result, choice, meeting, name } = state;

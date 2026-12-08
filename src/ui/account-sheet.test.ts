@@ -269,7 +269,7 @@ describe('the account sheet', () => {
     t.button('Use only moss').click();
     expect(t.lifecycle.choose).not.toHaveBeenCalled();
     expect(t.q('[data-confirm="remote"] p').textContent).toBe('This device’s 42 plants and 9 h 40 min studied go into a copy, and moss takes their place here.');
-    expect(document.activeElement?.textContent).toBe('Use only moss');
+    await vi.waitFor(() => expect(document.activeElement?.closest('[data-confirm]')).not.toBeNull());
     t.q<HTMLButtonElement>('[data-confirm="remote"] .quiet').click();
     expect(t.el.querySelector('[data-confirm]')).toBeNull();
     t.button('Use only moss').click();
