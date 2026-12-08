@@ -1,5 +1,6 @@
 import { exportFileName, exportState, importState, type PersistError } from '../core/persistence';
 import type { GardenState } from '../core/state';
+import { offerGardenData } from './account-sheet-link';
 import type { UIContext } from './context';
 import { h, setText } from './dom';
 import { spokenMinutes } from './format';
@@ -117,6 +118,9 @@ export function createGardenData(ctx: UIContext): Sheet {
     ctx.announce('Garden restored.');
     importBtn.focus({ preventScroll: true });
   }
+
+  // with accounts on, the account sheet grows inside this one (ADR 0412); gone from the default build
+  if (import.meta.env.VITE_API_URL) offerGardenData({ ctx, sheet, summary, reset });
 
   return sheet;
 }
