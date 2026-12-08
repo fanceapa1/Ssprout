@@ -15,7 +15,7 @@ two users. Details and the commands are in `docs/TESTING.md › Account specs`.
   site, `?dev&fixtures&accounts`, calmed motion, closes after the test and fails on page errors),
   `newUser()`, `Device` methods for every `sprout.account` call plus `study`, `garden`, `adopt`,
   `pullAndAdopt`, `token`, and `ok`, `summarise`.
-- `tests/e2e/accounts-harness.spec.ts` (6 tests) and `tests/e2e/default-build-no-accounts.spec.ts`
+- `tests/e2e/accounts-harness.spec.ts` (7 tests) and `tests/e2e/default-build-no-accounts.spec.ts`
   (1 test, a default-run spec).
 - `ci.yml`: the accounts run is a step of shard 3; both reports and trace folders upload.
 
@@ -27,6 +27,11 @@ two users. Details and the commands are in `docs/TESTING.md › Account specs`.
   `TRUST_PROXY=1` and each device's context adds `X-Forwarded-For` to its API requests through
   `context.route`. `extraHTTPHeaders` does not work: the header joins the CORS preflight, which the
   server does not allow. No server change.
+- **The sync engine (devlog 249, merged while this was written) runs in every device**: it pushes
+  at sign-in and after changes, which raced the hook-level `push` (a `412` on the first write).
+  `device({ manual: true })` holds the engine's Web Lock (`studysprout-sync`) from a second page of
+  the context, so the engine never leads and the test alone talks to the server. One test runs it
+  for real and waits on `sprout.account.sync()`.
 - **The API is not reused** with `E2E_REUSE=1` (memory state, fixed user names per test id).
 - **`sprout.account` appears after boot** (a dynamic import), so `device()` waits for it; there is
   no `settled()` yet.
@@ -47,11 +52,14 @@ If the shards rebalance, move the `matrix.shard == 3` condition to the shortest 
 (`pages.yml`) waits for the whole CI run, so it still waits for this step.
 
 ## Tests
-`npm run e2e:accounts` on ports 4393, 4394, 8795, one worker: 6 passed. `smoke`, `session-rules` and
+`npm run e2e:accounts` on ports 4393, 4394, 8795, one worker: 7 passed (1.0 min including both builds, on a loaded laptop). `smoke`, `session-rules` and
 `default-build-no-accounts` in the default project: 9 passed (the accounts spec is not picked up there). `npm run typecheck` clean.
 
 ## Left / for the next specs
-- The sync engine will make `adopt` unnecessary; replace `pullAndAdopt` by its settled signal.
+- A second device that signs in with its own garden pauses the engine as `unlinked`; the hook has
+  no `link('combine' | 'remote')`, so specs for it (U11) need that added, and `pullAndAdopt` stays
+  the way for a manual device to take the account's garden. A settled signal that also waits for
+  the sync lock and the boot sync would replace `sync()`'s "run now".
 - Not in the hook: the device list, `signOut` of other devices, password change, garden key,
   recovery, delete, export (the sheet, pairing and first-run specs call the API through the sheet's
   own UI; specs that need the server's state directly can use `request` with `token()`).

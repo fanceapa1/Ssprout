@@ -6,7 +6,8 @@ import { apiUrl, expect, ok, summarise, test, type Device, type User } from './a
  * The account harness (docs/TESTING.md › Account specs) and the pieces that exist today: the
  * `sprout.account` debug hook against the real API. Devices are separate browser contexts; every
  * user, address and seed derives from the test, so nothing needs resetting between tests.
- * There is no account UI or sync engine here: a device "pulls" with `pullAndAdopt`.
+ * Most tests run a device `manual` (its sync engine held off) so only their own pull and push
+ * reach the server; `pullAndAdopt` stands in for the merge. One test runs the engine itself.
  */
 
 /** Device A: a silent account, one studied session, a name, and the garden on the server (revision 1). */
@@ -24,7 +25,7 @@ test.describe('account harness', () => {
   test.describe.configure({ timeout: 30_000 });
 
   test('the accounts build has sprout.account only under ?accounts, signed out at first', async ({ device }) => {
-    const a = await device();
+    const a = await device({ manual: true });
     const status = await a.status();
     expect(status).toMatchObject({ hasToken: false, claimed: false, apiBase: apiUrl() });
 
@@ -39,13 +40,13 @@ test.describe('account harness', () => {
 
   test('a second device signs in with the name and password and holds the same garden; each side sees the other', async ({ device, newUser }) => {
     const user = newUser();
-    const a = await device();
+    const a = await device({ manual: true });
     const s1 = await gardenOf(a, user);
     const fromA = await a.garden();
     expect(fromA.logIds).toEqual([s1]);
     expect(fromA.plantIds).toHaveLength(1);
 
-    const b = await device();
+    const b = await device({ manual: true });
     expect(ok(await b.signIn(user)).username).toBe(user.name);
     expect(await b.garden(), 'B starts with its own empty garden').toMatchObject({ logIds: [], plantIds: [] });
     const pulled = ok(await b.pull());
@@ -65,11 +66,26 @@ test.describe('account harness', () => {
     expect(merged.focusedMinutes).toBe(2 * fromA.focusedMinutes);
   });
 
-  test('a stale push is refused with the current garden, and nothing is lost', async ({ device, newUser }) => {
+  test('the sync engine, run on request, puts a claimed device\'s garden on the server', async ({ device, newUser }) => {
     const user = newUser();
     const a = await device();
+    ok(await a.create());
+    const s1 = await a.study();
+    ok(await a.claim(user));
+    expect(await a.sync()).toMatchObject({ state: 'idle', leader: true, unsynced: false });
+
+    const b = await device({ manual: true });
+    ok(await b.signIn(user));
+    const pulled = ok(await b.pull());
+    expect(pulled.changed && summarise(pulled.doc as GardenState).logIds).toEqual([s1]);
+    expect(await b.syncStatus(), 'the held-off engine never became leader').toMatchObject({ leader: false });
+  });
+
+  test('a stale push is refused with the current garden, and nothing is lost', async ({ device, newUser }) => {
+    const user = newUser();
+    const a = await device({ manual: true });
     const s1 = await gardenOf(a, user);
-    const b = await device();
+    const b = await device({ manual: true });
     ok(await b.signIn(user));
     await b.pullAndAdopt();
     const s2 = await b.study();
@@ -90,10 +106,10 @@ test.describe('account harness', () => {
 
   test('another user cannot read this garden, and no token reads nothing', async ({ device, newUser, request }) => {
     const owner = newUser();
-    const a = await device();
+    const a = await device({ manual: true });
     const s1 = await gardenOf(a, owner);
 
-    const c = await device();
+    const c = await device({ manual: true });
     ok(await c.create());
     expect(await c.pull()).toMatchObject({ kind: 'error', code: 'no_garden' });
     const other = newUser();
@@ -113,9 +129,9 @@ test.describe('account harness', () => {
 
   test('signing out on a device stops its calls, and only its own', async ({ device, newUser, request }) => {
     const user = newUser();
-    const a = await device();
+    const a = await device({ manual: true });
     await gardenOf(a, user);
-    const b = await device();
+    const b = await device({ manual: true });
     ok(await b.signIn(user));
     expect(ok(await b.me()).username).toBe(user.name);
     const token = await b.token();
@@ -134,8 +150,8 @@ test.describe('account harness', () => {
   });
 
   test('every device has its own rate-limit budget: one running out of tries does not stop another', async ({ device, newUser }) => {
-    const x = await device();
-    const y = await device();
+    const x = await device({ manual: true });
+    const y = await device({ manual: true });
     const base = newUser().name;
     const codes = await x.page.evaluate(async (prefix) => {
       const seen: string[] = [];

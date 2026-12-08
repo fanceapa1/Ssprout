@@ -89,6 +89,13 @@ export class Device {
   push(ifMatch?: number | '*'): Promise<ApiResult<GardenPush>> {
     return this.page.evaluate((m) => window.sprout!.account!.pushGarden(m), ifMatch);
   }
+  /** Run the sync engine now and wait for it to finish; null when this device's engine is held off (`manual`). */
+  sync() {
+    return this.page.evaluate(() => window.sprout!.account!.sync());
+  }
+  syncStatus() {
+    return this.page.evaluate(() => window.sprout!.account!.syncStatus());
+  }
 
   /** Study one short session to the end on the dev clock (no waiting); returns its log id. */
   study(minutes = 25): Promise<string> {
@@ -127,7 +134,22 @@ export class Device {
   }
 }
 
-async function openDevice(browser: Browser, label: string, key: string, problems: string[]): Promise<Device> {
+const SYNC_LOCK = 'studysprout-sync'; // src/account/sync.ts
+
+/** Hold the sync engine's Web Lock from another page of the context, so its engine never becomes leader. */
+async function holdSyncLock(context: BrowserContext): Promise<void> {
+  const holder = await context.newPage();
+  await holder.goto('./sw.js');
+  await holder.evaluate((name) => new Promise<void>((held) => void navigator.locks.request(name, () => (held(), new Promise<never>(() => {})))), SYNC_LOCK);
+}
+
+export interface DeviceOptions {
+  label?: string;
+  /** keep the sync engine from running, so only the test's own pull and push touch the server */
+  manual?: boolean;
+}
+
+async function openDevice(browser: Browser, label: string, key: string, manual: boolean, problems: string[]): Promise<Device> {
   const context = await browser.newContext();
   const address = addressOf(key);
   await context.route(`${apiUrl()}/**`, (route) => route.continue({ headers: { ...route.request().headers(), 'x-forwarded-for': address } }));
@@ -136,6 +158,7 @@ async function openDevice(browser: Browser, label: string, key: string, problems
   page.on('console', (msg) => {
     if (msg.type() === 'error' && !msg.text().startsWith('Failed to load resource')) problems.push(`${label} console: ${msg.text()}`);
   });
+  if (manual) await holdSyncLock(context);
   await calmUiMotion(page);
   await openDev(page, 'fixtures&uitime=0.02&accounts');
   await page.waitForFunction(() => window.sprout!.account !== undefined);
@@ -147,7 +170,7 @@ interface AccountFixtures {
   /** a fresh user: a sign-in name and a password the server accepts, unique to this test and attempt */
   newUser: () => User;
   /** open another device (a new browser context); closed after the test, which fails on a page error */
-  device: (label?: string) => Promise<Device>;
+  device: (options?: DeviceOptions) => Promise<Device>;
 }
 
 /**
@@ -166,8 +189,8 @@ export const test = base.extend<AccountFixtures>({
   device: async ({ browser }, use, info) => {
     const opened: Device[] = [];
     const problems: string[] = [];
-    await use(async (label = String.fromCharCode(65 + opened.length)) => {
-      const d = await openDevice(browser, label, `${info.testId}:${info.retry}:${label}`, problems);
+    await use(async ({ label = String.fromCharCode(65 + opened.length), manual = false } = {}) => {
+      const d = await openDevice(browser, label, `${info.testId}:${info.retry}:${label}`, manual, problems);
       opened.push(d);
       return d;
     });

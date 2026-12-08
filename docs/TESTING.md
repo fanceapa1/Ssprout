@@ -253,14 +253,18 @@ npm run e2e:accounts -- -g "stale push"                # one test
   (from the test id and the device label) to its API requests with `context.route`, after the
   browser's CORS check (an `extraHTTPHeaders` header would fail the preflight, which does not
   allow it). A spec that wants to see a limit trips it on one device and shows another is free.
-- **Devices.** `device(label?)` opens a fresh browser context (its own storage) on the accounts
+- **Devices.** `device({ label?, manual? })` opens a fresh browser context (its own storage) on the accounts
   site with `?dev&fixtures&accounts` and calmed UI motion, waits for `sprout.account`, and closes
   it after the test. It fails the test on a page error or a console error other than the browser's
   own "Failed to load resource" line for a 4xx (the API answering as designed). Two devices are two
-  `device()` calls; two users are two `newUser()` calls. `E2E_CLOCK` is not applied (these specs
+  `device()` calls; two users are two `newUser()` calls. The sync engine runs in every device
+  (it pushes by itself at sign-in, five seconds after a change and so on), which would race a
+  test's own `push`: `manual: true` holds the engine's Web Lock from a second page of the context,
+  so its engine never becomes leader and only the test's calls reach the server. Engine specs leave
+  it on and wait with `sync()` (the hook's own result, `{ state: 'idle', … }`) instead of sleeping. `E2E_CLOCK` is not applied (these specs
   read no time of day).
 - **Calls** are the `sprout.account` hook as awaited methods of `Device`: `create`, `claim(user)`,
-  `signIn(user)`, `signOut`, `me`, `pull`, `push(ifMatch?)`, each resolving to the hook's result
+  `signIn(user)`, `signOut`, `me`, `pull`, `push(ifMatch?)`, `sync`, `syncStatus`, each resolving to the hook's result
   (`ok | error | outdated | unreachable`); `ok(result)` returns the value or fails with the result
   printed. `study(minutes)` plants and finishes a session on the dev clock (no waiting) and returns
   its log id. `garden()` and `summarise(state)` give `{ logIds, plantIds, focusedMinutes,
@@ -1013,6 +1017,7 @@ Legend: unit tests as `folder/file › test`, under `src/` (`.test.ts` omitted).
 | AH1.2 | **The default build has no account code**: `?accounts` is ignored, `sprout.account` is undefined, no account record is stored | — | default-build-no-accounts | ✔ |
 | AH2.1 | Two devices (two contexts): A creates a silent account, studies, claims, pushes (revision 1); B signs in by name and password, pulls the same log, plants and minutes and adopts them; B studies and pushes (revision 2); A pulls and sees both sessions | — | accounts-harness | ✔ |
 | AH2.2 | A stale push is refused `412` with the current garden; the server still holds the other device's session and not the refused one, and the refused device keeps its own locally | — | accounts-harness | ✔ |
+| AH2.3 | The sync engine, run with `sprout.account.sync()` on a claimed device, leaves `idle` and `unsynced: false` and the garden on the server (another device reads its log); a device held `manual` never becomes the engine's leader | — | accounts-harness | ✔ |
 | AH3.1 | A second user cannot read the first's garden (`no_garden` of its own, its own garden only, the first's name with its password is `bad_credentials`); no token is `401` | — | accounts-harness | ✔ |
 | AH3.2 | Signing out on one device: its token is gone locally and `unknown_device` on the server, its calls fail, the other device carries on | — | accounts-harness | ✔ |
 | AH4.1 | Each device has its own rate-limit budget (31 wrong sign-ins from one is `too_many_requests`, another device is still free): the per-device address works | — | accounts-harness | ✔ |
