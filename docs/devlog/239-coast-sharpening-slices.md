@@ -92,7 +92,9 @@ to 0.4 s later (1.6 → 2.0 s).
 - `paint/frame-budget.test.ts` (GO5c.1): the ledger's rules; `scene/paint-slices.test.ts`: the same
   canvas calls with a share, and a wait for the next frame when it has none left (the recording hash
   differs from run to run with the canvas pool's state, so the calls, reads and pixels are compared).
-- Pins unchanged. Full unit suite and the three e2e specs: see below.
+- Pins unchanged. After the last rebase on `main` (schema v5): `tsc --noEmit` clean; the unit suite with
+  one worker, 292 files, 3130 tests, all passed; e2e one spec at a time: `camera` 16, `fauna` 6,
+  `sceneries` 13, all passed.
 
 ## Left
 - A creature's single sprite of 28–38 ms (the cat's, the lizard's body) stays a 33–45 ms frame; it
