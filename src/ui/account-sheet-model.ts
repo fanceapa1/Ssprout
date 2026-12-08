@@ -150,6 +150,24 @@ export function failureText(result: ApiFailure, action: Action, input: { name?: 
     case 'invalid':
     case 'unknown':
       return { text: AGAIN, field: null };
+    // the friends routes' codes: none of this sheet's calls can return them
+    case 'no_display_name':
+    case 'bad_display_name':
+    case 'no_such_code':
+    case 'own_code':
+    case 'already_friends':
+    case 'already_requested':
+    case 'no_such_request':
+    case 'no_such_friend':
+    case 'no_such_person':
+    case 'no_such_block':
+    case 'no_such_invite':
+    case 'invite_gone':
+    case 'own_invite':
+    case 'friend_limit':
+    case 'request_limit':
+    case 'invite_limit':
+      return { text: AGAIN, field: null };
   }
 }
 
