@@ -9,6 +9,8 @@ import { createApi, type Api } from './api';
 import { ACCOUNT_KEY, createAccountStore, type AccountStorage, type AccountStore } from './account-store';
 import { installAccountDebug } from './debug';
 import { apiBase } from './flags';
+import { createLifecycle, type Lifecycle } from './lifecycle';
+import { offerTipFacts } from '../ui/garden-data';
 import { createSyncEngine, observeServerDate, type SyncEngine, type SyncStorage } from './sync';
 import { openSyncMeta } from './sync-meta';
 import { deviceLabel } from '../ui/account-sheet-model';
@@ -27,6 +29,8 @@ export interface AccountLayer {
   setLocalOnly(on: boolean): void;
   /** forgets the sync base kept for an account that left this device */
   forget(accountId: string): Promise<void>;
+  /** how accounts come to exist and gardens meet (U11) */
+  lifecycle: Lifecycle;
 }
 
 /** The device's choice to keep its garden off the server; its own key, never in the garden export. */
@@ -68,16 +72,18 @@ export function start({ store, clock, dev }: StartDeps): AccountLayer {
   const api = createApi({ base, token: accounts.token, fetch: observeServerDate(fetchFn, (date) => sync?.noteServerDate(date)) });
   const meta = openSyncMeta(typeof indexedDB === 'undefined' ? null : indexedDB, () => console.warn('[sync] no IndexedDB: the base lasts for this page only'));
   const locks = typeof navigator !== 'undefined' && navigator.locks ? navigator.locks : null;
+  const webLocks = locks && { request: (name: string, fn: () => Promise<void>) => locks.request(name, fn) };
+  const world = mergeWorld(dev && new URLSearchParams(location.search).has('fixtures'));
   sync = createSyncEngine({
     store,
     clock,
     api,
     accounts,
     meta,
-    world: mergeWorld(dev && new URLSearchParams(location.search).has('fixtures')),
+    world,
     storage,
     apiBase: base,
-    locks: locks && { request: (name, fn) => locks.request(name, fn) },
+    locks: webLocks,
     visible: () => document.visibilityState === 'visible',
     send: fetchFn,
   });
@@ -86,12 +92,18 @@ export function start({ store, clock, dev }: StartDeps): AccountLayer {
     if (e.key === ACCOUNT_KEY || e.key === null) accounts.reload();
     engine.onStorage(e.key, e.newValue);
   });
-  addEventListener('online', () => engine.onOnline());
+  addEventListener('online', () => {
+    engine.onOnline();
+    lifecycle.onOnline();
+  });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') engine.onVisible();
+    if (document.visibilityState !== 'visible') return;
+    engine.onVisible();
+    lifecycle.onVisible();
   });
   addEventListener('pagehide', () => void engine.onPageHide());
   let localOnlyMemory = false;
+  const deviceName = deviceLabel(navigator.userAgent);
   const layer: AccountLayer = {
     api,
     accounts,
@@ -111,6 +123,7 @@ export function start({ store, clock, dev }: StartDeps): AccountLayer {
       } catch {
         // blocked storage: the choice lasts for this page
       }
+      lifecycle.localOnlyChanged(on);
     },
     forget: async (accountId) => {
       try {
@@ -119,9 +132,28 @@ export function start({ store, clock, dev }: StartDeps): AccountLayer {
         // nothing kept, or no IndexedDB: nothing to forget
       }
     },
+    lifecycle: null as unknown as Lifecycle,
   };
-  if (dev) installAccountDebug({ api, accounts, getState: store.get, apiBase: base, sync: engine });
+  const lifecycle = createLifecycle({
+    store,
+    clock,
+    api,
+    apiWith: (token) => createApi({ base, token: () => token, fetch: fetchFn }),
+    accounts,
+    sync: engine,
+    storage,
+    world,
+    localOnly: () => layer.localOnly(),
+    setLocalOnly: (on) => layer.setLocalOnly(on),
+    forget: (id) => layer.forget(id),
+    deviceName,
+    locks: webLocks,
+  });
+  layer.lifecycle = lifecycle;
+  offerTipFacts(() => lifecycle.tipFacts());
+  if (dev) installAccountDebug({ api, accounts, getState: store.get, apiBase: base, sync: engine, lifecycle });
   engine.start();
+  lifecycle.start();
   // the "Garden & sign-in" sheet: its own chunk, grown inside the Garden data sheet (ADR 0412)
   void import('../ui/account-sheet').then((m) =>
     m.attachAccountSheet({
@@ -129,7 +161,7 @@ export function start({ store, clock, dev }: StartDeps): AccountLayer {
       store,
       clock,
       storage,
-      deviceName: deviceLabel(navigator.userAgent),
+      deviceName,
       reload: () => location.reload(),
       copy: async (text) => {
         try {
