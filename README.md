@@ -6,7 +6,7 @@ sessions the garden fills, and wildlife slowly moves in: water striders first, t
 koi, butterflies, birds and, much later, a grey heron.
 
 Everything you see is painted in code at runtime: washes, wet edges, granulation and paper grain.
-There are no image assets. Nothing shouts: no confetti, no streaks, no badges.
+There are no image assets beyond one small card picture of the coast, taken from its own painting. Nothing shouts: no confetti, no streaks, no badges.
 
 **Live:** <https://fanceapa1.github.io/Ssprout/> ·
 **Studio** (every sprite, creature and effect, for art review): <https://fanceapa1.github.io/Ssprout/studio.html>
@@ -46,12 +46,13 @@ There are no image assets. Nothing shouts: no confetti, no streaks, no badges.
   (guessed from the time zone, no permission asked): sunrise, midday, sunset and a moonlit night
   with a lit lantern. Each has its own sky, light, long or short shadows and rim light. Each
   session brings its own weather (sun, soft rain or mist), light motes and wind.
-- **Three gardens.** The Japanese garden, where everyone starts; a rocky waterfall: falls over
-  mossy ledges into a plunge pool, a stream winding down to you; and a Ksar oasis: palm terraces
-  under a mud-brick ksar, a stone basin fed by a seguia. Switch between them in the dock's
+- **Four gardens.** The Japanese garden, where everyone starts; a rocky waterfall: falls over
+  mossy ledges into a plunge pool, a stream winding down to you; a Ksar oasis: palm terraces
+  under a mud-brick ksar, a stone basin fed by a seguia; and the Greek coast: dry-stone terraces
+  under an old olive, stepping down to a turquoise cove. Switch between them in the dock's
   Gardens section. Each keeps its own plants and has its own flora (twelve wild gorge plants at the
-  waterfall), wildlife (a dipper, char, river crabs, a kajika frog, fireflies at night…), light and
-  sound. Your sessions, calendar and history are shared.
+  waterfall), wildlife (a dipper and a kajika frog at the falls; an island cat, goats and dolphins
+  at the coast), light and sound. Your sessions, calendar and history are shared.
 - **Parallel sessions.** Up to three sessions can grow at once, each with its own plant and spot.
   One is active; switching pauses the others, and paused time never counts.
 - **Calendar and planning.** A daily, weekly or monthly view of what you studied, what is growing

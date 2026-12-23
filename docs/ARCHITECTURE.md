@@ -366,7 +366,7 @@ export type SceneryId = (typeof SCENERY_IDS)[number];
 export const DEFAULT_SCENERY: SceneryId = 'japanese-garden';
 export interface Scenery {                    // types.ts
   id: SceneryId; name: string; blurb: string; order: number;
-  available(flags: URLSearchParams): boolean;  // all three registered sceneries: always (S17, O8); a scenery in progress hides behind a dev flag
+  available(flags: URLSearchParams): boolean;  // all four registered sceneries: always; a scenery in progress hides behind a dev flag
   geometry: SceneGeometry;
   art: SceneArt;                              // seed, painting layout (art.scene = geometry), painters
   sky: ScenerySky;                            // layout (SkyLayout, with its sunSide: ADR 0284), rect, shape(below?), painters, waterAlpha? (per phase, ADR 0372)
@@ -863,7 +863,7 @@ session is active, so do not await it with one running.
 
 Sceneries (`src/dev/scenery-debug.ts`, ADR 0243): `scenery()` → `{ viewed, available, fade }`,
 `showScenery(id)` (dispatches `scenery/view`; resolves once the garden is ready, rejects an
-unavailable id). The Japanese garden, the waterfall and the oasis are offered without a flag; the coast only with `?dev&scenery=coast`.
+unavailable id). All four gardens are offered without a flag.
 `visit.enter(state, label?)`, `visit.view(id)`, `visit.leave()` (each resolves once ready) and `visit.current()`:
 someone else's garden in memory (ADR 0418); `state()` stays yours.
 
