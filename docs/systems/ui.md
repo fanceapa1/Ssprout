@@ -74,6 +74,9 @@ session discards its draft, so it cannot rename another session.
 | `herbarium.ts` | Pressed Flowers book: each pressed plant's own sprite, desaturated and laid flat, with dates; one book for every garden, each specimen naming its garden once it holds more than one (ADR 0250) |
 | `garden-data.ts` | export (`study-sprout-garden-YYYY-MM-DD.json`) / import (validated, errors inline, confirm before replacing) |
 | `account-sheet.ts` · `account-sheet-model.ts` · `account-sheet.css` | with accounts on (lazy, in the account chunk): "Garden & sign-in", grown inside the Garden data sheet: status line, name your garden and its key, sign in and recovery, signed-in devices, password and key, sign out, delete, this device only (docs/systems/accounts.md › The sheet, ADR 0412). `garden-data.ts` and `tools.ts` offer themselves to the link only in a build with an API URL |
+| `kit/` | the account UI's shared controls (below, › The account kit); only in the account chunk |
+| `account/shell.ts` · `status.ts` · `room.ts` | with accounts on: the account button at the top right, its menu and sync line, and what friends and visits plug into (docs/research/accounts-ux.md §3, §10); `room.ts` keeps its place before the chunk loads |
+| `friends/index.ts` · `visit/index.ts` | `attachFriends(shell, deps)`, `attachVisit(shell, deps)`: the two features' entries |
 | `hints.ts` | ⓘ list of every tip incl. learned (retired) ones |
 | `tips.ts` | floating hint notes with leader lines, one at a time (ADR 0124), riding with the page (ADR 0181) |
 | `tip-place.ts` | pure note placement: on-screen control, preferred sides, room, leader line (ADR 0181) |
@@ -326,6 +329,24 @@ rings (`:focus-visible`); sheets are `<dialog>` with focus on the heading and fo
 the opener; one polite live region announces start, pause/resume, break/focus changes, milestones
 (30/10/5/1 min left — never every second), completion and cancel. Reduced motion: no breathing,
 no fades.
+
+## The account kit (`src/ui/kit/`, ADR 0425)
+Shared by the account, friends and visit UIs; import from `kit/index.ts` (it brings `kit.css`). The
+signatures are in `docs/research/accounts-ux.md` §10. What they leave to know:
+
+- `createDialog` wraps `createSheet` and registers the element through `AccountHost.addDialog`, which
+  gives it the page lock and the focus return. It focuses the first empty field with a fine pointer,
+  else the title; when the opener is gone, focus goes to the account button. A press that began
+  inside the paper never closes it. `onClose` also runs when another dialog takes its place.
+- `createForm` takes fields and plain nodes in `fields`, in order. Validate in `onSubmit` with
+  `field.setError`: the first wrong field gets the focus when it settles. Typing clears both kinds of
+  error.
+- `createMenu` re-reads `items()` each time it opens and on `render()`; the panel is placed beside its
+  trigger, so it works inside a dialog. `run` is called with the menu closed.
+- `confirmRow` returns the group: put it in the row. It leaves by itself once answered.
+- `createToaster`: one toaster per page, the shell's (`shell.toast`). Toasts wait while a dialog is
+  open; the six seconds are real time, also under `?uitime`.
+- `kit/testing.ts` has `fakeHost()`, an `AccountHost` for unit tests.
 
 ## Tooltips
 Tips come from the core registry (`activeTips(state, ctx)`); the UI only decides placement.

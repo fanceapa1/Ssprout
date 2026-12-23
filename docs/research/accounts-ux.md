@@ -320,7 +320,7 @@ the signatures below, in their own files.
 | **Friends** | `src/ui/friends/**`, `src/account/friends.ts`, `src/account/{api,wire}.ts`, `tests/e2e/accounts-friends*.ts` |
 | **Visit** | `src/ui/visit/**`, `src/ui/plant-card.ts` (guest card), `tests/e2e/accounts-visit*.ts`; adapts the visit engine (U14, U16) to `VisitDriver` |
 
-Each folder has an `index.ts` (attach), a pure `model.ts` (copy and rules, unit-tested) and its CSS;
+Each folder has an entry (`friends/index.ts`, `visit/index.ts`; the account's is `attach.ts`), a pure `model.ts` (copy and rules, unit-tested) and its CSS;
 `src/ui/account/model.ts` is today's `account-sheet-model.ts`, moved with its tests. Each chunk loads only with accounts
 on; the default build must not grow.
 
@@ -329,18 +329,21 @@ on; the default build must not grow.
 createDialog(host, { name, title, width?, dismissOutside?: boolean, onClose?() }): Dialog  // over createSheet; open(opener?), close(), body
 createField({ label, name, type?, autocomplete, hint?, reveal?: boolean }): Field          // el, input, value, setError(text | null)
 createForm({ name, submit, busy, fields, onSubmit(): Promise<void> }): Form                 // el, setError(text | null, action?), foot
-createMenu(trigger, { label, header?: Node, items(): MenuItem[] }): Menu                    // { id, label, badge?, danger?, run(opener) }
+createMenu(trigger, { label, header?: Node, items(): MenuItem[] }): Menu                    // { id, label, badge?, danger?, separated?, run(opener) }
 createTabs({ label, tabs: { id, label, count?, panel }[] }): Tabs                           // el, show(id), setCount(id, n)
-createAvatar({ size?: number }): Avatar                                                     // el, set({ name, seed })
+createAvatar({ size?: number }): Avatar                                                     // el, set({ name, seed }): seed is the person's id
 createBadge(): Badge                                                                        // el, set(n | '!' | null)
 createToaster(host): (t: { text, action?: { label, run }, stay?: boolean }) => void
-confirmRow({ text, yes, no?, danger?, onYes(): Promise<void> | void }): HTMLElement
+confirmRow({ text, yes, no?, danger?, onYes(): Promise<void> | void }): HTMLElement           // put it in the row; leaves once answered
 ```
 Field: a visible box, 48 px high, 1 px `--ui-ink-mute` border on lighter paper, label above, hint then error below.
 Menu: `popover="auto"` where supported, so it opens above dialogs and `Esc` closes only it. Toast: one at a time, bottom
 centre (above the pill on phones), 6 s, held while hovered or focused; `stay` until closed; never while a dialog is
 open. Avatar: initial on one of six palette washes picked by the id; no name: the sprout mark; no pictures (nothing to
 moderate). Dialogs rise in 260 ms, not the planting sheet's 900.
+
+The dependencies passed to the three `attach` calls are `AccountDeps` (`account/shell.ts`); `kit/testing.ts` has a
+`fakeHost()` for unit tests.
 
 **Host seam** (end of `garden-data.ts`, offered by `ui/index.ts` behind the literal `VITE_API_URL` test; replaces
 `offerGardenData`, `offerDataEntry` and `whenHosts`, keeps `offerTipFacts`):
@@ -377,7 +380,7 @@ interface VisitDriver {                                       // what the engine
   gardens(): { sceneryId: string; plants: number }[]; show(sceneryId: string): Promise<void>;
 }
 ```
-`attachAccount(deps)` returns the shell; `src/account/index.ts` then calls `attachFriends(shell, deps)` and
+`attachAccount(deps)` resolves with the shell once the UI has offered its host; `src/account/index.ts` then calls `attachFriends(shell, deps)` and
 `attachVisit(shell, deps)`. Friends shows *Visit* only when `visit.current()` is not null, so it can land first. Log
 out, delete and import call `visit.current()?.leave()` first.
 
