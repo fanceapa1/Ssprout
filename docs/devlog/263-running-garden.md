@@ -52,6 +52,10 @@ What it says, and what it does not:
   garden draws all 60 frames. Every other frame showed on a calm coast (139 of 241 frames drawn). The gain
   from the bitmaps and the sheet is GPU work, seen most with koi: three of them cost 11.6 ms of a synced
   frame before and 0.6 after (one noisy run each).
+- **Without plants** (after only): the resting garden and coast draw 121–123 of 241 frames, at 21–24 % GPU against
+  42–48 with 40 plants. With 15 plants the numbers are those of 40. The first visit to the waterfall, the oasis and
+  the coast without plants was busy (37–65 % of the main thread, up to 3 frames over 33 ms) in its first seconds.
+  Not looked into; the pre-paint of the other gardens (ADR 0339) runs then.
 - **p95 is 18–21 ms.** A blank page measures 17–18.5 here, so 17 cannot be told apart from a full 60 a second.
 - Idle main-thread use is under the 15 % asked for. Memory did not grow over the 3 minutes (at most 5 MB, once).
 - The tab icon's 85–96 ms ticks were seen in one run on a heavily loaded machine.
