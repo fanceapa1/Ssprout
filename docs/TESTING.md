@@ -999,6 +999,7 @@ Legend: unit tests as `folder/file › test`, under `src/` (`.test.ts` omitted).
 | VS1.3 | `readSnapshot` reads back what was written, null for any other shape, and skips unknown gardens, species and spots; `snapshotToState` is a valid garden with plants only, stable ids that differ for different plants, the same month in every time zone | core/visit | — | ✔ |
 | VS1.4 | `GET /v1/friends/:id/garden`: the snapshot and name after each save, nothing else of the document, an unsaved garden is empty, a reported name is null; **one identical `403 resting` for only me, stranger, block either way, removal, waiting request, deleted, oneself, unknown and malformed ids**; the friends list's `garden` counts, null while resting | server/routes/visit | — | ✔ |
 | VS1.5 | Gardens saved earlier: the snapshot is derived once by the first visit or list and stored without touching the revision; an older document is migrated first; an older `v` is derived again; an unreadable document is empty | server/routes/visit | — | ✔ (PGlite only) |
+| VS1.6 | The seed of the app's session stream outside `?dev` comes from `entropySeed()`, not the clock: unsigned 32-bit, fresh each call (the `?dev` choice in `main.ts` has no test) | core/rng | — | ◐ |
 
 ### Accounts client (phase 16, ADRs 0407 to 0409, docs/systems/accounts.md › Client, docs/systems/sync.md › The engine)
 | ID | Behaviour | Unit | E2E | Status |
