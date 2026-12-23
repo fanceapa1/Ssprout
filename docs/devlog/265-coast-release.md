@@ -18,7 +18,9 @@ fourth garden, like the others.
 
 ## Looked at
 The production build without `?dev` at 1470 × 752 and 390 × 844: open the coast from the Gardens
-section, start a session, reload, switch back.
+section, start a session, reload, switch back. No console errors; the page asked for no coast
+chunk before the card was chosen. In headless Chromium with the machine to itself the first switch
+to the coast showed the sea after about 8 s (desktop) and 4 s (phone); a reload after about 2 s.
 
 ## Left open
 - **Phone opening view** (devlog 225, item 6): the upper part is sky, and the village, the olive
@@ -27,5 +29,9 @@ section, start a session, reload, switch back.
   crop at x 250–850, which would lose most planting beds (x 690 and right).
 - The hoopoe and the gecko are in the unlock table but have no modules, so they never come.
 - The service worker precaches every chunk, the coast's included (as it did before).
-- The first switch to the coast paints it then (a few seconds); it is not pre-painted.
+- The first switch to the coast paints it then; it is not pre-painted, and the old garden stays on
+  the stage meanwhile with nothing to say it is coming.
+- Seen on the way, not the coast's: during a session the Gardens cards after a paused pre-paint stay
+  blank (stored ones too), and on a phone the other gardens' painted cards show only the middle
+  strip of their painting.
 - Devlog 225's other open art items still stand, and no one has listened to its sound.
