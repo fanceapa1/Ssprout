@@ -173,7 +173,8 @@ session discards its draft, so it cannot rename another session.
 - The guiding path (ADR 0202): from where the stepping stones leave the painting, across the dock's
   top margin to the lane, down the lane with a stepping stone beside each visible heading. It lays
   out again on dock changes, resizes and content changes. The stone of the section being read is
-  darker. It draws in once on first view, never with reduced motion. On phones the line is straight.
+  darker. It draws in once on first view, never with reduced motion (the layer then has no
+  transitions at all). On phones the line is straight.
 - The pill (ADR 0203): top-left on wide screens, bottom centre on phones and narrow screens; `pill-aside` (fade, inert,
   with the planned slip) while the Study body is on screen. An `IntersectionObserver` keeps it; Begin settles it at
   once for where the page is gliding (the garden), so keyboard focus lands on the pill's Pause even before the
