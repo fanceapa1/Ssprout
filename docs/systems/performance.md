@@ -73,3 +73,27 @@ back (it waits for the frame), compose a picture larger than the canvas it lands
 - Under load Chrome runs several frames' callbacks back to back with old timestamps: read
   `performance.now()`, not the callback's timestamp (devlog 239). Note the 1-minute load with each set
   and alternate before and after builds in one session.
+
+## The page around the garden (`scripts/perf/ui.ts`)
+
+```sh
+npx vite build --sourcemap
+npx vite preview --host 127.0.0.1 --port 4414 --strictPort &
+npx tsx scripts/perf/ui.ts --dist dist --profiles <scratch dir>            # the numbers
+npx tsx scripts/perf/ui.ts --dist dist --profiles <scratch dir> --trace    # who forces layout, the GPU
+```
+
+Drives the page with real mouse, wheel, touch and keyboard input at 1470 × 752 (`desktop`) and at
+390 × 844 with a 4× slower CPU (`phone`): scrolling, hover, every sheet, the calendar, a plant's card, a
+session from the sheet to its tick, resizing. The garden has 15 plants, 35 days of history and two
+schedules. Per interaction: the slowest input event to its next paint (Event Timing, 16 ms at least,
+in steps of 8), the worst and p95 frame, long tasks, and the layouts, style passes, script and task
+time of the page's main thread (garden included). The `idle` and `session tick` steps freeze the
+garden, so what they show is the page's own.
+
+- Every interaction is tried once and the browser restarted before measuring. The first time Chrome
+  draws a filter, a mask or a blend it had not drawn before, its GPU process compiles a shader: a frame
+  of 200 to 770 ms with no long task (`CrGpuMain … AddRecording` in the trace). `--cold` keeps that in.
+- `mouse.wheel` arrives as a notched wheel, so these steps measure the eased scroll. A trackpad scrolls
+  natively (ADR 0428) and is not measured here.
+- `--trace` slows everything a little: take numbers without it.

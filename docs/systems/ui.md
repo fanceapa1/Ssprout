@@ -44,6 +44,7 @@ session discards its draft, so it cannot rename another session.
 | `stage.ts` | the garden stage: `.stage-ui` overlay, the edge mask, the zoom-gesture hook (ADR 0130, 0132) |
 | `stage-edge.ts` | pure alpha mask for the dissolving edge (`stageEdgeAlpha`, `fadeHeight`, `featherWidth`) |
 | `page-paper.ts` | the page's paper tile from `paperTexture` (same washi as the garden, ADR 0132), set as `--page-paper` with a short `blob:` URL: a 551 KB data URL was re-parsed on every restyle of an element using it (devlog 99) |
+| `blob-url.ts` | `blobUrl(data, type)`: a short URL for an image CSS shares through a custom property (ADR 0428) |
 | `dock.ts` | the dock section registry (`createDock`, `orderSections`; contract in ARCHITECTURE › Dock) |
 | `backdrop.ts` · `backdrop-sheet.ts` | the sheet behind each dock section (ADR 0208): `createBackdrop(host, { seed, strength })` lays `div.backdrop` (wash + leaf) and draws its SVG mask and wash for the section's size, again only when it changes; pure geometry `createTear`, `sheetOutline`, `sheetFibres`, `shadowLayers`, `sheetMaskSvg`, `sheetShadowSvg`, `SHEET` (`leaf`, `firm`) |
 | `backdrop.studio.ts` | studio section `ui-backdrop`: a leaf, the calendar's firm sheet, the edge ×4, one seed at two heights |
@@ -52,7 +53,7 @@ session discards its draft, so it cannot rename another session.
 | `wayfinding.ts` · `wayfinding-path.ts` | the guiding path from where the scenery's path leaves the painting (`pathOut()`, default the Japanese garden's stepping stones) down the dock's lane, a stone beside each visible heading (ADR 0202); pure geometry `layoutPath`, `brushOutline`, `stonePath` |
 | `wayfinding.studio.ts` | studio section `ui-wayfinding`: the wide lane, the phone gutter, the stops, the draw-in |
 | `hover.css` | the one hover language (ADR 0204): ink words, lifting slips, opening sprouts; focus and press; colour only with reduced motion |
-| `smooth-scroll.ts` · `scroll-math.ts` | custom smooth scrolling (wheel/keys/jumps, native adoption, reduced motion) and its pure maths (ADR 0131); a focused inner scroller keeps its scrolling keys (`keyDirection`, ADR 0190) |
+| `smooth-scroll.ts` · `scroll-math.ts` | custom smooth scrolling (notched wheel/keys/jumps, native adoption, reduced motion) and its pure maths (ADR 0131); trackpads scroll natively (`smoothWheel`, ADR 0428); a focused inner scroller keeps its scrolling keys (`keyDirection`, ADR 0190) |
 | `scrollbar.ts` · `brush-path.ts` | the brush-stroke scrollbar; seeded vertical brush strokes |
 | `timer-panel.ts` | session controls in the dock's "Study" section: idle "Start studying"; studying: task, block label, block + total remaining, plan line with progress, Pause/End, break Water/Skip, cancel confirm, long-pause prompt; `resting` drives the root's `is-resting` |
 | `pill.ts` | the timer pill on the garden: idle "Start studying"; block time, Pause/Resume, "Session controls" (glide down + focus) (ADR 0133); "+N" when other sessions are in progress (ADR 0156) |
@@ -299,6 +300,9 @@ bloom / End ──▶ nothing active: rows offer Resume (the one left last as a 
   under reduced motion). A card drawn at once is `painted`. Cards on screen are hurried first (an
   `IntersectionObserver` → `previews.whenReady`, the `drawPlantView` pending path), and the rest
   follow once those have landed.
+- **One card per species, kept** (ADR 0428): the first prewarm builds the cards, the click shows them,
+  and a refill (the time slider) edits what differs: locked, full, order. Another garden or pixel
+  density builds them anew. Cards below the fold are skipped (`content-visibility: auto`).
 - **Prewarm**: `planting.prewarm()` queues every selectable preview at idle priority in card order.
   `createUI` calls it on the first idle callback after `deps.whenGardenReady()` (main:
   `renderer.whenReady()`), and on `pointerover`/`focusin` of a Start control
