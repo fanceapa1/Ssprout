@@ -9,7 +9,7 @@
  * idle, zoom in, pan, zoom out, creatures arriving, a session's plant growing, a day phase blend, a
  * scenery switch, and memory after 3 simulated minutes. Prints one line per scenario.
  * Options: --only idle,zoom,... · --at HH:MM · --profile (top functions of the main thread) ·
- * --memory (the 3-minute growth) · --json <file> · --profiles <dir> · --headed · --query <extra>.
+ * --memory (the 3-minute growth, at the last plant count) · --json <file> · --profiles <dir> · --headed · --query <extra>.
  */
 import { createServer } from 'node:http';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -69,11 +69,13 @@ function inject(hhmm: string): void {
   } as DateConstructor;
 
   type Sized = { width: number; height: number };
-  const refs: WeakRef<Sized>[] = [];
+  const refs: { ref: WeakRef<Sized>; at: string }[] = [];
+  /** where a canvas was made: the first few frames of the app's own code */
+  const maker = () => (new Error().stack ?? '').split('\n').slice(3, 7).map((l) => /([\w.-]+\.js):(\d+):(\d+)/.exec(l)?.slice(1).join(':') ?? '').filter(Boolean).join(' ');
   const make = document.createElement.bind(document);
   document.createElement = ((tag: string, o?: ElementCreationOptions) => {
     const el = make(tag, o);
-    if (tag.toLowerCase() === 'canvas') refs.push(new WeakRef(el as unknown as Sized));
+    if (tag.toLowerCase() === 'canvas') refs.push({ ref: new WeakRef(el as unknown as Sized), at: maker() });
     return el;
   }) as typeof document.createElement;
   const Off = globalThis.OffscreenCanvas;
@@ -81,7 +83,7 @@ function inject(hhmm: string): void {
     globalThis.OffscreenCanvas = class extends Off {
       constructor(w: number, hh: number) {
         super(w, hh);
-        refs.push(new WeakRef(this as Sized));
+        refs.push({ ref: new WeakRef(this as Sized), at: maker() });
       }
     };
 
@@ -101,11 +103,13 @@ function inject(hhmm: string): void {
   } catch {
     /* no long animation frames here */
   }
-  const tick = () => {
+  let take = 0;
+  const tick = (mine: number) => {
+    if (!on || mine !== take) return;
     const t = performance.now();
     frames.push(t - prev);
     prev = t;
-    if (on) requestAnimationFrame(tick);
+    requestAnimationFrame(() => tick(mine));
   };
   (globalThis as unknown as { __perf: unknown }).__perf = {
     start() {
@@ -114,21 +118,25 @@ function inject(hhmm: string): void {
       loafs = [];
       on = true;
       prev = performance.now();
-      requestAnimationFrame(tick);
+      const mine = ++take;
+      requestAnimationFrame(() => tick(mine));
     },
     stop() {
       on = false;
       return { frames, tasks, loafs };
     },
     canvases() {
-      const live = refs.map((r) => r.deref()).filter((c): c is Sized => !!c && c.width * c.height > 0);
-      const px = live.reduce((n, c) => n + c.width * c.height, 0);
-      const top = live.map((c) => `${c.width}x${c.height}`).reduce<Record<string, number>>((o, k) => ((o[k] = (o[k] ?? 0) + 1), o), {});
-      const big = Object.entries(top).sort((a, b) => size(b) - size(a)).slice(0, 12).map(([k, n]) => `${k}*${n}`);
-      function size([k, n]: [string, number]) {
-        const [w, hh] = k.split('x').map(Number);
-        return w! * hh! * n;
+      const live = refs.map((r) => ({ c: r.ref.deref()!, at: r.at })).filter((r) => r.c && r.c.width * r.c.height > 0);
+      const px = live.reduce((n, r) => n + r.c.width * r.c.height, 0);
+      const by = new Map<string, { n: number; px: number; size: string; at: string }>();
+      for (const { c, at } of live) {
+        const k = `${c.width}x${c.height} ${at}`;
+        const e = by.get(k) ?? { n: 0, px: 0, size: `${c.width}x${c.height}`, at };
+        e.n++;
+        e.px += c.width * c.height;
+        by.set(k, e);
       }
+      const big = [...by.values()].sort((a, b) => b.px - a.px).slice(0, 12);
       return { count: live.length, mb: Math.round((px * 4) / 1e5) / 10, big };
     },
   };
@@ -136,7 +144,7 @@ function inject(hhmm: string): void {
 
 interface Script { invoker: string; fn: string; url: string; pos: number; ms: number }
 interface Recorded { frames: number[]; tasks: number[]; loafs: Array<{ ms: number; scripts: Script[] }> }
-interface Perf { start(): void; stop(): Recorded; canvases(): { count: number; mb: number; big: string[] } }
+interface Perf { start(): void; stop(): Recorded; canvases(): { count: number; mb: number; big: Array<{ n: number; px: number; size: string; at: string }> } }
 declare const __perf: Perf;
 
 const maps = new Map<string, { c: SourceMapConsumer; lines: number[] } | null>();
@@ -189,7 +197,7 @@ async function main(): Promise<void> {
     };
 
     const open = async (scenery: string) => {
-      await page.goto(`${base}?dev&scenery=${scenery}${opt.query}`);
+      await page.goto(`${base}?dev&scenery=coast${opt.query}`);
       await page.waitForFunction(() => window.sprout !== undefined, undefined, { timeout: 60_000 });
       await page.evaluate(async (id) => {
         const s = window.sprout!;
@@ -215,14 +223,17 @@ async function main(): Promise<void> {
       }
       const before = await metrics(cdp);
       const cpu0 = await cpuOf();
-      await page.evaluate(() => __perf.start());
+      await page.evaluate(() => {
+        window.sprout!.resetFrameStats();
+        __perf.start();
+      });
       await act(page);
       const gpu: number[] = [];
       for (const end = Date.now() + ms; Date.now() < end; ) {
         await page.waitForTimeout(Math.min(500, Math.max(1, end - Date.now())));
         gpu.push(await gpuBusy());
       }
-      const rec = await page.evaluate(() => __perf.stop());
+      const { rec, drawn } = await page.evaluate(() => ({ rec: __perf.stop(), drawn: window.sprout!.frameStats().frames }));
       const cpu1 = await cpuOf();
       const after = await metrics(cdp);
       const wall = after.Timestamp! - before.Timestamp!;
@@ -234,7 +245,7 @@ async function main(): Promise<void> {
         slow.push({ ms: l.ms, by });
       }
       const row = {
-        ...tags, name, load, frames: f.length,
+        ...tags, name, load, frames: f.length, drawn,
         p50: r1(pct(f, 0.5)), p95: r1(pct(f, 0.95)), worst: r1(Math.max(...f)),
         over20: f.filter((x) => x > 20).length, over33: f.filter((x) => x > 33.4).length,
         busy: r1(((after.TaskDuration! - before.TaskDuration!) / wall) * 100),
@@ -319,7 +330,7 @@ async function main(): Promise<void> {
           await page.evaluate(() => window.sprout!.setSpeed(1));
           await quiet(500);
         }
-        if (opt.memory) {
+        if (opt.memory && plants === counts[counts.length - 1]) {
           const mem = async () => {
             for (let i = 0; i < 3; i++) await cdp.send('HeapProfiler.collectGarbage');
             const m = await metrics(cdp);
@@ -342,7 +353,15 @@ async function main(): Promise<void> {
           }
           const at3 = await mem();
           rows.push({ ...tags, name: 'memory', at0, at3 });
-          console.log(`scenery=${scenery} plants=${plants} name=memory canvases ${at0.count} → ${at3.count}, ${at0.mb} → ${at3.mb} MB, heap ${at0.heapMb} → ${at3.heapMb} MB\n    ${at3.big.join(' ')}`);
+          console.log(`scenery=${scenery} plants=${plants} name=memory canvases ${at0.count} → ${at3.count}, ${at0.mb} → ${at3.mb} MB, heap ${at0.heapMb} → ${at3.heapMb} MB`);
+          for (const c of at3.big) {
+            const at = [];
+            for (const f of c.at.split(' ')) {
+              const [file, line, col] = f.split(':');
+              at.push(await where(file!, Number(line) - 1, Number(col) - 1));
+            }
+            console.log(`    ${r1((c.px * 4) / 1e6)} MB ${c.size} x${c.n} ${at.join(' < ')}`);
+          }
         }
         const other = list.find((s) => s !== scenery)!;
         await scenario('switch', tags, 2500, (p) => p.evaluate((id) => window.sprout!.showScenery(id as never), other));
