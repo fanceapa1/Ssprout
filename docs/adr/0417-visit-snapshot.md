@@ -28,7 +28,9 @@ so a field added to the garden later stays private until somebody adds it here.
 ### Plant seeds no longer come from the clock
 Friends get the seed, so that a plant looks the same to them. Seeds came from a stream started with the
 time the page was opened, and the generator can be run backwards: a script recovered that time to the
-millisecond from one seed. `main.ts` now starts the stream from `crypto.getRandomValues`.
+millisecond from one seed. `main.ts` now starts the stream from `entropySeed()` (`core/rng.ts`, the one
+place randomness comes from; it reads `crypto.getRandomValues`). Under `?dev` it keeps the clock, as
+before, so a pinned time or `sprout.seed(n)` reproduces a garden.
 - **Plants grown before this change keep their old seeds**, so for them a determined friend can still work
   out when the page was opened. Changing those seeds would repaint them. The owner decides before
   visits are released: keep the look, or give old plants another seed in the snapshot only.

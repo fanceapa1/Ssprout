@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createRng, hashString, toSeed } from './rng';
+import { createRng, entropySeed, hashString, toSeed } from './rng';
 
 const draws = (seed: number | string, n = 20) => {
   const r = createRng(seed);
@@ -95,6 +95,14 @@ describe('createRng', () => {
     expect([f1.next(), f1.next()]).toEqual([f2.next(), f2.next()]);
     expect(p1.fork('petals').next()).not.toBe(p1.fork('leaves').next());
     expect(p1.fork('petals').next()).not.toBe(createRng(100).next());
+  });
+});
+
+describe('entropySeed', () => {
+  it('gives a fresh unsigned 32-bit integer each time, not one from the clock', () => {
+    const seeds = Array.from({ length: 8 }, entropySeed);
+    for (const s of seeds) expect(s >>> 0).toBe(s);
+    expect(new Set(seeds).size).toBeGreaterThan(6);
   });
 });
 

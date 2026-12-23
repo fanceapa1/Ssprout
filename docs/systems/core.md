@@ -29,7 +29,7 @@ schedules, stats and settings are shared by every garden.
 | `persistence.ts` | localStorage load/save, migrations, validation, export/import |
 | `controller.ts` | `createSessionController` — **the API the UI and widget use** |
 | `clock.ts` | `Clock`, `realClock`, `createSpeedClock` (`SpeedClock`, ADR 0035), `createManualClock` |
-| `rng.ts` | `Rng`, `createRng(seed)`, `hashString`, `toSeed` |
+| `rng.ts` | `Rng`, `createRng(seed)`, `hashString`, `toSeed`, `entropySeed` |
 | `events.ts` | `EventMap`, `EVENT_NAMES`, `createEventBus` |
 | `testing.ts` | test fixtures: `MIN`, `T0`, `plan(shape)`, `makeSession`, `makePlant`, `makePressed` |
 | `fixtures/garden-v1-*.json`, `garden-v2-parallel.json`, `garden-v3-sound.json` | real v1 documents (a running session with plants, a paused session), a v2 one (active and waiting sessions, log, a schedule) and a v3 one (the same with sound mixes and announced wildlife) for the migration tests |
@@ -261,7 +261,7 @@ const controller = createSessionController({
   speciesIn: flora.of,       // sceneryId => SpeciesDef[]: the garden's flora (ADR 0250; default: every species)
   slots: slots.of,           // sceneryId => Slot[], for placementOptions() (a plain list: the default scenery's)
   ticker,                    // optional; default setInterval(1 s); the widget may supply a Worker ticker
-  seed,                      // optional; default clock.now(); the app passes a random one (ADR 0417)
+  seed,                      // optional; default clock.now(); the app passes entropySeed() outside ?dev (ADR 0417)
 });
 ```
 | Method | Returns | Emits |

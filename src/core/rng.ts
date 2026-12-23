@@ -26,6 +26,9 @@ export interface Rng {
   fork(label: string): Rng;
 }
 
+/** A seed nobody can work out, for a stream whose draws others see (ADR 0417). */
+export const entropySeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0]!;
+
 /** 32-bit string hash (FNV-1a followed by a murmur3 finaliser for good avalanche). */
 export function hashString(s: string): number {
   let h = 0x811c9dc5;

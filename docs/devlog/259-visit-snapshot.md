@@ -14,7 +14,7 @@ Everything a visit needs below the UI (plan §3.4, §4.2, §4.3; ADR 0417).
 ## Found on the way
 Plant seeds gave away when the page was opened: the controller's random stream started from the clock,
 and one seed is enough to run it backwards. A script found the exact millisecond. `src/main.ts` (two
-lines) now starts the stream from `crypto.getRandomValues`.
+lines) now starts the stream from `entropySeed()` (`core/rng.ts`); `?dev` keeps the clock.
 
 ## Tests
 `src/core/visit.test.ts` (the allow-list over 300 random gardens with a secret in every other field),

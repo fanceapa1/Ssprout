@@ -7,6 +7,7 @@ import { createSpeedClock, realClock, type Clock } from './core/clock';
 import { createSessionController } from './core/controller';
 import { createScheduler } from './core/schedule-controller';
 import { createEventBus } from './core/events';
+import { entropySeed } from './core/rng';
 import { createSaver, loadState, type StorageLike } from './core/persistence';
 import { slotLookup, type SceneryId } from './core/sceneries';
 import { createReducer, createStore, inProgressSessions, type GardenState } from './core/state';
@@ -111,8 +112,8 @@ async function boot(): Promise<void> {
   const paintersShown = loadPainters(shown(loaded.state));
   store.subscribe((next) => void loadPainters(shown(next)));
   const bus = createEventBus();
-  // not the clock: friends see plant seeds, and a clock-seeded stream gives its start time away (ADR 0417)
-  const seed = crypto.getRandomValues(new Uint32Array(1))[0]!;
+  // friends see plant seeds, and a clock seed gives the opening time away; ?dev keeps the clock (ADR 0417)
+  const seed = dev ? undefined : entropySeed();
   const controller = createSessionController({ store, clock, bus, species, speciesIn: flora.of, slots: slots.of, seed });
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
