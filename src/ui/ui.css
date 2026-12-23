@@ -857,6 +857,13 @@ dialog :focus-visible {
 .way-stop.is-here .way-stone {
   fill: var(--way-stone-here);
 }
+/* the 1 ms reduced-motion duration would make every relayout a transition */
+@media (prefers-reduced-motion: reduce) {
+  .wayfinding,
+  .wayfinding * {
+    transition: none;
+  }
+}
 /* the first view: the brush draws the line down from the garden, the stones settle in turn */
 .wayfinding.is-drawing .way-reveal {
   animation: way-draw 2600ms var(--ui-breath) both;
