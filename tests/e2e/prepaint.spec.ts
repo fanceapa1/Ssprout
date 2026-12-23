@@ -54,7 +54,8 @@ test.describe('gardens · pre-painting the gardens not on view (ADR 0339)', () =
       const found: string[] = [];
       for (const u of new Set(urls.filter((x) => x.endsWith('.js')))) {
         const map = await page.request.get(`${u}.map`);
-        if (map.ok()) found.push(...((await map.json()) as { sources: string[] }).sources.filter((s) => /scenery\/coast\/(paint-|painters|sky|light|motion|rock-kit)|sets\/creatures-coast/.test(s)));
+        // a worker chunk has no map: the preview server answers with the page
+        if (map.ok() && !map.headers()['content-type']?.includes('html')) found.push(...((await map.json()) as { sources: string[] }).sources.filter((s) => /scenery\/coast\/(paint-|painters|sky|light|motion|rock-kit)|sets\/creatures-coast/.test(s)));
       }
       return found;
     };
