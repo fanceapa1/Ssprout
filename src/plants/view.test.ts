@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { partCrop, visiblePart } from './draw';
 import { FakeCanvas, installFakeOffscreenCanvas } from './test-canvas';
 import { GROWTH_STEPS, growthZoom, MAX_GROWTH_ZOOM, plantLayout, quantiseGrowth, renderPlantView, SEED_BED_END, SEED_BED_START, seedBedAlpha, setPlantViewSpecies } from './view';
 import type { SpeciesDef } from './types';
@@ -62,6 +63,36 @@ describe('plant view', () => {
     const c = target();
     renderPlantView(asCanvas(c), { speciesId: 'placeholder-sprout', seed: 2, growth: 0.5, watering: null, wilt: 0.5 });
     expect(c.ctx.count('clip')).toBeGreaterThan(1); // bend slices
+  });
+
+  it('composes only the part that can show, and a wilting plant once (ADR 0427)', () => {
+    const made: FakeCanvas[] = [];
+    const Fake = globalThis.OffscreenCanvas;
+    globalThis.OffscreenCanvas = class extends (Fake as unknown as typeof FakeCanvas) {
+      constructor(w: number, h: number) {
+        super(w, h);
+        made.push(this);
+      }
+    } as unknown as typeof OffscreenCanvas;
+    try {
+      const view = { speciesId: 'placeholder-sprout', seed: 5, growth: 0.51, watering: null, framing: 'growth' as const };
+      for (const wilt of [0.2, 0.3, 0.4]) renderPlantView(asCanvas(target()), { ...view, wilt });
+      const twins = made.filter((c) => c.ctx.count('putImageData') > 0);
+      expect(twins.length).toBeLessThanOrEqual(1);
+    } finally {
+      globalThis.OffscreenCanvas = Fake;
+    }
+  });
+
+  it('finds the part of an enlarged picture that can show', () => {
+    // a seedling at the foot of a picture 8 times the view: a corner of it is painted
+    const part = visiblePart(4000, 3000, { left: 0.45, top: 0.9, right: 0.55, bottom: 0.94 }, { x: 0.5, y: 0.92 }, { x: 1500, y: 2400, w: 1000, h: 800 });
+    expect(part).toEqual({ x: 1748, y: 2683, w: 504, h: 154, of: { w: 4000, h: 3000 } });
+    // it is laid back where it was cut from
+    expect(partCrop({ x: 10, y: 20, w: 2000, h: 1500 }, part)).toEqual({ src: { x: 0, y: 0, w: 504, h: 154 }, dst: { x: 884, y: 1361.5, w: 252, h: 77 } });
+    // a grown plant is cut to the view
+    const cut = visiblePart(400, 300, { left: 0, top: 0, right: 1, bottom: 1 }, { x: 0.5, y: 0.9 }, { x: -50, y: 100, w: 300, h: 100 });
+    expect(cut).toMatchObject({ x: 0, y: 100, w: 250, h: 100 });
   });
 
   it('resolves extra species (dev fixtures) through setPlantViewSpecies', () => {

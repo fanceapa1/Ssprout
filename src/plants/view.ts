@@ -1,6 +1,6 @@
 import { createRng } from '../core/rng';
 import { createPainter, makeCanvas, mix, PIGMENTS } from '../paint';
-import { crossFade, drawPlant, morphBetween, scratch } from './draw';
+import { crossFade, drawPlant, morphBetween, partCrop, scratch, visiblePart, type PicturePart, type Scratch } from './draw';
 import { getSpecies } from './registry';
 import { createSpriteCache, PRIORITY, stagePair, type Sprite, type SpriteCache, type SpriteCacheOptions, type SpriteCacheStats, type SpriteSpec } from './sprites';
 import type { SpeciesDef } from './types';
@@ -318,6 +318,37 @@ async function landed(cache: SpriteCache, specs: SpriteSpec[], priority: number)
   return ok.every(Boolean);
 }
 
+/** How far past the view a picture is still composed, in view heights: a wilting plant droops and sinks into it. */
+const REACH = 0.6;
+
+/** The painted part of a growth step's sprites together, as fractions of the box. */
+function inkOf(...sprites: (Sprite | undefined)[]): { left: number; top: number; right: number; bottom: number } {
+  const out = { left: 1, top: 1, right: 0, bottom: 0 };
+  for (const s of sprites) {
+    if (!s) continue;
+    const { w, h } = s.spec;
+    const ink = s.bounds?.ink ?? { x: 0, y: 0, w, h };
+    out.left = Math.min(out.left, ink.x / w);
+    out.top = Math.min(out.top, ink.y / h);
+    out.right = Math.max(out.right, (ink.x + ink.w) / w);
+    out.bottom = Math.max(out.bottom, (ink.y + ink.h) / h);
+  }
+  return out;
+}
+
+/** the wilting plant's picture: it does not change while it wilts, so its dried twin is made once */
+let wilting: { key: readonly unknown[]; canvas: AnyCanvas } | null = null;
+
+function wiltingPicture(key: readonly unknown[], part: PicturePart, compose: (buf: Scratch) => void): AnyCanvas | null {
+  if (wilting && wilting.key.every((v, i) => v === key[i])) return wilting.canvas;
+  const canvas = makeCanvas(part.w, part.h);
+  const ctx = canvas.getContext('2d') as Ctx2D | null;
+  if (!ctx) return null;
+  compose({ canvas, ctx });
+  wilting = { key, canvas };
+  return canvas;
+}
+
 function paintView(canvas: AnyCanvas, opts: PlantViewOptions, defer: boolean): PlantViewDraw {
   const def = resolve(opts.speciesId);
   const ctx = canvas.getContext('2d') as Ctx2D | null;
@@ -387,17 +418,21 @@ function paintView(canvas: AnyCanvas, opts: PlantViewOptions, defer: boolean): P
     drawWetSoil(ctx, rig, ph.wet * 0.6);
   }
 
+  if (wilt <= 0) wilting = null;
   if (shown) {
-    let image: CanvasImageSource = shown.image;
-    if (imgs.a && imgs.b && imgs.weight > 0) {
-      const buf = scratch('plant-view', L.w, L.h);
-      if (buf) {
-        crossFade(buf, imgs.a.image, imgs.b.image, imgs.weight, morphBetween(imgs.a.bounds, imgs.b.bounds, def.anchor));
-        image = buf.canvas;
-      }
+    const fading = imgs.a && imgs.b && imgs.weight > 0;
+    // a framed seedling's picture is up to 8× the view: only the part that can show is composed
+    const part = fading || wilt > 0 ? visiblePart(L.w, L.h, inkOf(imgs.a, imgs.b), def.anchor, { x: -L.x - REACH * H, y: -L.y - REACH * H, w: W + 2 * REACH * H, h: H * (1 + 2 * REACH) }) : null;
+    const compose = (buf: Scratch) =>
+      crossFade(buf, imgs.a?.image ?? shown.image, fading ? imgs.b!.image : null, imgs.weight, morphBetween(imgs.a?.bounds, imgs.b?.bounds, def.anchor), part);
+    if (wilt > 0 && part) {
+      const picture = wiltingPicture([imgs.a?.image, imgs.b?.image, imgs.weight, part.x, part.y, part.w, part.h, L.w, L.h], part, compose);
+      if (picture) drawWithering(ctx, picture, part.w, part.h, box, L.baseX, L.baseY, wilt, seed % 2 === 0 ? 1 : -1, true, part);
+    } else {
+      const buf = part && scratch('plant-view', part.w, part.h);
+      if (buf) compose(buf);
+      drawPlant(ctx, buf ? buf.canvas : shown.image, box, L.baseX, L.baseY, { lean: 0, bend: 1, scaleY: 1 + LIFT_SCALE * lift, alpha: 1 }, buf && part && partCrop(box, part));
     }
-    if (wilt > 0) drawWithering(ctx, image, L.w, L.h, box, L.baseX, L.baseY, wilt, seed % 2 === 0 ? 1 : -1, image === shown.image);
-    else drawPlant(ctx, image, box, L.baseX, L.baseY, { lean: 0, bend: 1, scaleY: 1 + LIFT_SCALE * lift, alpha: 1 });
   }
 
   if (rig && water !== null) drawWateringFront(ctx, rig, water, seed, { w: W, h: H });
