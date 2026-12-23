@@ -1,5 +1,6 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { planSegments, planSummary, xAtMinutes } from './plan-line';
+import { createPlanLineSvg, planSegments, planSummary, renderPlanLine, xAtMinutes } from './plan-line';
 
 const F = (minutes: number) => ({ kind: 'focus' as const, minutes });
 const B = (minutes: number) => ({ kind: 'break' as const, minutes });
@@ -32,5 +33,22 @@ describe('plan line geometry', () => {
     expect(planSummary([F(50)])).toBe('50 min, unbroken');
     expect(planSummary([F(25), B(5), F(25), B(5), F(25)])).toBe('3 × 25 min · 5-min breaks');
     expect(planSummary([F(65), B(20), F(65)])).toBe('65 · break 20 · 65');
+  });
+});
+
+describe('renderPlanLine', () => {
+  it('a tick moves the ink and keeps the strokes; a new block or a drink draws them again (ADR 0428)', () => {
+    const svg = createPlanLineSvg();
+    const blocks = [{ kind: 'focus' as const, minutes: 25 }, { kind: 'break' as const, minutes: 5 }, { kind: 'focus' as const, minutes: 25 }];
+    renderPlanLine(svg, blocks, 300, { elapsedMinutes: 5, current: 0, watered: [] });
+    const first = svg.querySelector('.plan-focus')!;
+    const ink = () => Number(svg.querySelector('.plan-clip-rect')!.getAttribute('width'));
+    const before = ink();
+    renderPlanLine(svg, blocks, 300, { elapsedMinutes: 10, current: 0, watered: [] });
+    expect(ink()).toBeGreaterThan(before);
+    expect(svg.querySelector('.plan-focus')).toBe(first);
+    renderPlanLine(svg, blocks, 300, { elapsedMinutes: 26, current: 1, watered: [1] });
+    expect(svg.querySelector('.plan-focus')).not.toBe(first);
+    expect(svg.querySelectorAll('.plan-drop.is-watered')).toHaveLength(1);
   });
 });

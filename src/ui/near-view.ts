@@ -48,6 +48,8 @@ interface Pending {
 
 /** Near: within one window height above or below it. */
 export const NEAR_MARGIN = '100% 0px';
+/** Near tasks past this wait for the next frame (at least one runs in each). */
+const FRAME_BUDGET_MS = 6;
 
 export function createNearView(opts: NearViewOptions): NearView {
   const tasks = new Map<Element, Pending>();
@@ -100,7 +102,13 @@ export function createNearView(opts: NearViewOptions): NearView {
     const go = () => {
       frame = null;
       if (!open) return;
-      for (const el of [...tasks.keys()]) if (isNear(el)) run(el);
+      const start = performance.now();
+      for (const el of [...tasks.keys()]) {
+        if (!isNear(el)) continue;
+        // one frame does not carry the whole dock (a session begins: the path, a sheet, the plant)
+        if (performance.now() - start > FRAME_BUDGET_MS) return scheduleFrame();
+        run(el);
+      }
     };
     frame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(go) : (setTimeout(go, 16) as unknown as number);
   }

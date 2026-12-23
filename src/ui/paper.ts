@@ -1,5 +1,7 @@
 import { createRng, type Rng } from '../core/rng';
+import { blobUrl } from './blob-url';
 import { brushStrokePath } from './brush-path';
+import { paperUrl } from './page-paper';
 
 /**
  * Washi slips: seeded, slightly deckled paper shapes rendered as SVG background images (ADR 0052).
@@ -102,6 +104,12 @@ export function slipSvg(seed: number | string, style: SlipStyle): string {
 
 export const svgUrl = (svg: string): string => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 
+/** The same as a short `blob:` URL, for a property many elements share (ADR 0428). */
+const sharedUrl = (svg: string): string => {
+  const url = blobUrl(svg);
+  return url ? `url("${url}")` : svgUrl(svg);
+};
+
 /** Paper-fibre grain tile (PNG data URL) drawn with seeded noise; null without a canvas. */
 export function grainDataUrl(seed: number | string, size = 160): string | null {
   if (typeof document === 'undefined') return null;
@@ -179,23 +187,23 @@ export function installPaper(doc: Document = document): void {
   if (doc.getElementById('ui-paper')) return;
   const vars: string[] = [];
   for (let i = 0; i < 4; i++) {
-    vars.push(`--slip-${i}: ${svgUrl(slipSvg(`slip-${i}`, { fill: PAPER, fillOpacity: 0.86, stroke: INK, strokeOpacity: 0.32 }))};`);
+    vars.push(`--slip-${i}: ${sharedUrl(slipSvg(`slip-${i}`, { fill: PAPER, fillOpacity: 0.86, stroke: INK, strokeOpacity: 0.32 }))};`);
   }
   for (let i = 0; i < 2; i++) {
-    vars.push(`--slip-dense-${i}: ${svgUrl(slipSvg(`dense-${i}`, { fill: PAPER, fillOpacity: 0.96, stroke: INK, strokeOpacity: 0.3 }))};`);
+    vars.push(`--slip-dense-${i}: ${sharedUrl(slipSvg(`dense-${i}`, { fill: PAPER, fillOpacity: 0.96, stroke: INK, strokeOpacity: 0.3 }))};`);
     // the same torn edge alone, drawn over a sheet's content (a sticky footer must not hide it)
-    vars.push(`--slip-dense-edge-${i}: ${svgUrl(slipSvg(`dense-${i}`, { fill: 'none', fillOpacity: 0, stroke: INK, strokeOpacity: 0.3 }))};`);
-    vars.push(`--seal-${i}: ${svgUrl(slipSvg(`seal-${i}`, { fill: VERMILION, fillOpacity: 0.97, stroke: '#7d2d1d', strokeOpacity: 0.45, broken: false }))};`);
+    vars.push(`--slip-dense-edge-${i}: ${sharedUrl(slipSvg(`dense-${i}`, { fill: 'none', fillOpacity: 0, stroke: INK, strokeOpacity: 0.3 }))};`);
+    vars.push(`--seal-${i}: ${sharedUrl(slipSvg(`seal-${i}`, { fill: VERMILION, fillOpacity: 0.97, stroke: '#7d2d1d', strokeOpacity: 0.45, broken: false }))};`);
   }
   // the paper chips under the corner icons: dense enough to carry ink over any part of the painting
   for (let i = 0; i < 3; i++) {
-    vars.push(`--slip-chip-${i}: ${svgUrl(chipSvg(`chip-${i}`, { fill: PAPER, fillOpacity: 0.94, stroke: INK, strokeOpacity: 0.26 }))};`);
+    vars.push(`--slip-chip-${i}: ${sharedUrl(chipSvg(`chip-${i}`, { fill: PAPER, fillOpacity: 0.94, stroke: INK, strokeOpacity: 0.26 }))};`);
   }
-  vars.push(`--slip-faint: ${svgUrl(slipSvg('faint', { fill: PAPER, fillOpacity: 0.9, stroke: INK, strokeOpacity: 0.2 }))};`);
-  vars.push(`--brush-rule: ${svgUrl(brushRuleSvg('rule'))};`);
-  vars.push(`--brush-mark: ${svgUrl(brushMarkSvg('mark'))};`);
+  vars.push(`--slip-faint: ${sharedUrl(slipSvg('faint', { fill: PAPER, fillOpacity: 0.9, stroke: INK, strokeOpacity: 0.2 }))};`);
+  vars.push(`--brush-rule: ${sharedUrl(brushRuleSvg('rule'))};`);
+  vars.push(`--brush-mark: ${sharedUrl(brushMarkSvg('mark'))};`);
   const grain = grainDataUrl('washi');
-  vars.push(`--grain: ${grain ? `url("${grain}")` : 'none'};`);
+  vars.push(`--grain: ${grain ? `url("${paperUrl(grain)}")` : 'none'};`);
   const style = doc.createElement('style');
   style.id = 'ui-paper';
   style.textContent = `:root{${vars.join('')}}`;

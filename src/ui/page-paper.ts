@@ -1,4 +1,5 @@
 import { paperTexture } from '../paint/paper';
+import { blobUrl } from './blob-url';
 
 /**
  * The page's paper (ADR 0132): the same washi as the garden's `paper` layer — `paperTexture`
@@ -18,11 +19,11 @@ let installed = false;
  */
 export function paperUrl(dataUrl: string): string {
   const comma = dataUrl.indexOf(',');
-  if (typeof Blob !== 'function' || typeof URL.createObjectURL !== 'function' || comma < 0) return dataUrl;
+  if (comma < 0) return dataUrl;
   const bin = atob(dataUrl.slice(comma + 1));
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
+  return blobUrl(bytes, 'image/png') ?? dataUrl;
 }
 
 /** Generate the tile and set `--page-paper` on :root. Runs once; harmless without a canvas. */

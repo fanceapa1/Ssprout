@@ -270,13 +270,15 @@ export function createCalendar(ctx: UIContext, deps: CalendarDeps): Calendar {
 
   /** Roughly how big things are on screen (for washes painted near their size). */
   let metrics = { colPx: 900, hourPx: 56 };
+  let drawnWidth = 0;
   function measure(days: number): void {
     const cs = typeof getComputedStyle === 'function' ? getComputedStyle(el) : null;
     const px = (name: string, fallback: number) => {
       const v = parseFloat(cs?.getPropertyValue(name) ?? '');
       return Number.isFinite(v) && v > 0 ? v : fallback;
     };
-    const width = el.clientWidth || 960;
+    drawnWidth = el.clientWidth;
+    const width = drawnWidth || 960;
     const rail = px('--cal-rail', 58);
     metrics = { colPx: Math.max(30, (width - rail) / days - 6), hourPx: px('--cal-hour', 56) };
   }
@@ -528,8 +530,13 @@ export function createCalendar(ctx: UIContext, deps: CalendarDeps): Calendar {
   }
 
   // ── render ─────────────────────────────────────────────────────────────────────────────
+  /** what the last drawing was made from: another change of the garden's state leaves it alone (ADR 0428) */
+  let drawnFrom: readonly unknown[] = [];
   function render(): void {
     const now = clock.now();
+    const from = store.get();
+    const inputs = [from.log, from.session, from.waiting, from.schedules, view, anchor, Math.floor(now / MIN)];
+    if ((view === 'month' || openedFor !== '') && inputs.every((x, i) => x === drawnFrom[i])) return;
     // following today past midnight: turn to the new day, still following
     let rolled = false;
     if (follow && view === 'day' && dayKey(anchor) !== dayKey(now) && dayKey(anchor) < dayKey(now)) {
@@ -537,7 +544,7 @@ export function createCalendar(ctx: UIContext, deps: CalendarDeps): Calendar {
       openedFor = '';
       rolled = true;
     }
-    const state = store.get();
+    const state = from;
     const range = viewRange(view, anchor, weekStartsOn);
     const occurrences = scheduler.occurrences(range);
     const items = calendarItems(state, occurrences, range, now);
@@ -596,6 +603,7 @@ export function createCalendar(ctx: UIContext, deps: CalendarDeps): Calendar {
 
     if (focused) body.querySelector<HTMLElement>(focused)?.focus({ preventScroll: true });
 
+    drawnFrom = [from.log, from.session, from.waiting, from.schedules, view, anchor, Math.floor(now / MIN)];
     current = {
       view,
       date: dayKey(anchor),
@@ -624,6 +632,22 @@ export function createCalendar(ctx: UIContext, deps: CalendarDeps): Calendar {
     if (el.isConnected) render();
   }, 15_000);
 
+  // the washes are painted near their size: another width paints them again, once it has settled
+  let widthTimer: ReturnType<typeof setTimeout> | null = null;
+  const ro =
+    typeof ResizeObserver === 'undefined'
+      ? null
+      : new ResizeObserver(() => {
+          if (widthTimer !== null) clearTimeout(widthTimer);
+          widthTimer = setTimeout(() => {
+            const width = el.clientWidth;
+            if (width === 0 || width === drawnWidth) return;
+            drawnFrom = [];
+            render();
+          }, 150);
+        });
+  ro?.observe(el);
+
   render();
   return {
     el,
@@ -633,6 +657,8 @@ export function createCalendar(ctx: UIContext, deps: CalendarDeps): Calendar {
     state: () => ({ ...current, follow }),
     dispose() {
       clearInterval(timer);
+      ro?.disconnect();
+      if (widthTimer !== null) clearTimeout(widthTimer);
       stopGlide();
     },
   };

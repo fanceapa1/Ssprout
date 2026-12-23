@@ -206,13 +206,18 @@ export function createTips(
     return t;
   }
 
-  /** A note's size for this tip in this host (its live note when shown, else the measuring one). */
+  /** measured sizes by host and tip: a scroll reads them without touching the page (ADR 0428) */
+  let sizes = new WeakMap<Host, Map<string, { w: number; h: number }>>();
+  /** A note's size for this tip in this host, measured once for its words and the window's width. */
   function sizeOf(id: TipId, host: Host): { w: number; h: number } {
-    const live = shown.get(id);
-    if (live && live.host === host) {
-      setText(live.copy, copyOf(id));
-      return { w: live.note.offsetWidth, h: live.note.offsetHeight };
-    }
+    let known = sizes.get(host);
+    if (!known) sizes.set(host, (known = new Map()));
+    const key = `${window.innerWidth}|${copyOf(id)}`;
+    const size = known.get(key) ?? measureNote(id, host);
+    if (size.w > 0) known.set(key, size);
+    return size;
+  }
+  function measureNote(id: TipId, host: Host): { w: number; h: number } {
     // measured in place for a moment (never left in the page, where it would count as a note); the
     // × is absolutely placed in the note's own padding, so the words alone give the size
     setText(host.measure.firstElementChild!, copyOf(id));
@@ -369,7 +374,10 @@ export function createTips(
   window.addEventListener('resize', schedule);
   // the page or a sheet scrolled: decide again which notes are on screen (they move with the page)
   document.addEventListener('scroll', schedule, { capture: true, passive: true });
-  void document.fonts?.ready.then(schedule);
+  void document.fonts?.ready.then(() => {
+    sizes = new WeakMap(); // other letters, other sizes
+    schedule();
+  });
 
   return {
     el: main.el,

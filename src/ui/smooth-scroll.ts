@@ -4,14 +4,16 @@ import {
   glideAt,
   glideDuration,
   keyScroll,
+  smoothWheel,
   wheelPixels,
 } from './scroll-math';
 
 /**
  * The page's own smooth scrolling (ADR 0131). The document scrolls natively underneath; this only
  * decides *how* wheel, keyboard and in-page jumps move it:
- * - wheel (anywhere on the page, the garden canvas included) and arrow keys: an eased approach to
+ * - a notched wheel (anywhere on the page, the garden canvas included) and arrow keys: an eased approach to
  *   a target that each further input pushes on;
+ * - trackpads (`smoothWheel`): untouched, the browser scrolls them off the main thread (ADR 0428);
  * - PgUp/PgDn/Space/Home/End and `scrollTo`/`scrollToElement` (in-page jumps, the timer pill):
  *   a timed glide that breathes in and out;
  * - touch: untouched (native momentum); scrollbar drags and any other native scroll (find in page,
@@ -59,6 +61,8 @@ export interface SmoothScrollDeps {
 const EDITABLE = 'input, textarea, select, [contenteditable=""], [contenteditable="true"]';
 /** Controls that use the arrow keys themselves. */
 const ARROW_OWNERS = '[role="radio"], [role="radiogroup"], [role="slider"], [role="tab"], [role="tablist"], [role="listbox"], [role="option"], [role="menu"], [role="menuitem"], [role="spinbutton"], [role="combobox"], [role="grid"], [role="tree"]';
+/** Wheel events closer than this belong to one trackpad swipe (ms). */
+const SWIPE_GAP_MS = 120;
 /** Space activates these instead of scrolling. */
 const ACTIVATES = 'button, a[href], summary, label, [role="button"], [role="link"], [role="checkbox"], [role="switch"], [tabindex]:not([tabindex="-1"])';
 
@@ -99,9 +103,16 @@ export function createSmoothScroll(deps: SmoothScrollDeps = {}): SmoothScroll {
 
   const el = () => doc.scrollingElement ?? doc.documentElement;
   const maxScroll = () => Math.max(0, el().scrollHeight - win.innerHeight);
+  /** `maxScroll` while the page moves: measured again only once the page's size has changed (ADR 0428) */
+  let known: number | null = null;
+  const forgetRoom = () => (known = null);
+  const pageSize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(forgetRoom);
+  pageSize?.observe(doc.body);
+  const room = () => (pageSize ? (known ??= maxScroll()) : maxScroll());
   const state = (): ScrollState => ({ y: win.scrollY, max: maxScroll(), target: mode === 'idle' ? win.scrollY : target, animating: mode !== 'idle', smooth });
-  const emit = () => {
-    const s = state();
+  /** tell the scrollbar where the page is, from what is known: nothing is measured */
+  const emit = (y = pos) => {
+    const s: ScrollState = { y, max: room(), target: mode === 'idle' ? y : target, animating: mode !== 'idle', smooth };
     for (const fn of [...listeners]) fn(s);
   };
 
@@ -125,7 +136,7 @@ export function createSmoothScroll(deps: SmoothScrollDeps = {}): SmoothScroll {
     raf = null;
     const dt = lastTs === null ? 16 : Math.min(64, ts - lastTs);
     lastTs = ts;
-    const max = maxScroll();
+    const max = room();
     target = clampScroll(target, max);
     let next: number;
     if (mode === 'glide') {
@@ -140,6 +151,7 @@ export function createSmoothScroll(deps: SmoothScrollDeps = {}): SmoothScroll {
       emit();
       return;
     }
+    emit(); // after the scroll: writing the scrollbar first would cost a style pass inside it
     raf = win.requestAnimationFrame(frame);
   };
 
@@ -196,11 +208,19 @@ export function createSmoothScroll(deps: SmoothScrollDeps = {}): SmoothScroll {
     return false;
   }
 
+  /** the last wheel event left to the browser: a trackpad's swipe stays native to its end */
+  let nativeAt = -Infinity;
+
   const onWheel = (e: WheelEvent) => {
     if (e.defaultPrevented || e.ctrlKey || e.metaKey) return; // zoom gestures are not page scrolling
+    if (smoothWheel(e as WheelEvent & { wheelDeltaY?: number }) || (e.deltaMode === 0 && e.timeStamp - nativeAt < SWIPE_GAP_MS)) {
+      nativeAt = e.timeStamp;
+      if (mode !== 'idle') settle();
+      return;
+    }
     if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; // sideways: native
     if (modalOpen() || innerScroller(e.target, e.deltaY)) return;
-    const max = maxScroll();
+    const max = room();
     if (max <= 0) return;
     const dy = wheelPixels(e, win.innerHeight);
     if (dy === 0) return;
@@ -243,10 +263,13 @@ export function createSmoothScroll(deps: SmoothScrollDeps = {}): SmoothScroll {
   /** Any scroll we did not make (scrollbar drag, focus, find in page, touch) is adopted. */
   const onScroll = () => {
     const y = win.scrollY;
+    // our own step coming back: its frame has told the scrollbar already
+    if (mode !== 'idle' && Math.abs(y - lastApplied) <= 2) return;
     if (Math.abs(y - lastApplied) > 2) {
       if (mode !== 'idle') settle();
-      pos = target = lastApplied = y;
+      target = lastApplied = y;
     }
+    pos = y;
     emit();
   };
 
@@ -260,6 +283,7 @@ export function createSmoothScroll(deps: SmoothScrollDeps = {}): SmoothScroll {
     return go(top, 'glide', opts.instant);
   }
 
+  win.addEventListener('resize', forgetRoom);
   win.addEventListener('wheel', onWheel, { passive: false });
   win.addEventListener('keydown', onKey);
   win.addEventListener('scroll', onScroll, { passive: true });
@@ -280,6 +304,8 @@ export function createSmoothScroll(deps: SmoothScrollDeps = {}): SmoothScroll {
     dispose() {
       settle();
       listeners.clear();
+      pageSize?.disconnect();
+      win.removeEventListener('resize', forgetRoom);
       win.removeEventListener('wheel', onWheel);
       win.removeEventListener('keydown', onKey);
       win.removeEventListener('scroll', onScroll);

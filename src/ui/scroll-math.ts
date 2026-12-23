@@ -65,6 +65,17 @@ export function wheelPixels(e: { deltaY: number; deltaMode: number }, pageHeight
   return d;
 }
 
+/**
+ * A trackpad (or a Magic Mouse) already scrolls smoothly, with its own momentum (ADR 0428). Apple
+ * trackpads report three wheel units a pixel; elsewhere a mouse wheel turns in whole notches of 120.
+ */
+export function smoothWheel(e: { deltaY: number; deltaMode: number; wheelDeltaY?: number }): boolean {
+  if (e.deltaMode !== 0 || !e.wheelDeltaY || !e.deltaY) return false;
+  const units = Math.abs(e.wheelDeltaY / e.deltaY);
+  if (Math.abs(units - 3) < 0.05) return true;
+  return Math.abs(units - 1.2) < 0.05 && e.wheelDeltaY % 120 !== 0;
+}
+
 export type ScrollKeyKind = 'step' | 'page' | 'edge';
 
 /**

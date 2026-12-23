@@ -224,10 +224,12 @@ test.describe('section backdrops · desktop', () => {
       expect(inside(s.head, s.sheet, 10)).toBe(true);
       expect(inside(s.body, s.sheet, 10)).toBe(true);
       for (const c of s.controls) expect(inside(c, s.sheet, 2), `${s.id}: ${c.what}`).toBe(true);
-      expect(s.mask).toContain('data:image/svg+xml');
+      expect(s.mask).toContain('blob:');
     }
     // seeded per section: five different torn edges
-    expect(new Set(list.map((s) => s.mask)).size).toBe(5);
+    const edges = await page.evaluate((urls) => Promise.all(urls.map(async (u) => (await fetch(u.slice(5, -2))).text())), list.map((s) => s.mask));
+    for (const e of edges) expect(e).toContain('<svg');
+    expect(new Set(edges).size).toBe(5);
     // the waiting card lies on the Study sheet
     expect(list[0]!.controls.some((c) => c.what.startsWith('li.due-card'))).toBe(true);
   });

@@ -64,3 +64,23 @@ describe('smooth scroll keys', () => {
     expect(window.scrollTo).toHaveBeenCalled();
   });
 });
+
+describe('smooth scroll wheel', () => {
+  it('eases a notched wheel and leaves a trackpad swipe to the browser, to its last event', () => {
+    Object.defineProperty(document.documentElement, 'scrollHeight', { value: 3000, configurable: true });
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    const s = createSmoothScroll({ reducedMotion: true });
+    const wheel = (deltaY: number, wheelDeltaY: number, at: number) => {
+      const e = new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true });
+      Object.defineProperties(e, { wheelDeltaY: { value: wheelDeltaY }, timeStamp: { value: at } });
+      document.body.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    expect(wheel(100, -120, 0)).toBe(true);
+    expect(wheel(8, -24, 1000)).toBe(false);
+    expect(wheel(1, -1, 1016)).toBe(false); // a rounded tail of the same swipe
+    expect(wheel(100, -120, 2000)).toBe(true);
+    s.dispose();
+    vi.restoreAllMocks();
+  });
+});

@@ -190,7 +190,7 @@ export function createSessionList(ctx: UIContext, actions: SessionListActions): 
     el.dataset.state = anyActive ? 'active' : 'waiting';
     setText(title, anyActive ? 'Growing now' : 'Waiting for you');
     show(another, anyActive);
-    note.textContent = LIMIT_NOTE(st.maxSessions);
+    setText(note, LIMIT_NOTE(st.maxSessions));
     show(note, limit && !st.canStart);
 
     const seen = new Set<string>();
@@ -216,7 +216,8 @@ export function createSessionList(ctx: UIContext, actions: SessionListActions): 
       setText(r.meta, `${formatTimer(x.timeline.totalRemainingMs)} left${state}`);
       show(r.now, x.active && x.running);
       show(r.button, action !== null);
-      r.button.className = `session-switch ${suggested ? 'seal' : 'quiet'}`;
+      const look = `session-switch ${suggested ? 'seal' : 'quiet'}`;
+      if (r.button.className !== look) r.button.className = look;
       if (suggested) r.button.dataset.primary = 'true';
       else delete r.button.dataset.primary;
       if (action === 'switch') r.button.dataset.anchor = 'switch';

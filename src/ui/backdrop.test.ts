@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createBackdrop } from './backdrop';
 import { createDock } from './dock';
 
@@ -34,6 +34,42 @@ describe('backdrop', () => {
     expect(b.el.dataset.size).toBe('800x560');
     b.dispose();
     expect(host.querySelector('.backdrop')).toBeNull();
+  });
+
+  it('with blob URLs, the last drawing stays until the next one has loaded, and is then let go (ADR 0428)', async () => {
+    let n = 0;
+    const revoked: string[] = [];
+    vi.stubGlobal('URL', Object.assign(class extends URL {}, { createObjectURL: () => `blob:${++n}`, revokeObjectURL: (u: string) => revoked.push(u) }));
+    const loads: Array<() => void> = [];
+    vi.stubGlobal('Image', class {
+      onload = () => {};
+      url = '';
+      get src() { return this.url; }
+      set src(url: string) { this.url = url; loads.push(() => this.onload()); }
+      decode() {}
+    });
+    const host = document.createElement('section');
+    const b = createBackdrop(host, { seed: 'session' });
+    const mask = () => b.el.style.getPropertyValue('--sheet-mask');
+    const load = async () => {
+      for (const done of loads.splice(0)) done();
+      await b.settled();
+    };
+    sized(host, 800, 420);
+    b.layout();
+    expect(b.el.dataset.paints).toBeUndefined();
+    await load();
+    expect([mask(), b.el.dataset.size]).toEqual(['url("blob:1")', '800x420']);
+    sized(host, 800, 500);
+    b.layout();
+    sized(host, 800, 560);
+    b.layout();
+    expect(mask()).toBe('url("blob:1")');
+    await load();
+    expect([mask(), b.el.dataset.size]).toEqual(['url("blob:5")', '800x560']);
+    expect(revoked).toEqual(['blob:3', 'blob:4', 'blob:1', 'blob:2']);
+    b.dispose();
+    vi.unstubAllGlobals();
   });
 
   it('seeds the paper offset and the lift by strength', () => {

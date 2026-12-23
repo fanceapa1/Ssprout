@@ -612,6 +612,7 @@ export function createUI(deps: UIDeps): UI {
       // what the drawing moved (sizes, observers) reports within a frame: draw that too
       await new Promise<void>((r) => requestAnimationFrame(() => r()));
       near.flush();
+      await Promise.all(dock.sections().map((s) => dock.get(s.id)?.backdrop?.settled()));
       await plantView.settle();
     },
     setTimeScale(scale) {

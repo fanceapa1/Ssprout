@@ -144,6 +144,30 @@ describe('planting sheet previews', () => {
     expect(states(sheet.el)).toMatchObject({ violet: 'landed', clover: 'landed', iris: 'pending' });
   });
 
+  it('a change of time keeps every card and its painting, and changes only what differs (ADR 0428)', async () => {
+    const { cache } = spyPreviews(new Set(SPECIES.map((x) => x.species.id)));
+    let minutes = 25;
+    const at = (m: number) => SPECIES.map((x) => ({ ...x, locked: x.species.id === 'peony' && m < 90, earned: x.species.id === 'peony' ? m >= 90 : true }));
+    const offered = { get species() { return at(minutes); } };
+    const sheet = makeSheet(cache, offered);
+    sheet.prewarm(); // the cards are built ahead of the click
+    const cards = [...sheet.el.querySelectorAll('.plant-card')];
+    expect(cards).toHaveLength(SPECIES.length);
+    sheet.open();
+    expect(cache.paintReady).toHaveBeenCalledTimes(SPECIES.length);
+    const peony = sheet.el.querySelector<HTMLElement>('[data-species-id="peony"]')!;
+    expect([peony.dataset.locked, peony.getAttribute('aria-disabled'), peony.querySelector('.plant-desc')!.textContent]).toEqual(['true', 'true', 'Needs 10 min+']);
+    peony.click();
+    expect(peony.getAttribute('aria-pressed')).toBe('false');
+    minutes = 90;
+    sheet.refill();
+    expect([...sheet.el.querySelectorAll('.plant-card')].every((c) => cards.includes(c))).toBe(true);
+    expect(cache.paintReady).toHaveBeenCalledTimes(SPECIES.length);
+    expect([peony.dataset.locked, peony.getAttribute('aria-disabled'), peony.querySelector('.plant-desc')!.textContent]).toEqual(['false', null, 'peony line']);
+    peony.click();
+    expect(peony.getAttribute('aria-pressed')).toBe('true');
+  });
+
   it('prewarm paints every selectable preview ahead, in card order', () => {
     const { cache } = spyPreviews();
     const sheet = makeSheet(cache);

@@ -61,6 +61,8 @@ export function planSummary(blocks: readonly PlanBlockLike[]): string {
 
 const NS = 'http://www.w3.org/2000/svg';
 let clipCounter = 0;
+/** what each svg shows, but for how far the ink has come */
+const drawnLook = new WeakMap<SVGSVGElement, string>();
 
 function wobblePath(x0: number, x1: number, y: number, seed: number): string {
   const mid = (x0 + x1) / 2;
@@ -84,12 +86,21 @@ export interface PlanLineState {
 export function renderPlanLine(svg: SVGSVGElement, blocks: readonly PlanBlockLike[], width = 300, state: PlanLineState = {}): void {
   const H = 14;
   const y = 7;
+  const segs = planSegments(blocks, width);
+  const elapsedX = state.elapsedMinutes === undefined ? null : xAtMinutes(segs, state.elapsedMinutes);
+  // a tick only moves the ink's edge: the strokes are drawn again when the plan's look changes
+  const look = JSON.stringify([width, blocks.map((b) => [b.kind, b.minutes]), elapsedX === null, state.current, state.watered]);
+  if (drawnLook.get(svg) === look) {
+    const rect = svg.querySelector('.plan-clip-rect');
+    const w = elapsedX?.toFixed(1) ?? null;
+    if (rect && w !== null && rect.getAttribute('width') !== w) rect.setAttribute('width', w);
+    return;
+  }
+  drawnLook.set(svg, look);
   svg.setAttribute('viewBox', `0 0 ${width} ${H}`);
   svg.setAttribute('preserveAspectRatio', 'none');
   svg.classList.add('plan-line');
   while (svg.firstChild) svg.removeChild(svg.firstChild);
-  const segs = planSegments(blocks, width);
-  const elapsedX = state.elapsedMinutes === undefined ? null : xAtMinutes(segs, state.elapsedMinutes);
   const clipId = `plan-clip-${++clipCounter}`;
   if (elapsedX !== null) {
     const defs = document.createElementNS(NS, 'defs');
