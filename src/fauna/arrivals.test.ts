@@ -97,6 +97,24 @@ describe('fauna arrivals', () => {
     system.dispose!();
   });
 
+  it('keeps no painted fish of a garden it has left (devlog 261)', () => {
+    const noon = 12 * 3600_000;
+    const store = createStore({ ...createDefaultState(0), plants: plants(6) }, reducer);
+    const system = createFaunaSystem({ species: () => flower, seed: 3 });
+    const scenery = { id: 'japanese-garden', fauna: { unlocks: JAPANESE_FAUNA } } as unknown as Scenery;
+    const fish = (visit: number) => {
+      system.init!({ viewport: createViewport(1600, 1000), store, bus: createEventBus(), visit, clock: { now: () => noon }, scene: gardenScene, scenery, reducedMotion: false } as unknown as SystemContext);
+      system.update!({ t: 0, dt: 0.1, now: noon });
+      const { art } = system.sim!.world;
+      for (const c of system.sim!.creatures) if (c.kind === 'koi') art.get(`koi:${(c as unknown as { seed: number }).seed}:x`, () => ({}));
+      return art.size;
+    };
+    const first = fish(0);
+    expect(first).toBeGreaterThan(0);
+    for (let visit = 1; visit <= 6; visit++) expect(fish(visit)).toBe(first);
+    system.dispose!();
+  });
+
   it('announces a creature per garden: a dragonfly seen in the garden is still new at the waterfall, once', () => {
     const noon = 12 * 3600_000;
     const waterfallPlants = waterfallScene.slots

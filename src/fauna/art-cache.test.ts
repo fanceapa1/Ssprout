@@ -57,6 +57,21 @@ describe('fauna art cache across resolutions (ADR 0188)', () => {
   });
 });
 
+describe('dropping parts (devlog 261)', () => {
+  it('lets go of the matching parts at every resolution, painted or queued, and of nothing else', () => {
+    const art = new ArtCache();
+    art.setRes(2);
+    for (const k of ['koi:1', 'koi:2', 'frog']) art.get(k, () => ({ k }));
+    art.setRes(4);
+    for (const k of ['koi:1', 'frog']) art.get(k, () => ({ k }));
+    expect([art.size, art.pending]).toEqual([3, 2]);
+    art.drop(/^koi:/);
+    expect([art.size, art.pending]).toEqual([1, 1]);
+    art.paintPending(1000);
+    expect([art.has('koi:1'), art.has('frog')]).toEqual([false, true]);
+  });
+});
+
 describe('a part made in pieces (GO5, ADR 0391)', () => {
   /** a set of three sprites, one per piece; `log` records what was painted */
   const log: string[] = [];
