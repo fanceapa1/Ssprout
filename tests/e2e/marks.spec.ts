@@ -68,7 +68,7 @@ test.describe('marks, not dots', () => {
     const sheet = page.locator('dialog[data-dialog="schedule"]');
     await expect(sheet).toBeVisible();
     const chosen = sheet.locator('.sched-chip[aria-checked="true"]').first();
-    expect(await chosen.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('svg');
+    expect(await chosen.evaluate(async (el) => (await fetch(getComputedStyle(el).backgroundImage.slice(5, -2))).text())).toContain('<svg');
     expect(await roundRedDots(page)).toEqual([]);
   });
 });
