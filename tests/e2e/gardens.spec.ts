@@ -118,6 +118,22 @@ test.describe('gardens · choosing the garden on view (ADR 0244)', () => {
     await expect(away).toBeHidden();
   });
 
+  test('phone: a plant whose coast spots are all outside the crop still shows one, and can be planted', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openUi(page);
+    await card(page, 'coast').click();
+    await ready(page);
+    await page.locator('.panel').getByRole('button', { name: 'Start studying' }).click();
+    const sheet = page.locator('dialog[data-dialog="planting"]');
+    await sheet.locator('.plant-card[data-species-id="sea-daffodil"]').click();
+    await sheet.getByRole('button', { name: 'Choose a spot' }).click();
+    await page.evaluate(() => window.sprout!.camera.settle());
+    await page.locator('button.marker[data-slot-id]:not([hidden])').first().click();
+    await page.locator('.placement-bar').getByRole('button', { name: 'Begin' }).click();
+    await expect(page.locator('.panel')).toHaveAttribute('data-view', 'focus');
+    expect(await page.evaluate(() => window.sprout!.state().session?.sceneryId)).toBe('coast');
+  });
+
   test('keyboard operable: Tab to a card, Enter chooses it', async ({ page }) => {
     await openUi(page);
     await card(page, 'japanese-garden').focus();

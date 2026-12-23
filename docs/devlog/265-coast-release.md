@@ -8,6 +8,9 @@ fourth garden, like the others.
 - The card's picture is shipped (`coast/thumb.webp`, its own midday overview) and the coast is not
   pre-painted (ADR 0399): a visitor who never opens it paints nothing and the page requests none
   of its painters, motion or creatures.
+- On a phone five coast plants (Aleppo pine, tree spurge, oleander, Posidonia, sea daffodil) had
+  every spot outside the crop, so none could be planted. Placement now glides to the nearest spot
+  when the overview shows none (`ui/stage-camera.ts`).
 - "Growing on the Greek coast" and "on the Greek coast" (pill, herbarium), not "in the".
 - Name, blurb, the 21 species with Greek or Latin names and notes, the sound mix and the four day
   phases were already complete. There are no unlock rules for gardens.

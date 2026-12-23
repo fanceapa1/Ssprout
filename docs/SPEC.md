@@ -474,7 +474,8 @@ The garden can be looked at closely, like leaning into a painting.
 - **Focus on the plant being grown.** When a session starts, the view glides to its seedling,
   framed a little off-centre with garden around it; switching to another session glides to that
   one. Choosing a spot (placement) glides back to the whole garden, and placement works at any
-  zoom. Completing or cancelling leaves the view where it is. Nothing else zooms on its own: once
+  zoom. Where a phone's view of the whole garden holds none of the plant's spots, it moves to the
+  nearest one. Completing or cancelling leaves the view where it is. Nothing else zooms on its own: once
   the gardener zooms out, the view stays out until the next start or switch.
 - **Close views stay a painting.** Once the view rests, the painting, the sky (moon, stars, sun)
   and the light (shadows, crown lights) are painted again for that view, and the plants in view

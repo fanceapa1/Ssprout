@@ -1,5 +1,5 @@
 import { inProgressSessions } from '../core/state';
-import type { CameraReason } from '../render/camera';
+import { FULL_REACH_ZOOM, type CameraReason } from '../render/camera';
 import type { Pt } from '../render/viewport';
 import { plantWorldBounds } from '../plants/bounds';
 import type { UIContext } from './context';
@@ -360,6 +360,18 @@ export function createStageCamera(ctx: UIContext, deps: StageCameraDeps): StageC
     window.addEventListener('pointerdown', onDocDown, true);
   }
 
+  /** A phone's overview may crop every spot away (the coast's scrub): go to the nearest one. */
+  function showSpot(spots: PlacementHighlight['slots']): void {
+    const base = camera.base();
+    const seen = spots.some((s) => {
+      const p = base.worldToScreen(s);
+      return p.x >= 8 && p.y >= 8 && p.x <= base.cssW - 8 && p.y <= base.cssH - 8;
+    });
+    const mid = base.visible.x + base.visible.w / 2;
+    const near = [...spots].sort((a, b) => Math.abs(a.x - mid) - Math.abs(b.x - mid))[0];
+    if (!seen && near) camera.glideTo({ zoom: FULL_REACH_ZOOM, x: near.x, y: near.y }, { reason: 'placement' });
+  }
+
   // ── following the sessions ─────────────────────────────────────────────────────────────────
   offs.push(ctx.deps.bus.on('session:start', ({ session }) => focusSession(session.id, 'session')));
   offs.push(ctx.deps.bus.on('session:switch', ({ to }) => focusSession(to, 'switch')));
@@ -372,6 +384,7 @@ export function createStageCamera(ctx: UIContext, deps: StageCameraDeps): StageC
       if (placing) {
         card.close({ restoreFocus: false });
         camera.overview({ reason: 'placement' });
+        showSpot(hl.slots);
       }
     }),
   );
