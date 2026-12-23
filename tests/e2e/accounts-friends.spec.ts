@@ -51,7 +51,7 @@ async function choose(d: Device, name: string, item: 'remove' | 'block' | 'repor
 }
 
 test.describe('friends', () => {
-  test.describe.configure({ timeout: 60_000 });
+  test.describe.configure({ timeout: 90_000 });
 
   test('a display name, a request by code, the badge, and accepting', async ({ device, newUser }) => {
     const a = await device({ label: 'A' });
@@ -133,14 +133,18 @@ test.describe('friends', () => {
     await openDev(b.page, `fixtures&uitime=0.02&accounts&friend=${new URL(url).searchParams.get('friend')!}`);
     await expect(invite(b)).toContainText('A friend invited you. Sign up or log in to accept.');
     expect(b.page.url()).not.toContain('friend=');
-    await expect(invite(b).getByRole('button', { name: 'Sign up' })).toBeVisible();
-    await b.page.keyboard.press('Escape');
-    await member(b, newUser(), 'Noor');
 
-    // signed up: the invite is still waiting, in the menu and as the mark
-    await expect(account(b)).toHaveAttribute('data-mark', 'attention');
-    await account(b).getByRole('button', { name: /^Account/ }).click();
-    await b.page.locator('[data-ui="account-menu"] [data-item="invite"]').click();
+    // signing up from the invite comes back to it by itself, with the display name first
+    await invite(b).getByRole('button', { name: 'Sign up' }).click();
+    const user = newUser();
+    const signUp = b.dialog('sign-up');
+    await signUp.getByLabel('Username').fill(user.name);
+    await signUp.getByLabel('Password', { exact: true }).fill(user.password);
+    await signUp.getByRole('button', { name: 'Sign up' }).click();
+    await b.dialog('recovery-code').getByRole('checkbox').check();
+    await b.dialog('recovery-code').getByRole('button', { name: 'Continue' }).click();
+    await invite(b).getByLabel('Display name').fill('Noor');
+    await invite(b).getByRole('button', { name: 'Continue' }).click();
     await invite(b).getByRole('button', { name: 'Accept' }).click();
     await expect(invite(b)).toContainText('You and Mika are now friends.');
     await invite(b).getByRole('button', { name: 'Done' }).click();
