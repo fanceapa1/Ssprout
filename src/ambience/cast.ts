@@ -98,8 +98,11 @@ export interface CastLight {
   lookup(state: DaylightState): void;
   /** whether a phase's plate is still being looked up */
   looking(phase: DayPhase): boolean;
-  /** one part of painting a phase's plate: the wash field first, then the plate (ADR 0337) */
-  paintPart(phase: DayPhase): void;
+  /**
+   * one part of painting a phase's plate: the wash field first, then the plate (ADR 0337). While
+   * the painters are on their way it resolves to whether they landed.
+   */
+  paintPart(phase: DayPhase): void | Promise<boolean>;
   /** bumps whenever the composite or the detail composite is repainted (caches of them key off it) */
   version(): number;
   /**
@@ -609,7 +612,7 @@ export function createCastLight(scene: SceneGeometry, art: LightArt, seed = 'cas
     paintPart(p) {
       if (plates.has(p)) return;
       if (!washed) field();
-      else if (!ready()) void fetchPainters();
+      else if (!ready()) return fetchPainters().then(ready);
       else plate(p);
     },
     setDetail(visible, pixelScale) {

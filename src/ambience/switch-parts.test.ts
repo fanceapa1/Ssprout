@@ -7,7 +7,7 @@ import { gardenScene } from '../scene/geometry';
  * groups the old engine had built, one per idle callback. A fake light stands in for the plates.
  */
 
-const light = vi.hoisted(() => ({ have: new Set<string>(), looking: true, parts: [] as string[], field: false }));
+const light = vi.hoisted(() => ({ have: new Set<string>(), looking: true, parts: [] as string[], field: false, painterless: false }));
 vi.mock('./cast', () => ({
   createCastLight: () => ({
     update: () => true,
@@ -23,6 +23,7 @@ vi.mock('./cast', () => ({
     lookup: () => {},
     looking: (p: string) => light.looking && !light.have.has(p),
     paintPart: (p: string) => {
+      if (light.painterless) return Promise.resolve(false);
       light.parts.push(light.field ? `plate:${p}` : 'field');
       if (light.field) light.have.add(p);
       light.field = true;
@@ -62,6 +63,7 @@ beforeEach(() => {
   light.looking = true;
   light.parts.length = 0;
   light.field = false;
+  light.painterless = false;
   idle.length = 0;
 });
 
@@ -89,6 +91,16 @@ describe('prepare: the light of a switched garden, in parts (ADR 0337)', () => {
     expect(light.parts).toEqual(['field']);
     await step();
     expect(light.parts).toEqual(['field', 'plate:night']);
+    await done;
+    expect(idle).toEqual([]);
+  });
+
+  it('gives up on a plate whose painters will not load, instead of asking for ever (ADR 0429)', async () => {
+    light.painterless = true;
+    light.looking = false;
+    const e = createAmbience({ scene: gardenScene, seed: 'parts' });
+    const done = e.prepare(night);
+    await step();
     await done;
     expect(idle).toEqual([]);
   });
