@@ -67,8 +67,9 @@ const thisBuild = (): string => {
  * Reload once when Vite reports a lazy chunk that failed to load (`vite:preloadError`). The guard
  * remembers which build reloaded: if the reload lands on the same build again (a stale CDN edge,
  * offline, a chunk really missing), the next failure is left to surface instead of looping. A
- * newer build may reload again after its own deploy. Without sessionStorage nothing reloads (no
- * guard, no reload). Returns a function that removes the handler.
+ * newer build may reload again after its own deploy. Offline nothing reloads: before the worker has
+ * its cache, that would swap the garden for the browser's error page. Without sessionStorage nothing
+ * reloads either (no guard, no reload). Returns a function that removes the handler.
  */
 export function installPreloadRecovery(
   win: Window = window,
@@ -77,6 +78,7 @@ export function installPreloadRecovery(
   const buildId = opts.buildId ?? thisBuild();
   const reload = opts.reload ?? (() => win.location.reload());
   const onError = (event: Event): void => {
+    if (win.navigator.onLine === false) return;
     try {
       if (win.sessionStorage.getItem(PRELOAD_RELOAD_KEY) === buildId) return;
       win.sessionStorage.setItem(PRELOAD_RELOAD_KEY, buildId);

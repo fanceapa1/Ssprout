@@ -104,6 +104,8 @@ granted, so most visitors never got the caching worker.
   and no cache holds) gets the new build. sessionStorage remembers which build reloaded (the entry
   chunk's path). The same build failing again is left to surface, so an offline tab or a stale
   CDN edge cannot loop. Without sessionStorage there is no guard, so nothing reloads.
+  Offline nothing reloads either (added in devlog 267): before the first precache is filled, a reload
+  would put the browser's error page where the garden was.
 - **e2e:** Playwright blocks service workers by default (`serviceWorkers: 'block'`), so a spec
   never depends on what an earlier load cached. The worker specs (`sw-*.spec.ts`) and
   `widget.spec.ts` opt in with `test.use({ serviceWorkers: 'allow' })` and wait for
