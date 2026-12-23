@@ -193,6 +193,16 @@ session discards its draft, so it cannot rename another session.
   (`applyPrefill`); Begin links the new session to the occurrence (`scheduler.link`). A normal Start
   studying clears a leftover link (`clearPrefill`).
 
+## Opening a garden (ADR 0429)
+`ui/opening.ts` follows `UIDeps.opening` (the scenery host's state):
+- the chosen card has `aria-busy="true"` at once;
+- after 150 ms the card reads "Opening…" beside a turning brush ring (the `opening` icon), the stage
+  shows `.stage-opening` "Opening the Greek coast…", and the live region says the same, then "The
+  Greek coast is open.";
+- a garden that could not be painted: the stage says so for 8 s (offline has its own words) and its
+  card reads "Couldn't open. Try again" until the next switch;
+- under reduced motion the ring stands still.
+
 ## Gardens (ADR 0244)
 With two or more available sceneries (`UIDeps.sceneries`) the dock shows **Gardens** (`gardens`,
 order 25, full span, helper "Each garden keeps its own plants."), from `ui/gardens-section.ts`.
@@ -200,7 +210,8 @@ The waterfall (S17), the oasis (O8) and the coast (devlog 265) are offered to ev
 visitor has the section:
 - a card per garden (`button.garden-card[data-scenery]`, a toggle: `aria-pressed` marks the
   garden on view) with a thumbnail, the scenery's name and blurb, and "On view" / "Go here";
-- choosing a card calls `controller.showScenery(id)`; the scenery host cross-fades the stage;
+- choosing a card calls `controller.showScenery(id)`; the scenery host cross-fades the stage
+  (what shows meanwhile: Opening a garden, below);
 - the thumbnail is a small overview of the garden (ADR 0285, `src/scenery/thumbnail.ts`): always
   the whole world at the same framing, never the camera's view. The canvas holds 224×140 CSS px
   at up to 2×, faded at its edge by an elliptical mask. Its `data-still` names where it came from,

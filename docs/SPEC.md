@@ -400,6 +400,8 @@ The page is no longer only a canvas. It scrolls as a normal document:
     waiting for a first session. No guilt copy.
   - **Gardens** — a card per garden to choose the one on view, each garden keeping its own plants
     (§1a, ADR 0244). Shown whenever more than one garden is offered, so for everyone since S17.
+    A garden that takes a moment to open says so on its card and on the garden; one that cannot
+    be opened says why, and the garden on view stays (ADR 0429).
   - **Calendar** — what was studied, what is growing and what is planned, by day, week or month (§13).
   - **Garden tools** — sound mixer, sound toggle, floating timer, pressed flowers, garden data, hints, with icons and
     visible names; the same tools stay as icons in the garden's corner and share their state.
