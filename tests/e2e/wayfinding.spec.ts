@@ -324,6 +324,23 @@ test.describe('wayfinding · motion', () => {
     expect(w.drawn).toBe('instant');
     expect(w.stops.length).toBe(5);
     expect(await page.evaluate(() => document.getAnimations().filter((a) => (a.effect as KeyframeEffect | null)?.target?.closest?.('.wayfinding') != null).length)).toBe(0);
+    // a section goes, the darker stone moves on, and it is all read in one task: no frame can hide a fade
+    await page.evaluate(() => window.sprout!.ui.dockReady());
+    const relaid = await page.evaluate(() => {
+      const { ui } = window.sprout!;
+      const here = () => ui.wayfinding().stops.find((s) => s.here)?.id;
+      const from = here();
+      document.getAnimations(); // computes the styles as they are now
+      ui.setSectionHidden('calendar', true);
+      void ui.scrollTo('tools', { instant: true });
+      const moved = here() !== from;
+      const running = document
+        .getAnimations()
+        .filter((a) => (a.effect as KeyframeEffect | null)?.target?.closest?.('.wayfinding') != null)
+        .map((a) => (a as CSSTransition).transitionProperty ?? (a as CSSAnimation).animationName);
+      return { moved, running };
+    });
+    expect(relaid).toEqual({ moved: true, running: [] });
     await page.evaluate(() => window.sprout!.ui.scrollTo('session', { instant: true }));
     const start = page.locator('.panel button.plant-session');
     await start.hover();
