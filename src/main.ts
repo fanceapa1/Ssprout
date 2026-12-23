@@ -122,10 +122,10 @@ async function boot(): Promise<void> {
   const available = sceneries(params);
   const pickScenery = (id: string) => available.find((s) => s.id === id) ?? available[0]!;
   const initialScenery = pickScenery(store.get().scenery);
-  // the UI and the dev hooks read the garden on view at each use (ADR 0244)
-  const viewedSlots = () => pickScenery(store.get().scenery).geometry.slots;
   // the garden systems read this: your garden, or someone else's during a visit (ADR 0418)
   const view = createGardenView(store, bus);
+  // the UI and the dev hooks read the garden on view at each use (ADR 0244)
+  const viewedSlots = () => pickScenery(view.store.get().scenery).geometry.slots;
   const renderer = createRenderer({ canvas, store: view.store, bus: view.bus, clock, scene, scenery: initialScenery, reducedMotion });
   const sceneryHost = createSceneryHost({ store, view, renderer, getScenery: pickScenery });
   // one daylight for every system that paints or behaves with it (docs/systems/daylight.md)
@@ -195,7 +195,7 @@ async function boot(): Promise<void> {
     // the camera over the garden: gestures, focus on the growing plant, plant cards (docs/systems/camera.md)
     camera: {
       camera: renderer.camera,
-      hitTest: (p, tolerance) => (view.visit.isVisiting() ? null : plants.hitTest(p, tolerance)),
+      hitTest: (p, tolerance) => plants.hitTest(p, tolerance),
       follows: () => !view.visit.isVisiting(),
     },
     whenGardenReady: gardenReady,
@@ -258,7 +258,10 @@ async function boot(): Promise<void> {
   void painted.then(() => ambience.onLight((grade) => applyUiLight(uiRoot, grade)));
   mark('done');
   // the account layer (ADR 0408); the env test lets the bundler drop the import without an API URL
-  if (import.meta.env.VITE_API_URL && accountsOn(location)) void import('./account').then((m) => m.start({ store, clock, dev: speedClock !== null }));
+  if (import.meta.env.VITE_API_URL && accountsOn(location)) {
+    const stage = { view, whenReady: () => sceneryHost.whenReady(), draw: (target: HTMLCanvasElement) => sceneSystem.detailStats().world && renderer.drawOverview(target) };
+    void import('./account').then((m) => m.start({ store, clock, dev: speedClock !== null, stage }));
+  }
 }
 
 void boot();

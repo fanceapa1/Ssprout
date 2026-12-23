@@ -85,8 +85,10 @@ async function friends(device: (o?: { label?: string }) => Promise<Device>, newU
 }
 
 /** What the Friends dialog's *Visit* calls. */
-const visit = (d: Device, id: string, displayName = 'Mika') =>
-  d.page.evaluate((f) => window.sprout!.account!.visits!.visit(f), { id, displayName });
+const visit = async (d: Device, id: string, displayName = 'Mika') => {
+  await d.page.waitForFunction(() => window.sprout?.account?.visits !== undefined);
+  return d.page.evaluate((f) => window.sprout!.account!.visits!.visit(f), { id, displayName });
+};
 
 test.describe('visiting a friend', () => {
   test.describe.configure({ timeout: 60_000 });

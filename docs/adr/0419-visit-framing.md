@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-12-23
 - Builds on: ADR 0417, ADR 0418, ADR 0425
+- Amends: ADR 0418 (the hit test answers during a visit)
 
 ## Context
 `docs/research/accounts-ux.md` §9 says what a visit looks like. The view store (ADR 0418) puts a
@@ -32,7 +33,8 @@ default build must not carry it.
 - **Your daylight, not theirs:** their hour would tell where they live.
 
 ## Consequences
-- The default build carries the seam (`ctx.guest`, a few hundred bytes), none of the visit's code.
+- The default build carries the seam (`ctx.guest`: 336 bytes, 195 gzipped, measured 2026-12-23), none of
+  the visit's code.
 - A new part of the UI that reads `deps.store` for something on the stage must use `viewedState`.
 - A friend's other garden shows its bare painting on its card until it has been on the stage.
 
