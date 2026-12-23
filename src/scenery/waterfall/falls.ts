@@ -369,6 +369,7 @@ export function createFallsMotion(opts: FallsOptions = {}): FallsMotion {
   };
 
   return {
+    fast: true,
     get ready() {
       return ready;
     },

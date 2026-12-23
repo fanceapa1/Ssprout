@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createViewport } from '../render/viewport';
 import type { CameraView } from '../render/camera';
+import { sealed } from '../paint/seal';
 import { ArtCache, paintSet } from './sprite';
 import { faunaResolution } from './system';
 
@@ -212,5 +213,58 @@ describe('fauna resolution follows a resting camera', () => {
     expect(faunaResolution(overview, null)).toBe(overview.pixelScale);
     expect(faunaResolution(overview, cam(1, true))).toBe(overview.pixelScale);
     expect(faunaResolution(overview, cam(3, false))).toBeCloseTo(overview.pixelScale * 3);
+  });
+});
+
+describe('the frame\'s sheet (ADR 0427)', () => {
+  /** a canvas that only counts what is cleared and copied */
+  const counts = { clears: 0, copies: 0 };
+  class FakeCanvas {
+    constructor(public width: number, public height: number) {}
+    getContext = () => ({ save() {}, restore() {}, setTransform() {}, beginPath() {}, rect() {}, clip() {}, clearRect: () => counts.clears++, drawImage: () => counts.copies++ });
+  }
+  afterEach(() => vi.unstubAllGlobals());
+  const cache = () => {
+    vi.stubGlobal('OffscreenCanvas', FakeCanvas);
+    counts.clears = counts.copies = 0;
+    return new ArtCache();
+  };
+
+  it('gives every picture its own cell of one canvas, composed once a frame', () => {
+    const c = cache();
+    const owners = [{}, {}, {}, {}, {}];
+    let composed = 0;
+    const frame = () => {
+      c.openSheet();
+      const first = owners.map((o) => c.cell(o, 0, 300, () => composed++));
+      const again = owners.map((o) => c.cell(o, 0, 300, () => composed++));
+      c.closeSheet();
+      expect(again).toEqual(first);
+      return first;
+    };
+    const cells = frame();
+    expect(composed).toBe(5);
+    expect(new Set(cells.map((q) => q.canvas)).size).toBe(1);
+    for (const a of cells) for (const b of cells) if (a !== b) expect(Math.abs(a.x - b.x) >= 300 || Math.abs(a.y - b.y) >= 300).toBe(true);
+    expect(cells.every((q) => q.x + 300 <= q.canvas.width && q.y + 300 <= q.canvas.height)).toBe(true);
+    // the next frame clears the sheet and composes again, on the same canvas
+    expect(frame()[0]!.canvas).toBe(cells[0]!.canvas);
+    expect(composed).toBe(10);
+  });
+
+  it('composes afresh on every call outside a frame', () => {
+    const c = cache();
+    let composed = 0;
+    const o = {};
+    c.cell(o, 0, 100, () => composed++);
+    c.cell(o, 0, 100, () => composed++);
+    expect(composed).toBe(2);
+  });
+
+  it('seals a painted canvas into a bitmap where the browser can', () => {
+    const bitmap = {};
+    expect(sealed({ transferToImageBitmap: () => bitmap } as unknown as OffscreenCanvas)).toBe(bitmap);
+    const plain = { width: 1 } as unknown as HTMLCanvasElement;
+    expect(sealed(plain)).toBe(plain);
   });
 });

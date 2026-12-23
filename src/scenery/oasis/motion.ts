@@ -614,6 +614,7 @@ export function createOasisMotion(opts: OasisMotionOptions = {}): OasisMotion {
   };
 
   return {
+    fast: true,
     get ready() {
       return ready;
     },

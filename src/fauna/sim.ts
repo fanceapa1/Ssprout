@@ -121,6 +121,8 @@ export class FaunaSim {
   /** simulation seconds (advanced by update; dev `step` and studio presimulation share it) */
   time = 0;
   private lastId = 0;
+  /** the fastest creature's speed in the last step, world units a second (one on the wing counts four times) */
+  quickest = 0;
   readonly rng: Rng;
 
   constructor(opts: SimOptions) {
@@ -295,7 +297,14 @@ export class FaunaSim {
         this.spawn(kind, { forced: false, count: n });
       }
     }
-    for (const c of this.creatures) c.update(step, w);
+    this.quickest = 0;
+    for (const c of this.creatures) {
+      const { x, y } = c;
+      c.update(step, w);
+      // wings beat in the air even where the body hangs still
+      const v = Math.hypot(c.x - x, c.y - y) / step;
+      this.quickest = Math.max(this.quickest, c.layer === 'air' && v > 2 ? v * 4 : v);
+    }
     this.creatures = this.creatures.filter((c) => !c.done);
     for (const r of this.ripples) r.age += step;
     this.ripples = this.ripples.filter((r) => r.age < r.life);
@@ -376,7 +385,13 @@ export class FaunaSim {
           drawSprite(ctx, this.rippleSprite(r.variant), r.x, r.y, 0, s, s, r.strength * (1 - k) ** 1.4);
         }
       }
+      const sheet = this.creatures.some((c) => c.sheet);
+      if (sheet) {
+        w.art.openSheet();
+        for (const c of this.creatures) c.sheet?.(layer, w);
+      }
       for (const c of this.creatures) c.draw(layer, ctx, w);
+      if (sheet) w.art.closeSheet();
       ctx.restore();
       return;
     }

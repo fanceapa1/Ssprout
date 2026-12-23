@@ -101,6 +101,7 @@ export function createAmbienceSystem(opts: AmbienceSystemOptions = {}): Ambience
 
   return {
     id: 'ambience',
+    calm: () => !revealing && (engine?.calm() ?? true),
     daylight,
     now: () => lastNow,
     sky: () => scenery?.light.sky ?? GARDEN_SKY_LAYOUT,

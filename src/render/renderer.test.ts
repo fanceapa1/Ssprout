@@ -4,7 +4,7 @@ import { createEventBus } from '../core/events';
 import { createDefaultState, createStore, reducer } from '../core/state';
 import { gardenScene } from '../scene/geometry';
 import { getScenery } from '../scenery/registry';
-import { createRenderer, SCENERY_FADE_S, type RendererOptions } from './renderer';
+import { CALM_FRAME_MS, createRenderer, SCENERY_FADE_S, type RendererOptions } from './renderer';
 import type { LayerId, System } from './types';
 
 interface FakeCanvas {
@@ -621,3 +621,42 @@ describe('renderer · drawOverview, the Gardens thumbnail (ADR 0285)', () => {
 function createPaperStandIn(): System {
   return { id: 'paper', draw: () => {} };
 }
+
+describe('calm frames (ADR 0427)', () => {
+  /** frames drawn over `n` display frames, `ms` apart */
+  async function drawn(systems: Partial<System>[], n = 20, ms = 1000 / 60, before: (r: ReturnType<typeof setup>['renderer']) => void = () => {}) {
+    const { renderer, tick } = setup();
+    let frames = 0;
+    const dts: number[] = [];
+    await renderer.add({ id: 'counter', calm: () => true, update: (f) => (frames++, dts.push(f.dt)) });
+    for (const [i, s] of systems.entries()) await renderer.add({ id: `s${i}`, ...s });
+    renderer.start();
+    await renderer.whenReady();
+    tick(0);
+    before(renderer);
+    frames = 0;
+    dts.length = 0;
+    for (let i = 1; i <= n; i++) tick(i * ms);
+    return { frames, total: dts.reduce((a, b) => a + b, 0) };
+  }
+
+  it('draws every other frame while every system is calm, and time still adds up', async () => {
+    const r = await drawn([{ calm: () => true }]);
+    expect(r.frames).toBe(10);
+    expect(r.total).toBeCloseTo(20 / 60, 5);
+  });
+
+  it('draws every frame while one system is not calm, or says nothing', async () => {
+    expect((await drawn([{ calm: () => false }])).frames).toBe(20);
+    expect((await drawn([{}])).frames).toBe(20);
+  });
+
+  it('draws every frame while the camera glides', async () => {
+    const r = await drawn([], 10, 1000 / 60, (renderer) => renderer.camera.zoomTo(2, { x: 400, y: 250 }, { animate: true }));
+    expect(r.frames).toBe(10);
+  });
+
+  it('keeps every frame of a slow display', async () => {
+    expect((await drawn([], 10, CALM_FRAME_MS + 1)).frames).toBe(10);
+  });
+});

@@ -22,7 +22,7 @@ import {
   toWorld,
   turnToward,
 } from '../math';
-import { deepCopy, drawSprite, paintSprite, type Sprite } from '../sprite';
+import { deepCopy, drawSprite, paintSprite, type SheetCell, type Sprite } from '../sprite';
 import { FAUNA_TUNING, SIZES, SPEEDS } from '../tuning';
 import { BaseCreature, type Ctx, type FaunaWorld } from '../types';
 import { hashString } from '../../core/rng';
@@ -453,8 +453,26 @@ export class Koi extends BaseCreature {
     this.y = q.y;
   }
 
+  /** The crisp and the deep picture showing now, each composed at full opacity on the frame's sheet. */
+  sheet(layer: LayerId, w: FaunaWorld): void {
+    if (layer === 'underwater') this.lay(w, () => {});
+  }
+
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     if (layer !== 'underwater') return;
+    const ps = w.perspective(this.y, this.x);
+    const R = this.len * 1.25;
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.scale(ps, ps * DRAW_SQUASH);
+    this.lay(w, (c, px, alpha) => {
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(c.canvas as CanvasImageSource, c.x, c.y, px, px, -R, -R, 2 * R, 2 * R);
+    });
+    ctx.restore();
+  }
+
+  private lay(w: FaunaWorld, put: (c: SheetCell, px: number, alpha: number) => void): void {
     const parts = w.art.get(`koi:${this.seed}:${this.pattern}:${this.len.toFixed(1)}`, (res) => paintKoi(res, this.seed, this.pattern, this.len));
     const near = 1 - smoothstep((this.deep - 0.25) / 0.6);
     const a = lerp(0.95, 0.5, this.deep) * this.alpha;
@@ -464,19 +482,15 @@ export class Koi extends BaseCreature {
     // compose each variant at full opacity, then lay it down faded (no doubled alpha at seams)
     const R = this.len * 1.25;
     const k = w.art.res * ps;
-    ctx.save();
-    ctx.translate(this.x, this.y);
-    ctx.scale(ps, ps * DRAW_SQUASH);
     for (const deep of [true, false]) {
       const weight = deep ? 1 - near : near;
       if (weight < 0.03) continue;
-      const sc = w.art.scratch(2 * R * k);
-      sc.ctx.setTransform(k, 0, 0, k, R * k, R * k);
-      this.compose(sc.ctx, parts, deep, pts, w.t);
-      ctx.globalAlpha = a * weight;
-      ctx.drawImage(sc.canvas as CanvasImageSource, 0, 0, 2 * R * k, 2 * R * k, -R, -R, 2 * R, 2 * R);
+      const c = w.art.cell(this, deep ? 1 : 0, 2 * R * k, (sc, x, y) => {
+        sc.setTransform(k, 0, 0, k, x + R * k, y + R * k);
+        this.compose(sc, parts, deep, pts, w.t);
+      });
+      put(c, 2 * R * k, a * weight);
     }
-    ctx.restore();
   }
 
   /** Spine points (relative to the head, plane units): the trail plus a travelling swim wave. */

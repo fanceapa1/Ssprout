@@ -5,7 +5,8 @@
  * function of animation time `t` (seconds) and the seed — no state, no Math.random.
  */
 import { createRng } from '../core/rng';
-import { PAPER_WHITE, PIGMENTS, bounds, createPainter, insetPolygon, makeCanvas, mix, pointInPolygon, type AnyCanvas } from '../paint';
+import { PAPER_WHITE, PIGMENTS, bounds, createPainter, insetPolygon, makeCanvas, mix, pointInPolygon } from '../paint';
+import { sealed, type Picture } from '../paint/seal';
 import type { Pt, Rect } from '../render/viewport';
 import type { SceneGeometry } from './geometry';
 import type { DaylightState } from '../ambience/daylight';
@@ -26,7 +27,7 @@ export interface WaterOptions {
 }
 
 interface WaterSprite {
-  canvas: AnyCanvas;
+  canvas: Picture;
   /** world size the sprite was painted at */
   w: number;
   h: number;
@@ -40,7 +41,7 @@ function sprite(w: number, h: number, res: number, seed: string, paint: (p: Retu
   const p = createPainter(canvas, { seed });
   p.ctx.setTransform(res, 0, 0, res, 0, 0);
   paint(p);
-  return { canvas, w, h };
+  return { canvas: sealed(canvas), w, h };
 }
 
 export function createWaterSurface(scene: SceneGeometry, opts: WaterOptions = {}): WaterSurface {

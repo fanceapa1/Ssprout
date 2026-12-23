@@ -89,6 +89,8 @@ export interface Creature {
   update(dt: number, w: FaunaWorld): void;
   /** called for every per-frame layer and for 'entities' when `depth()` is not null */
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void;
+  /** compose what it lays down in `layer` on the frame's sheet (`ArtCache.cell`), before any creature draws (ADR 0427) */
+  sheet?(layer: LayerId, w: FaunaWorld): void;
   /** entities depth while on the ground, else null */
   depth(): number | null;
   /** its own light, drawn after the light plate (the `lights` layer, ADR 0280): fireflies */

@@ -60,6 +60,8 @@ export interface SceneryAmbience {
 
 /** Water moving over the still painting, drawn each frame on `waterSurface` (ADR 0282). */
 export interface SceneryMotion {
+  /** something in it falls or runs too fast for every other frame (ADR 0427) */
+  readonly fast?: boolean;
   /** paint its sprites once, in parts (the scene runs them between frames) */
   prepare(): Generator<void, void, undefined>;
   /** draw at animation time `t` (seconds) in world units: a pure function of `t` and the daylight it is given (ADR 0362) */

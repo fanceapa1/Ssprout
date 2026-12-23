@@ -634,33 +634,45 @@ export class Iwana extends BaseCreature {
     return pts;
   }
 
-  draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
-    if (layer !== 'underwater') return;
+  /** Its picture composed on the frame's sheet, before any creature is laid down. */
+  sheet(layer: LayerId, w: FaunaWorld): void {
+    if (layer === 'underwater') this.picture(w);
+  }
+
+  private picture(w: FaunaWorld) {
     const a = lerp(0.95, 0.62, this.deep) * this.alpha;
-    if (a < 0.01) return;
+    if (a < 0.01) return null;
     const parts = w.art.get(`iwana:${this.seed}:${this.variant}:${this.len.toFixed(1)}`, (res) => paintIwana(res, this.seed, this.variant, this.len));
     const near = 1 - smoothstep((this.deep - 0.3) / 0.8);
     const ps = w.perspective(this.y, this.x);
     const pts = this.spine(w.t);
     const R = this.len * 1.2;
     const k = w.art.res * ps;
+    // the soft deep copy, the crisp one over it as the fish nears the surface
+    const cell = w.art.cell(this, 0, 2 * R * k, (sc, x, y) => {
+      sc.setTransform(k, 0, 0, k, x + R * k, y + R * k);
+      if (near < 0.97) this.compose(sc, parts, true, pts, w.t);
+      if (near > 0.03) {
+        sc.globalAlpha = near < 0.97 ? near : 1;
+        this.compose(sc, parts, false, pts, w.t);
+      }
+    });
+    return { a, parts, ps, tip: pts[SEGMENTS]!, R, px: 2 * R * k, cell };
+  }
+
+  draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
+    if (layer !== 'underwater') return;
+    const q = this.picture(w);
+    if (!q) return;
+    const { a, parts, ps, tip, R, px, cell } = q;
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.scale(ps, ps * DRAW_SQUASH);
     // its shadow on the bed, further off the higher it swims
-    const tip = pts[SEGMENTS]!;
     const off = this.len * (0.26 + 0.35 * (1 - this.deep));
     drawSprite(ctx, parts.shadow, off * 0.15, off, Math.atan2(tip.y, tip.x), 1, 1, a * (0.16 + 0.12 * this.deep));
-    // one scratch: the soft deep copy, the crisp one over it as the fish nears the surface
-    const sc = w.art.scratch(2 * R * k);
-    sc.ctx.setTransform(k, 0, 0, k, R * k, R * k);
-    if (near < 0.97) this.compose(sc.ctx, parts, true, pts, w.t);
-    if (near > 0.03) {
-      sc.ctx.globalAlpha = near < 0.97 ? near : 1;
-      this.compose(sc.ctx, parts, false, pts, w.t);
-    }
     ctx.globalAlpha = a;
-    ctx.drawImage(sc.canvas as CanvasImageSource, 0, 0, 2 * R * k, 2 * R * k, -R, -R, 2 * R, 2 * R);
+    ctx.drawImage(cell.canvas as CanvasImageSource, cell.x, cell.y, px, px, -R, -R, 2 * R, 2 * R);
     ctx.restore();
   }
 
