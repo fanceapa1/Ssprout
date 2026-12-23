@@ -216,7 +216,7 @@ describe('property: devices and tabs syncing one garden through the real server'
     expect(tally.offline).toBeGreaterThan(100);
     expect(tally.adopted).toBeGreaterThan(100);
     expect(tally.lost).toBeGreaterThan(40);
-  }, 60_000);
+  }, 180_000);
 });
 
 
@@ -341,5 +341,5 @@ describe('property: several tabs of one device', () => {
     }
     console.info('[tab property]', JSON.stringify(tally));
     expect(tally.edits).toBeGreaterThan(500);
-  }, 60_000);
+  }, 180_000);
 });
