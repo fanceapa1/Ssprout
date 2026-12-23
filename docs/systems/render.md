@@ -79,7 +79,7 @@ Back → front: `background`, `underwater`, `waterSurface`, `entities`, `air`, `
   `remove(id)` (disposes it); `systems()`.
 - `start()` / `stop()` (rAF loop plus resize listeners), `freeze()` / `unfreeze()`, `renderOnce()`,
   `resize()` (re-measure and re-init now), `invalidate(layer?)`, `whenReady()`, `dispose()`.
-- `scenery` (getter), `setScenery(s)` → Promise (ready), `sceneryFade()` (0..1); see below.
+- `scenery` (getter), `setScenery(s, visit = 0)` → Promise (ready), `sceneryFade()` (0..1); see below.
 - `visible` (getter), `setVisible(bool)`, `pauseWhenOffscreen(target, margin = '160px 0px')` →
   disconnect (a no-op without IntersectionObserver; disconnecting makes it visible again).
 - `frameStats()` → `{ frames, workAvg, workP95, workMax, intervalAvg, intervalP95 }` in ms over
@@ -90,11 +90,11 @@ Back → front: `background`, `underwater`, `waterSurface`, `entities`, `air`, `
   include it or not; compare whole main-thread time (CDP `TaskDuration` per frame) instead
   (ADR 0207, `camera.spec.ts` › cost at rest).
 
-`SystemContext` (passed to `init`): `{ viewport /* overview */, camera /* live CameraView */, store, bus, clock, scene, scenery?, reducedMotion }`.
+`SystemContext` (passed to `init`): `{ viewport /* overview */, camera /* live CameraView */, store, bus, clock, scene, scenery?, visit?, reducedMotion }`.
 With a `scenery`, `scene` is its geometry and the default focus its `view.focus`.
 
 ## Switching the scenery (ADR 0243)
-`setScenery(s)` (a no-op for the scenery on view):
+`setScenery(s, visit)` (a no-op for the scenery on view, unless `visit` changes: whose garden it is, ADR 0418):
 1. copies the canvas into an offscreen snapshot (kept if a switch is already covering the stage);
 2. sets the focus from `s.view.focus` and re-measures (`resize()`: new viewport, `camera.setBase`,
    a new generation and every system's `init` with `scenery: s`);

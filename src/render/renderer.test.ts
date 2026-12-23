@@ -485,6 +485,23 @@ describe('renderer › switching the scenery (ADR 0243)', () => {
     expect(seen).toEqual([]);
   });
 
+  it('re-initialises for another person’s garden in the same scenery, under the same cross-fade (ADR 0418)', async () => {
+    const seen: Array<number | undefined> = [];
+    const { renderer, tick } = setup({ scenery: garden });
+    await renderer.add({ id: 'a', init: (c) => void seen.push(c.visit) });
+    renderer.start();
+    await renderer.whenReady();
+    tick(1000);
+    seen.length = 0;
+    const ready = renderer.setScenery(garden, 1);
+    expect(renderer.sceneryFade()).toBe(1);
+    await ready;
+    await renderer.setScenery(garden, 1);
+    await renderer.setScenery(garden, 2);
+    await renderer.setScenery(garden);
+    expect(seen).toEqual([1, 2, 0]);
+  });
+
   it('keeps the last frame over the new garden until it is ready, then fades it out', async () => {
     let release!: () => void;
     let gated = false;

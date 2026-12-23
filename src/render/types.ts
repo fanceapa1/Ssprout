@@ -79,5 +79,7 @@ export interface SystemContext {
   scene: SceneGeometry;
   /** the scenery on view: init runs again with the new one after `renderer.setScenery` (ADR 0243) */
   scenery?: Scenery;
+  /** 0 or absent at home, else a number per visit: init runs again when whose garden it is changes (ADR 0418) */
+  visit?: number;
   reducedMotion: boolean;
 }

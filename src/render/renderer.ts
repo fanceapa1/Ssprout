@@ -80,8 +80,9 @@ export interface Renderer {
   /**
    * Show another garden (ADR 0243): keep the last frame, cut the camera to the new overview,
    * re-init every system with it, then cross-fade (a cut under reduced motion). Resolves when ready.
+   * `visit` (default 0, home) is whose garden it is: a new one switches in the same scenery too (ADR 0418).
    */
-  setScenery(scenery: Scenery): Promise<void>;
+  setScenery(scenery: Scenery, visit?: number): Promise<void>;
   /** 0..1 how much of the previous garden's last frame still shows (0: no switch under way) */
   sceneryFade(): number;
   /**
@@ -136,6 +137,7 @@ export function createRenderer(opts: RendererOptions): Renderer {
     reducedMotion = false,
   } = opts;
   let scenery: Scenery | null = opts.scenery ?? null;
+  let visit = 0;
   let focus: Pt = opts.focus ?? scenery?.view.focus ?? DEFAULT_FOCUS;
   const win: (Window & typeof globalThis) | undefined = typeof window === 'undefined' ? undefined : window;
   const measure =
@@ -198,6 +200,7 @@ export function createRenderer(opts: RendererOptions): Renderer {
     clock: opts.clock,
     scene: scenery?.geometry ?? opts.scene,
     ...(scenery ? { scenery } : {}),
+    visit,
     reducedMotion,
   });
 
@@ -603,8 +606,8 @@ export function createRenderer(opts: RendererOptions): Renderer {
       g.globalCompositeOperation = 'source-over';
       return true;
     },
-    setScenery(next) {
-      if (disposed || next === scenery || (scenery && next.id === scenery.id)) return readyPromise;
+    setScenery(next, whose = 0) {
+      if (disposed || (whose === visit && next.id === scenery?.id)) return readyPromise;
       // keep what is on screen: it covers the new garden until that is ready
       if (sized && canvas.width > 0 && canvas.height > 0) {
         const snap = snapshot ?? createCanvas();
@@ -618,6 +621,7 @@ export function createRenderer(opts: RendererOptions): Renderer {
         snapshotFading = false;
       }
       scenery = next;
+      visit = whose;
       focus = opts.focus ?? next.view.focus;
       const ready = resize();
       camera.overview({ animate: false });

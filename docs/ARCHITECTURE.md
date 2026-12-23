@@ -202,11 +202,14 @@ export interface System {
   entities?(f: FrameInfo): Drawable[];
   dispose?(): void;
 }
-export interface SystemContext { viewport: Viewport /* the overview */; camera?: CameraView /* live */; store: Store; bus: EventBus; clock: Clock; scene: SceneGeometry /* = scenery.geometry */; scenery?: Scenery /* on view */; reducedMotion: boolean; }
+export interface SystemContext { viewport: Viewport /* the overview */; camera?: CameraView /* live */; store: Store; bus: EventBus; clock: Clock; scene: SceneGeometry /* = scenery.geometry */; scenery?: Scenery /* on view */; visit?: number /* 0: yours */; reducedMotion: boolean; }
 ```
 The renderer sets `ctx` to world units before calling `draw`. Systems never touch the DOM.
 `init` runs again after `renderer.setScenery(s)` with the new `scenery` (ADR 0243): a system
 compares `ctx.scenery.id` with the one it was built for and rebuilds what belongs to the garden.
+`ctx.store` and `ctx.bus` are the garden view's (ADR 0418): someone else's garden during a visit, when
+dispatches other than `scenery/view` do nothing and the bus is silent. `ctx.visit` is 0 at home and
+changes with whose garden it is; a system that keeps plants or creatures starts over when it does.
 
 ## Core contracts
 
@@ -456,6 +459,12 @@ The scene takes `art` and `sky`, the ambience its `light` and `ambience` (weathe
 plants show `gardenOnView(state, id)`, fauna takes the scenery's `fauna`, resets its residents
 and follows that garden's unlocked rows. `main.ts` calls `audio.setScenery(scenery.sound)` when
 `state.scenery` changes (ADR 0283), so the sound and the mixer's palette follow the garden on view.
+
+**Visits** (ADR 0418). `createGardenView(home, bus)` (`src/render/view-store.ts`) returns the `store`
+and `bus` the renderer and the scenery host read, and `visit: { enter(state, label), leave(),
+isVisiting(), current(), id(), subscribe(fn) }`. Everything else keeps the home store.
+`renderer.setScenery(scenery, visit = 0)` switches when the scenery or the visit changes. The host
+puts the camera back where it was on return. docs/systems/scenery.md › Visits.
 
 ### State (`src/core/state.ts`, ADR 0003, ADR 0036, ADRs 0150–0154, 0170, 0240, 0402)
 Each session is one plant, chosen at start, growing live in its slot. Up to three sessions are in
@@ -855,6 +864,8 @@ session is active, so do not await it with one running.
 Sceneries (`src/dev/scenery-debug.ts`, ADR 0243): `scenery()` → `{ viewed, available, fade }`,
 `showScenery(id)` (dispatches `scenery/view`; resolves once the garden is ready, rejects an
 unavailable id). The Japanese garden, the waterfall and the oasis are offered without a flag; the coast only with `?dev&scenery=coast`.
+`visit.enter(state, label?)`, `visit.view(id)`, `visit.leave()` (each resolves once ready) and `visit.current()`:
+someone else's garden in memory (ADR 0418); `state()` stays yours.
 
 Paint cache (`src/paint/debug.ts`): `window.sprout.paintCache` is the app's `PaintCache` (ADR 0227),
 plus `open({ version?, maxBytes? })` for another cache on the same IndexedDB store.
