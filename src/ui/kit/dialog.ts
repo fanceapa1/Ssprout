@@ -59,7 +59,8 @@ export function createDialog(host: KitHost, opts: DialogOptions): Dialog {
   el.addEventListener('close', () => {
     opts.onClose?.();
     const active = document.activeElement;
-    if ((active === null || active === document.body) && host.ctx.openDialogs().length === 0) accountButton(host.root)?.focus({ preventScroll: true });
+    // (the browser takes focus out of a closed dialog only at the next frame)
+    if ((active === null || active === document.body || el.contains(active)) && host.ctx.openDialogs().length === 0) accountButton(host.root)?.focus({ preventScroll: true });
   });
   const focusFirst = (): void => {
     const empty = finePointer() ? [...body.querySelectorAll<HTMLInputElement>(FIELDS)].find((i) => i.value === '' && !i.closest('[hidden]')) : undefined;
