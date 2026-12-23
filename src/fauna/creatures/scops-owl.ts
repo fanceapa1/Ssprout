@@ -300,9 +300,9 @@ function* paintFlight(p: Painter, r: number, stroke: Stroke): PaintParts {
   const sh = P(0.8, -1.6);
   const wing = (a: number, len: number, op: number, near: boolean) => paintWing(p, r, sh, a, len, 9, op, near ? 1 : -1, near);
   // the far wing behind the body
-  if (stroke === 'up') wing(-Math.PI / 2 - 0.2, 11.5, 0.8, false);
-  else if (stroke === 'glide') wing(-Math.PI + 0.95, 11, 0.8, false);
-  else wing(-Math.PI + 0.4, 7, 0.75, false);
+  if (stroke === 'up') yield* wing(-Math.PI / 2 - 0.2, 11.5, 0.8, false);
+  else if (stroke === 'glide') yield* wing(-Math.PI + 0.95, 11, 0.8, false);
+  else yield* wing(-Math.PI + 0.4, 7, 0.75, false);
   const tail = smoothPolygon([P(-3.2, -1.1), P(-6.4, -1.5), P(-7.3, -0.3), P(-6.5, 0.9), P(-3.2, 1.0)], 2);
   yield* p.parts.wetInWet(tail, C.body, C.dark, { rng, angle: Math.PI, split: 0.5, softness: 0.5, opacity: 0.92, edge: 0.25, edgeWidth: 0.3 * r, sharpness: 0.4, granulation: 0.4, deform: 0.04, spread: 0.04, blend: 'source-over' });
   for (const x of [-4.6, -5.8]) p.inkLine([P(x, -1.2), P(x - 0.2, 0.8)], { rng, width: 0.16 * r, opacity: 0.45, breaks: 0.3, pigment: C.spot, blend: 'source-over' });
@@ -333,9 +333,9 @@ function* paintFlight(p: Painter, r: number, stroke: Stroke): PaintParts {
     p.inkLine([P(x, y), P(x - 0.1, y + 0.6)], { rng, width: 0.15 * r, opacity: 0.45, breaks: 0.2, pigment: C.streak });
   }
   // the near wing over the body
-  if (stroke === 'up') wing(-Math.PI / 2 - 0.45, 12.5, 0.95, true);
-  else if (stroke === 'glide') wing(-Math.PI + 0.5, 12.5, 0.95, true);
-  else wing(Math.PI / 2 + 0.35, 12, 0.95, true);
+  if (stroke === 'up') yield* wing(-Math.PI / 2 - 0.45, 12.5, 0.95, true);
+  else if (stroke === 'glide') yield* wing(-Math.PI + 0.5, 12.5, 0.95, true);
+  else yield* wing(Math.PI / 2 + 0.35, 12, 0.95, true);
 }
 
 export function paintOwl(res: number, seed: number): OwlParts {
