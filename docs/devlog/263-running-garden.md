@@ -26,50 +26,49 @@ edge in four bands; twelve creatures' sprites and the oasis's and the waterfall'
 marks; the plant view composes only what can show; the tab icon on a CPU canvas.
 
 The marks were turned into parts mechanically (`p.wash` → `yield* p.parts.wash`, `M.dry` → `yield* M.dryParts`),
-and are meant to record the same as before (the cat's and the lizard's pins hold; the other sets: see *Left*).
+and the recordings of all 24 sets, the cat and the lizard keep their pins.
 
-## State (work in progress)
-Implemented and rebased on `main` (the view store and the fish-canvas fix, devlog 261, are in). **Not
-finished**: see *Left*.
+## Before and after
+The installed Chrome, headless, 1470 × 752 at DPR 2, a warm visit with 40 plants at 14:00. One run each, before
+and after in turn in one session (load 2.9–7.5, other apps running). "Before" is `0a90d76`. Frames over
+20 / over 33 ms, and the worst frame:
 
-### Numbers so far
-Installed Chrome, headless, 1470 × 752 at DPR 2, 40 plants, one run each, load 2.4–4.2. Both builds ran the
-same plan (the first close view of the profile paints its detail). "After" is a build before the rebase.
+| | garden | waterfall | oasis | coast |
+|---|---|---|---|---|
+| zoom in, before | 24 / 1, 35 | 14 / 1, 34 | 22 / 4, 67 | 26 / 2, 35 |
+| zoom in, after | 12 / 0, 31 | 18 / 4, **52** | 11 / 0, 33 | 22 / 0, 33 |
+| pan, before | 8 / 0, 28 | 9 / 1, 40 | 14 / 1, 68 | 8 / 0, 23 |
+| pan, after | 6 / 0, 31 | 9 / 0, 32 | 8 / 0, 27 | 8 / 0, 25 |
+| creatures arriving, before | 3 / 0, 26 | 8 / 0, 30 | 6 / 0, 22 | 19 / 3, 36 |
+| creatures arriving, after | 5 / 0, 25 | 4 / 1, 36 | 2 / 0, 26 | 4 / 0, 29 |
+| at rest: main thread, before → after | 13.1 → 13.4 % | 12.4 → 13.0 % | 13.3 → 13.6 % | 14.0 → 10.9 % |
+| at rest: GPU (whole machine), before → after | 54 → 47 % | 48 → 42 % | 42 → 43 % | 42 → 38 % |
+| canvases after 3 simulated minutes (an earlier session) | 197 → 137 MB | 196 → 134 MB | 170 → 129 MB | 188 → 128 MB |
 
-| frames over 20 / over 33 ms, worst (ms) | before | after |
-|---|---|---|
-| Japanese garden, zoom in | 22 / 4, 39 | 11 / 0, 29 |
-| Japanese garden, pan | 8 / 0, 29 | 4 / 0, 32 |
-| oasis, zoom in | 24 / 5, 68 | 13 / 1, 34 |
-| oasis, pan | 15 / 1, 73 | 12 / 0, 25 |
-| coast, zoom in | 28 / 3, 46 | 12 / 1, 35 |
-| coast, pan | 10 / 0, 28 | 7 / 0, 27 |
-| canvases after 3 simulated minutes, garden / oasis / coast (MB) | 197 / 170 / 188 | 136 / 127 / 125 |
-
-- Three koi: 11.6 ms of a synced frame before, 0.6 after (noisy, one run each).
-- At rest the frame interval's p95 is 18 ms before and after, the same as a blank page's. With flying
-  creatures on the stage the garden is not calm and draws every frame: idle main-thread use is 13–14 %
-  before and after there. A calm stage was seen at 5–9 %.
-- The waterfall's "after" run was spoiled by a bug since fixed (the dipper's swimming sprite was left as an
-  undrained generator and its set was painted again in every frame, 285 ms each).
-- An earlier after-build measured 0 and 15 plants too, but it had the close views cached, so its zooms do
-  not compare with the before runs.
-- Memory did not grow over the 3 minutes in any run (at most 5 MB, the fish sheet in a close view, now
-  shrunk again).
+What it says, and what it does not:
+- **Zooms and pans meet 33 ms in three gardens of four.** The waterfall does not: its iwana set is still one
+  40 ms piece (`paintIwana` is not in parts), and the frames over 33 ms vary from run to run (before: 5 and 1).
+- **At rest little changes while something flies**, which at 14:00 with 40 plants is nearly always: then the
+  garden draws all 60 frames. Every other frame showed on a calm coast (139 of 241 frames drawn). The gain
+  from the bitmaps and the sheet is GPU work, seen most with koi: three of them cost 11.6 ms of a synced
+  frame before and 0.6 after (one noisy run each).
+- **p95 is 18–21 ms.** A blank page measures 17–18.5 here, so 17 cannot be told apart from a full 60 a second.
+- Idle main-thread use is under the 15 % asked for. Memory did not grow over the 3 minutes (at most 5 MB, once).
+- The tab icon's 85–96 ms ticks were seen in one run on a heavily loaded machine.
 
 ## Left
-- Typecheck, unit tests and the named e2e specs on the rebased tree. The recording pins of the 24 creature
-  sets **have not passed yet** since the painters became generators (they failed while the thrush, the
-  bunting, the dipper and the owl held undrained parts; fixed, not re-run).
-- `night-edge.spec.ts` › freed at noon failed once: a change waited for a skipped frame. `calm()` now
-  answers false while a change waits; the spec is not re-run.
-- Passed on an earlier tree: e2e fauna 6, camera 16, ambience 6, switch-light 2, close-view 3,
-  parallel-sessions 7, plants 7 of 8 (the eighth lost its server to another job on the same port). Still to
-  run: plants, offscreen, polish, lantern-flicker, scene, sceneries, fauna-waterfall, fauna-oasis, night-edge.
-- The final measurement, all four gardens, on the rebased build.
-- Over target and not touched here: the next phase's sky and light plates painted in one idle task (150–290 ms)
-  and a scenery switch (6–9 frames over 33 ms). Opening's paint workers (ADR 0426, devlog 262) move those
-  plates off the main thread; measure again once that is merged.
+- **The day's next phase** paints its sky plate in one idle task of 150–290 ms and its light plate in 60–95, and
+  **a scenery switch** has 5–11 frames over 33 ms (one of 150–213). Both miss the target. The paint workers of
+  devlog 262 take these plates off the main thread; measure again once they are merged.
+- `paintIwana` in parts (the waterfall's zoom), and the crab, the sawagani and the wagtail (8–12 ms a piece).
+- Fewer full frames while one small creature flies: redraw only its part of the stage.
+- The paper texture is held twice (16 MB).
+
+## Tests
+Unit: `render/renderer` › calm frames, `fauna/sheet`, `fauna/art-cache` › the frame's sheet, `ambience/night-edge`
+› the four bands, `plants/view` › the part that can show. `fauna/creatures/pieces-sets` and `pieces` hold the pins
+of all 24 sets, the cat and the lizard; they caught two mistakes of the conversion on the way (undrained
+flight sprites of four birds, the owl's wings). SUITE
 
 Shared files touched: `src/render/{renderer,types}.ts` (the calm check), `src/ambience/cast.ts`
 (`lights` may return parts), `src/widget/favicon.ts`, `src/plants/{view,draw,wither}.ts`. Not `src/main.ts`.
