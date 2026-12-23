@@ -15,6 +15,8 @@ idle callback, which a busy page grants about four times a second.
   filled first. Otherwise nothing changed (amends ADR 0339).
 - A waiting card shows a pale landscape wash (CSS only), not a near-white blank.
 - No new picture assets, and nothing is painted that was not painted before.
+- Also: the label of a garden being opened (ADR 0429) hung 6 px past each edge of a 390 px stage,
+  its padding being outside `max-width`. It now keeps 16 px.
 
 ## Times
 Production build of `main` at e713cb9 against this change, first visit, no `?dev`, headless Chromium
