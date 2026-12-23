@@ -1084,14 +1084,14 @@ Legend: unit tests as `folder/file › test`, under `src/` (`.test.ts` omitted).
 ### Visits: the view store (phase 16, U16, `tests/e2e/visit.spec.ts`, ADR 0418)
 | ID | Behaviour | Unit | E2E | Status |
 |---|---|---|---|---|
-| VS1.1 | At home the view is the home store; during a visit it shows the visited garden, only `scenery/view` works, and that garden's document is not changed | render/view-store | — | ✔ |
-| VS1.2 | A session that completes at home during a visit leaves the same saved document, byte for byte, as without the visit; entering, switching inside and leaving save nothing and reach no home listener (what the sync engine is) | render/view-store | visit › their plants and wildlife… | ✔ |
-| VS1.3 | The bus is silent for the garden systems during a visit, not for the timer; a visited creature is not announced and yours still is later | render/view-store; fauna/arrivals | — | ✔ |
-| VS2.1 | Their plants at once and their wildlife; no seedling of yours; on return your seedling at its own growth, unwatered and unwithered | plants/system (a visit); fauna/arrivals | visit › their plants and wildlife… | ✔ |
-| VS2.2 | The same scenery switches too when it is someone else's, with the cross-fade | render/renderer; scenery/host | visit | ✔ |
-| VS2.3 | The camera returns to where it was, also after two visits in a row; the overview when a session brought another garden meanwhile; coming home never moves you to your session's garden | scenery/host | visit › the camera returns… | ✔ |
-| VS3.1 | The Gardens cards and their stored pictures never show the visited garden | — | visit › the Gardens cards… | ✔ |
-| VS3.2 | Seven visits keep no canvas, listener, node, sprite or paint-cache entry | render/view-store (listeners) | visit › entering and leaving again and again… | ✔ |
+| VW1.1 | At home the view is the home store; during a visit it shows the visited garden, only `scenery/view` works, and that garden's document is not changed | render/view-store | — | ✔ |
+| VW1.2 | A session that completes at home during a visit leaves the same saved document, byte for byte, as without the visit; entering, switching inside and leaving save nothing and reach no home listener (what the sync engine is) | render/view-store | visit › their plants and wildlife… | ✔ |
+| VW1.3 | The bus is silent for the garden systems during a visit, not for the timer; a visited creature is not announced and yours still is later | render/view-store; fauna/arrivals | — | ✔ |
+| VW2.1 | Their plants at once and their wildlife; no seedling of yours; on return your seedling at its own growth, unwatered and unwithered | plants/system (a visit); fauna/arrivals | visit › their plants and wildlife… | ✔ |
+| VW2.2 | The same scenery switches too when it is someone else's, with the cross-fade | render/renderer; scenery/host | visit | ✔ |
+| VW2.3 | The camera returns to where it was, also after two visits in a row; the overview when a session brought another garden meanwhile; coming home never moves you to your session's garden | scenery/host | visit › the camera returns… | ✔ |
+| VW3.1 | The Gardens cards and their stored pictures never show the visited garden | — | visit › the Gardens cards… | ✔ |
+| VW3.2 | Seven visits keep no canvas, listener, node, sprite or paint-cache entry | render/view-store (listeners) | visit › entering and leaving again and again… | ✔ |
 
 ### Beyond the SPEC (covered, listed for completeness)
 Rendering contracts (render/renderer), paint engine (paint/*), species growth continuity

@@ -29,4 +29,5 @@ rule would have changed `scenery` on the way home.
 RESULTS_PLACEHOLDER
 
 ## Left
-- The real snapshot (`snapshotToState`, B1) was not used: the tests make their gardens by hand.
+- The visit UI (U17).
+- A unit test feeds the view store from `snapshotToState` (U14); the e2e garden is made by hand.

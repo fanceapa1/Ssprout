@@ -4,6 +4,7 @@ import { createSessionController, type Ticker } from '../core/controller';
 import { createEventBus } from '../core/events';
 import { createSaver, type StorageLike } from '../core/persistence';
 import { createDefaultState, createReducer, createStore, type GardenState } from '../core/state';
+import { snapshotToState, visitSnapshot } from '../core/visit';
 import { makePlant, makeSession, MIN, T0 } from '../core/testing';
 import { getSpecies, allSpecies } from '../plants/registry';
 import { gardenScene } from '../scene/geometry';
@@ -69,6 +70,16 @@ describe('the garden view (ADR 0418)', () => {
     view.visit.leave();
     expect(view.store.get()).toBe(mine);
     expect(seen).toEqual(['theirs-1,theirs-2', 'theirs-1,theirs-2', 'p1']);
+  });
+
+  it('shows the server’s snapshot: finished plants, no session, no task names (ADR 0417)', () => {
+    const { store, view } = home();
+    view.visit.enter(snapshotToState(visitSnapshot(theirs())), 'Mika');
+    const { plants, session, waiting, log } = view.store.get();
+    expect(plants.map((p) => `${p.sceneryId}/${p.slotId}`).sort()).toEqual(['japanese-garden/meadow-1', 'waterfall/ledge-1']);
+    expect([session, waiting, log, plants.map((p) => p.taskName)]).toEqual([null, [], [], ['', '']]);
+    view.visit.leave();
+    expect(view.store.get()).toBe(store.get());
   });
 
   it('keeps home changes from the garden systems until you are back', () => {
