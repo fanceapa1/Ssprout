@@ -1,6 +1,7 @@
 import './account.css';
 import type { AccountStore } from '../../account/account-store';
 import type { Api } from '../../account/api';
+import type { Friends } from '../../account/friends';
 import type { Lifecycle } from '../../account/lifecycle';
 import type { SyncEngine, SyncStorage } from '../../account/sync';
 import type { Clock } from '../../core/clock';
@@ -31,6 +32,7 @@ export interface AccountDeps {
   copy(text: string): Promise<boolean>;
   download(name: string, text: string): void;
   lifecycle: Lifecycle;
+  friends: Friends;
 }
 
 export interface ShellUser {
