@@ -5,6 +5,8 @@ other people's gardens. Planning only; no code was changed. Facts marked *(verif
 weak or secondary sources and must be checked when the task that needs them starts. Sources are
 at the end.
 
+**The interface and its words in §2.4–2.10, §2.12, §3 and §4.1 are replaced by `accounts-ux.md` (ADR 0425).**
+
 The owner's request (2026-12-08): *"everyone is going to have an account, with their own progress
 instead of having progress stored in local storage. i want to have features like: friends,
 visiting other people's gardens. think of the most user-friendly way to integrate this."*

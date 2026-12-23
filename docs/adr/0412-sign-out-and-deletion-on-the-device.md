@@ -1,6 +1,6 @@
 # ADR 0412: Signing out and deleting the account on the device; the sheet grows inside Garden data
 
-- Status: accepted
+- Status: accepted; "The sheet grows inside the Garden data sheet" and the words superseded by 0425
 - Date: 2026-12-08
 - Builds on: ADR 0406, ADR 0408, ADR 0409
 

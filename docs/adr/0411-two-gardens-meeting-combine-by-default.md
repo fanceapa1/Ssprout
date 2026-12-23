@@ -1,6 +1,6 @@
 # ADR 0411: Signing in on a device with its own garden: combine by default, always a backup
 
-- Status: accepted
+- Status: accepted; "The choice is in the sheet", the second confirmation and the words superseded by 0425
 - Date: 2026-12-08
 - Builds on: ADR 0403, ADR 0409, ADR 0412
 - Amends: ADR 0412 (the device's own unnamed account is no longer signed out before the sign-in)
