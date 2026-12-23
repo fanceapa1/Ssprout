@@ -26,7 +26,7 @@ edge in four bands; twelve creatures' sprites and the oasis's and the waterfall'
 marks; the plant view composes only what can show; the tab icon on a CPU canvas.
 
 The marks were turned into parts mechanically (`p.wash` → `yield* p.parts.wash`, `M.dry` → `yield* M.dryParts`),
-and the recordings of all 24 sets and both light plates keep their pins.
+and are meant to record the same as before (the cat's and the lizard's pins hold; the other sets: see *Left*).
 
 ## State (work in progress)
 Implemented and rebased on `main` (the view store and the fish-canvas fix, devlog 261, are in). **Not
@@ -42,7 +42,9 @@ same plan (the first close view of the profile paints its detail). "After" is a 
 | Japanese garden, pan | 8 / 0, 29 | 4 / 0, 32 |
 | oasis, zoom in | 24 / 5, 68 | 13 / 1, 34 |
 | oasis, pan | 15 / 1, 73 | 12 / 0, 25 |
-| canvases after 3 simulated minutes, garden / oasis (MB) | 197 / 170 | 136 / 127 |
+| coast, zoom in | 28 / 3, 46 | 12 / 1, 35 |
+| coast, pan | 10 / 0, 28 | 7 / 0, 27 |
+| canvases after 3 simulated minutes, garden / oasis / coast (MB) | 197 / 170 / 188 | 136 / 127 / 125 |
 
 - Three koi: 11.6 ms of a synced frame before, 0.6 after (noisy, one run each).
 - At rest the frame interval's p95 is 18 ms before and after, the same as a blank page's. With flying

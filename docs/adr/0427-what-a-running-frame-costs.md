@@ -1,6 +1,6 @@
 # ADR 0427: What a running frame costs: bitmaps for sprites, one sheet for the fish, calm frames at half rate
 
-- Status: accepted
+- Status: accepted (work in progress: devlog 263)
 - Date: 2026-12-23
 - Amends: ADR 0391 and 0392 (creature sprites in pieces), 0184 and 0350 (the night edge), cost only
 
@@ -59,4 +59,4 @@ sprite was the smallest piece (ADR 0391), so the first zoom kept a few 35–41 m
 - A scenery's motion that falls or runs sets `SceneryMotion.fast`.
 - New per-frame sprites: seal them. New creatures made of parts: compose on the sheet, never on a
   canvas of their own that is redrawn every frame.
-- No pinned hash changed.
+- The pictures are meant to be the same; no pinned hash is taken again.
