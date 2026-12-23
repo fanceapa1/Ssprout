@@ -69,6 +69,16 @@ test.describe('gardens · pre-painting the gardens not on view (ADR 0339)', () =
     expect((await coast()).length).toBeGreaterThan(0);
   });
 
+  test('the coast picture shows while painting is held back', async ({ page }) => {
+    await openUi(page);
+    // a session pauses the pre-paint: nothing is painted for any card
+    await page.evaluate(() => window.sprout!.start(25));
+    await toGardens(page);
+    await expect(page.locator('.garden-card[data-scenery="coast"] canvas')).toHaveAttribute('data-still', 'painted');
+    for (const id of ['waterfall', 'oasis']) await expect(page.locator(`.garden-card[data-scenery="${id}"] canvas`)).toHaveAttribute('data-still', 'waiting');
+    expect(await stats(page)).toMatchObject({ painted: 0, cached: 0 });
+  });
+
   test('nothing is pre-painted on save-data', async ({ page }) => {
     await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'connection', { get: () => ({ saveData: true }), configurable: true }));
     await openUi(page);

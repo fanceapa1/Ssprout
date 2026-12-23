@@ -73,6 +73,8 @@ const idle = (fn: () => void, timeout = 2000) => {
 };
 /** between the pre-paint's slices: an idle moment (a busy page still gets a few slices a second) */
 const idleSlice = () => new Promise<void>((done) => idle(done, 250));
+/** one slice of painting a frame: what a card in the window waits for does not wait for idle time */
+const frameSlice = () => new Promise<void>((done) => requestAnimationFrame(() => setTimeout(done, 0)));
 const hidden = () => typeof document !== 'undefined' && document.hidden;
 
 async function loadStill(url: string): Promise<ImageBitmap | null> {
@@ -110,6 +112,8 @@ export function createGardensSection(ctx: UIContext, choices: readonly GardenCho
     return c;
   };
   const cache = cacheStore(paintCache(), W, H);
+  /** the cards in the window itself (not only near it) */
+  const inView = new Set<SceneryId>();
   const thumbs = createThumbnails<CanvasImageSource>({
     ids: choices.map((c) => c.id),
     viewed: viewedId,
@@ -125,10 +129,14 @@ export function createGardensSection(ctx: UIContext, choices: readonly GardenCho
       // a stored one is already in the cache
       if (typeof ImageBitmap === 'undefined' || !(img instanceof ImageBitmap)) cache.store(id, img as AnyCanvas);
     },
+    still: async (id) => {
+      const url = choices.find((c) => c.id === id)?.still;
+      return url ? loadStill(url) : null;
+    },
+    onScreen: (id) => inView.has(id),
     paint: async (id, thumb) => {
       // a garden with a still is never pre-painted (ADR 0399)
-      const still = choices.find((c) => c.id === id)?.still;
-      if (still) return thumb ? loadStill(still) : null;
+      if (choices.find((c) => c.id === id)?.still) return null;
       const paint = ctx.deps.paintOverview;
       if (!paint || (await skipped) !== null) return null;
       pre.state = 'running';
@@ -144,7 +152,8 @@ export function createGardensSection(ctx: UIContext, choices: readonly GardenCho
   });
   const pausing = () => hidden() || store.get().session !== null;
   async function background(): Promise<void> {
-    await idleSlice();
+    const awaited = [...inView].some((id) => thumbs.source(id) === 'waiting');
+    await (awaited ? frameSlice() : idleSlice());
     while (pausing() && !disposed) {
       pre.state = 'paused';
       await idleSlice();
@@ -209,7 +218,7 @@ export function createGardensSection(ctx: UIContext, choices: readonly GardenCho
     if (timer !== null) clearTimeout(timer);
     timer = setTimeout(() => {
       timer = null;
-      idle(() => {
+      const take = () => {
         if (disposed) return;
         if (thumbs.takeLive()) {
           taken?.();
@@ -219,7 +228,9 @@ export function createGardensSection(ctx: UIContext, choices: readonly GardenCho
           taken?.();
           taken = null;
         }
-      });
+      };
+      if (inView.has(store.get().scenery)) void frameSlice().then(take);
+      else idle(take);
     }, ms);
   };
 
@@ -262,7 +273,7 @@ export function createGardensSection(ctx: UIContext, choices: readonly GardenCho
         near?.disconnect();
         near = null;
         filling = true;
-        idle(() => void fillAll());
+        void fillAll();
       },
       { rootMargin: '400px 0px' },
     );
@@ -296,6 +307,26 @@ export function createGardensSection(ctx: UIContext, choices: readonly GardenCho
     }
   }
 
+  // a card coming near shows what needs no painting at once, whatever the painting queue is at
+  let watching: IntersectionObserver[] = [];
+  if (typeof IntersectionObserver !== 'undefined') {
+    const idOf = (e: IntersectionObserverEntry) => (e.target as HTMLElement).dataset.scenery as SceneryId;
+    const onScreen = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        if (e.isIntersecting) inView.add(idOf(e));
+        else inView.delete(idOf(e));
+      }
+    });
+    const nearby = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) if (e.isIntersecting) void thumbs.show(idOf(e));
+      },
+      { rootMargin: '400px 0px' },
+    );
+    watching = [onScreen, nearby];
+    for (const c of cards.values()) for (const o of watching) o.observe(c.button);
+  }
+
   refresh();
   return {
     el: list,
@@ -319,6 +350,7 @@ export function createGardensSection(ctx: UIContext, choices: readonly GardenCho
       offChange();
       offStore();
       near?.disconnect();
+      for (const o of watching) o.disconnect();
       taken?.();
     },
   };
