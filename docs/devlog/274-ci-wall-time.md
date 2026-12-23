@@ -19,8 +19,8 @@ observed assignment), give the longest shard's test time with 2 workers:
 | Longest, mean durations (s) | 852 | 591 | 581 | 437 | 493 | 349 |
 
 **Expected.** `check` 4–6 min, e2e shards 4–7 min, `accounts` 5–8 min: a run of about 7 min.
-No run of the new layout has been seen yet. The same 364 default and 38 account tests run; the
-eight `--list` shards add up to the 364.
+No run of the new layout has been seen yet. No test is left out: on the measured commit the eight
+`--list` shards added up to all 364 default tests, and `accounts` runs the other 38.
 
 **Deploy gate.** `pages.yml` is unchanged: it needs the whole CI run to conclude `success`.
 
