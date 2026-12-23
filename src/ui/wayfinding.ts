@@ -109,6 +109,9 @@ export function createWayfinding(deps: WayfindingDeps): Wayfinding {
   let here: string | null = null;
   let drawn: WayfindingState['drawn'] = deps.reducedMotion ? 'instant' : 'waiting';
   let layouts = 0;
+  /** the layer's top and the page's height in the document (px), as last laid out */
+  let layerTop = 0;
+  let pageH = 0;
   let mode: WayfindingState['mode'] = 'wide';
   let raf: number | null = null;
   let drawTimer: ReturnType<typeof setTimeout> | null = null;
@@ -132,6 +135,9 @@ export function createWayfinding(deps: WayfindingDeps): Wayfinding {
       el.style.display = 'none';
       return;
     }
+    const scrollY = window.scrollY;
+    const pageTop = dockRect.top + scrollY;
+    pageH = document.documentElement.scrollHeight;
     el.style.display = '';
     const cs = getComputedStyle(dock.el);
     const stopGap = num(cs.getPropertyValue('--stop-gap'), 30);
@@ -142,6 +148,7 @@ export function createWayfinding(deps: WayfindingDeps): Wayfinding {
     const heads = visible.map((s) => ({ id: s.id, rect: dock.get(s.id)!.heading.getBoundingClientRect() }));
     const contentLeft = Math.min(...visible.map((s) => dock.get(s.id)!.el.getBoundingClientRect().left)) - dockRect.left;
     // the layer reaches `rise` px up into the garden's dissolving edge
+    layerTop = pageTop - rise;
     const W = Math.ceil(dockRect.width);
     const H = Math.ceil(dockRect.height + rise);
     el.setAttribute('viewBox', `0 0 ${W} ${H}`);
@@ -212,36 +219,30 @@ export function createWayfinding(deps: WayfindingDeps): Wayfinding {
     layouts++;
     el.dataset.layouts = String(layouts);
     el.dataset.mode = mode;
-    markHere();
+    markHere(scrollY);
   }
 
   // ── the section being read: its stop is a little darker ─────────────────────────────────
-  function markHere(): void {
+  function markHere(scrollY: number): void {
     if (!layout) return;
-    const r = el.getBoundingClientRect();
+    // from the layout's own numbers: a scroll measures nothing (ADR 0428)
+    const top = layerTop - scrollY;
     // the reading line, a quarter of the way down the window: the last heading above it is being read
     const line = window.innerHeight * 0.25;
     let id: string | null = null;
-    for (const st of layout.stops) if (r.top + st.y <= line) id = st.id;
+    for (const st of layout.stops) if (top + st.y <= line) id = st.id;
     // nothing passed yet but the first heading is on screen: it is the one being read
-    if (id === null && layout.stops[0] && r.top + layout.stops[0].y < window.innerHeight) id = layout.stops[0].id;
+    if (id === null && layout.stops[0] && top + layout.stops[0].y < window.innerHeight) id = layout.stops[0].id;
     // at the foot of the page the last sections never reach the line: the lowest heading in view
-    const doc = document.documentElement;
-    if (window.scrollY + window.innerHeight >= doc.scrollHeight - 2) {
-      for (const st of layout.stops) if (r.top + st.y < window.innerHeight * 0.85) id = st.id;
+    if (scrollY + window.innerHeight >= pageH - 2) {
+      for (const st of layout.stops) if (top + st.y < window.innerHeight * 0.85) id = st.id;
     }
     if (id === here) return;
     here = id;
     for (const g of stopEls) g.classList.toggle('is-here', g.dataset.stop === id);
   }
-  let scrollRaf: number | null = null;
-  const onScroll = () => {
-    if (scrollRaf !== null) return;
-    scrollRaf = requestAnimationFrame(() => {
-      scrollRaf = null;
-      markHere();
-    });
-  };
+  // at most one scroll event a frame
+  const onScroll = () => markHere(window.scrollY);
   window.addEventListener('scroll', onScroll, { passive: true });
 
   // ── the draw-in, once, when the dock first comes into view ─────────────────────────────
@@ -307,7 +308,6 @@ export function createWayfinding(deps: WayfindingDeps): Wayfinding {
     dispose() {
       disposed = true;
       if (raf !== null) cancelAnimationFrame(raf);
-      if (scrollRaf !== null) cancelAnimationFrame(scrollRaf);
       if (drawTimer !== null) clearTimeout(drawTimer);
       io?.disconnect();
       ro?.disconnect();

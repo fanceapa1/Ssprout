@@ -1,7 +1,7 @@
 import { brushStrokePath } from './brush-path';
 import { h } from './dom';
 import { scrollForThumb, thumbGeometry } from './scroll-math';
-import type { SmoothScroll } from './smooth-scroll';
+import type { ScrollState, SmoothScroll } from './smooth-scroll';
 
 /**
  * The custom scrollbar (ADR 0131): a faint hand-ruled track in the page's right margin and a sumi
@@ -65,8 +65,7 @@ export function createScrollbar(scroller: SmoothScroll, opts: { win?: Window; de
     }, delay(IDLE_MS));
   }
 
-  function layout(): void {
-    const s = scroller.state();
+  function layout(s: Pick<ScrollState, 'y' | 'max'> = scroller.state()): void {
     scrollable = s.max > 1;
     el.hidden = !scrollable;
     trackLen = Math.max(0, win.innerHeight - INSET * 2);
@@ -89,8 +88,8 @@ export function createScrollbar(scroller: SmoothScroll, opts: { win?: Window; de
     thumb.style.transform = `translateY(${thumbTop.toFixed(1)}px)`;
   }
 
-  const offChange = scroller.onChange(() => {
-    layout();
+  const offChange = scroller.onChange((s) => {
+    layout(s);
     wake();
   });
 
@@ -139,7 +138,7 @@ export function createScrollbar(scroller: SmoothScroll, opts: { win?: Window; de
 
   return {
     el,
-    update: layout,
+    update: () => layout(),
     state: () => ({ visible, scrollable, thumb: { top: thumbTop + INSET, size: thumbSize }, dragging: dragging !== null }),
     dispose() {
       offChange();

@@ -11,6 +11,7 @@ import {
   scrollForThumb,
   thumbGeometry,
   wheelPixels,
+  smoothWheel,
 } from './scroll-math';
 
 describe('approach (wheel and arrow smoothing)', () => {
@@ -130,5 +131,19 @@ describe('scrollbar thumb', () => {
     expect(scrollForThumb(-50, 100, 600, 1000)).toBe(0);
     expect(scrollForThumb(9999, 100, 600, 1000)).toBe(1000);
     expect(scrollForThumb(10, 600, 600, 1000)).toBe(0);
+  });
+});
+
+describe('smoothWheel (ADR 0428)', () => {
+  it('knows a trackpad by its three units a pixel, or by its broken notches', () => {
+    expect(smoothWheel({ deltaMode: 0, deltaY: 7, wheelDeltaY: -21 })).toBe(true); // macOS
+    expect(smoothWheel({ deltaMode: 0, deltaY: 40, wheelDeltaY: -120 })).toBe(true);
+    expect(smoothWheel({ deltaMode: 0, deltaY: 12.5, wheelDeltaY: -15 })).toBe(true); // Windows, Linux
+  });
+  it('leaves a wheel that turns in notches to the eased scroll', () => {
+    expect(smoothWheel({ deltaMode: 0, deltaY: 100, wheelDeltaY: -120 })).toBe(false);
+    expect(smoothWheel({ deltaMode: 0, deltaY: 4.000244, wheelDeltaY: -120 })).toBe(false); // a mouse on macOS
+    expect(smoothWheel({ deltaMode: 1, deltaY: 3, wheelDeltaY: -9 })).toBe(false);
+    expect(smoothWheel({ deltaMode: 0, deltaY: 300 })).toBe(false);
   });
 });
