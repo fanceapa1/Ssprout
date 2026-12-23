@@ -9,6 +9,7 @@
 /* ── dialogs ────────────────────────────────────────────────────────────────────────────── */
 dialog.sheet.kit-dialog {
   width: min(var(--kit-w, 460px), calc(100vw - 24px));
+  max-width: none; /* the browser's own limit is narrower on a phone */
   font-size: 20px;
 }
 .kit-dialog .sheet-inner {
