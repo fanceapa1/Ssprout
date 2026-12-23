@@ -8,7 +8,9 @@ import { getScenery, hasScenery } from '../scenery/registry';
 import { createApi, type Api } from './api';
 import { ACCOUNT_KEY, createAccountStore, type AccountStorage, type AccountStore } from './account-store';
 import { installAccountDebug } from './debug';
-import { apiBase } from './flags';
+import { ACCOUNTS_RELEASED, apiBase } from './flags';
+import { takeInviteParam } from './friend-invite';
+import { createFriends, SENT_CODES_KEY, type Friends } from './friends';
 import { createLifecycle, type Lifecycle } from './lifecycle';
 import { offerTipFacts } from '../ui/garden-data';
 import { createSyncEngine, observeServerDate, type SyncEngine, type SyncStorage } from './sync';
@@ -31,6 +33,8 @@ export interface AccountLayer {
   forget(accountId: string): Promise<void>;
   /** how accounts come to exist and gardens meet (U11) */
   lifecycle: Lifecycle;
+  /** the Friends section's store (docs/systems/friends.md › Client) */
+  friends: Friends;
 }
 
 /** The device's choice to keep its garden off the server; its own key, never in the garden export. */
@@ -60,6 +64,7 @@ function mergeWorld(fixtures: boolean): MergeWorld {
 }
 
 export function start({ store, clock, dev }: StartDeps): AccountLayer {
+  const invite = takeInviteParam(location, history); // first: it leaves the address bar at once
   const storage = browserStorage();
   const accounts = createAccountStore(storage, {
     clock,
@@ -88,18 +93,31 @@ export function start({ store, clock, dev }: StartDeps): AccountLayer {
     send: fetchFn,
   });
   const engine = sync;
+  const friends = createFriends({
+    api,
+    accounts,
+    clock,
+    storage,
+    invite,
+    location,
+    released: ACCOUNTS_RELEASED,
+    visible: () => document.visibilityState === 'visible',
+  });
   addEventListener('storage', (e) => {
     if (e.key === ACCOUNT_KEY || e.key === null) accounts.reload();
     engine.onStorage(e.key, e.newValue);
+    if (e.key === SENT_CODES_KEY) friends.onStorage();
   });
   addEventListener('online', () => {
     engine.onOnline();
     lifecycle.onOnline();
+    friends.onVisible();
   });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     engine.onVisible();
     lifecycle.onVisible();
+    friends.onVisible();
   });
   addEventListener('pagehide', () => void engine.onPageHide());
   let localOnlyMemory = false;
@@ -133,6 +151,7 @@ export function start({ store, clock, dev }: StartDeps): AccountLayer {
       }
     },
     lifecycle: null as unknown as Lifecycle,
+    friends,
   };
   const lifecycle = createLifecycle({
     store,
@@ -151,9 +170,10 @@ export function start({ store, clock, dev }: StartDeps): AccountLayer {
   });
   layer.lifecycle = lifecycle;
   offerTipFacts(() => lifecycle.tipFacts());
-  if (dev) installAccountDebug({ api, accounts, getState: store.get, apiBase: base, sync: engine, lifecycle });
+  if (dev) installAccountDebug({ api, accounts, getState: store.get, apiBase: base, sync: engine, lifecycle, friends });
   engine.start();
   lifecycle.start();
+  friends.onVisible(); // the badge
   const deps = {
     ...layer,
     store,
