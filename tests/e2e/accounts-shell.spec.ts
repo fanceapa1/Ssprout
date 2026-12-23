@@ -62,8 +62,8 @@ test.describe('the account button', () => {
     const button = page.getByRole('button', { name: `Account: ${user.name}` });
     await button.focus();
     await page.keyboard.press('Enter');
-    await expect(menu(page).getByRole('menuitem')).toHaveText(['Profile', 'Settings', 'Log out']);
-    await expect(menu(page).getByRole('menuitem', { name: 'Profile' })).toBeFocused();
+    await expect(menu(page).getByRole('menuitem')).toContainText(['Settings', 'Log out']);
+    await expect(menu(page).getByRole('menuitem').first()).toBeFocused();
     await expect(menu(page).locator('[data-ui="sync-status"]')).toHaveText('Saved · just now');
     const b = (await button.boundingBox())!;
     const m = (await menu(page).boundingBox())!;

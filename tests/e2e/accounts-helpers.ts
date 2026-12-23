@@ -109,24 +109,43 @@ export class Device {
     await this.page.evaluate(() => window.sprout!.account!.lifecycle!.settled());
     return this.settled();
   }
-  /** The sheet's "two gardens" part (ADR 0411) */
-  meet() {
-    return this.sheet().locator('[data-part="meet"]');
+  /** The account button's corner: `data-state` guest or user, `data-mark` */
+  account() {
+    return this.page.locator('[data-ui="account"]');
   }
-
-  /** The "Garden & sign-in" sheet (ADR 0412): the Garden data dialog, grown when accounts are on. */
-  sheet() {
-    return accountSheet(this.page);
+  /** One dialog by its `data-dialog` name (docs/research/accounts-ux.md §12) */
+  dialog(name: string) {
+    return this.page.locator(`dialog[data-dialog="${name}"]`);
   }
-  /** Open the sheet from the garden's corner tools, once the account layer has renamed the entry. */
-  async openSheet() {
-    await this.page.locator('.menu').getByRole('button', { name: ENTRY }).click();
-    await expect(this.sheet()).toBeVisible();
-    await expect(this.sheet().locator('.title')).toHaveText(ENTRY);
+  menu() {
+    return this.page.locator('[data-ui="account-menu"]');
   }
-  /** The sheet's status line, as the person reads it. */
-  statusLine() {
-    return this.sheet().locator('.acct-status-text');
+  /** Open the account menu (the round button: a person at any width, a guest under 1100 px). */
+  async openMenu() {
+    if (!(await this.menu().isVisible())) await this.account().locator('.account-round').click();
+    await expect(this.menu()).toBeVisible();
+    return this.menu();
+  }
+  async choose(item: string) {
+    await (await this.openMenu()).locator(`[data-item="${item}"]`).click();
+  }
+  /** The sync line as the person reads it: in Settings when that is open, else in the menu. */
+  async syncLine() {
+    const settings = this.dialog('settings').locator('[data-ui="sync-status"]');
+    if (await settings.isVisible()) return settings;
+    return (await this.openMenu()).locator('[data-ui="sync-status"]');
+  }
+  toast() {
+    return this.page.locator('[data-ui="toast"]');
+  }
+  /** Log in through the dialog, from the corner; ends with the dialog closed. */
+  async logIn(user: User) {
+    await this.account().getByRole('button', { name: 'Log in' }).click();
+    const form = this.dialog('log-in');
+    await form.getByLabel('Username').fill(user.name);
+    await form.getByLabel('Password', { exact: true }).fill(user.password);
+    await form.getByRole('button', { name: 'Log in' }).click();
+    await expect(form).toBeHidden();
   }
 
   /** Study one short session to the end on the dev clock (no waiting); returns its log id. */
@@ -167,9 +186,6 @@ export class Device {
 }
 
 const SYNC_LOCK = 'studysprout-sync'; // src/account/sync.ts
-const ENTRY = 'Garden & sign-in'; // src/ui/account-sheet.ts
-
-export const accountSheet = (page: Page) => page.locator('dialog[data-dialog="data"]');
 
 /** Hold the sync engine's Web Lock from another page of the context, so its engine never becomes leader. */
 async function holdSyncLock(context: BrowserContext): Promise<void> {
@@ -197,7 +213,7 @@ async function openDevice(browser: Browser, label: string, key: string, manual: 
   await calmUiMotion(page);
   await openDev(page, 'fixtures&uitime=0.02&accounts');
   await page.waitForFunction(() => window.sprout!.account !== undefined);
-  await expect(page.locator('.menu').getByRole('button', { name: ENTRY })).toHaveCount(1);
+  await expect(page.locator('[data-ui="account"]')).toBeVisible();
   await page.evaluate((seed) => window.sprout!.seed(seed), fnv(key) % 1_000_000);
   return new Device(context, page, label);
 }
@@ -207,6 +223,31 @@ interface AccountFixtures {
   newUser: () => User;
   /** open another device (a new browser context); closed after the test, which fails on a page error */
   device: (options?: DeviceOptions) => Promise<Device>;
+}
+
+/** A device named through the debug hook with `n` sessions studied, its garden on the server. */
+export async function namedWithGarden(d: Device, user: User, n = 1): Promise<{ logIds: string[]; code: string }> {
+  ok(await d.create('Chrome on Mac'));
+  const logIds: string[] = [];
+  for (let i = 0; i < n; i++) logIds.push(await d.study());
+  const { gardenKey } = ok(await d.claim(user));
+  await d.sync();
+  expect(await d.settled()).toMatchObject({ state: 'idle', unsynced: false });
+  return { logIds, code: gardenKey };
+}
+
+/** `A1_SHOTS=<dir>` keeps pictures of a state on a laptop and a phone, to look at. */
+export async function look(d: Device, name: string): Promise<void> {
+  const dir = process.env.A1_SHOTS;
+  if (!dir) return;
+  base.info().setTimeout(base.info().timeout + 20_000);
+  const before = d.page.viewportSize()!;
+  for (const [view, width, height] of [['laptop', 1470, 752], ['phone', 390, 844]] as const) {
+    await d.page.setViewportSize({ width, height });
+    await d.page.evaluate(async () => (await window.sprout!.ready(), document.fonts.ready.then(() => undefined)));
+    await d.page.screenshot({ path: `${dir}/${name}-${view}.png` });
+  }
+  await d.page.setViewportSize(before);
 }
 
 /**

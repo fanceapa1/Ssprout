@@ -89,16 +89,28 @@ export interface AccountShell {
 export interface ShellDialogs {
   auth(mode: AuthMode, options: AuthOptions): void;
   settings(tab: string | undefined, opener: HTMLElement | undefined): void;
+  /** a tab was added */
+  tabAdded(): void;
   logOut(opener: HTMLElement): void;
-  chooseGarden(opener: HTMLElement): void;
+  chooseGarden(opener?: HTMLElement): void;
+  /** a recovery code is waiting to be saved */
+  codeWaiting(): boolean;
+  showCode(opener: HTMLElement): void;
 }
 
-export function createShell(host: AccountHost, deps: AccountDeps, dialogs: (shell: AccountShell) => ShellDialogs): AccountShell {
+/** The shell with what only the account's own files use. */
+export interface OwnShell extends AccountShell {
+  readonly settingsTabs: readonly SettingsTab[];
+  chooseGarden(opener?: HTMLElement): void;
+}
+
+export function createShell(host: AccountHost, deps: AccountDeps, dialogs: (shell: OwnShell, changed: () => void) => ShellDialogs): OwnShell {
   const { accounts, sync, store, clock } = deps;
   let displayName: string | null = null;
   let requests = 0;
   let handler: VisitHandler | null = null;
   const items: ShellMenuItem[] = [];
+  const tabs: SettingsTab[] = [];
   const userListeners = new Set<() => void>();
   const toast = createToaster(host);
 
@@ -131,16 +143,17 @@ export function createShell(host: AccountHost, deps: AccountDeps, dialogs: (shel
     { id: 'reload', label: 'Reload', badge: '!', order: 1, visible: () => outdated(sync.status()), attention: () => outdated(sync.status()), run: () => deps.reload() },
     {
       id: 'choose-garden',
-      label: 'Choose which garden to keep',
+      label: 'Choose which garden…',
       badge: '!',
       order: 2,
       visible: () => choiceWaiting(accounts.status(), sync.status()),
       attention: () => choiceWaiting(accounts.status(), sync.status()),
       run: (opener) => open.chooseGarden(opener),
     },
+    { id: 'recovery-code', label: 'Save your recovery code', badge: '!', order: 3, visible: () => open.codeWaiting(), attention: () => open.codeWaiting(), run: (opener) => open.showCode(opener) },
     { id: 'sign-up', label: 'Sign up', order: 10, visible: () => !user().signedIn, run: (opener) => open.auth('sign-up', { opener }) },
     { id: 'log-in', label: 'Log in', order: 11, visible: () => !user().signedIn, run: (opener) => open.auth('log-in', { opener }) },
-    { id: 'profile', label: 'Profile', order: 20, visible: () => user().signedIn, run: (opener) => open.settings('profile', opener) },
+    { id: 'profile', label: 'Profile', order: 20, visible: () => user().signedIn && tabs.some((t) => t.id === 'profile'), run: (opener) => open.settings('profile', opener) },
     { id: 'settings', label: 'Settings', order: 40, visible: () => user().signedIn, run: (opener) => open.settings(undefined, opener) },
     { id: 'log-out', label: 'Log out', order: 90, separated: true, visible: () => user().signedIn, run: (opener) => open.logOut(opener) },
   ];
@@ -188,7 +201,8 @@ export function createShell(host: AccountHost, deps: AccountDeps, dialogs: (shel
   new MutationObserver(placing).observe(host.root, { attributes: true, attributeFilter: ['data-mode'] });
   placing();
 
-  const shell: AccountShell = {
+  let ready = false; // the dialogs are made before the first drawing
+  const shell: OwnShell = {
     host,
     toast,
     user,
@@ -207,14 +221,19 @@ export function createShell(host: AccountHost, deps: AccountDeps, dialogs: (shel
       render();
       return { render };
     },
-    addSettingsTab: (tab) => void tabs.push(tab),
+    addSettingsTab(tab) {
+      tabs.push(tab);
+      open.tabAdded();
+      render();
+    },
+    settingsTabs: tabs,
+    chooseGarden: (opener) => open.chooseGarden(opener),
     openAuth: (mode, options = {}) => open.auth(mode, options),
     openSettings: (tab, opener) => open.settings(tab, opener),
     busyStudying: () => store.get().session !== null,
     visit: { register: (v) => void (handler = v), current: () => handler },
   };
-  const tabs: SettingsTab[] = [];
-  const open = dialogs(shell);
+  const open = dialogs(shell, () => ready && render());
 
   function told(): void {
     render();
@@ -232,6 +251,7 @@ export function createShell(host: AccountHost, deps: AccountDeps, dialogs: (shel
     told();
   });
   sync.subscribe(render);
+  ready = true;
   render();
   host.stageLayer.append(cluster);
   host.ctx.changed(); // the tips look for their controls again

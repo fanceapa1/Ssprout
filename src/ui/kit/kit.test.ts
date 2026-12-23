@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AVATAR_WASHES, initialOf, washFor } from './avatar';
-import { confirmRow, createAvatar, createBadge, createDialog, createField, createForm, createMenu, createTabs, createToaster, TOAST_MS, type MenuItem } from './index';
+import { checkOnLeave, confirmRow, createAvatar, createBadge, createDialog, createField, createForm, createMenu, createTabs, createToaster, TOAST_MS, type MenuItem } from './index';
 import { fakeHost } from './testing';
 
 const key = (el: Element, k: string) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
@@ -61,10 +61,12 @@ describe('createField and createForm', () => {
     f.setError('Enter a username.');
     expect(f.input.getAttribute('aria-invalid')).toBe('true');
     const read = f.input.getAttribute('aria-describedby')!.split(' ').map((id) => document.getElementById(id)!.textContent);
-    expect(read).toEqual(['3–32 letters or numbers.', 'Enter a username.']);
+    expect(read).toEqual(['Enter a username.']);
+    expect(f.el.querySelector<HTMLElement>('.kit-hint')!.hidden).toBe(true);
     f.input.dispatchEvent(new Event('input', { bubbles: true }));
     expect(f.hasError()).toBe(false);
     expect(f.input.hasAttribute('aria-invalid')).toBe(false);
+    expect(document.getElementById(f.input.getAttribute('aria-describedby')!)!.textContent).toBe('3–32 letters or numbers.');
   });
 
   it('shows and hides a password, keeping what was typed', () => {
@@ -74,6 +76,31 @@ describe('createField and createForm', () => {
     expect([f.input.type, f.value]).toEqual(['text', 'lantern pond']);
     button(f.el, 'Hide password').click();
     expect(f.input.type).toBe('password');
+  });
+
+  it('checks a field on leaving it, but lets a press on a button finish first', async () => {
+    vi.useFakeTimers();
+    const f = createField({ label: 'Username', name: 'username', autocomplete: 'username' });
+    const other = document.createElement('button');
+    document.body.replaceChildren(f.el, other);
+    checkOnLeave(f, () => 'No.');
+    document.dispatchEvent(new MouseEvent('pointerup')); // whatever an earlier test left pressed
+    vi.runAllTimers();
+    f.input.focus();
+    other.focus();
+    expect(f.hasError()).toBe(false); // empty: not yet
+    f.input.focus();
+    f.value = 'a';
+    other.focus();
+    expect(f.hasError()).toBe(true);
+    f.input.focus();
+    f.value = 'ab';
+    other.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    other.focus();
+    expect(f.hasError()).toBe(false);
+    other.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
+    vi.runAllTimers();
+    expect(f.hasError()).toBe(true);
   });
 
   it('sends once at a time with its busy words, then goes to the first wrong field', async () => {

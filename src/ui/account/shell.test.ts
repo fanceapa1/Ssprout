@@ -25,7 +25,7 @@ function setup() {
     localOnly: () => false,
     reload: vi.fn(),
   } as unknown as AccountDeps;
-  const dialogs = { auth: vi.fn(), settings: vi.fn(), logOut: vi.fn(), chooseGarden: vi.fn() } satisfies ShellDialogs;
+  const dialogs = { auth: vi.fn(), settings: vi.fn(), logOut: vi.fn(), chooseGarden: vi.fn(), tabAdded: vi.fn(), codeWaiting: () => false, showCode: vi.fn() } satisfies ShellDialogs;
   const shell = createShell(host, deps, () => dialogs);
   const q = <E extends HTMLElement = HTMLElement>(sel: string) => host.root.querySelector<E>(sel)!;
   const round = q<HTMLButtonElement>('.account-round');
@@ -63,7 +63,7 @@ describe('the account button', () => {
     t.shell.setDisplayName('Mika');
     expect(t.round.getAttribute('aria-label')).toBe('Account: Mika');
     t.round.click();
-    expect(t.items()).toEqual(['profile', 'settings', 'log-out']);
+    expect(t.items()).toEqual(['settings', 'log-out']);
     expect([t.q('.account-name').textContent, t.q('.account-username').textContent, t.q('[data-ui="sync-status"]').textContent]).toEqual(['Mika', 'mika.study', 'Saved · 2 minutes ago']);
     t.accounts.clear();
     expect(t.shell.user().displayName).toBeNull();
@@ -100,7 +100,7 @@ describe('the account button', () => {
     t.shell.addMenuItem({ id: 'friends', label: 'Friends', order: 30, visible: () => true, run });
     const item = t.shell.addMenuItem({ id: 'invite', label: 'Open friend invite', order: 5, visible: () => invite, attention: () => invite, run });
     t.round.click();
-    expect(t.items()).toEqual(['profile', 'friends', 'settings', 'log-out']);
+    expect(t.items()).toEqual(['friends', 'settings', 'log-out']);
     invite = true;
     item.render();
     expect(t.items()[0]).toBe('invite');

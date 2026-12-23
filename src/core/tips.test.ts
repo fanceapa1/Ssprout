@@ -119,8 +119,8 @@ describe('the naming tip (accounts only, plan §2.4)', () => {
     expect(ids(run(finished(5, 200), { type: 'tip/retire', id: 'name-garden' }), on)).not.toContain('name-garden');
   });
 
-  it('points at the Garden & sign-in tool, with the plan’s one line', () => {
-    expect(getTip('name-garden')).toMatchObject({ anchor: 'data', copy: 'Your garden is growing. Give it a name to keep it on every device.' });
+  it('points at the account button, with its one line', () => {
+    expect(getTip('name-garden')).toMatchObject({ anchor: 'account', copy: 'Sign up to save your garden and open it on any device.' });
   });
 
   it('no action retires it by itself: the account layer does (ADR 0414)', () => {

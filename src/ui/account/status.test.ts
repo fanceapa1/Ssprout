@@ -18,7 +18,7 @@ describe('the sync line', () => {
     expect(line(named, sync({ state: 'offline', reason: 'network' }))).toBe('Offline. Changes are saved in this browser and will sync later.');
     expect(line(named, sync({ state: 'error', reason: 'overflow' }))).toBe("Couldn't sync. Trying again soon.");
     expect(line(named, sync({ state: 'paused', reason: 'client-outdated' }))).toBe('Update available. Reload to keep syncing.');
-    expect(line(named, sync({ state: 'paused', reason: 'unlinked' }))).toBe('Choose which garden to keep.');
+    expect(line(named, sync({ state: 'paused', reason: 'unlinked' }))).toBe('Sync is paused until you choose a garden.');
     expect(line(named, sync({ skewMs: 12 * 60_000 }))).toBe("Saved, but this device's clock is 12 minutes slow. Correct it to keep your times right.");
     expect(line(named, sync({ skewMs: -3 * 3_600_000 }))).toContain('3 hours fast');
   });

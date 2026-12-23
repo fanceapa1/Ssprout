@@ -39,7 +39,7 @@ In the stage's top right corner, right of the garden tools (`.menu` moves left b
 < 1100 px, guest    [mix][sound][book][data][i] [person]   -> menu
 signed in, any width            … [i] (M)²                 -> menu
 ```
-- `Log in` is a quiet text button, `Sign up` a paper slip (not the seal: Study owns the page's seal).
+- `Log in` is a plain paper slip (it must read over a night sky), `Sign up` a bolder one (not the seal: Study owns the page's seal).
 - Person icon: name *Account*. Avatar: 40 px disc in a 48 px target; name *Account: Mika*, plus *, 2 friend requests* or
   *, needs your attention*.
 - Seven 48 px targets with 2 px gaps are 348 px, so one row fits 390 px. The quiet line sits under the row (`top: 72px`)
@@ -133,14 +133,14 @@ logged in. Your garden will load when you're back online.*
 
 **Two gardens** (`unlinked`, `replaced`; ADR 0411's numbers, choices and backups are kept). Opens by itself only as the
 direct result of this person's login or import (`onImport`, then `sync.sync()`). Otherwise, or after closing it, it waits as *!* and the menu row *Choose
-which garden to keep*. Nothing changes until a choice.
+which garden…*. Nothing changes until a choice.
 ```
 You have two gardens                                                    ×
 This browser has a garden and so does your account. Which do you want to keep?
                This browser   Your account   Combined
   Plants            12             42            54
   Time studied   9 h 40 min     31 h          40 h 40 min
-(o) Combine both (recommended)    Keeps every plant and all your study time.
+(o) Combine both (recommended)    Keeps your plants and all your study time.
 ( ) Use my account's garden       We keep a backup of this browser's garden for you to download.
 ( ) Keep this browser's garden and log out     Your account doesn't change.
 [ Continue ]
@@ -148,6 +148,7 @@ This browser has a garden and so does your account. Which do you want to keep?
 - After an import (`replaced`): title *Your garden was replaced*, text *The garden in this browser is different from the
   one in your account.*, choices *Combine both* · *Use this garden on all my devices* · *Restore my account's garden*.
   They map to `combine`, `local`, `remote`; login's to `combine`, `remote`, `leave`.
+- *Keep this browser's garden and log out* ends with the toast *You're logged out. This browser's garden hasn't changed.*
 - **A guest's import** opens nothing: the person already confirmed it and no other device is involved, so run
   `choose('local')` (the backup follows this garden; the old one is kept as a copy).
 - Radio plus *Continue* replaces ADR 0411's second confirmation. Rows: `meetRows`; `noteLines` show under *Combine
@@ -168,7 +169,7 @@ Profile   (M)  Display name [Mika__________] [ Save ]
 Account   Username        mika.study    Usernames can't be changed.
           Sync            Saved · 2 minutes ago              [Sync now]
           Password        [Change password]
-          Recovery code   [Get a new recovery code]
+          Recovery code   [Get a new code]
           ─────
           Delete account  Permanently deletes your account.  [Delete account…]
 Devices   Chrome on Mac   This device
@@ -179,8 +180,8 @@ Data      [Export garden]  [Import garden…]                  (as Garden data)
 ```
 - **Change password** and **new recovery code** open as a view inside the dialog, with *Back* and focus on its heading.
   Password: *New password*, and *Current password* above it only once the server asks (`current_password_required`:
-  *Enter your current password to continue.*); button *Change password*; toast *Password changed. 2 other devices were
-  logged out.* New code: *Your old code will stop working.*, *Password*, button *Get new code*, then the recovery code
+  *Enter your current password to continue.*); button *Change password*; then back on the tab, inline *Password changed. 2 other devices were
+  logged out.* (a toast would wait behind the dialog) New code: *Your old code will stop working.*, *Password*, button *Get new code*, then the recovery code
   dialog.
 - **Devices:** loading *Loading devices…*; error with *Try again*. *Log out* on a row acts at once and the row leaves
   (*Safari on iPhone was logged out.*, inline status). All others asks inline: *Log out of 3 other devices?* · *Log out*
@@ -224,7 +225,7 @@ Shown in the menu's header and Settings › Account; `statusLine()` keeps its lo
 | offline | *Offline. Changes are saved in this browser and will sync later.* |
 | error, overflow | *Couldn't sync. Trying again soon.* (*Sync now* tries at once) |
 | `client-outdated` | *Update available. Reload to keep syncing.* + *Reload*; mark *!* |
-| `unlinked`, `replaced` | *Choose which garden to keep.*; mark *!* |
+| `unlinked`, `replaced` | *Sync is paused until you choose a garden.*; mark *!* |
 | clock skew | *Saved, but this device's clock is 12 minutes slow. Correct it to keep your times right.* |
 | guest, backed up · off · not yet | *Backed up · only in this browser* · *Not backed up* · *Not backed up yet* |
 
@@ -336,7 +337,7 @@ createBadge(): Badge                                                            
 createToaster(host): (t: { text, action?: { label, run }, stay?: boolean }) => void
 confirmRow({ text, yes, no?, danger?, onYes(): Promise<void> | void }): HTMLElement           // put it in the row; leaves once answered
 ```
-Field: a visible box, 48 px high, 1 px `--ui-ink-mute` border on lighter paper, label above, hint then error below.
+Field: a visible box, 48 px high, 1 px `--ui-ink-mute` border on lighter paper, label above, the hint below; an error takes the hint's place.
 Menu: `popover="auto"` where supported, so it opens above dialogs and `Esc` closes only it. Toast: one at a time, bottom
 centre (above the pill on phones), 6 s, held while hovered or focused; `stay` until closed; never while a dialog is
 open. Avatar: initial on one of six palette washes picked by the id; no name: the sprout mark; no pictures (nothing to

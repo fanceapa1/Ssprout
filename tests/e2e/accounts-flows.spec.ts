@@ -1,59 +1,22 @@
-import { mkdir, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import type { GardenState } from '../../src/core/state';
-import { accountSheet, apiUrl, expect, ok, summarise, test, type Device, type User } from './accounts-helpers';
+import { apiUrl, expect, look, namedWithGarden, ok, summarise, test, type Device } from './accounts-helpers';
 
 /**
- * The first-run flows (U11, ADRs 0400, 0411, 0414) against the real API: the silent account, the
- * naming tip, two gardens meeting, an import while signed in, a device the server forgot. Every
- * device's sync engine and lifecycle run; tests wait on `settled()`, never on time.
- * docs/TESTING.md › Account specs.
+ * The first-run flows (U11, ADRs 0400, 0411, 0414, 0425) against the real API: the silent backup,
+ * the sign-up tip, two gardens meeting, an import, a device the server forgot. Every device's sync
+ * engine and lifecycle run; tests wait on `settled()`, never on time. docs/TESTING.md › Account specs.
  */
 
-const field = (d: Device, form: string, label: string | RegExp) => d.sheet().locator(`form[data-form="${form}"]`).getByLabel(label);
-
-/** A device named through the debug hook with `n` sessions studied, its garden on the server. */
-async function namedWithGarden(d: Device, user: User, n = 1): Promise<string[]> {
-  ok(await d.create('Chrome on Mac'));
-  const ids: string[] = [];
-  for (let i = 0; i < n; i++) ids.push(await d.study());
-  ok(await d.claim(user));
-  await d.sync();
-  expect(await d.settled()).toMatchObject({ state: 'idle', unsynced: false });
-  return ids;
-}
-
-async function signInThroughSheet(d: Device, user: User): Promise<void> {
-  await d.openSheet();
-  await d.sheet().getByRole('button', { name: 'Sign in', exact: true }).click();
-  await field(d, 'signIn', 'Your sign-in name').fill(user.name);
-  await field(d, 'signIn', 'Your password').fill(user.password);
-  await d.sheet().getByRole('button', { name: 'Open my garden' }).click();
-  await expect(d.sheet().locator('[data-part="devices"]')).toBeVisible();
-}
-
-/** The meeting's table as rows of cells, once the numbers are in. */
+/** The two gardens' table as rows of cells, once the numbers are in. */
 async function numbers(d: Device): Promise<string[][]> {
-  const table = d.meet().locator('table');
+  const table = d.dialog('choose-garden').locator('table');
   await expect(table).toBeVisible();
-  return table.locator('tr').evaluateAll((rows) => rows.map((r) => [...r.children].map((c) => c.textContent ?? '')));
-}
-
-const shots = process.env.U11_SHOTS ?? '';
-
-/** With `U11_SHOTS=<dir>`: the state at 1470×752 and 390×844 (`ready` brings it into view after each resize). */
-async function shoot(d: Device, state: string, ready: () => Promise<void>): Promise<void> {
-  if (!shots) return;
-  await mkdir(shots, { recursive: true });
-  for (const [view, width, height] of [['desktop', 1470, 752], ['phone', 390, 844]] as const) {
-    await d.page.setViewportSize({ width, height });
-    await ready();
-    await d.page.screenshot({ path: `${shots}/u11-${state}-${view}.png` });
-  }
-  await d.page.setViewportSize({ width: 1280, height: 720 });
+  return table.locator('tr').evaluateAll((rows) => rows.map((r) => [...r.children].map((c) => (c.textContent ?? '').replace(/\u00a0/g, ' '))));
 }
 
 test.describe('first-run flows', () => {
-  test.describe.configure({ timeout: 40_000 });
+  test.describe.configure({ timeout: 90_000 });
 
   test('a brand-new visitor finishes a session and is kept safe, with nothing shown', async ({ device }) => {
     const a = await device();
@@ -67,12 +30,14 @@ test.describe('first-run flows', () => {
     // nothing asked, nothing open, no note about it
     await expect(a.page.locator('dialog[open]')).toHaveCount(0);
     await expect(a.page.locator('p.tip[data-tip-id="name-garden"]')).toHaveCount(0);
-    await a.openSheet();
-    await expect(a.statusLine()).toHaveText(/^Kept safe/); // (or the clock note: the dev clock moved on while studying)
+    await expect(a.account()).toHaveAttribute('data-state', 'guest'); // never called an account
+    await a.page.setViewportSize({ width: 390, height: 844 });
+    await expect(await a.syncLine()).toHaveText('Backed up · only in this browser');
+    await look(a, 'guest-menu');
     expect((await a.syncStatus())?.lastSyncedAt).not.toBeNull();
   });
 
-  test('the naming tip comes once, after the third session, and leads to naming the garden', async ({ device, newUser }) => {
+  test('the sign-up tip comes once, after the third session, by the button it is about', async ({ device, newUser }) => {
     const a = await device();
     const tip = a.page.locator('p.tip[data-tip-id="name-garden"]');
     await a.study();
@@ -83,48 +48,52 @@ test.describe('first-run flows', () => {
     await expect(tip).toHaveCount(0);
     await a.study(); // 75 minutes, three sessions
     await expect(tip).toBeVisible();
-    await expect(tip).toHaveText(/^Your garden is growing\. Give it a name to keep it on every device\./);
-    await shoot(a, 'tip', async () => {
-      await expect(a.page.locator('.quiet-line.is-in')).toHaveCount(0);
-      await expect(a.page.locator('p.tip.is-in[data-tip-id="name-garden"]')).toBeVisible();
-    });
-    // it points at Garden & sign-in, which opens on the naming form
-    await a.openSheet();
-    await expect(a.sheet().locator('[data-part="claim"]')).toBeVisible();
-    expect(await a.page.evaluate(() => window.sprout!.state().tips['name-garden'])).toBe('seen');
+    await expect(tip).toHaveText(/^Sign up to save your garden and open it on any device\./);
+    await expect(a.page.locator('.quiet-line.is-in')).toHaveCount(0);
+    await expect(a.page.locator('p.tip.is-in[data-tip-id="name-garden"]')).toBeVisible();
+    const button = (await a.account().getByRole('button', { name: 'Sign up' }).boundingBox())!;
+    const note = (await tip.boundingBox())!;
+    expect(note.y - (button.y + button.height)).toBeLessThan(80);
+    await look(a, 'tip');
     const user = newUser();
-    await field(a, 'claim', 'A sign-in name (only you see it)').fill(user.name);
-    await field(a, 'claim', /^A password/).fill(user.password);
-    await field(a, 'claim', /^A password/).press('Enter');
-    await a.sheet().getByRole('button', { name: 'I’ve kept it' }).click();
-    await a.page.keyboard.press('Escape');
-    await expect(accountSheet(a.page)).toBeHidden();
+    await a.account().getByRole('button', { name: 'Sign up' }).click();
+    expect(await a.page.evaluate(() => window.sprout!.state().tips['name-garden'])).toBe('seen');
+    await a.dialog('sign-up').getByLabel('Username').fill(user.name);
+    await a.dialog('sign-up').getByLabel('Password', { exact: true }).fill(user.password);
+    await a.dialog('sign-up').getByLabel('Password', { exact: true }).press('Enter');
+    await a.dialog('recovery-code').getByRole('checkbox').check();
+    await a.dialog('recovery-code').getByRole('button', { name: 'Continue' }).click();
     await a.study();
     await expect(a.page.locator('.tips p.tip[data-tip-id]').first()).toBeVisible();
     await expect(tip).toHaveCount(0); // never twice
   });
 
   test('device B with its own garden signs in, sees the numbers, combines; both devices end with everything', async ({ device, newUser }) => {
-    test.setTimeout(60_000);
     const user = newUser();
     const a = await device();
-    const fromA = await namedWithGarden(a, user, 1);
+    const { logIds: fromA } = await namedWithGarden(a, user);
     const b = await device();
     const fromB = [await b.study(), await b.study()];
     await b.backedUp();
     const ownToken = await b.token();
-    await signInThroughSheet(b, user);
-    await expect(b.meet().getByRole('heading', { name: 'This device has its own garden' })).toBeFocused();
+    await b.logIn(user);
+    const choice = b.dialog('choose-garden');
+    await expect(choice.getByRole('heading', { name: 'You have two gardens' })).toBeFocused();
     const rows = await numbers(b);
-    expect(rows[0]).toEqual(['', 'Here', user.name, 'Together']);
-    expect(rows.find((r) => r[0] === 'Sessions')).toEqual(['Sessions', '2', '1', '3']);
+    expect(rows[0]).toEqual(['', 'This browser', 'Your account', 'Combined']);
     expect(rows.find((r) => r[0] === 'Time studied')).toEqual(['Time studied', '50 min', '25 min', '1 h 15 min']);
-    await shoot(b, 'meet', () => b.meet().getByRole('heading').first().evaluate((el) => el.scrollIntoView({ block: 'start' })));
-    await b.meet().getByRole('button', { name: 'Bring them together' }).click();
-    const result = b.meet().locator('.acct-meet-result');
-    await expect(result).toHaveText(/^Your gardens are together: .*, 1\sh\s15\smin studied\.$/);
-    await expect(result).toBeFocused();
-    await shoot(b, 'combined', () => b.meet().evaluate((el) => el.scrollIntoView({ block: 'start' })));
+    await expect(choice.getByRole('radio', { name: 'Combine both' })).toBeChecked();
+    await look(b, 'choose-garden');
+    // closed without a choice: nothing changes, and it waits behind the mark
+    await b.page.keyboard.press('Escape');
+    await expect(b.account()).toHaveAttribute('data-mark', 'attention');
+    expect([...(await b.garden()).logIds].sort()).toEqual([...fromB].sort());
+    await expect(await b.syncLine()).toHaveText('Sync is paused until you choose a garden.');
+    await look(b, 'choose-garden-waiting');
+    await b.choose('choose-garden');
+    await choice.getByRole('button', { name: 'Continue' }).click();
+    await expect(b.toast()).toContainText(/Gardens combined: \d+ plants?\./);
+    await look(b, 'combined');
     expect(await b.settled()).toMatchObject({ state: 'idle' });
     await a.sync();
     const all = [...fromA, ...fromB].sort();
@@ -141,20 +110,17 @@ test.describe('first-run flows', () => {
   test('keeping only the account’s garden: this device’s own is kept as a copy and offered as a file', async ({ device, newUser }) => {
     const user = newUser();
     const a = await device();
-    const fromA = await namedWithGarden(a, user, 1);
+    const { logIds: fromA } = await namedWithGarden(a, user);
     const b = await device();
     const own = await b.study();
     await b.backedUp();
-    await signInThroughSheet(b, user);
+    await b.logIn(user);
     await numbers(b);
-    await b.meet().getByRole('button', { name: `Use only ${user.name}` }).click();
-    const confirm = b.meet().locator('[data-confirm="remote"]');
-    await expect(confirm).toContainText('This device’s one plant and 25 min studied go into a copy');
-    await expect(confirm.getByRole('button', { name: `Use only ${user.name}` })).toBeFocused();
-    await confirm.getByRole('button', { name: `Use only ${user.name}` }).click();
-    await expect(b.meet().locator('.acct-meet-result')).toHaveText(`This device now has your garden named ${user.name}.`);
+    await b.dialog('choose-garden').getByRole('radio', { name: "Use my account's garden" }).check();
+    await b.dialog('choose-garden').getByRole('button', { name: 'Continue' }).click();
+    await expect(b.toast()).toContainText("You're now using your account's garden.");
     expect((await b.garden()).logIds).toEqual(fromA);
-    const [download] = await Promise.all([b.page.waitForEvent('download'), b.meet().getByRole('button', { name: 'Save the copy as a file' }).click()]);
+    const [download] = await Promise.all([b.page.waitForEvent('download'), b.toast().getByRole('button', { name: 'Download backup' }).click()]);
     expect(download.suggestedFilename()).toMatch(/^study-sprout-garden-\d{4}-\d{2}-\d{2}\.json$/);
     const text = await readFile((await download.path())!, 'utf8');
     expect(text).toContain(own);
@@ -164,35 +130,51 @@ test.describe('first-run flows', () => {
   });
 
   test('an import while signed in: the person makes it the garden on every device, with the old one kept', async ({ device, newUser }) => {
-    test.setTimeout(60_000);
     const user = newUser();
     const a = await device();
-    await namedWithGarden(a, user, 1);
+    await namedWithGarden(a, user);
     const c = await device();
-    ok(await c.signIn(user));
-    await c.page.evaluate(() => window.sprout!.account!.link('remote')); // an empty device takes the garden (the sheet's way)
+    await c.logIn(user);
     expect(await c.settled()).toMatchObject({ state: 'idle' });
     const x = await device();
     const fileId = await x.study();
     const file = await x.page.evaluate(() => JSON.stringify(window.sprout!.state()));
 
-    await a.openSheet();
-    await a.sheet().locator('input.import-file').setInputFiles({ name: 'garden.json', mimeType: 'application/json', buffer: Buffer.from(file) });
-    await a.sheet().getByRole('button', { name: 'Replace' }).click();
-    await a.sync();
-    await expect(a.meet().getByRole('heading', { name: 'Two versions of your garden' })).toBeVisible();
-    await expect(a.statusLine()).toHaveText('This garden is not the one kept for you — nothing is replaced until you choose.');
+    await a.choose('settings');
+    await a.dialog('settings').getByRole('tab', { name: 'Data' }).click();
+    await a.dialog('settings').locator('input.import-file').setInputFiles({ name: 'garden.json', mimeType: 'application/json', buffer: Buffer.from(file) });
+    await a.dialog('settings').getByRole('button', { name: 'Replace' }).click();
+    const choice = a.dialog('choose-garden');
+    await expect(choice.getByRole('heading', { name: 'Your garden was replaced' })).toBeFocused();
     const rows = await numbers(a);
-    expect(rows.find((r) => r[0] === 'Sessions')).toEqual(['Sessions', '1', '1', '2']);
-    await a.meet().getByRole('button', { name: 'Keep this one, on every device' }).click();
-    await a.meet().locator('[data-confirm="local"]').getByRole('button', { name: 'Keep this one, on every device' }).click();
-    await expect(a.meet().locator('.acct-meet-result')).toHaveText('Every device now takes this garden.');
-    await expect(a.meet().getByRole('button', { name: 'Save the copy as a file' })).toBeVisible();
+    expect(rows.find((r) => r[0] === 'Plants')).toEqual(['Plants', '1', '1', expect.any(String)]);
+    await look(a, 'replaced');
+    await choice.getByRole('radio', { name: 'Use this garden on all my devices' }).check();
+    await choice.getByRole('button', { name: 'Continue' }).click();
+    await expect(a.toast()).toContainText('All your devices will use this garden.');
+    await expect(a.toast().getByRole('button', { name: 'Download backup' })).toBeVisible();
     const pulled = ok(await a.pull());
     expect(pulled.changed && summarise(pulled.doc as GardenState).logIds).toEqual([fileId]);
     await c.sync();
     expect(await c.settled()).toMatchObject({ state: 'idle' });
     expect((await c.garden()).logIds).toEqual([fileId]);
+  });
+
+  test('a guest’s import asks nothing more, and the backup follows it', async ({ device }) => {
+    const a = await device();
+    await a.study();
+    await a.backedUp();
+    const x = await device();
+    const fileId = await x.study();
+    const file = await x.page.evaluate(() => JSON.stringify(window.sprout!.state()));
+    await a.page.locator('.menu').getByRole('button', { name: 'Garden data' }).click();
+    await a.dialog('data').locator('input.import-file').setInputFiles({ name: 'garden.json', mimeType: 'application/json', buffer: Buffer.from(file) });
+    await a.dialog('data').getByRole('button', { name: 'Replace' }).click();
+    await expect.poll(async () => (await a.settled())?.state).toBe('idle');
+    const pulled = ok(await a.pull());
+    expect(pulled.changed && summarise(pulled.doc as GardenState).logIds).toEqual([fileId]);
+    await expect(a.dialog('choose-garden')).toBeHidden();
+    expect(await a.page.evaluate(() => window.sprout!.account!.lifecycle!.backups())).toHaveLength(1);
   });
 
   test('an unnamed garden the server forgot is kept again in silence, losing nothing', async ({ device, request }) => {

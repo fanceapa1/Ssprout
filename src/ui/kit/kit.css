@@ -9,6 +9,7 @@
 /* ── dialogs ────────────────────────────────────────────────────────────────────────────── */
 dialog.sheet.kit-dialog {
   width: min(var(--kit-w, 460px), calc(100vw - 24px));
+  max-width: none; /* the browser's own limit is narrower on a phone */
   font-size: 20px;
 }
 .kit-dialog .sheet-inner {
@@ -294,6 +295,7 @@ dialog .kit-input:focus-visible {
 
 /* ── toast ──────────────────────────────────────────────────────────────────────────────── */
 .kit-toast {
+  --ui-dab: 243, 236, 217; /* held up to read: the garden's light does not dim it */
   position: fixed;
   left: 50%;
   bottom: 24px;
@@ -328,6 +330,12 @@ dialog .kit-input:focus-visible {
   height: 18px;
 }
 
+/* where the timer pill is at the bottom centre (ui.css), above it */
+@media (max-width: 899px), (max-aspect-ratio: 5/4) {
+  .kit-toast {
+    bottom: 118px;
+  }
+}
 @media (max-width: 600px) {
   dialog.sheet.kit-dialog {
     width: calc(100vw - 16px);
@@ -342,14 +350,18 @@ dialog .kit-input:focus-visible {
   .kit-tab {
     padding-inline: 8px;
   }
-  /* above the timer pill */
+  /* the words and the × on one line, the action under them */
   .kit-toast {
-    bottom: 84px;
+    flex-wrap: wrap;
     padding-left: 18px;
     width: calc(100vw - 16px);
   }
   .kit-toast p {
-    flex: 1;
+    flex: 1 1 calc(100% - 60px);
+  }
+  .kit-toast .quiet.ink {
+    order: 1;
+    margin-bottom: 6px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -369,6 +381,9 @@ dialog .kit-input:focus-visible {
   box-sizing: border-box;
   padding: 7px 0;
   cursor: pointer;
+}
+.kit-form > .kit-check:has(+ .kit-form-error, + .kit-error) {
+  margin-bottom: 10px;
 }
 .kit-check input {
   flex: none;
