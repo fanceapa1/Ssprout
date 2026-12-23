@@ -7,7 +7,7 @@ import type { LightPainters } from '../../ambience/cast';
 import type { DayPhase } from '../../ambience/daylight';
 import type { CastShadow } from '../../ambience/sky-layout';
 import type { Rng } from '../../core/rng';
-import type { Painter } from '../../paint';
+import type { Painter, PaintParts } from '../../paint';
 import type { SceneGeometry } from '../../scene/geometry';
 import { FALLS } from './geometry';
 import { LEDGES, skylineAt, WATERFALL_SUN_SKY } from './layout';
