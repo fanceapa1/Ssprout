@@ -5,7 +5,7 @@ lives in `server/`, is built into one file and never ships to the browser. The s
 import it and nothing under `src/` depends on it. This page covers the skeleton (U2): the process,
 the database layer, migrations and CORS, and lists every route. The account lifecycle is in
 `docs/systems/accounts.md` (U4); the garden routes (U5) are described below, the sync client in
-`docs/systems/sync.md`, the friends routes (U13) in `docs/systems/friends.md`.
+`docs/systems/sync.md`, the friends and visit routes (U13, U14) in `docs/systems/friends.md`.
 
 ## Run it
 
@@ -161,8 +161,9 @@ One row per account in `gardens` (`002-gardens.sql`): `revision` (starts at 1), 
 - **Export:** `GET /me/export` has `garden: null` or `{ revision, schemaVersion, updatedAt, doc }`.
 - **Logs:** request logs carry method and URL only; a document never reaches them
   (`garden.test.ts` logs test).
-- **Visit snapshot:** `deriveVisitSnapshot(state)` in `garden-snapshot.ts` returns `null` and is
-  called once per write; U14 fills it and the column then holds its result.
+- **Visit snapshot (ADR 0417):** each write stores `visitSnapshot(state)` (`src/core/visit.ts`) in
+  `snapshot`. A row saved before that has `null`: `storedOrDerived` (`garden-snapshot.ts`) derives it from
+  the document on the first visit or friends list and stores it over that revision only.
 - **Concurrency:** under Postgres the second of two writers over one revision waits on the row lock
   and re-checks `revision` after the first commits (READ COMMITTED), so it updates no row. PGlite
   runs statements one at a time, which gives the same answer; the test proves the outcome, and
@@ -183,8 +184,8 @@ server/src/config.ts     loadConfig(env), ConfigError
 server/src/db.ts         the Db interface and its adapters
 server/src/migrate.ts    migrate(db, migrations), loadMigrations(), bundledMigrations()
 server/src/errors.ts     ApiError
-server/src/routes/*.ts   one file per area: health, accounts (/accounts, /me), sessions (/sessions, /devices), garden (/garden), friends (/friends)
-server/src/garden*.ts    garden.ts (limits, checkGardenDoc), garden-http.ts (gzip in and out), garden-snapshot.ts (the U14 hook)
+server/src/routes/*.ts   one file per area: health, accounts (/accounts, /me), sessions (/sessions, /devices), garden (/garden), friends (/friends), visit (/friends/:id/garden)
+server/src/garden*.ts    garden.ts (limits, checkGardenDoc), garden-http.ts (gzip in and out), garden-snapshot.ts (the visit snapshot of older rows)
 server/src/auth/         hash (Argon2id), secrets (tokens, ids, garden keys), names, passwords, device (requireDevice),
                          context (createAuth), answers (error answers), cleanup (idle accounts), testing + test-app (tests)
 server/src/ratelimit.ts  RateLimitStore, MemoryRateLimitStore, DEFAULT_RULES, enforce()

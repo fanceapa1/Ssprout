@@ -100,6 +100,17 @@ schedules, stats and settings are shared by every garden.
   does: loading, importing, `state/replace`, completion and swaps leave plants that a garden no longer
   offers where they are (grandfathered). Tiers stay global: they come from the session's length.
 
+## Visits (`visit.ts`, ADR 0417)
+What a friend may see of a garden, and the garden a visit shows. The server and the client share it.
+- `visitSnapshot(state)` → `VisitSnapshot`: per garden with plants, each plant's species, spot, seed and
+  the UTC month it bloomed, sorted by spot. An allow-list: a new state field is private unless added here.
+- `readSnapshot(raw, { hasSpecies?, hasScenery?, hasSlot? })` → the snapshot, or null when `raw` is not one.
+  What the build does not have is skipped.
+- `snapshotToState(snapshot, sceneryId?)` → a valid `GardenState` with those plants and nothing else, on the
+  given garden or the fullest. Never save or sync it. `completedAt` is noon on the 15th (only its month
+  means something); `sessionMinutes` is 0 and `taskName` empty.
+- `visitSummary(snapshot)` → `{ gardens, plants, mostPlanted }`, the friend card's counts.
+
 ## Automatic focus watering (ADR 0153)
 `focusWateringTimes(seed, focusTotalMs)`: focused-time offsets, the first 4–10 min in, each next
 4–10 min later (`createRng(seed).fork('focus-water')`), none in the last minute of focus.
@@ -250,7 +261,7 @@ const controller = createSessionController({
   speciesIn: flora.of,       // sceneryId => SpeciesDef[]: the garden's flora (ADR 0250; default: every species)
   slots: slots.of,           // sceneryId => Slot[], for placementOptions() (a plain list: the default scenery's)
   ticker,                    // optional; default setInterval(1 s); the widget may supply a Worker ticker
-  seed,                      // optional; default clock.now()
+  seed,                      // optional; default clock.now(); the app passes a random one (ADR 0417)
 });
 ```
 | Method | Returns | Emits |
@@ -432,7 +443,7 @@ await page.reload(); // saved on pagehide
 - Unit: `src/core/*.test.ts` (clock, controller, controller-parallel, controller-sceneries, events,
   fauna-unlocks, focus-watering, migration-v2, migration-v3, migration-v4, migration-v5, parallel, persistence, placement,
   plans, reducer, rewards, rng, sceneries, schedule, schedule-controller, schedule-reducer, session,
-  session-log, soundscape, state, tips).
+  session-log, soundscape, state, tips, visit).
 - E2E: `tests/e2e/core-loop.spec.ts` (plant → break → water → skip → complete across reloads; cancel;
   corrupt save backed up; `addPlants`/`setState`) and `tests/e2e/session-rules.spec.ts` (timer and
   plan line, unwatered breaks, "Still with us?", closed-app completion, phone ink labels),

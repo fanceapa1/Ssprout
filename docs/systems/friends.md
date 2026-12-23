@@ -1,13 +1,12 @@
 # Friends (server)
 
 The server half of garden friends (phase 16, U13; plan `docs/research/user-gardens.md` §3, §5.5 to
-§5.9; ADRs 0415 and 0416). People add each other with a friend code or a single-use invite link they
+§5.9; ADRs 0415 to 0417). People add each other with a friend code or a single-use invite link they
 share outside the app. There is no search, no public profile and no messages, and nobody becomes a
 friend without accepting. The display name is the only text one person shows another, and only
-accepted friends and the receiver of a request see it. The visit (`GET /friends/:id/garden`) is
-U14's, the Friends dock section U15's.
+accepted friends and the receiver of a request see it. The Friends dock section is U15's.
 
-Code: `server/migrations/004-friends.sql`, `server/src/routes/friends.ts`,
+Code: `server/migrations/004-friends.sql`, `server/src/routes/{friends,visit}.ts`,
 `server/src/friends/{names,codes,limits,store}.ts`, `server/src/words.ts` (the code format).
 
 ## Who takes part
@@ -84,8 +83,20 @@ minute per device. Path ids that are not UUIDs answer the route's own `404`.
 | `DELETE /friends/blocks/:id` | unblock → `204` | 404 `no_such_block` |
 | `POST /friends/reports` | `{ accountId }` (anyone whose name you see) → `204` | 404 `no_such_person` |
 
+`friend` in an answer is an entry of the list: `{ id, displayName, since, garden }`.
+
 The answers that depend on the other person (`already_friends`, `own_code`, `own_invite`) tell the
 caller nothing they do not already know.
+
+## Visits (ADR 0417)
+- `GET /friends/:id/garden` → `{ displayName, snapshot }`. `snapshot` is `{ v: 1, gardens: [{ sceneryId,
+  plants: [{ speciesId, slotId, seed, bloomed: 'YYYY-MM' }] }] }`, only gardens with plants; `gardens: []`
+  for a friend who has not saved a garden yet. Read it with `readSnapshot`, never directly.
+- **One refusal:** `403 resting` for a private garden, a stranger, a block either way, a removed friend,
+  a waiting request, oneself, and an unknown or malformed id, with the same body and headers.
+- **On the card:** `garden` is `{ gardens, plants, mostPlanted }` (`mostPlanted` is null without plants, and may
+  be a garden an older build lacks), or `null` while the garden rests. It comes from the same snapshot.
+- Neither says when the garden was saved.
 
 ## Privacy properties (each has a test, `docs/TESTING.md` SV4)
 - **A request shows the receiver only the sender's display name** (and an opaque account id to
@@ -106,7 +117,7 @@ caller nothing they do not already know.
 - **Reporting hides the name from the reporter at once** (shown as `null`, "A gardener"), until the
   owner resolves the report; others still see it.
 - **Visibility `private` ("Only me")** keeps friendships and names; it is stored and served to its
-  owner here and enforced by U14 for visits. There is no public option.
+  owner here, and visits enforce it. Friends see that the garden rests, never the setting's name. There is no public option.
 - **Logs never carry display names, codes or tokens** (they travel in bodies, never URLs, and
   bodies are not logged; checked at `trace`).
 
@@ -187,11 +198,6 @@ UPDATE reports SET resolved_at = now() WHERE reported_id = '<reported_id>' AND r
 their owner makes a new one, and never answer.
 
 ## For the next tasks
-- **U14 (visit snapshot):** `accounts.visibility` is `'friends'` or `'private'`; serve the snapshot
-  only to an account with a `friendships` row for the pair and `visibility = 'friends'`, one `403
-  resting` otherwise. A blocked or removed person has no row. Use `areFriends` from
-  `server/src/friends/store.ts`. Add `gardens`/`plants` to the friends entries if you want them in
-  `GET /friends` (`friendsView`).
 - **U15 (the Friends section):** `null` display names read "A gardener". Remember the code a
   request was sent with locally (the server gives only `{ id, sentAt }`). Offer *Block* on friend
   cards and incoming requests (blocking needs a relation; after a removal there is none until they
