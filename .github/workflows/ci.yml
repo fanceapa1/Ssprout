@@ -7,9 +7,10 @@ on:
   # run the checks on any branch without a pull request (gh workflow run ci.yml --ref <branch>)
   workflow_dispatch:
 
+# On main a started run finishes (and deploys); only the newest push waits behind it.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
