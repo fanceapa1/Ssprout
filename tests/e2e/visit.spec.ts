@@ -72,6 +72,8 @@ const plantIds = (page: Page) =>
 const pictured = (page: Page) => page.waitForFunction(() => window.sprout!.ui.gardenThumbs().find((t) => t.id === 'japanese-garden')?.source === 'live');
 
 test.describe('visiting a garden (ADR 0418)', () => {
+  // two or three garden switches each: about 25 s, three times that on a loaded machine
+  test.describe.configure({ timeout: 150_000 });
   test.beforeEach(({ page }) => page.setViewportSize({ width: 1280, height: 800 }));
 
   test('their plants and wildlife show, a session completes at home, and your document is untouched', async ({ page }) => {
@@ -150,7 +152,6 @@ test.describe('visiting a garden (ADR 0418)', () => {
   });
 
   test('entering and leaving again and again keeps no canvas, listener or cache entry', async ({ page }) => {
-    test.setTimeout(120_000);
     await page.addInitScript(() => {
       const refs: WeakRef<object>[] = [];
       const create = document.createElement.bind(document);
