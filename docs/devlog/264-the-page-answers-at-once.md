@@ -77,12 +77,12 @@ longest word before.
   tips-scroll. Before the last rebase also tips-dismiss, parallel-sessions, plant-card-phone and
   v2-acceptance.
 - **Two specs are flaky on `main` too**, side by side on this laptop: wayfinding › with reduced motion the
-  path is simply there… failed 5 of 6 runs on `main` and 4 of 6 here (one running animation is found);
+  path is simply there… failed 5 of 6 runs on `main` and 4 of 6 here (devlog 271 fixes it);
   ui-shell › "Your plant" shows the session plant growing… timed out at 60 s on both, and passed here in
   24 s in the later run. The planting previews take about 40 s to land in the headless shell on both.
 
 ## Left open
-- The two flaky specs above.
+- ui-shell's plant test against its 60 s limit on a loaded machine.
 - A real trackpad was not driven: `smoothWheel` is unit-tested on the values macOS, Windows and Linux
   report.
 - The shader stall of a first visit.
