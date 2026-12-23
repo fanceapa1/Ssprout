@@ -609,6 +609,7 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
 
   return {
     id: 'scene',
+    required: true,
     calm: () => fade >= 1 && detailFade >= 1 && !(motionReady && motion?.fast) && daylight.version === skyVersion && (!camera || camera.detailVersion === seenDetail),
     async init(ctx: SystemContext) {
       reducedMotion = ctx.reducedMotion;

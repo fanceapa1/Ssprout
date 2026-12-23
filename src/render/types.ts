@@ -57,6 +57,8 @@ export interface Drawable {
 
 export interface System {
   id: string;
+  /** without it there is no garden to show: a failed init keeps the last one up (ADR 0429) */
+  required?: boolean;
   /** called once and on every resize (not on camera moves); may prerender caches at viewport.scale */
   init?(ctx: SystemContext): void | Promise<void>;
   update?(f: FrameInfo): void;

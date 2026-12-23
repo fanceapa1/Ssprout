@@ -7,6 +7,7 @@ import type { SceneryId } from '../core/sceneries';
 import type { GardenState, Store } from '../core/state';
 import type { Camera, CameraPose } from '../render/camera';
 import type { GardenView } from '../render/view-store';
+import { createOpening, type OpeningSource } from './opening';
 import type { Scenery } from './types';
 
 export interface SceneryHost {
@@ -14,6 +15,8 @@ export interface SceneryHost {
   viewed(): Scenery;
   /** resolves when the garden on view is ready (painted or taken from the paint cache) */
   whenReady(): Promise<void>;
+  /** the switch under way, or the one that failed (ADR 0429) */
+  opening: OpeningSource;
   dispose(): void;
 }
 
@@ -25,6 +28,7 @@ export interface SceneryHostOptions {
   renderer: {
     setScenery(s: Scenery, visit?: number): Promise<void>;
     whenReady(): Promise<void>;
+    sceneryFailed?(): boolean;
     camera?: Pick<Camera, 'state' | 'glideTo'>;
   };
   getScenery(id: SceneryId): Scenery;
@@ -40,6 +44,17 @@ export function createSceneryHost(opts: SceneryHostOptions): SceneryHost {
   let left: { scenery: SceneryId; pose: CameraPose | null } | null = null;
   /** a home state about to be followed by its session's garden: not worth showing */
   let passing: GardenState | null = null;
+  const opening = createOpening();
+  /** the last garden that painted: where a failed switch goes back to */
+  let good = { id: viewed.id, visit };
+  let goingBack = false;
+  const goBack = () => {
+    goingBack = true;
+    // never write a visited garden's id into yours
+    if (good.visit === visit) shown.dispatch({ type: 'scenery/view', id: good.id });
+    else if (visit !== 0) view?.visit.leave();
+    goingBack = false;
+  };
 
   const show = (state: GardenState) => {
     const next = getScenery(state.scenery);
@@ -54,6 +69,10 @@ export function createSceneryHost(opts: SceneryHostOptions): SceneryHost {
     visit = whose;
     viewed = next;
     ready = renderer.setScenery(next, whose);
+    if (!goingBack) {
+      const painted = ready.then(() => !renderer.sceneryFailed?.());
+      opening.follow(next.id, painted, (ok) => (ok ? void (good = { id: next.id, visit: whose }) : goBack()));
+    }
     if (whose === 0) left = null;
     if (back?.pose && back.scenery === next.id) cam?.glideTo(back.pose, { animate: false });
   };
@@ -75,6 +94,7 @@ export function createSceneryHost(opts: SceneryHostOptions): SceneryHost {
   return {
     viewed: () => viewed,
     whenReady: () => ready,
+    opening,
     dispose() {
       offHome();
       offView();

@@ -546,6 +546,45 @@ describe('renderer › switching the scenery (ADR 0243)', () => {
     expect(renderer.sceneryFade()).toBe(0);
   });
 
+  it('keeps the old frame over a garden whose required system failed to init (ADR 0429)', async () => {
+    let fail = false;
+    const { renderer, tick } = setup({ scenery: garden });
+    await renderer.add({ id: 'land', required: true, init: () => (fail ? Promise.reject(new Error('no chunk')) : undefined) });
+    renderer.start();
+    await renderer.whenReady();
+    tick(1000);
+    fail = true;
+    await renderer.setScenery(falls);
+    tick(1100);
+    expect(renderer.sceneryFailed()).toBe(true);
+    expect(renderer.sceneryFade()).toBe(1);
+    fail = false;
+    await renderer.setScenery(garden);
+    expect(renderer.sceneryFailed()).toBe(false);
+  });
+
+  it('waits for the init a resize started during a switch before it fades', async () => {
+    const releases: Array<() => void> = [];
+    let gated = false;
+    const { renderer, tick } = setup({ scenery: garden });
+    await renderer.add({ id: 'slow', init: () => (gated ? new Promise<void>((r) => releases.push(r)) : undefined) });
+    renderer.start();
+    await renderer.whenReady();
+    tick(1000);
+    gated = true;
+    let done = false;
+    void renderer.setScenery(falls).then(() => (done = true));
+    void renderer.resize();
+    releases[0]!();
+    await new Promise((r) => setTimeout(r));
+    expect(done).toBe(false);
+    releases[1]!();
+    await new Promise((r) => setTimeout(r));
+    expect(done).toBe(true);
+    tick(1100);
+    expect(renderer.sceneryFade()).toBeLessThan(1);
+  });
+
   it('cuts under reduced motion', async () => {
     const { renderer, tick } = setup({ scenery: garden, reducedMotion: true });
     await renderer.add({ id: 's', init: () => undefined });
