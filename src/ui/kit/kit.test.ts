@@ -61,10 +61,12 @@ describe('createField and createForm', () => {
     f.setError('Enter a username.');
     expect(f.input.getAttribute('aria-invalid')).toBe('true');
     const read = f.input.getAttribute('aria-describedby')!.split(' ').map((id) => document.getElementById(id)!.textContent);
-    expect(read).toEqual(['3–32 letters or numbers.', 'Enter a username.']);
+    expect(read).toEqual(['Enter a username.']);
+    expect(f.el.querySelector<HTMLElement>('.kit-hint')!.hidden).toBe(true);
     f.input.dispatchEvent(new Event('input', { bubbles: true }));
     expect(f.hasError()).toBe(false);
     expect(f.input.hasAttribute('aria-invalid')).toBe(false);
+    expect(document.getElementById(f.input.getAttribute('aria-describedby')!)!.textContent).toBe('3–32 letters or numbers.');
   });
 
   it('shows and hides a password, keeping what was typed', () => {

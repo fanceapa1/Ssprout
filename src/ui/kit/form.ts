@@ -22,7 +22,7 @@ export interface Field {
   hasError(): boolean;
 }
 
-/** A labelled box: label above, hint then error below, both read with the field. */
+/** A labelled box: label above, the hint below; an error takes the hint's place. Both are read with the field. */
 export function createField(opts: FieldOptions): Field {
   const id = `kit-${opts.name}-${++uid}`;
   const hint = opts.hint ? h('p.kit-hint', { id: `${id}-hint` }, opts.hint) : null;
@@ -36,13 +36,14 @@ export function createField(opts: FieldOptions): Field {
     spellcheck: 'false',
   });
   const describe = (): void => {
-    const ids = [hint?.id, error.hidden ? null : error.id].filter(Boolean).join(' ');
+    const ids = error.hidden ? hint?.id : error.id;
     if (ids) input.setAttribute('aria-describedby', ids);
     else input.removeAttribute('aria-describedby');
   };
   const setError = (text: string | null): void => {
     setText(error, text ?? '');
     error.hidden = !text;
+    if (hint) hint.hidden = !!text;
     if (text) input.setAttribute('aria-invalid', 'true');
     else input.removeAttribute('aria-invalid');
     describe();
@@ -95,11 +96,14 @@ if (typeof document !== 'undefined') {
  */
 export function checkOnLeave(field: Field, problem: () => string | null): void {
   const check = (): void => {
-    if (field.value !== '' && field.input.isConnected && document.activeElement !== field.input) field.setError(problem());
+    if (field.value !== '') field.setError(problem());
   };
   field.input.addEventListener('blur', () => {
     if (!pressed) return check();
-    document.addEventListener('pointerup', () => setTimeout(check), { capture: true, once: true });
+    const after = (): void => {
+      if (field.input.isConnected && document.activeElement !== field.input) check();
+    };
+    document.addEventListener('pointerup', () => setTimeout(after), { capture: true, once: true });
   });
 }
 

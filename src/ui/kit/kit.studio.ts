@@ -76,7 +76,7 @@ const section: StudioSection = {
     }),
     entry('menu', 'the menu with a badge, an item needing attention and a separated item', 320, 300, () => {
       const items = [
-        { id: 'choose', label: 'Choose which garden to keep', badge: '!' as const },
+        { id: 'choose', label: 'Choose which garden…', badge: '!' as const },
         { id: 'friends', label: 'Friends', badge: 2 },
         { id: 'settings', label: 'Settings' },
         { id: 'log-out', label: 'Log out', separated: true },
