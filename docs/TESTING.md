@@ -1159,5 +1159,5 @@ daylight › plantsReady waits for plants added just before it…).
 | FU2.3 | A refused change comes back with the reason in its row | friends/friends | — | ✔ |
 | FU3.1 | An invite link: made, copied, dropped once used; opened by a guest it leaves the address bar, waits through sign-up as *!* and a menu row, and is accepted; a used link says so; while studying it opens nothing | friends/friends | accounts-friends | ✔ |
 | FU4.1 | Remove, block and unblock: asked in the row with *Cancel* focused, the next row gets the focus, a blocked person's request looks sent and never arrives | friends/friends | accounts-friends | ✔ |
-| FU5.1 | Profile, from the Friends dialog (and Settings when it exists): the name, which friends then see, and who can visit; a refused choice goes back; closing gives the focus back | friends/friends | accounts-friends | ✔ |
+| FU5.1 | Settings › Profile, also reached from the Friends dialog: the name (checked on leaving the field), which friends then see, and who can visit; a refused choice goes back; what was not saved goes when the dialog closes | friends/friends | accounts-friends | ✔ |
 | FU6.1 | *Visit* only when visits exist; an error stays in the row, success closes the dialog | friends/friends | — | ✔ (the visit itself: A3) |

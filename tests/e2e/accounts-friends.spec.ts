@@ -89,7 +89,7 @@ test.describe('friends', () => {
     await expect(friends(a).locator('[data-friend-id]')).toContainText('Noor');
 
     await friends(b).getByRole('button', { name: 'Edit profile' }).click();
-    const profile = b.page.locator('dialog[data-dialog="profile"]');
+    const profile = b.page.locator('dialog[data-dialog="settings"]');
     await profile.getByLabel('Display name').fill('Noor B');
     await profile.getByRole('button', { name: 'Save' }).click();
     await expect(profile).toContainText('Saved.');
@@ -125,8 +125,9 @@ test.describe('friends', () => {
     await member(a, newUser(), 'Mika');
     await openFriends(a);
     await friends(a).getByRole('button', { name: 'Create invite link' }).click();
-    const url = await friends(a).locator('[data-ui="invite-link"]').inputValue();
-    expect(url).toMatch(/\?accounts&friend=[\w-]{22}$/);
+    const link = friends(a).locator('[data-ui="invite-link"]');
+    await expect(link).toHaveValue(/\?accounts&friend=[\w-]{22}$/);
+    const url = await link.inputValue();
 
     const b = await device({ label: 'B' });
     await openDev(b.page, `fixtures&uitime=0.02&accounts&friend=${new URL(url).searchParams.get('friend')!}`);

@@ -11,12 +11,8 @@ const CHOICES: ReadonlyArray<[Visibility, string]> = [
   ['private', 'Only me'],
 ];
 
-export interface ProfilePanel {
-  render(state: FriendsState): void;
-}
-
 /** Settings › Profile: the display name, and who can visit. */
-export function mountProfile(el: HTMLElement, deps: { shell: AccountShell; friends: Friends; reload(): void }): ProfilePanel {
+export function mountProfile(el: HTMLElement, deps: { shell: AccountShell; friends: Friends; reload(): void }): { render(state: FriendsState): void } {
   const { shell, friends } = deps;
   const avatar = createAvatar({ size: 56 });
   const saved = h('p.friends-note', { role: 'status' });
@@ -77,6 +73,17 @@ export function mountProfile(el: HTMLElement, deps: { shell: AccountShell; frien
     filled = me.displayName ?? '';
     if (asked === null) for (const r of radios) r.input.checked = r.value === me.visibility;
   }
+  // Settings keeps the tab between openings: what was said or typed and not saved goes with the dialog
+  document.addEventListener(
+    'close',
+    (e) => {
+      if (!(e.target instanceof Node) || !e.target.contains(el)) return;
+      setText(saved, '');
+      setText(note, '');
+      name.field.value = filled ?? '';
+    },
+    true,
+  );
   render(friends.state());
   if (friends.state().phase === 'idle') void friends.refresh();
   return { render };

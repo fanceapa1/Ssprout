@@ -278,7 +278,7 @@ chunk only; the controls are the account kit's (`src/ui/kit/`), the page's side 
 - **An opened invite link** shows its dialog by itself when no session is active and no dialog is open.
   Otherwise it is the avatar's *!* and a menu row. *Not now* lets it go; × and `Esc` keep it until the
   page is reloaded.
-- **Profile** opens from the line under every tab (*Friends see you as Mika. Edit profile*), in its own
-  dialog until Settings exists (devlog 266); then the link opens Settings › Profile.
+- **Profile** opens from the line under every tab (*Friends see you as Mika. Edit profile*), in Settings › Profile
+  (`shell.openSettings('profile')`); the menu's *Profile* leads there too.
 - **Visit** shows only when `shell.visit.current()` is not null. The dialog closes itself when
   `visit()` answers `ok`; the visit must move the focus after that.

@@ -9,9 +9,8 @@ Described in `docs/systems/friends.md` › The dialogs; the spec is `docs/resear
 - Row actions confirm themselves in a line (*Mika was removed.*, *Request declined.*); the spec gave
   words only for requests sent and accepted.
 - *Not now* on an invite drops it, × keeps it in the menu, so closing by mistake loses nothing.
-
-- *Friends see you as Mika. Edit profile* under the tabs is an addition to the spec: the profile needed
-  a way in before the Settings dialog exists, and it answers what friends see.
+- *Friends see you as Mika. Edit profile* under the tabs is an addition to the spec: it answers what
+  friends see and leads to Settings › Profile.
 
 ## Also fixed
 A lazy chunk that failed while offline reloaded the page (ADR 0230's recovery after a deploy). With the
@@ -23,7 +22,5 @@ filled, it left the browser's error page. Offline the page now stays.
 `accounts-friends.spec.ts` (two real accounts in two contexts).
 
 ## Left
-- With Settings merged: point *Edit profile* at `shell.openSettings('profile', opener)`, drop the
-  `profile` dialog in `index.ts`, and give the display name the kit's `checkOnLeave`.
 - A connection that is up but reaches nothing (`navigator.onLine` true) still reloads once.
 - *Visit* is a button that calls the shell's handler; A3 implements it.

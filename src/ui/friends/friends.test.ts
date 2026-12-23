@@ -402,15 +402,31 @@ describe('an opened invite link', () => {
 });
 
 describe('Settings › Profile', () => {
-  it('opens from the Friends dialog and gives the focus back', async () => {
+  it('opens from the Friends dialog', async () => {
     const t = await setup({ server: lists({ friends: [MIKA] }) });
     await t.open();
     expect(t.text('friends')).toContain('Friends see you as Noor.');
     await t.press('Edit profile');
-    expect(t.dialog('profile').open).toBe(true);
-    expect(t.dialog('profile').querySelector<HTMLInputElement>('input[name="display-name"]')!.value).toBe('Noor');
-    t.dialog('profile').querySelector<HTMLElement>('.sheet-close')!.click();
-    expect(document.activeElement).toBe(t.button('Edit profile'));
+    expect(t.shell.openSettings).toHaveBeenCalledWith('profile', t.button('Edit profile'));
+  });
+
+  it('says a wrong name on leaving the field, and forgets what was not saved when the dialog closes', async () => {
+    const t = await setup();
+    const dialog = document.createElement('dialog');
+    const el = document.createElement('div');
+    dialog.append(el);
+    document.body.append(dialog);
+    dialog.setAttribute('open', '');
+    t.tabs.find((x) => x.id === 'profile')!.mount(el);
+    await t.idle();
+    const input = el.querySelector<HTMLInputElement>('input[name="display-name"]')!;
+    input.focus();
+    input.value = 'x'.repeat(25);
+    input.blur();
+    expect(el.querySelector('.kit-error')!.textContent).toBe('Use 24 characters or fewer.');
+    dialog.dispatchEvent(new Event('close'));
+    expect(input.value).toBe('Noor');
+    expect(input.getAttribute('aria-invalid')).toBeNull();
   });
 
   it('changes the name and who can visit; a refused choice goes back', async () => {

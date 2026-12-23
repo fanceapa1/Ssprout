@@ -1,5 +1,5 @@
 import type { Friends } from '../../account/friends';
-import { createField, createForm, type Field, type Form } from '../kit';
+import { checkOnLeave, createField, createForm, type Field, type Form } from '../kit';
 import { displayNameProblem, failureText, NAME_HINT, UPDATED } from './model';
 
 export interface NameForm {
@@ -26,5 +26,6 @@ export function createNameForm(deps: { friends: Friends; reload(): void; submit:
       form.setError(text, text === UPDATED ? { label: 'Reload', run: deps.reload } : undefined);
     },
   });
+  checkOnLeave(field, () => displayNameProblem(field.value));
   return { form, field };
 }
