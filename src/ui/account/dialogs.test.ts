@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createAccountStore } from '../../account/account-store';
 import type { Api, ApiResult } from '../../account/api';
+import type { Friends } from '../../account/friends';
 import type { ChoiceResult, GardenCounts, Lifecycle, Preview } from '../../account/lifecycle';
 import type { SyncEngine, SyncStatus } from '../../account/sync';
 import { createManualClock } from '../../core/clock';
@@ -92,6 +93,7 @@ function setup(opts: { garden?: GardenState; signedIn?: 'unnamed' | 'named'; syn
     copy: vi.fn(async () => true),
     download: (name: string, text: string) => void downloads.push([name, text]),
     lifecycle: lifecycle as unknown as Lifecycle,
+    friends: {} as Friends,
   } satisfies AccountDeps;
   const shell = createAccount(host, deps);
   const dialog = (name: string) => host.root.querySelector<HTMLElement>(`dialog[data-dialog="${name}"]`)!;

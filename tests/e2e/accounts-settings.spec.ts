@@ -17,7 +17,7 @@ test.describe('settings', () => {
 
     await a.choose('settings');
     const settings = a.dialog('settings');
-    await expect(settings.getByRole('tab')).toHaveText(['Account', 'Devices', 'Data']);
+    await expect(settings.getByRole('tab')).toHaveText(['Profile', 'Account', 'Devices', 'Data']);
     await expect(settings.locator('[data-row="username"]')).toContainText(user.name);
     await look(a, 'settings-account');
     await settings.getByRole('button', { name: 'Change password' }).click();

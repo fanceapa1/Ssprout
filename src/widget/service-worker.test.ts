@@ -130,6 +130,24 @@ describe('installPreloadRecovery', () => {
     warn.mockRestore();
   });
 
+  it('offline, keeps the page and the one reload for later', () => {
+    const { win, store } = fakeWindow();
+    const online = win.navigator as { onLine?: boolean };
+    const reload = vi.fn();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    installPreloadRecovery(win, { buildId: 'a', reload });
+    online.onLine = false;
+    const e = preloadError();
+    win.dispatchEvent(e);
+    expect(reload).not.toHaveBeenCalled();
+    expect(e.defaultPrevented).toBe(false);
+    expect(store.size).toBe(0);
+    online.onLine = true;
+    win.dispatchEvent(preloadError());
+    expect(reload).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+
   it('never reloads without sessionStorage (no guard against a loop)', () => {
     const { win } = fakeWindow({ storage: false });
     const reload = vi.fn();

@@ -249,3 +249,36 @@ entry of `friends` carries the list's `garden` summary (`null`: resting; missing
   cards and incoming requests (blocking needs a relation; after a removal there is none until they
   ask again) and *Report this name* there too. After `POST /friends/invites`, build the link from
   `token`. The invite page should not promise a name before redeeming. Branch on `error` codes.
+
+## The dialogs (client UI)
+Specified in `docs/research/accounts-ux.md` §8 (ADR 0425). `src/ui/friends/`, loaded with the account
+chunk only; the controls are the account kit's (`src/ui/kit/`), the page's side is the account shell
+(`src/ui/account/shell.ts`).
+
+| File | What |
+|---|---|
+| `index.ts` | `attachFriends(shell, deps)`: the menu rows *Friends* and *Open friend invite*, Settings › Profile, the badge and the display name; passes every store state on |
+| `model.ts` | every line of copy and every rule, pure |
+| `dialog.ts` | the Friends dialog: which part shows, the tabs, a failed refresh above them |
+| `gate.ts`, `name-form.ts` | loading, a failed load and the display name, shared by both dialogs (the form also by the Profile tab) |
+| `lists.ts`, `rows.ts` | the Friends and Requests panels; rows kept by id |
+| `add.ts` | *Add friend*: a friend's code, my code, an invite link |
+| `invite.ts` | the *Friend invite* dialog |
+| `profile.ts` | the profile: display name and who can visit |
+
+- **Rows are kept by id.** The store shows a change at once and takes it back if it is refused. A row
+  that left while its own change was on the way is kept and comes back with the reason in it. A refresh
+  never closes a question or moves the focus; when the focused row leaves, the next row gets it, else
+  the tab.
+- **Tab on opening** is chosen from the lists held, and once more when the fresh ones land if the person
+  has not touched the dialog. A later refresh only changes the counts.
+- **Already done elsewhere** (`no_such_friend`, `no_such_block`, `no_such_invite`) counts as done.
+- **A made invite link** stays in *Add friend* until the server's list no longer has it. The token is
+  never shown again after a reload; *Requests* can still delete the link.
+- **An opened invite link** shows its dialog by itself when no session is active and no dialog is open.
+  Otherwise it is the avatar's *!* and a menu row. *Not now* lets it go; × and `Esc` keep it until the
+  page is reloaded.
+- **Profile** opens from the line under every tab (*Friends see you as Mika. Edit profile*), in Settings › Profile
+  (`shell.openSettings('profile')`); the menu's *Profile* leads there too.
+- **Visit** shows only when `shell.visit.current()` is not null. The dialog closes itself when
+  `visit()` answers `ok`; the visit must move the focus after that.

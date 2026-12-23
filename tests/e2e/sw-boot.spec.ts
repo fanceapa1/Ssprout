@@ -55,3 +55,18 @@ test('a failed lazy chunk reloads the page once, then lets the error surface', a
   expect(await page.evaluate(() => window.__stillHere)).toBe(true);
   expect(loads).toBe(1);
 });
+
+test('a lazy chunk that fails offline leaves the garden on screen', async ({ page, context }) => {
+  await openDev(page);
+  await context.setOffline(true);
+  const prevented = await page.evaluate(() => {
+    window.__stillHere = true;
+    const e = new Event('vite:preloadError', { cancelable: true });
+    window.dispatchEvent(e);
+    return e.defaultPrevented;
+  });
+  expect(prevented).toBe(false);
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  expect(await page.evaluate(() => window.__stillHere)).toBe(true);
+  expect(await page.evaluate(() => sessionStorage.getItem('studysprout:preload-reload'))).toBeNull();
+});

@@ -175,7 +175,9 @@ Policy (ADR 0091):
     the build that reloaded (the entry chunk's path, from `import.meta.url`). If the same build
     fails again (a stale edge, offline, a chunk really gone), nothing reloads and the error
     surfaces: no loop. A later build may reload once after its own deploy. Without sessionStorage
-    nothing reloads. There are no lazy chunks yet; the handler is wired for those to come.
+    nothing reloads. Offline (`navigator.onLine` false) nothing reloads either and the reload is kept
+    for later: on a first visit, before the precache is filled, it would replace the garden with the
+    browser's error page. There are no lazy chunks yet; the handler is wired for those to come.
   - **Dev hook:** `sprout.sw.ready()` resolves once registration was tried (`{ scope }` or null);
     `sprout.sw.controlled()`.
   - **e2e:** service workers are blocked by default (`serviceWorkers: 'block'` in
