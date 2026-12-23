@@ -383,12 +383,13 @@ interface VisitHandler {                                      // visit() resolve
 }
 interface VisitDriver {                                       // what the engine must offer the visit UI
   load(friendId: string): Promise<ApiResult<VisitSnapshot>>;
-  enter(s: VisitSnapshot): Promise<void>; leave(): Promise<void>;
+  enter(s: VisitSnapshot, label: string): Promise<void>; leave(): Promise<void>;
   gardens(): { sceneryId: string; plants: number }[]; show(sceneryId: string): Promise<void>;
+  state(): GardenState; draw(target: HTMLCanvasElement): boolean;   // the garden on view, and its picture for a card
 }
 ```
 `attachAccount(deps)` resolves with the shell once the UI has offered its host; `src/account/index.ts` then calls `attachFriends(shell, deps)` and
-`attachVisit(shell, deps)`. Friends shows *Visit* only when `visit.current()` is not null, so it can land first. Log
+`attachVisit(shell, driver)`. Friends shows *Visit* only when `visit.current()` is not null, so it can land first. Log
 out, delete and import call `visit.current()?.leave()` first.
 
 **API changes needed: none.** The client lacks the friends calls (friends task) and the visit call (U14). Optional,
