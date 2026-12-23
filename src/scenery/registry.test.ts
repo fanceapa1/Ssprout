@@ -27,9 +27,9 @@ describe('scenery ids', () => {
 describe('the registry', () => {
   const none = new URLSearchParams();
 
-  it('offers the Japanese garden first, then the waterfall and the oasis, without any flag', () => {
-    expect(sceneries().map((s) => s.id)).toEqual(['japanese-garden', 'waterfall', 'oasis']);
-    expect(sceneries(new URLSearchParams('dev')).map((s) => s.id)).toEqual(['japanese-garden', 'waterfall', 'oasis']);
+  it('offers the Japanese garden first, then the waterfall, the oasis and the coast, without any flag', () => {
+    expect(sceneries().map((s) => s.id)).toEqual(['japanese-garden', 'waterfall', 'oasis', 'coast']);
+    expect(sceneries(new URLSearchParams('dev')).map((s) => s.id)).toEqual(['japanese-garden', 'waterfall', 'oasis', 'coast']);
     expect(sceneries()[0]!.id).toBe(DEFAULT_SCENERY);
     expect(getScenery('japanese-garden')).toBe(JAPANESE_GARDEN);
     expect(getScenery('waterfall')).toBe(WATERFALL);
