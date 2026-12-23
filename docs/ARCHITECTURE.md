@@ -366,6 +366,7 @@ export type SceneryId = (typeof SCENERY_IDS)[number];
 export const DEFAULT_SCENERY: SceneryId = 'japanese-garden';
 export interface Scenery {                    // types.ts
   id: SceneryId; name: string; blurb: string; order: number;
+  still?: string;                               // a shipped card picture; such a garden is not pre-painted (ADR 0399)
   available(flags: URLSearchParams): boolean;  // all four registered sceneries: always; a scenery in progress hides behind a dev flag
   geometry: SceneGeometry;
   art: SceneArt;                              // seed, painting layout (art.scene = geometry), painters
@@ -943,7 +944,7 @@ notifications?, isKnownSpecies?, reducedMotion?, timeScale?, schedules?, camera?
 calendar, camera, placement: { current(), subscribe(fn) }, state(), refresh(), previewsReady(), dockReady(), setTimeScale(), showPlantLabel(),
 dispose() }`. `slots()` and `habitatWords?()` are getters for the garden on view (main: the viewed
 scenery's `geometry.slots` and habitat words), re-read at each use so a switch needs no rebuild;
-`sceneries?` (id, name, blurb) adds the Gardens section when it lists two or more (ADR 0244).
+`sceneries?` (id, name, blurb, still?) adds the Gardens section when it lists two or more (ADR 0244).
 Its thumbnails come from `drawOverview?(target)` (main: `renderer.drawOverview`) for the garden on view,
 the paint cache, or `paintOverview?(id, w, h, yieldTo, thumb)` (main: `prepaintThumbnail` → `sceneSystem.prepaint`), which
 pre-paints a garden not on view into the paint cache and, with `thumb`, makes its thumbnail from that painting (ADRs 0285, 0339).
