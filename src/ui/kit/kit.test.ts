@@ -84,6 +84,8 @@ describe('createField and createForm', () => {
     const other = document.createElement('button');
     document.body.replaceChildren(f.el, other);
     checkOnLeave(f, () => 'No.');
+    document.dispatchEvent(new MouseEvent('pointerup')); // whatever an earlier test left pressed
+    vi.runAllTimers();
     f.input.focus();
     other.focus();
     expect(f.hasError()).toBe(false); // empty: not yet
