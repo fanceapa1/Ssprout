@@ -68,7 +68,12 @@ test.describe('marks, not dots', () => {
     const sheet = page.locator('dialog[data-dialog="schedule"]');
     await expect(sheet).toBeVisible();
     const chosen = sheet.locator('.sched-chip[aria-checked="true"]').first();
-    expect(await chosen.evaluate(async (el) => (await fetch(getComputedStyle(el).backgroundImage.slice(5, -2))).text())).toContain('<svg');
+    // paper images reach CSS as blob URLs (ADR 0428): read what they hold
+    const marks = await chosen.evaluate((el) => {
+      const urls = [...getComputedStyle(el).backgroundImage.matchAll(/url\("([^"]+)"\)/g)].map((m) => m[1]!);
+      return Promise.all(urls.map(async (u) => (await fetch(u)).text()));
+    });
+    expect(marks.some((m) => m.includes('<svg'))).toBe(true);
     expect(await roundRedDots(page)).toEqual([]);
   });
 });
