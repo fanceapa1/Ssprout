@@ -5,7 +5,7 @@ lives in `server/`, is built into one file and never ships to the browser. The s
 import it and nothing under `src/` depends on it. This page covers the skeleton (U2): the process,
 the database layer, migrations and CORS, and lists every route. The account lifecycle is in
 `docs/systems/accounts.md` (U4); the garden routes (U5) are described below, the sync client in
-`docs/systems/sync.md`, the friends routes (U13) in `docs/systems/friends.md`.
+`docs/systems/sync.md`, the friends and visit routes (U13, U14) in `docs/systems/friends.md`.
 
 ## Run it
 
@@ -72,6 +72,7 @@ at most 4 KiB, refuse unknown fields (`400`) and non-JSON bodies (`415`), and an
 | `GET /garden` | device | `If-None-Match: <rev>` → `200 { revision, schemaVersion, doc }` + `ETag`, or `304` | 404 `no_garden` |
 | `PUT /garden` | device | `If-Match: <rev>` or `*`, `{ schemaVersion, doc }` (gzip allowed) → `200 { revision, schemaVersion }` + `ETag` | 400, 409 `client_outdated`, 409 `server_outdated`, 412, 413, 415, 422 `invalid`, 428 |
 | `GET /friends` | device (named) | → `{ me, friends, incoming, outgoing, invites, blocked }` (`docs/systems/friends.md`) | 409 `not_named` |
+| `GET /friends/:id/garden` | device (named) | → `{ displayName, snapshot: { v: 1, gardens: [{ sceneryId, plants: [{ speciesId, slotId, seed, bloomed: 'YYYY-MM' }] }] } }`; an open garden with no plants has `gardens: []` (types `VisitAnswer`, `VisitSnapshot` in `src/core/visit.ts`) | 403 `resting` (one answer: only me, not friends, blocked, unknown or malformed id), 409 `not_named` |
 | `PATCH /friends/me` | device (named) | `{ displayName?, visibility?, newFriendCode?: true }` → `{ displayName, friendCode, visibility }` | 409 `no_display_name`, 422 `bad_display_name`, 429 |
 | `POST /friends/requests` | device (named) | `{ code }` → `201 { status: 'requested', request }` or `201 { status: 'friends', friend }` | 404 `no_such_code`, 409 `own_code` / `already_requested` / `already_friends` / `no_display_name`, 422 `request_limit` / `friend_limit`, 429 (30 an hour per account, 300 per address) |
 | `POST /friends/requests/:id/accept` · `DELETE /friends/requests/:id` | device (named) | accept → `{ friend }`; withdraw or decline (silent) → `204` | 404 `no_such_request`, 409 `no_display_name`, 422 `friend_limit` |
@@ -103,6 +104,7 @@ parser's, which can quote the body. Every `429` has `Retry-After` in seconds.
 | `bad_credentials` | 401 | wrong password or key, or no such name (one answer) |
 | `current_password_required` | 401 | the action needs the password (or key) |
 | `origin_not_allowed` | 403 | CORS |
+| `resting` | 403 | a friend's garden that is not open to you, whatever the reason |
 | `not_found` / `no_such_device` | 404 | no route / not one of this account's devices |
 | `already_named` / `username_taken` / `not_named` | 409 | claim twice / name in use / needs a named account |
 | `payload_too_large` | 413 | over the route's body limit (4 KiB on auth routes; 4 MiB of raw JSON on the garden) |
@@ -159,8 +161,9 @@ One row per account in `gardens` (`002-gardens.sql`): `revision` (starts at 1), 
 - **Export:** `GET /me/export` has `garden: null` or `{ revision, schemaVersion, updatedAt, doc }`.
 - **Logs:** request logs carry method and URL only; a document never reaches them
   (`garden.test.ts` logs test).
-- **Visit snapshot:** `deriveVisitSnapshot(state)` in `garden-snapshot.ts` returns `null` and is
-  called once per write; U14 fills it and the column then holds its result.
+- **Visit snapshot (ADR 0417):** each write stores `visitSnapshot(state)` (`src/core/visit.ts`) in
+  `snapshot`. A row saved before that has `null`: `storedOrDerived` (`garden-snapshot.ts`) derives it from
+  the document on the first visit or friends list and stores it over that revision only.
 - **Concurrency:** under Postgres the second of two writers over one revision waits on the row lock
   and re-checks `revision` after the first commits (READ COMMITTED), so it updates no row. PGlite
   runs statements one at a time, which gives the same answer; the test proves the outcome, and
@@ -181,8 +184,8 @@ server/src/config.ts     loadConfig(env), ConfigError
 server/src/db.ts         the Db interface and its adapters
 server/src/migrate.ts    migrate(db, migrations), loadMigrations(), bundledMigrations()
 server/src/errors.ts     ApiError
-server/src/routes/*.ts   one file per area: health, accounts (/accounts, /me), sessions (/sessions, /devices), garden (/garden), friends (/friends)
-server/src/garden*.ts    garden.ts (limits, checkGardenDoc), garden-http.ts (gzip in and out), garden-snapshot.ts (the U14 hook)
+server/src/routes/*.ts   one file per area: health, accounts (/accounts, /me), sessions (/sessions, /devices), garden (/garden), friends (/friends), visit (/friends/:id/garden)
+server/src/garden*.ts    garden.ts (limits, checkGardenDoc), garden-http.ts (gzip in and out), garden-snapshot.ts (the visit snapshot of older rows)
 server/src/auth/         hash (Argon2id), secrets (tokens, ids, garden keys), names, passwords, device (requireDevice),
                          context (createAuth), answers (error answers), cleanup (idle accounts), testing + test-app (tests)
 server/src/ratelimit.ts  RateLimitStore, MemoryRateLimitStore, DEFAULT_RULES, enforce()

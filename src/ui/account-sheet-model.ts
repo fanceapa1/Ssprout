@@ -153,6 +153,7 @@ export function failureText(result: ApiFailure, action: Action, input: { name?: 
     case 'unknown':
       return { text: AGAIN, field: null };
     // the friends routes' codes: none of this sheet's calls can return them
+    case 'resting':
     case 'no_display_name':
     case 'bad_display_name':
     case 'no_such_code':

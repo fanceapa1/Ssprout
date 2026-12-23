@@ -111,7 +111,9 @@ async function boot(): Promise<void> {
   const paintersShown = loadPainters(shown(loaded.state));
   store.subscribe((next) => void loadPainters(shown(next)));
   const bus = createEventBus();
-  const controller = createSessionController({ store, clock, bus, species, speciesIn: flora.of, slots: slots.of });
+  // not the clock: friends see plant seeds, and a clock-seeded stream gives its start time away (ADR 0417)
+  const seed = crypto.getRandomValues(new Uint32Array(1))[0]!;
+  const controller = createSessionController({ store, clock, bus, species, speciesIn: flora.of, slots: slots.of, seed });
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
   // the garden on view follows `state.scenery`, switched at runtime (ADR 0243)

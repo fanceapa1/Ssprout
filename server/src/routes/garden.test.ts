@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import fixture from '../../../src/core/fixtures/garden-v4-export.json';
 import { parseGarden } from '../../../src/core/persistence.ts';
 import { createRng } from '../../../src/core/rng.ts';
+import { visitSnapshot } from '../../../src/core/visit.ts';
 import type { GardenState, PressedFlower } from '../../../src/core/state.ts';
 import { buildHistory, withHistory } from '../../../src/dev/fill-history.ts';
 import { buildApp } from '../app.ts';
@@ -55,7 +56,7 @@ describe('the first write and reading back', () => {
     expect(read.headers.etag).toBe('"1"');
     expect(read.json()).toEqual({ revision: 1, schemaVersion: 5, doc: V5 });
     const [row] = await stored(d);
-    expect(row).toMatchObject({ revision: 1, schema_version: 5, snapshot: null });
+    expect(row).toMatchObject({ revision: 1, schema_version: 5, snapshot: visitSnapshot(V5) });
     expect(row?.size_bytes).toBe(Buffer.byteLength(JSON.stringify(V5)));
   });
 
@@ -360,11 +361,14 @@ describe('schema versions', () => {
 });
 
 describe('the visit snapshot column', () => {
-  it('stays empty until the snapshot is derived', async () => {
+  it('is derived again on every write, for unnamed accounts too, and not by a write that loses', async () => {
     const d = await newAccount(app);
     await put(d, '*', body(V5));
-    await put(d, '1', body(withCreatedAt(3)));
-    expect((await stored(d))[0]?.snapshot).toBeNull();
+    const bare = { ...V5, plants: V5.plants.slice(0, 1) };
+    await put(d, '1', body(bare));
+    expect((await stored(d))[0]?.snapshot).toEqual(visitSnapshot(bare));
+    await put(d, '1', body(V5));
+    expect((await stored(d))[0]?.snapshot).toEqual(visitSnapshot(bare));
   });
 });
 

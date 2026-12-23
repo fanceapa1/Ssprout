@@ -1,6 +1,8 @@
 import type { RandomBytes } from '../auth/hash.ts';
+import { visitSummary, type VisitSummary } from '../../../src/core/visit.ts';
 import type { Db } from '../db.ts';
 import { ApiError } from '../errors.ts';
+import { SNAPSHOT_COLUMN, storedOrDerived } from '../garden-snapshot.ts';
 import { iso, isUniqueViolation } from '../routes/accounts.ts';
 import { newFriendCode } from './codes.ts';
 
@@ -11,6 +13,8 @@ export interface Friend {
   /** Null when the owner reset it, or while the viewer has an open report about it. */
   displayName: string | null;
   since: string;
+  /** Null while the garden rests (`visibility` is private). */
+  garden: VisitSummary | null;
 }
 
 export interface Profile {
@@ -73,9 +77,36 @@ export async function blockedEitherWay(t: Db, x: string, y: string): Promise<boo
 const shownName = (viewer: string, alias: string, name: string) =>
   `CASE WHEN EXISTS (SELECT 1 FROM reports r WHERE r.reporter_id = ${viewer} AND r.reported_id = ${alias}.id AND r.resolved_at IS NULL) THEN NULL ELSE ${name} END`;
 
-export async function friendOf(t: Db, viewer: string, other: string, since: Date): Promise<Friend> {
-  const { rows } = await t.query<{ name: string | null }>(`SELECT ${shownName('$1', 'a', 'a.display_name')} AS name FROM accounts a WHERE a.id = $2`, [viewer, other]);
-  return { id: other, displayName: rows[0]?.name ?? null, since: since.toISOString() };
+interface FriendRow {
+  id: string;
+  name: string | null;
+  visibility: Visibility;
+  snapshot: unknown;
+}
+
+async function friendFrom(db: Db, row: FriendRow, since: Date, now: number): Promise<Friend> {
+  const garden = row.visibility === 'friends' ? visitSummary(await storedOrDerived(db, row.id, row.snapshot, now)) : null;
+  return { id: row.id, displayName: row.name, since: since.toISOString(), garden };
+}
+
+async function friendOf(t: Db, viewer: string, other: string, since: Date, now: number): Promise<Friend> {
+  const { rows } = await t.query<FriendRow>(
+    `SELECT a.id, ${shownName('$1', 'a', 'a.display_name')} AS name, a.visibility, ${SNAPSHOT_COLUMN}
+       FROM accounts a LEFT JOIN gardens g ON g.account_id = a.id WHERE a.id = $2`,
+    [viewer, other],
+  );
+  return friendFrom(t, rows[0] ?? { id: other, name: null, visibility: 'private', snapshot: null }, since, now);
+}
+
+/** `owner`'s garden for `viewer`: only with a friendship and an open garden, checked in the statement that reads it. */
+export async function openGarden(db: Db, viewer: string, owner: string): Promise<{ displayName: string | null; snapshot: unknown } | null> {
+  const { rows } = await db.query<{ name: string | null; snapshot: unknown }>(
+    `SELECT ${shownName('$1', 'a', 'a.display_name')} AS name, ${SNAPSHOT_COLUMN}
+       FROM friendships f JOIN accounts a ON a.id = $2 LEFT JOIN gardens g ON g.account_id = a.id
+      WHERE f.a_id = $3 AND f.b_id = $4 AND a.visibility = 'friends'`,
+    [viewer, owner, ...pair(viewer, owner)],
+  );
+  return rows[0] ? { displayName: rows[0].name, snapshot: rows[0].snapshot } : null;
 }
 
 /** Both requests between the two go, and the one friendship row is written (once, whoever wins). */
@@ -84,7 +115,7 @@ export async function makeFriends(t: Db, me: string, other: string, now: number)
   await t.query('DELETE FROM friend_requests WHERE (from_id = $1 AND to_id = $2) OR (from_id = $2 AND to_id = $1)', [me, other]);
   await t.query('INSERT INTO friendships (a_id, b_id, created_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [...pair(me, other), at.toISOString()]);
   const { rows } = await t.query<{ created_at: Date }>('SELECT created_at FROM friendships WHERE a_id = $1 AND b_id = $2', pair(me, other));
-  return friendOf(t, me, other, rows[0]?.created_at ?? at);
+  return friendOf(t, me, other, rows[0]?.created_at ?? at, now);
 }
 
 /** Replaces the account's friend code with a fresh unique one; the old one stops working at once. */
@@ -113,11 +144,12 @@ export async function profileOf(db: Db, accountId: string): Promise<Profile> {
 /** Everything the Friends section shows its owner. `includeExpired` is for the export. */
 export async function friendsView(db: Db, me: string, now: number, includeExpired = false) {
   const at = new Date(now).toISOString();
-  const friends = await db.query<{ id: string; name: string | null; created_at: Date }>(
-    `SELECT a.id, ${shownName('$1', 'a', 'a.display_name')} AS name, f.created_at
+  const friends = await db.query<FriendRow & { created_at: Date }>(
+    `SELECT a.id, ${shownName('$1', 'a', 'a.display_name')} AS name, a.visibility, ${SNAPSHOT_COLUMN}, f.created_at
        FROM (SELECT b_id AS other, created_at FROM friendships WHERE a_id = $1
              UNION ALL SELECT a_id, created_at FROM friendships WHERE b_id = $1) f
        JOIN accounts a ON a.id = f.other
+       LEFT JOIN gardens g ON g.account_id = a.id
       ORDER BY f.created_at, a.id`,
     [me],
   );
@@ -140,8 +172,10 @@ export async function friendsView(db: Db, me: string, now: number, includeExpire
       ORDER BY b.created_at, a.id`,
     [me],
   );
+  const cards: Friend[] = [];
+  for (const r of friends.rows) cards.push(await friendFrom(db, r, r.created_at, now));
   return {
-    friends: friends.rows.map((r) => ({ id: r.id, displayName: r.name, since: r.created_at.toISOString() })),
+    friends: cards,
     incoming: incoming.rows.map((r) => ({ id: r.id, accountId: r.from_id, displayName: r.name, sentAt: r.created_at.toISOString() })),
     outgoing: outgoing.rows.map((r) => ({ id: r.id, sentAt: r.created_at.toISOString() })),
     invites: invites.rows.map((r) => ({ id: r.id, createdAt: r.created_at.toISOString(), expiresAt: r.expires_at.toISOString() })),
@@ -153,12 +187,13 @@ export async function friendsView(db: Db, me: string, now: number, includeExpire
 export async function exportFriends(db: Db, accountId: string, now: number) {
   const profile = await profileOf(db, accountId);
   const view = await friendsView(db, accountId, now, true);
+  const friends = view.friends.map(({ id, displayName, since }) => ({ id, displayName, since }));
   const { rows } = await db.query<{ id: string; reported_id: string; reported_name: string | null; created_at: Date; resolved_at: Date | null }>(
     'SELECT id, reported_id, reported_name, created_at, resolved_at FROM reports WHERE reporter_id = $1 ORDER BY created_at, id',
     [accountId],
   );
   const reports = rows.map((r) => ({ id: r.id, accountId: r.reported_id, reportedName: r.reported_name, createdAt: r.created_at.toISOString(), resolvedAt: iso(r.resolved_at) }));
-  return { ...profile, ...view, reportsMade: reports };
+  return { ...profile, ...view, friends, reportsMade: reports };
 }
 
 /** Removes invites past their 7 days; a nightly job calls it (nothing schedules it yet). */

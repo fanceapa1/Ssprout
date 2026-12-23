@@ -11,6 +11,7 @@ import { befriend, friendsKit, list, request, seedAccounts, seedFriends, type Pe
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
+const NO_PLANTS = { gardens: 0, plants: 0, mostPlanted: null };
 const NO_ID = '00000000-0000-4000-8000-000000000000';
 
 let db: Db;
@@ -36,6 +37,7 @@ describe('who may use friends', () => {
     const u = await kit.unnamed();
     const routes: Array<['GET' | 'POST' | 'PATCH' | 'DELETE', string, object?]> = [
       ['GET', '/v1/friends'],
+      ['GET', `/v1/friends/${NO_ID}/garden`],
       ['PATCH', '/v1/friends/me', { displayName: 'Mika' }],
       ['POST', '/v1/friends/requests', { code: 'plum-wren-moss-73' }],
       ['POST', `/v1/friends/requests/${NO_ID}/accept`],
@@ -185,9 +187,9 @@ describe('requests by code', () => {
     await request(a, b);
     const back = await request(b, a);
     expect(back.statusCode).toBe(201);
-    expect(back.json()).toEqual({ status: 'friends', friend: { id: a.accountId, displayName: 'Aki', since: expect.any(String) } });
+    expect(back.json()).toEqual({ status: 'friends', friend: { id: a.accountId, displayName: 'Aki', since: expect.any(String), garden: NO_PLANTS } });
     const la = await list(a);
-    expect(la.friends).toEqual([{ id: b.accountId, displayName: 'Bea', since: back.json().friend.since }]);
+    expect(la.friends).toEqual([{ id: b.accountId, displayName: 'Bea', since: back.json().friend.since, garden: NO_PLANTS }]);
     expect(la.outgoing).toEqual([]);
     expect((await list(b)).incoming).toEqual([]);
   });
@@ -198,7 +200,7 @@ describe('requests by code', () => {
     const id = (await request(a, b)).json().request.id;
     const res = await b.call('POST', `/v1/friends/requests/${id}/accept`);
     expect(res.statusCode).toBe(200);
-    expect(res.json().friend).toEqual({ id: a.accountId, displayName: 'Aki', since: new Date(clock.now()).toISOString() });
+    expect(res.json().friend).toEqual({ id: a.accountId, displayName: 'Aki', since: new Date(clock.now()).toISOString(), garden: NO_PLANTS });
     expect((await list(a)).friends.map((f: { displayName: string }) => f.displayName)).toEqual(['Bea']);
     expect((await list(b)).friends.map((f: { displayName: string }) => f.displayName)).toEqual(['Aki']);
     expect((await list(a)).outgoing).toEqual([]);
@@ -293,7 +295,7 @@ describe('invites', () => {
     expect((await list(a)).invites).toEqual([{ id, createdAt: new Date(clock.now()).toISOString(), expiresAt }]);
     const redeemed = await c.call('POST', '/v1/friends/invites/accept', { token });
     expect(redeemed.statusCode).toBe(200);
-    expect(redeemed.json().friend).toEqual({ id: a.accountId, displayName: 'Aki', since: expect.any(String) });
+    expect(redeemed.json().friend).toEqual({ id: a.accountId, displayName: 'Aki', since: expect.any(String), garden: NO_PLANTS });
     expect((await list(a)).friends.map((f: { displayName: string }) => f.displayName)).toEqual(['Cleo']);
     expect((await list(a)).invites).toEqual([]);
     const d = await kit.person();
@@ -477,7 +479,7 @@ describe('reports', () => {
     await b.call('PATCH', '/v1/friends/me', { displayName: 'Other Name' });
     const { rows } = await db.query('SELECT reporter_id, reported_id, kind, reported_name, resolved_at FROM reports WHERE reported_id = $1', [b.accountId]);
     expect(rows).toEqual([{ reporter_id: a.accountId, reported_id: b.accountId, kind: 'name', reported_name: 'Rude Name', resolved_at: null }]);
-    expect((await list(a)).friends).toEqual([{ id: b.accountId, displayName: null, since: expect.any(String) }]);
+    expect((await list(a)).friends).toEqual([{ id: b.accountId, displayName: null, since: expect.any(String), garden: NO_PLANTS }]);
     expect((await list(c)).friends[0].displayName).toBe('Other Name');
     await db.query('UPDATE reports SET resolved_at = now() WHERE reported_id = $1', [b.accountId]);
     expect((await list(a)).friends[0].displayName).toBe('Other Name');

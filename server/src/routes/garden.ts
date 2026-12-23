@@ -3,8 +3,8 @@ import { requireDevice, type Device } from '../auth/device.ts';
 import { ApiError } from '../errors.ts';
 import { checkGardenDoc, GARDEN_WIRE_MAX } from '../garden.ts';
 import { addGardenBodyParser, sendJson } from '../garden-http.ts';
-import { deriveVisitSnapshot } from '../garden-snapshot.ts';
 import { STATE_VERSION } from '../../../src/core/state.ts';
+import { visitSnapshot } from '../../../src/core/visit.ts';
 import { readBody } from '../validate.ts';
 import { iso, type ExportPart } from './accounts.ts';
 
@@ -81,8 +81,7 @@ export function gardenRoutes(app: FastifyInstance, exportParts: Map<string, Expo
       if (!checked.ok) return sendJson(req, reply, 422, { error: 'invalid', message: checked.message, path: checked.path });
 
       const accountId = accountOf(req);
-      const snapshot = deriveVisitSnapshot(checked.state);
-      const values = [accountId, STATE_VERSION, checked.json, snapshot === null ? null : JSON.stringify(snapshot), Buffer.byteLength(checked.json), new Date(now).toISOString()];
+      const values = [accountId, STATE_VERSION, checked.json, JSON.stringify(visitSnapshot(checked.state)), Buffer.byteLength(checked.json), new Date(now).toISOString()];
       const { rows } =
         condition === '*'
           ? await db.query<GardenRow>(

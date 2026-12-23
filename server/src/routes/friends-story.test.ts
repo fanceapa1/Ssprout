@@ -168,7 +168,7 @@ describe('visibility', () => {
     const b = await kit.person('Bea');
     await befriend(a, b);
     await a.call('PATCH', '/v1/friends/me', { visibility: 'private' });
-    expect((await list(b)).friends).toEqual([{ id: a.accountId, displayName: 'Aki', since: expect.any(String) }]);
+    expect((await list(b)).friends).toEqual([{ id: a.accountId, displayName: 'Aki', since: expect.any(String), garden: null }]);
     expect((await list(a)).me.visibility).toBe('private');
     expect(JSON.stringify(await list(b))).not.toContain('private');
   });

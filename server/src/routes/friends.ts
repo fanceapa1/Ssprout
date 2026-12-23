@@ -50,7 +50,7 @@ const NAME_PROBLEMS: Record<DisplayNameProblem, string> = {
   blocked: 'Choose another name.',
 };
 
-async function requireNamed(app: FastifyInstance, req: FastifyRequest): Promise<Device> {
+export async function requireNamed(app: FastifyInstance, req: FastifyRequest): Promise<Device> {
   const device = await requireDevice(app, req);
   if (!device.named) throw notNamed();
   return device;
