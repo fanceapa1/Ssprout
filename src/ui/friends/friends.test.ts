@@ -225,7 +225,7 @@ describe('the Friends dialog', () => {
     t.server.incoming = [];
     t.item('friends').run(t.opener);
     const add = t.dialog('friends').querySelector<HTMLElement>('[data-tab="add"]')!;
-    add.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    for (const type of ['pointerdown', 'pointerup']) add.dispatchEvent(new Event(type, { bubbles: true }));
     add.click();
     await t.idle();
     expect(t.tab()).toBe('add');
