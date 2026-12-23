@@ -204,15 +204,37 @@ The `E2E_CLOCK` runs, a loaded run and runs that began after 23:00 found four mo
 ## CI
 
 `.github/workflows/ci.yml` (push to main, pull requests, or by hand on any branch:
-`gh workflow run ci.yml --ref <branch>`) runs two jobs side by side: `check` (typecheck → unit →
-build → server build) and `e2e`, three shards on their own runners (`--shard=i/3`; install Chromium → e2e,
-`CI=true`: retries 1, 2 workers); shard 3 then runs the account specs (`npm run e2e:accounts`, Account specs above). One runner needed about 25 min for the whole suite, past the
-20 min job timeout of the time (devlog 59). The e2e jobs now have 30 min: shard 3 with the account specs
-reached 20. Each shard uploads its HTML report (`playwright-report-<i>`) on
-every run that was not cancelled, and `test-results/` (`playwright-traces-<i>`) on failure.
-`.github/workflows/pages.yml` deploys to GitHub Pages **only after CI succeeded** for a push to
-`main` (`workflow_run`), building exactly that commit. It can also be run by hand
-(`workflow_dispatch`, deploys the current `main`).
+`gh workflow run ci.yml --ref <branch>`) runs ten jobs side by side, none waiting for another:
+
+| Job | Runs | Expected | Timeout |
+|---|---|---|---|
+| `check` | typecheck → unit → build → server build | 4–6 min | 15 min |
+| `e2e` (1–8) | the default e2e run, `--shard=i/8` (`CI=true`: retries 1, 2 workers) | 4–7 min each | 20 min |
+| `accounts` | `npm run e2e:accounts` (Account specs below) | 5–8 min | 20 min |
+
+The times come from the step timings of six runs of the earlier layout (2026-12-23), with the
+shards modelled from their per-test durations (devlog 274). Runners differ by about 1.4× in speed.
+
+- **Why eight shards.** Playwright splits by test count, in file order, not by time, so the slow
+  files (studio, scene cache, sceneries) land in neighbouring shards. The longest shard came to
+  about 14 min with 3, 10 with 4 or 5, 7 with 6, 8 with 7 and 6 with 8. To re-balance, change the
+  matrix list; the shard total follows from it.
+- **Not cached, not shared.** `setup-node` caches npm (`npm ci` takes about 4 s). Installing
+  Chromium takes 15–40 s and a build about 3 s, so neither a browser cache nor a shared build
+  artifact would pay for itself. The unit suite stays in one job: it is shorter than the longest
+  e2e shard.
+- **Next, if `accounts` becomes the longest job:** shard it in two.
+- **Reports.** Each e2e job uploads `playwright-report-<i>` (`accounts`:
+  `playwright-report-accounts`) on every run that was not cancelled, and its traces
+  (`playwright-traces-<i>`, `-accounts`) on failure.
+- **The deploy gate.** `.github/workflows/pages.yml` deploys to GitHub Pages **only after CI
+  succeeded** for a push to `main` (`workflow_run`), building exactly that commit. One failed,
+  timed-out or cancelled job of the ten keeps the run from concluding `success`, so nothing is
+  deployed. Do not add `continue-on-error` to a CI job. It can also be run by hand
+  (`workflow_dispatch`, deploys the current `main`, whatever CI said).
+- **Pushes in quick succession.** On `main` a started run is not cancelled by the next push, so
+  it finishes and deploys; only the newest push waits for it, and the ones between are skipped.
+  On other refs a new push cancels the run.
 
 ## Account specs
 
@@ -280,10 +302,7 @@ npm run e2e:accounts -- -g "stale push"                # one test
 - **The default build has no account code** (`default-build-no-accounts.spec.ts`, a default-run
   spec: `?accounts` is ignored and `sprout.account` is undefined). The accounts build is also
   checked the other way: without `?accounts` it loads no account chunk.
-- **CI.** The accounts run is a step of e2e shard 3 (`.github/workflows/ci.yml`), not a fourth
-  job: it reuses the shard's checkout, install and Chromium, and shard 3 was the shortest
-  (devlog 251 has the numbers). Its report and traces upload with the shard's. The Pages deploy
-  still waits for the whole CI workflow.
+- **CI.** The accounts run is its own job, `accounts`, beside the e2e shards (CI below).
 
 ## v2 acceptance (ADR 0005 and later owner requests)
 
