@@ -1,0 +1,207 @@
+import type { Locator } from '@playwright/test';
+import { apiUrl, expect, ok, test, type Device, type User } from './accounts-helpers';
+import { openDev } from './fixtures';
+
+/** The Friends dialogs between two real accounts in two browser contexts (docs/research/accounts-ux.md §8). */
+
+const account = (d: Device): Locator => d.page.locator('[data-ui="account"]');
+const friends = (d: Device): Locator => d.page.locator('dialog[data-dialog="friends"]');
+const invite = (d: Device): Locator => d.page.locator('dialog[data-dialog="friend-invite"]');
+const tab = (d: Device, id: string): Locator => friends(d).locator(`[data-tab="${id}"]`);
+
+/** An account with a username; its display name is chosen in the dialog, or here to save the steps. */
+async function member(d: Device, user: User, displayName?: string): Promise<void> {
+  ok(await d.create());
+  ok(await d.claim(user));
+  if (displayName) ok(await d.page.evaluate((n) => window.sprout!.account!.friends!.setName(n), displayName));
+}
+
+async function openFriends(d: Device): Promise<void> {
+  await account(d).getByRole('button', { name: /^Account/ }).click();
+  await d.page.locator('[data-ui="account-menu"] [data-item="friends"]').click();
+  await expect(friends(d)).toBeVisible();
+}
+/** Close and open again: the dialog reads the lists from the server. */
+async function reopen(d: Device): Promise<void> {
+  await d.page.keyboard.press('Escape');
+  await expect(friends(d)).toBeHidden();
+  await openFriends(d);
+}
+async function codeOf(d: Device): Promise<string> {
+  await tab(d, 'add').click();
+  const code = friends(d).locator('[data-ui="friend-code"]');
+  await expect(code).toHaveText(/^[a-z]+-[a-z]+-[a-z]+-\d\d$/);
+  return (await code.textContent())!;
+}
+async function sendCode(d: Device, code: string): Promise<void> {
+  await tab(d, 'add').click();
+  await friends(d).getByLabel("Friend's code").fill(code);
+  await friends(d).getByRole('button', { name: 'Send request' }).click();
+}
+async function befriend(a: Device, b: Device): Promise<void> {
+  const link = ok(await a.page.evaluate(() => window.sprout!.account!.friends!.createInvite()));
+  await openDev(b.page, `fixtures&uitime=0.02&accounts&friend=${link.token}`);
+  await invite(b).getByRole('button', { name: 'Accept' }).click();
+  await expect(invite(b)).toContainText('You and Mika are now friends.');
+  await invite(b).getByRole('button', { name: 'Done' }).click();
+}
+async function choose(d: Device, name: string, item: 'remove' | 'block' | 'report'): Promise<void> {
+  await friends(d).getByRole('button', { name: `More options for ${name}` }).click();
+  await friends(d).locator(`.kit-menu:popover-open [data-item="${item}"]`).click();
+}
+
+test.describe('friends', () => {
+  test.describe.configure({ timeout: 60_000 });
+
+  test('a display name, a request by code, the badge, and accepting', async ({ device, newUser }) => {
+    const a = await device({ label: 'A' });
+    const b = await device({ label: 'B' });
+    await member(a, newUser(), 'Mika');
+    await member(b, newUser());
+
+    await openFriends(b);
+    await expect(friends(b).getByRole('heading', { name: 'Choose a display name' })).toBeVisible();
+    await friends(b).getByRole('button', { name: 'Continue' }).click();
+    await expect(friends(b).locator('.kit-error:visible')).toHaveText('Enter a display name.');
+    await friends(b).getByLabel('Display name').fill('Noor');
+    await friends(b).getByRole('button', { name: 'Continue' }).click();
+    const code = await codeOf(b);
+    await expect(account(b).getByRole('button', { name: 'Account: Noor' })).toHaveCount(1);
+
+    await openFriends(a);
+    await sendCode(a, 'moss-moss-moss-00');
+    await expect(friends(a).locator('.kit-error:visible')).toHaveText('No one has that code. Check it and try again.');
+    await sendCode(a, code.toUpperCase());
+    await expect(friends(a)).toContainText('Request sent.');
+    await tab(a, 'requests').click();
+    await expect(friends(a).locator('[data-request-id]')).toContainText(`${code} · today`);
+
+    await reopen(b);
+    await expect(tab(b, 'requests')).toHaveAttribute('aria-selected', 'true');
+    await expect(tab(b, 'requests')).toHaveAccessibleName('Requests, 1');
+    await expect(account(b)).toHaveAttribute('data-mark', '1');
+    await friends(b).getByRole('button', { name: 'Accept Mika' }).click();
+    await expect(friends(b)).toContainText('You and Mika are now friends.');
+    await expect(account(b)).toHaveAttribute('data-mark', 'none');
+
+    await reopen(a);
+    await expect(tab(a, 'friends')).toHaveAttribute('aria-selected', 'true');
+    await expect(friends(a).locator('[data-friend-id]')).toContainText('Noor');
+
+    await friends(b).getByRole('button', { name: 'Edit profile' }).click();
+    const profile = b.page.locator('dialog[data-dialog="profile"]');
+    await profile.getByLabel('Display name').fill('Noor B');
+    await profile.getByRole('button', { name: 'Save' }).click();
+    await expect(profile).toContainText('Saved.');
+    await reopen(a);
+    await expect(friends(a).locator('[data-friend-id]')).toContainText('Noor B');
+  });
+
+  test('a declined request goes away for one and looks the same to the other', async ({ device, newUser }) => {
+    const a = await device({ label: 'A' });
+    const b = await device({ label: 'B' });
+    await member(a, newUser(), 'Mika');
+    await member(b, newUser(), 'Noor');
+    await openFriends(b);
+    const code = await codeOf(b);
+    await openFriends(a);
+    await sendCode(a, code);
+    await expect(friends(a)).toContainText('Request sent.');
+
+    await reopen(b);
+    await friends(b).getByRole('button', { name: 'Decline Mika' }).click();
+    await expect(friends(b)).toContainText('No requests.');
+    await expect(account(b)).toHaveAttribute('data-mark', 'none');
+
+    await reopen(a);
+    await tab(a, 'requests').click();
+    await expect(friends(a).locator('[data-request-id]')).toContainText(code);
+    await friends(a).getByRole('button', { name: /^Cancel the request/ }).click();
+    await expect(friends(a)).toContainText('No requests.');
+  });
+
+  test('an invite link opened by someone without an account', async ({ device, newUser }) => {
+    const a = await device({ label: 'A' });
+    await member(a, newUser(), 'Mika');
+    await openFriends(a);
+    await friends(a).getByRole('button', { name: 'Create invite link' }).click();
+    const url = await friends(a).locator('[data-ui="invite-link"]').inputValue();
+    expect(url).toMatch(/\?accounts&friend=[\w-]{22}$/);
+
+    const b = await device({ label: 'B' });
+    await openDev(b.page, `fixtures&uitime=0.02&accounts&friend=${new URL(url).searchParams.get('friend')!}`);
+    await expect(invite(b)).toContainText('A friend invited you. Sign up or log in to accept.');
+    expect(b.page.url()).not.toContain('friend=');
+    await expect(invite(b).getByRole('button', { name: 'Sign up' })).toBeVisible();
+    await b.page.keyboard.press('Escape');
+    await member(b, newUser(), 'Noor');
+
+    // signed up: the invite is still waiting, in the menu and as the mark
+    await expect(account(b)).toHaveAttribute('data-mark', 'attention');
+    await account(b).getByRole('button', { name: /^Account/ }).click();
+    await b.page.locator('[data-ui="account-menu"] [data-item="invite"]').click();
+    await invite(b).getByRole('button', { name: 'Accept' }).click();
+    await expect(invite(b)).toContainText('You and Mika are now friends.');
+    await invite(b).getByRole('button', { name: 'Done' }).click();
+    await expect(account(b)).toHaveAttribute('data-mark', 'none');
+
+    // used once: the maker's dialog drops the link, and nobody else can use it
+    await reopen(a);
+    await expect(friends(a).locator('[data-friend-id]')).toContainText('Noor');
+    await tab(a, 'add').click();
+    await expect(friends(a).locator('[data-ui="invite-link"]')).toBeHidden();
+    const c = await device({ label: 'C' });
+    await member(c, newUser(), 'Tom');
+    await openDev(c.page, `fixtures&uitime=0.02&accounts&friend=${new URL(url).searchParams.get('friend')!}`);
+    await invite(c).getByRole('button', { name: 'Accept' }).click();
+    await expect(invite(c)).toContainText('This link has expired or was already used. Ask your friend for a new one.');
+  });
+
+  test('removing and blocking a friend, and unblocking', async ({ device, newUser }) => {
+    const a = await device({ label: 'A' });
+    const b = await device({ label: 'B' });
+    await member(a, newUser(), 'Mika');
+    await member(b, newUser(), 'Noor');
+    await befriend(a, b);
+
+    await openFriends(a);
+    await choose(a, 'Noor', 'remove');
+    await expect(friends(a).getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await friends(a).getByRole('button', { name: 'Remove', exact: true }).click();
+    await expect(friends(a)).toContainText('Noor was removed.');
+    await openFriends(b);
+    await expect(tab(b, 'add')).toHaveAttribute('aria-selected', 'true');
+    await b.page.keyboard.press('Escape');
+
+    await befriend(a, b);
+    await reopen(a);
+    await choose(a, 'Noor', 'block');
+    await friends(a).getByRole('button', { name: 'Block', exact: true }).click();
+    await expect(friends(a)).toContainText('Noor was blocked.');
+    const code = await codeOf(a);
+
+    // the blocked person's request looks sent, and never arrives
+    await openFriends(b);
+    await sendCode(b, code);
+    await expect(friends(b)).toContainText('Request sent.');
+    await reopen(a);
+    await expect(account(a)).toHaveAttribute('data-mark', 'none');
+    await tab(a, 'friends').click();
+    await friends(a).getByText('Blocked people (1)').click();
+    await friends(a).getByRole('button', { name: 'Unblock Noor' }).click();
+    await expect(friends(a)).toContainText('Noor was unblocked.');
+  });
+
+  test('no connection: the lists stay, an action says so, and trying again works', async ({ device, newUser }) => {
+    const a = await device({ label: 'A' });
+    await member(a, newUser(), 'Mika');
+    await a.page.route(`${apiUrl()}/**`, (route) => route.abort('internetdisconnected'));
+    await openFriends(a);
+    await expect(friends(a)).toContainText("Can't load your friends. Check your internet connection.");
+    await sendCode(a, 'moss-moss-moss-00');
+    await expect(friends(a).locator('.kit-form-error:visible')).toContainText("Can't connect. Check your internet connection and try again.");
+    await a.page.unroute(`${apiUrl()}/**`);
+    await friends(a).getByRole('button', { name: 'Try again' }).click();
+    await expect(friends(a).locator('.friends-stale')).toBeHidden();
+  });
+});
