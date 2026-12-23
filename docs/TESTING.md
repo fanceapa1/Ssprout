@@ -1164,3 +1164,4 @@ daylight › plantsReady waits for plants added just before it…).
 | FU4.1 | Remove, block and unblock: asked in the row with *Cancel* focused, the next row gets the focus, a blocked person's request looks sent and never arrives | friends/friends | accounts-friends | ✔ |
 | FU5.1 | Settings › Profile, also reached from the Friends dialog: the name (checked on leaving the field), which friends then see, and who can visit; a refused choice goes back; what was not saved goes when the dialog closes | friends/friends | accounts-friends | ✔ |
 | FU6.1 | *Visit* only when visits exist; an error stays in the row, success closes the dialog | friends/friends | — | ✔ (the visit itself: A3) |
+| FU7.1 | A guest who closed an invite: the *Friend invite* slip under *Log in* and *Sign up* has the focus and opens the dialog again; below 1100 px the menu row instead; gone once the invite is let go | — | accounts-friends | ✔ |

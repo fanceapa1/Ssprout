@@ -162,6 +162,39 @@ test.describe('friends', () => {
     await expect(invite(c)).toContainText('This link has expired or was already used. Ask your friend for a new one.');
   });
 
+  test('a guest who closed an invite has a way back to it until *Not now*', async ({ device }) => {
+    const b = await device({ label: 'B' });
+    await b.page.setViewportSize({ width: 1100, height: 752 });
+    await openDev(b.page, 'fixtures&uitime=0.02&accounts&friend=some-invite-token');
+    await expect(invite(b)).toBeVisible();
+    const slip = account(b).getByRole('button', { name: 'Open friend invite, needs your attention' });
+
+    await invite(b).getByRole('button', { name: 'Close' }).click();
+    await expect(invite(b)).toBeHidden();
+    await expect(slip).toBeFocused();
+    await expect(slip).toContainText('Friend invite');
+    // under the row, so the tools keep their place
+    const signUp = (await account(b).getByRole('button', { name: 'Sign up' }).boundingBox())!;
+    expect((await slip.boundingBox())!.y).toBeGreaterThanOrEqual(signUp.y + signUp.height);
+
+    await b.page.keyboard.press('Enter');
+    await expect(invite(b)).toBeVisible();
+    await b.page.keyboard.press('Escape');
+    await expect(slip).toBeFocused();
+
+    await b.page.setViewportSize({ width: 390, height: 844 });
+    await expect(slip).toBeHidden();
+    await account(b).getByRole('button', { name: 'Account, needs your attention' }).click();
+    await expect(b.page.locator('[data-ui="account-menu"] [data-item="invite"]')).toBeVisible();
+    await b.page.keyboard.press('Escape');
+    await b.page.setViewportSize({ width: 1100, height: 752 });
+
+    // *Not now* belongs to someone signed in: here the store lets it go the same way
+    await b.page.evaluate(() => window.sprout!.account!.friends!.dismissInvite());
+    await expect(slip).toHaveCount(0);
+    await expect(account(b).getByRole('button', { name: 'Sign up' })).toBeVisible();
+  });
+
   test('removing and blocking a friend, and unblocking', async ({ device, newUser }) => {
     const a = await device({ label: 'A' });
     const b = await device({ label: 'B' });

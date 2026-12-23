@@ -27,6 +27,7 @@ export function attachFriends(shell: AccountShell, deps: AccountDeps): void {
   shell.addMenuItem({
     id: 'invite',
     label: 'Open friend invite',
+    slip: 'Friend invite',
     order: 3,
     badge: '!',
     visible: () => friends.state().invite,

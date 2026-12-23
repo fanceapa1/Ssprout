@@ -34,7 +34,7 @@ const finePointer = (): boolean => typeof matchMedia !== 'function' || matchMedi
 
 /** The account button that is on screen: where focus goes when the opener is gone. */
 export function accountButton(root: ParentNode): HTMLElement | null {
-  const all = [...root.querySelectorAll<HTMLElement>('[data-ui="account"] button[data-anchor="account"]')];
+  const all = ['.account-slip', 'button[data-anchor="account"]'].flatMap((s) => [...root.querySelectorAll<HTMLElement>(`[data-ui="account"] ${s}`)]);
   return all.find((b) => b.getClientRects().length > 0) ?? null;
 }
 
