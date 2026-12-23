@@ -115,7 +115,7 @@ runs it nightly, or a later task adds a timer to `main.ts`.
 # Client (`src/account/`, phase 16, U6)
 
 The browser half: the API client, the device's account record, the sync engine (U7) and the
-first-run lifecycle (U11); the sheet (U9) builds on them. Decisions: ADR 0408 (flags), ADR 0407
+first-run lifecycle (U11); the account UI (A1) builds on them. Decisions: ADR 0408 (flags), ADR 0407
 (the CSP), ADR 0409 (the engine), ADRs 0400, 0411 and 0414 (the lifecycle). Signed out, no request
 is sent and nothing is synced **until the first finished session**, when the lifecycle creates an
 unnamed account in the background (see The lifecycle). Once the device holds an account record,
@@ -147,7 +147,7 @@ account store and the sync engine, wires the browser's events and returns `{ api
 | `sync.ts` | the sync engine: the loop, triggers, backoff, backups, tabs, status (docs/systems/sync.md) |
 | `sync-meta.ts` | the engine's memory per account (the base and its revision) in IndexedDB `studysprout-sync` |
 | `lifecycle.ts` | the first-run flows (U11): the silent account, the naming tip's facts, re-registration after `unknown_device`, a sign-in that holds the device's own account, the preview and the choices when two gardens meet |
-| `index.ts` | `start()`: the chunk's entry; wires the engine and the lifecycle, `storage`, `online`, `visibilitychange`, `pagehide`; offers the tip facts to the UI (`offerTipFacts`); returns `{ api, accounts, sync, localOnly, setLocalOnly, forget, lifecycle }` and loads the sheet's chunk (`src/ui/account-sheet.ts`) |
+| `index.ts` | `start()`: the chunk's entry; wires the engine and the lifecycle, `storage`, `online`, `visibilitychange`, `pagehide`; offers the tip facts to the UI (`offerTipFacts`); returns `{ api, accounts, sync, localOnly, setLocalOnly, forget, lifecycle }` and loads the account UI (`src/ui/account/attach.ts`), then friends and visits |
 | `testing.ts`, `sync-testing.ts` | tests only: routes the client's `fetch` into a server `app.inject()`; devices, tabs, timers and locks around the engine |
 
 ## The API client
@@ -237,23 +237,23 @@ createLifecycle({ store, clock, api, apiWith(token), accounts, sync, storage, wo
 ```
 
 Nothing here waits in front of the timer: every call runs in the background, a failure only
-schedules another try, and nothing is shown outside the sheet.
+schedules another try, and nothing is shown outside the account UI.
 
 | Moment | What happens |
 |---|---|
 | a session completes in this tab (`session/complete` raising `stats.completed`), no account, not "this device only", not signed out elsewhere | `studysprout:account-wanted` = `'1'`; `POST /v1/accounts` under the Web Lock `studysprout-account-create`; the unnamed record is set and the engine's first push follows. Unreachable or refused: tried again after 5 s, 10 s … 5 min (or `Retry-After`), on `online`, on visible, at the next start, at the next finished session |
-| `SILENT_ACCOUNTS = false` | none of the above: naming in the sheet is the only way an account is made (ADR 0400) |
+| `SILENT_ACCOUNTS = false` | none of the above: signing up is the only way an account is made (ADR 0400) |
 | the engine pauses `device-removed` after an **unnamed** record | the old base is forgotten and a new unnamed account made at once; the engine pushes the whole garden (`If-Match: *`) |
-| … after a **named** record | nothing: the garden stays, the sheet asks to sign in again, no account is made in its place |
-| the sheet signs in (`signedIn(record)`) | the device's own record and its "this device only" choice are held; the new record is set; an empty device takes the account's garden (`link('remote')`), otherwise a sync: the same garden merges by itself, another one pauses `unlinked`. After a sync of the new account, the held unnamed account is signed out on the server (deleting it) and its base forgotten |
+| … after a **named** record | nothing: the garden stays, the person is told and can log in again, no account is made in its place |
+| a login or a reset (`signedIn(record)`) | the device's own record and its "this device only" choice are held; the new record is set; an empty device takes the account's garden (`link('remote')`), otherwise a sync: the same garden merges by itself, another one pauses `unlinked`. After a sync of the new account, the held unnamed account is signed out on the server (deleting it) and its base forgotten |
 | two gardens meet (`unlinked`, `replaced`) | `preview()` pulls the account's garden and counts *here*, *there* and `mergeGardens(null, local, remote)` *together* (with its notes) without applying anything; `choose('combine' \| 'remote' \| 'local')` runs `sync.link(…)` and returns the backup key (one is kept even when nothing changed here), the notes and the garden after; `choose('leave')` signs out of the named account and puts the held record back (or "this device only") |
 | a kept copy as a file | `backupFile(key)`: the backup as the ordinary export (`study-sprout-garden-<date>.json`); *Import a garden…* brings it back |
 
-**The naming tip** (`name-garden`, ADR 0400): `tipFacts()` is `{ accounts: true, naming }`, with
+**The sign-up tip** (`name-garden`, ADRs 0400, 0425): `tipFacts()` is `{ accounts: true, naming }`, with
 `naming` true while the garden is unnamed, not "this device only" and not signed out elsewhere. The
 core adds: no active session, and 3 finished sessions or 60 focused minutes. The lifecycle retires
 it when a session starts while it was relevant, when the garden is named (the record's `claimed`),
-when "this device only" is chosen, and when the sheet opens while it is relevant (`tipFollowed`).
+when "this device only" is chosen, and when a sign-up or login dialog or the guest menu opens while it is relevant (`tipFollowed`).
 
 ## Syncing
 
@@ -287,75 +287,48 @@ merges in `studysprout:backup:<ts>` (the last 3). The server holds the garden: p
 flowers, sessions, the log, schedules, settings and tips. Other tabs of the browser share one
 document (`studysprout:v1`) and keep each other's changes (docs/systems/sync.md › Several tabs).
 
-## The sheet: "Garden & sign-in" (U9, ADR 0412)
+## The account UI (A1, ADR 0425)
 
-With accounts on, the Garden tools entry "Garden data" becomes **Garden & sign-in** and its sheet
-grows the account's parts around today's export and import rows. With accounts off (or a build
-without an API URL) the entry and the sheet are exactly as before; the default build has none of
-this code (devlog 253).
+What a person sees, with every word, is `docs/research/accounts-ux.md`. This is how it is built.
+Without `?accounts` (or a build without an API URL) nothing of it exists: Garden data and the corner
+are as they always were.
 
-| File | Role |
+| File (`src/ui/account/`) | Role |
 |---|---|
-| `src/ui/garden-data.ts` (its end) | where the lazy sheet meets the UI: `offerGardenData` (this sheet), `offerDataEntry` (from `tools.ts`) and `whenHosts`, called only behind a literal `import.meta.env.VITE_API_URL` test |
-| `src/ui/account-sheet.ts` | the DOM and the flows; loaded by `src/account/index.ts` as its own chunk with `account-sheet.css` |
-| `src/ui/account-sheet-model.ts` | pure: the server's name and password rules, every copy line, the status line, the entry's note, device names, the key file |
+| `attach.ts` | `attachAccount(deps)`: waits for the UI's host, makes the shell and every dialog, answers imports and what the engine reports |
+| `shell.ts` | the account button, its menu, `AccountShell` (what friends and visits build on) |
+| `status.ts` | pure: the sync line's words, when a choice is waiting, the button's name |
+| `model.ts` | pure: the server's name and password rules, the words for every failure, devices, the code file, the two gardens' table, choices and notes |
+| `auth.ts` | sign up, log in, reset password: three dialogs that swap in place |
+| `code.ts` | "Save your recovery code" (the API's `gardenKey`) |
+| `choose.ts` | two gardens, one choice |
+| `settings.ts` | Settings with its tabs; change password and new code as views inside it |
+| `leave.ts` | log out, delete account |
+| `backup.ts` | *Automatic backup*, a guest's row at the end of Garden data |
+| `room.ts` | the button's room beside the tools before the chunk loads (in the entry chunk) |
 
-**What a person sees** (home, top to bottom; each part only where it applies):
-
-| Account | Parts |
-|---|---|
-| none (fresh, signed out, or "this device only") | status · Name your garden · Open my garden here · Garden data · this device only |
-| named, two gardens meeting (`unlinked`, `replaced`) | status · **the meeting** (ADR 0411) · Signed-in devices · … as named |
-| signed out elsewhere (`device-removed`) | status · Sign in again · Garden data · this device only |
-| unnamed (backed up) | status · Name your garden · Open my garden here · Garden data · Keep my garden on this device only |
-| named | status, "Signed in as …" · Signed-in devices · Password and garden key · Garden data · Sign out on this device · the fold *Delete my garden from the server* |
-
-Panels replace the home in place, each with *Back* and focus on its heading: sign in (password, or
-"Use my garden key instead"; "Forgot your password? Use your garden key"), recovery, the garden key,
-change password, a new key, sign out, and after deleting.
-
-**The status line** (`statusLine`, one sentence, `role=status` speaking only a change of kind, never
-the minutes ticking): *Only on this device for now.* · *Only on this device, as you chose.* · *Kept
-safe · a minute ago · only this device can open it.* · *Kept safe · in step · a minute ago.* ·
-*Waiting for a connection — your garden is safe on this device.* · *Not in step just now — your
-garden is safe on this device, and it tries again by itself.* · *Kept safe, but this device's clock
-is 12 minutes slow — …* (skew over 5 min) · *A newer Study Sprout is ready — reload …* (with
-*Reload*) · *This device was signed out. Sign in to keep it in step.* · the holding line *This
-device has its own garden: 12 plants, 9 h 40 min studied.* (`unlinked`) · *This garden is not the
-one kept for you — nothing is replaced until you choose.* (`replaced`). Syncing keeps the last line:
-nothing spins and nothing waits on it.
-
-**The meeting** (`data-part="meet"`, ADR 0411; words in `account-sheet-model.ts › meetCopy`,
-`meetRows`, `noteLines`, `resultLine`): a heading (*This device has its own garden* / *Two versions
-of your garden*), one line, a small table (plants, pressed flowers, time studied, sessions, growing
-now; columns *Here*, the account's name, *Together*; a caption for screen readers), what combining
-will do (counted notes), the choices (the default as the seal; *Use only …*, *Keep this one …* and
-*Put back …* ask once more with the numbers), *Save a copy as a file*, and an error line. The
-numbers load when the sheet is open (*Counting both gardens…*, or *The numbers need a connection*).
-After a choice: the result line (focused and announced), the notes after combining, the copy's line
-and *Save the copy as a file*. Focus stays on its control through redraws; after a sign-in it goes
-to the meeting's heading; the part scrolls into view when it appears (an import further down).
-
-**Rules shown before sending.** The name hint and the password label say the server's rules; the
-sheet checks the name's shape and the password's length and "not the name" before sending, with
-the server's own words. Reserved names and common passwords stay the server's: their answers
-(`bad_username`, `weak_password`) are shown as the same words. `account-sheet-model.test.ts` runs
-the real validators over a table and 2,000 seeded strings each.
-
-**Errors** (`failureText`): every code the client can get, plus unreachable and outdated, has the
-sheet's own words (server text is never shown) and names the field it is about (`aria-invalid`,
-focus, the error in `aria-describedby`). An unknown name and a wrong password read the same.
-
-**Password managers:** real `<form>`s, submit on Enter, `autocomplete` `username`, `new-password`
-(naming, recovery, change) and `current-password` (sign-in, new key, delete; a hidden read-only
-`username` field beside them), no blocked paste. The garden key is typed in a plain field with
-`autocomplete="off"`.
-
-**Device names** are coarse: "Chrome on Mac" from the user agent (`deviceLabel`), never more.
-
-**Seams.** *Add a device* (U10) is a section of the named home (between devices and the password
-part). The sheet's sign-in and recovery call `lifecycle.signedIn`; opening the sheet calls
-`lifecycle.tipFollowed`; "sign out with unsynced changes" is this sheet's *Wait / Sign out anyway*.
+- **Host.** `ui/index.ts` offers an `AccountHost` behind a literal `VITE_API_URL` test (the end of
+  `garden-data.ts`). `addDialog` is the only way to add a dialog: it gives it the page lock and the
+  focus return.
+- **Person or guest.** `shell.user().signedIn` means *has a username*. The silent account is a guest's
+  backup and is never called an account.
+- **After a login** the dialog stays busy until `lifecycle.signedIn` resolves, so the garden is there
+  when it closes. If two gardens meet, the choice opens next; `openAuth`'s `then` runs once that dialog
+  has closed and the person is still logged in.
+- **The code** stays in memory until its box is ticked; the menu then has *Save your recovery code* and
+  the avatar an *!*. A reload or a log out forgets it.
+- **Two gardens** (ADR 0411's numbers, choices and backups). It opens by itself only after the
+  person's own login or import, else it waits behind the *!*. A **guest** is never asked: after their
+  import `choose('local')`, and for any other reason their backup stopped `choose('combine')`, which
+  loses nothing.
+- **Logged out elsewhere:** the username stays in the page for the login field; the toast waits for the
+  end of a session.
+- **Rules shown before sending** are checked against the server's own validators
+  (`model.test.ts`, a table and 2,000 seeded strings each). Reserved names and common passwords stay the
+  server's to refuse. Server text is never shown.
+- **Password managers:** real forms, `username`, `new-password`, `current-password`, a hidden read-only
+  `username` beside a lone password, no blocked paste; the recovery code is `autocomplete="off"`.
+- **Device names** are coarse: "Chrome on Mac" from the user agent (`deviceLabel`), never more.
 
 ## CSP
 

@@ -73,9 +73,8 @@ session discards its draft, so it cannot rename another session.
 | `placement.ts` | markers `button[data-slot-id]` for `controller.placementOptions(speciesId)`, swap markers, Back/Begin bar, `highlight` observable |
 | `herbarium.ts` | Pressed Flowers book: each pressed plant's own sprite, desaturated and laid flat, with dates; one book for every garden, each specimen naming its garden once it holds more than one (ADR 0250) |
 | `garden-data.ts` | export (`study-sprout-garden-YYYY-MM-DD.json`) / import (validated, errors inline, confirm before replacing) |
-| `account-sheet.ts` · `account-sheet-model.ts` · `account-sheet.css` | with accounts on (lazy, in the account chunk): "Garden & sign-in", grown inside the Garden data sheet: status line, name your garden and its key, sign in and recovery, signed-in devices, password and key, sign out, delete, this device only (docs/systems/accounts.md › The sheet, ADR 0412). `garden-data.ts` and `tools.ts` offer themselves to the link only in a build with an API URL |
 | `kit/` | the account UI's shared controls (below, › The account kit); only in the account chunk |
-| `account/shell.ts` · `status.ts` · `room.ts` | with accounts on: the account button at the top right, its menu and sync line, and what friends and visits plug into (docs/research/accounts-ux.md §3, §10); `room.ts` keeps its place before the chunk loads |
+| `account/` | with accounts on: the account button at the top right, its menu and every account dialog (docs/systems/accounts.md › The account UI) |
 | `friends/index.ts` · `visit/index.ts` | `attachFriends(shell, deps)`, `attachVisit(shell, deps)`: the two features' entries |
 | `hints.ts` | ⓘ list of every tip incl. learned (retired) ones |
 | `tips.ts` | floating hint notes with leader lines, one at a time (ADR 0124), riding with the page (ADR 0181) |
@@ -392,11 +391,10 @@ painting (`visibility`), a new note removes one still fading, and notes wait whi
 open. Only notes on the painting (`data-on="stage"`) dim with the garden's light.
 
 **Tips of the account layer** (ADR 0400): a tip may exist only in some builds (`TipDef.exists`).
-The naming tip `name-garden` exists when `TipContext.accounts` is true and is relevant with
+The sign-up tip `name-garden` exists when `TipContext.accounts` is true and is relevant with
 `TipContext.naming`; both come from `accountTipFacts()` (`garden-data.ts`, filled by the account
 layer through `offerTipFacts`, empty without it), which `index.ts`'s `tipContext` and the ⓘ list
-(`hints.ts`) spread in. It points at the Garden & sign-in tool (`data-anchor="data"`: the corner
-icon, or the dock's row), ranks after placement, swap and water, and the account layer retires it.
+(`hints.ts`) spread in. It points at *Sign up* or the person icon (`data-anchor="account"`), ranks after placement, swap and water, and the account layer retires it.
 
 **Add a tip**: add it to `src/core/tips.ts` (copy, anchor, relevance, retire rule), put
 `data-anchor="<anchor>"` on its control, and (optionally) give it a group/priority/sides in
