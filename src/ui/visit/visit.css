@@ -1,0 +1,70 @@
+/* A visit to a friend's garden (docs/systems/ui.md › Visits, ADR 0419). */
+.ui-root {
+  --visit-bar-h: 52px;
+}
+.visit-bar {
+  position: fixed;
+  z-index: 4; /* over the notes and the scrollbar; dialogs are in the top layer */
+  top: 0;
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
+  height: var(--visit-bar-h);
+  padding: 0 max(var(--page-margin), env(safe-area-inset-right)) 0 max(var(--page-margin), env(safe-area-inset-left));
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--grain), var(--ui-paper);
+  box-shadow: 0 1px 0 var(--ui-ink-ghost), 0 3px 10px rgba(59, 53, 46, 0.1);
+  animation: visit-bar-in var(--ui-mid) var(--ui-breath);
+}
+@keyframes visit-bar-in {
+  from {
+    opacity: 0;
+  }
+}
+.visit-bar:focus {
+  outline: none;
+}
+.visit-bar-text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 21px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.visit-bar-name {
+  font-weight: 600;
+}
+.visit-home {
+  flex: none;
+}
+.visit-empty {
+  margin: 0;
+  font-size: 20px;
+  font-style: italic;
+  color: var(--ui-ink-soft);
+}
+
+/* the page moves down under the bar; what belongs to your own garden steps aside */
+.ui-root[data-visiting] {
+  padding-top: calc(var(--visit-bar-h) + var(--page-margin));
+}
+.ui-root[data-visiting] :is(.pill[data-view='idle'], .pill-away, .plant-another, .menu-item:not([data-menu='sound'], [data-menu='soundscape'], .account-round)) {
+  display: none;
+}
+
+@media (max-width: 600px) {
+  .visit-bar {
+    gap: 8px;
+  }
+  .visit-bar-lead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
