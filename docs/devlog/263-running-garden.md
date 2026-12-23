@@ -72,7 +72,13 @@ What it says, and what it does not:
 Unit: `render/renderer` › calm frames, `fauna/sheet`, `fauna/art-cache` › the frame's sheet, `ambience/night-edge`
 › the four bands, `plants/view` › the part that can show. `fauna/creatures/pieces-sets` and `pieces` hold the pins
 of all 24 sets, the cat and the lizard; they caught two mistakes of the conversion on the way (undrained
-flight sprites of four birds, the owl's wings). SUITE
+flight sprites of four birds, the owl's wings).
+The full suite before the last rebase: 3828 of 3830 passed; `audio/coast-bed` and `species/damask-rose` timed out
+under load. After it: typecheck, 347 tests of the touched areas and `coast-bed` pass; `damask-rose` passes with a
+longer timeout (its 20 s is too short on a busy machine, twice). E2e, after it: fauna 6, camera 16, ambience 6,
+night-edge 2, switch-light 2, close-view 3, parallel-sessions 7. On the tree before it: plants 8, offscreen 3, polish 7,
+lantern-flicker 1, scene 5, sceneries 13, fauna-waterfall 4, fauna-oasis 4. Looked at: koi close up and the garden at
+night. The creatures in motion at half rate were not judged by eye.
 
 Shared files touched: `src/render/{renderer,types}.ts` (the calm check), `src/ambience/cast.ts`
 (`lights` may return parts), `src/widget/favicon.ts`, `src/plants/{view,draw,wither}.ts`. Not `src/main.ts`.
