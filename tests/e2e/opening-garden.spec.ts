@@ -78,4 +78,19 @@ test.describe('gardens · opening one (ADR 0429)', () => {
     await expect(label(page)).toBeHidden();
     errors.length = 0;
   });
+
+  test('phone: the offline label keeps 16 px from the stage edges', async ({ page, context, errors }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openDev(page);
+    await context.setOffline(true);
+    await card(page, 'coast').click();
+    await expect(label(page)).toHaveAttribute('data-phase', 'offline', { timeout: 30_000 });
+    const gaps = await label(page).evaluate((el) => {
+      const [a, b] = [el.getBoundingClientRect(), el.parentElement!.getBoundingClientRect()];
+      return [a.left - b.left, b.right - a.right];
+    });
+    for (const gap of gaps) expect(gap).toBeGreaterThanOrEqual(15.5);
+    errors.length = 0;
+  });
 });

@@ -2867,6 +2867,7 @@ dialog.book::after {
   display: flex;
   align-items: center;
   gap: 10px;
+  box-sizing: border-box;
   width: max-content;
   max-width: calc(100% - 32px);
   padding: 12px 22px;
