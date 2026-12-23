@@ -1936,7 +1936,7 @@ input.duration:focus-visible {
   /* a card below the sheet's fold is neither styled nor laid out until it nears it (ADR 0428);
      the room around it keeps its focus ring inside the paint box */
   content-visibility: auto;
-  contain-intrinsic-size: auto 166px auto 236px;
+  contain-intrinsic-height: auto 250px;
   padding: 7px;
   margin: -7px;
 }
@@ -2330,7 +2330,8 @@ dialog.book::after {
     background: linear-gradient(to bottom, rgba(243, 236, 217, 0), rgb(241, 234, 216) 14px);
   }
   .plants {
-    grid-template-columns: repeat(2, 1fr);
+    /* equal, whatever the cards say: the ones below the fold are not measured (ADR 0428) */
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .plans {
     grid-template-columns: 1fr;

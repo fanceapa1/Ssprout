@@ -57,7 +57,8 @@ export function createBackdrop(host: HTMLElement, opts: BackdropOptions): Backdr
   let raf: number | null = null;
   let disposed = false;
   let shown: Promise<void> = Promise.resolve();
-  let urls: string[] = [];
+  /** the images on the page, held so CSS finds them loaded */
+  let held: HTMLImageElement[] = [];
 
   /** Put a drawing's images on the page; the last one stays, stretched, until they have loaded. */
   function put(mask: string, wash: string, size: string): void {
@@ -67,16 +68,23 @@ export function createBackdrop(host: HTMLElement, opts: BackdropOptions): Backdr
       el.dataset.paints = String(count);
       el.dataset.size = size;
     };
-    const decodes = typeof Image === 'function' && 'decode' in Image.prototype;
-    const next = decodes ? [blobUrl(mask), blobUrl(wash)].filter((u) => u !== null) : [];
+    // jsdom has blob URLs but loads no images
+    const loads = typeof Image === 'function' && 'decode' in Image.prototype;
+    const next = loads ? [blobUrl(mask), blobUrl(wash)].filter((u) => u !== null) : [];
     if (next.length < 2) return show(svgData(mask), svgData(wash));
     const drop = (list: string[]) => list.forEach((u) => URL.revokeObjectURL(u));
-    const images = next.map((src) => Object.assign(new Image(), { src }));
-    shown = Promise.all(images.map((i) => i.decode().catch(() => {}))).then(() => {
+    // `load`, not `decode()`: that one waits for a frame, and a tab in the background gets none
+    const images = next.map(() => new Image());
+    const load = (image: HTMLImageElement, i: number) =>
+      new Promise<void>((done) => {
+        image.onload = image.onerror = () => done();
+        image.src = next[i]!;
+      });
+    shown = Promise.all(images.map(load)).then(() => {
       if (disposed || size !== `${w}x${h}`) return drop(next); // a later size is on its way
       show(`url("${next[0]}")`, `url("${next[1]}")`);
-      drop(urls);
-      urls = next;
+      drop(held.map((image) => image.src));
+      held = images;
     });
   }
 
@@ -113,7 +121,7 @@ export function createBackdrop(host: HTMLElement, opts: BackdropOptions): Backdr
       disposed = true;
       if (raf !== null) cancelAnimationFrame(raf);
       ro?.disconnect();
-      for (const u of urls) URL.revokeObjectURL(u);
+      for (const image of held) URL.revokeObjectURL(image.src);
       el.remove();
     },
   };

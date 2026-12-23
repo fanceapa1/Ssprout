@@ -41,7 +41,13 @@ describe('backdrop', () => {
     const revoked: string[] = [];
     vi.stubGlobal('URL', Object.assign(class extends URL {}, { createObjectURL: () => `blob:${++n}`, revokeObjectURL: (u: string) => revoked.push(u) }));
     const loads: Array<() => void> = [];
-    vi.stubGlobal('Image', class { src = ''; decode() { return new Promise<void>((r) => loads.push(r)); } });
+    vi.stubGlobal('Image', class {
+      onload = () => {};
+      url = '';
+      get src() { return this.url; }
+      set src(url: string) { this.url = url; loads.push(() => this.onload()); }
+      decode() {}
+    });
     const host = document.createElement('section');
     const b = createBackdrop(host, { seed: 'session' });
     const mask = () => b.el.style.getPropertyValue('--sheet-mask');

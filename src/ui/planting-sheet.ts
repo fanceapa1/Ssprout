@@ -2,7 +2,7 @@ import type { StartPrefill } from '../core/schedule';
 import type { SpeciesData } from '../plants/species-data';
 import { speciesWords } from '../plants/types';
 import type { UIContext } from './context';
-import { clear, h, setText, show } from './dom';
+import { clear, h, setText } from './dom';
 import { createDurationControl } from './duration';
 import { placesPhrase, TIER_WORDS } from './format';
 import { createPlanLineSvg, planSummary, renderPlanLine } from './plan-line';
@@ -298,7 +298,6 @@ export function createPlantingSheet(ctx: UIContext, draft: PlantingDraft, action
       h('span.plant-name', {}, def.name),
       words.nativeName ? h('span.plant-native', { lang: words.nativeLang }, words.nativeName) : null,
       desc,
-      habitat,
     );
     return { li: h('li', {}, button), button, art, canvas, desc, habitat, description: words.description, off: false, shows: '' };
   }
@@ -377,7 +376,8 @@ export function createPlantingSheet(ctx: UIContext, draft: PlantingDraft, action
         if (c.off) c.button.setAttribute('aria-disabled', 'true');
         else c.button.removeAttribute('aria-disabled');
         setText(c.desc, s.locked ? `Needs ${s.requiredMinutes} min+` : noSpot ? 'Its spots all hold growing seedlings just now' : c.description);
-        show(c.habitat, !s.locked);
+        if (s.locked) c.habitat.remove();
+        else c.button.append(c.habitat);
       }
     });
     markChosen();

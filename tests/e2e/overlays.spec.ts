@@ -57,8 +57,8 @@ test.describe('sheets over the page', () => {
     expect(await pageY(page)).toBe(600);
 
     // the torn edge is drawn over the content, so the sticky footer never hides the bottom edge
-    const edge = await sheet.evaluate((d) => getComputedStyle(d, '::after').backgroundImage);
-    expect(edge).toContain('svg');
+    const edge = await sheet.evaluate(async (d) => (await fetch(getComputedStyle(d, '::after').backgroundImage.slice(5, -2))).text());
+    expect(edge).toContain('<svg');
 
     // closed: the page scrolls again, from where it was
     await page.keyboard.press('Escape');

@@ -115,6 +115,24 @@ describe('near view (ADR 0225)', () => {
     expect(ran).toEqual([2]);
   });
 
+  it('spreads slow near tasks over frames, one at least in each (ADR 0428)', () => {
+    const near = createNearView({ ready: null });
+    const els = [0, 1, 2].map(() => document.createElement('div'));
+    const ran: number[] = [];
+    for (const el of els) {
+      near.request(el, () => {});
+      report(el, true);
+    }
+    els.forEach((el, i) => near.request(el, () => {
+      ran.push(i);
+      vi.advanceTimersByTime(i === 0 ? 20 : 1);
+    }));
+    frame();
+    expect(ran).toEqual([0]);
+    frame();
+    expect(ran).toEqual([0, 1, 2]);
+  });
+
   it('keeps idle once any request asked for it', () => {
     const near = createNearView({ ready: null });
     const el = document.createElement('div');
