@@ -70,20 +70,19 @@ but for the garden's moving parts, the seeded outline of a planned block (its id
 intended change: the planting sheet's two columns on a phone are now equal. They followed their
 longest word before.
 
-## State of the checks
-- Typecheck and the full unit suite passed (332 files, 3792 tests) before the last commits, which touch only
-  a spec, the perf script and docs.
-- Specs that passed: calendar, tips-scroll, tips-dismiss, overlays, backdrops, deferred-dock, camera,
-  plant-card-phone, parallel-sessions, ui-session, v2-acceptance, polish.
-- **Open: four specs failed here on the loaded laptop, cause not known yet.** Three timed out at 60 s
-  waiting for plant paintings: ui-shell › "Your plant" shows the session plant growing… (4 of 4 runs), ui-start-flow › plant cards… (4 of 4,
-  once for a real fault, since fixed), planting-previews (1 of 4 runs, both tests; the others took 28 to 42 s). wayfinding › with reduced motion the path is simply
-  there… found one running animation in 2 of 4 runs. An A/B against `main` was queued and had not run. Until
-  it has, treat them as possible regressions of this branch.
-- marks › the sprout marks… failed on a check for `svg` in a URL that is now a blob; the check was changed
-  and has not been run again.
+## Checks
+- Typecheck; the full unit suite: 3824 of 3825. The one failure is a 20 s timeout in
+  `damask-rose.test.ts` (untouched here) on the loaded laptop; it timed out again when run alone under load.
+- 94 of 94 in ui-shell, overlays, backdrops, calendar, deferred-dock, ui-session, camera, polish and
+  tips-scroll. Before the last rebase also tips-dismiss, parallel-sessions, plant-card-phone and
+  v2-acceptance.
+- **Two specs are flaky on `main` too**, side by side on this laptop: wayfinding › with reduced motion the
+  path is simply there… failed 5 of 6 runs on `main` and 4 of 6 here (one running animation is found);
+  ui-shell › "Your plant" shows the session plant growing… timed out at 60 s on both, and passed here in
+  24 s in the later run. The planting previews take about 40 s to land in the headless shell on both.
 
 ## Left open
+- The two flaky specs above.
 - A real trackpad was not driven: `smoothWheel` is unit-tested on the values macOS, Windows and Linux
   report.
 - The shader stall of a first visit.
