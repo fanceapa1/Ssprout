@@ -3,7 +3,7 @@ import { plantWorldEdges } from '../plants/bounds';
 import type { SpeciesDef } from '../plants/types';
 import type { Pt } from '../render/viewport';
 import type { Slot } from '../scene/geometry';
-import type { UIContext } from './context';
+import { viewedState, type UIContext } from './context';
 import { h, setText } from './dom';
 import { formatDay } from './format';
 
@@ -60,7 +60,7 @@ export function plantLabelText(plant: PlantInstance & { taskName?: string }, def
 const onView = (state: GardenState): PlantInstance[] => state.plants.filter((x) => x.sceneryId === state.scenery);
 
 export function createPlantLabels(ctx: UIContext, canvas: HTMLElement | null): PlantLabels {
-  const { store, getSpecies, slots } = ctx.deps;
+  const { getSpecies, slots } = ctx.deps;
   let indexed: readonly Slot[] | null = null;
   let byId = new Map<string, Slot>();
   /** the viewed garden's slots by id, rebuilt when the garden changes */
@@ -78,9 +78,9 @@ export function createPlantLabels(ctx: UIContext, canvas: HTMLElement | null): P
   const cam = ctx.deps.camera;
   /** the finished plant under a world point: painted pixels with the camera, sprite boxes without */
   const hit = (p: Pt): PlantInstance | null => {
-    if (!cam) return hitPlant(p, onView(store.get()), slotIndex(), getSpecies);
+    if (!cam) return hitPlant(p, onView(viewedState(ctx)), slotIndex(), getSpecies);
     const h = cam.hitTest(p, 6 / ctx.deps.viewport().scale);
-    return h && h.kind === 'finished' ? store.get().plants.find((x) => x.id === h.id) ?? null : null;
+    return h && h.kind === 'finished' ? viewedState(ctx).plants.find((x) => x.id === h.id) ?? null : null;
   };
 
   function showFor(plant: PlantInstance | null): string | null {
@@ -91,7 +91,7 @@ export function createPlantLabels(ctx: UIContext, canvas: HTMLElement | null): P
     const def = getSpecies(plant.speciesId);
     const slot = slotIndex().get(plant.slotId);
     if (!def || !slot) return null;
-    const label = plantLabelText(plant, def);
+    const label = ctx.guest ? def.name : plantLabelText(plant, def);
     const vp = ctx.deps.viewport();
     const b = plantBox(def, slot);
     const top = vp.worldToScreen({ x: slot.x, y: b.top });

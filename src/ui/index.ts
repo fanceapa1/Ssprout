@@ -5,8 +5,8 @@ import { clampGoalMinutes } from '../core/session';
 import type { TipId } from '../core/tips';
 import { accountsOn } from '../account/flags';
 import { reserveAccountRoom } from './account/room';
-import type { UIContext } from './context';
 import type { SceneryId } from '../scenery/ids';
+import type { GuestGarden, UIContext } from './context';
 import { createCalendar, type Calendar } from './calendar';
 import { createDock } from './dock';
 import { guideLines } from './dock-guide';
@@ -93,6 +93,7 @@ export function createUI(deps: UIDeps): UI {
 
   let timeScale = deps.timeScale ?? 1;
   let mode: UIMode = 'garden';
+  let guest: GuestGarden | null = null;
   const openers = new Map<HTMLDialogElement, HTMLElement | null>();
   const closing = new Map<HTMLDialogElement, ReturnType<typeof setTimeout>>();
   const live = h('div.visually-hidden.ui-live', { role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' });
@@ -166,6 +167,16 @@ export function createUI(deps: UIDeps): UI {
       ctx.changed();
     },
     openDialogs: () => allDialogs().filter((d) => d.open && !closing.has(d)).map((d) => d.dataset.dialog!),
+    get guest() {
+      return guest;
+    },
+    setGuest(next) {
+      guest = next;
+      labels.hide();
+      plantCard?.close({ restoreFocus: false });
+      ctx.changed();
+      line.check();
+    },
   };
 
   function closeNow(dialog: HTMLDialogElement): void {
@@ -372,13 +383,14 @@ export function createUI(deps: UIDeps): UI {
     const section = dock.get('session');
     if (!section) return;
     const target = sessions.focusTarget() ?? panel.focusTarget();
-    await scroller.scrollToElement(section.el, { offset: 24 });
+    await scroller.scrollToElement(section.el, { offset: guest ? 76 : 24 });
     (target ?? section.heading).focus({ preventScroll: true });
   }
 
   // one control can live in two places (the pill and the dock, the corner and the dock): tips go
   // to the dock's copy when it is in view (its new home), else to the one on the garden
   const resolveAnchor = (anchor: string, id: TipId): HTMLElement | HTMLElement[] | null => {
+    if (guest) return null;
     if (anchor === 'garden') return id === 'swap' ? placement.firstSwapMarker() : placement.isOpen() ? placement.bar : null;
     const all = [...root.querySelectorAll<HTMLElement>(`[data-anchor="${anchor}"]`)];
     return [...all.filter((a) => dock.el.contains(a)), ...all.filter((a) => !dock.el.contains(a))];
@@ -428,6 +440,8 @@ export function createUI(deps: UIDeps): UI {
   let plantingOver: string | null = null;
   /** Open the planting sheet; `prefill` from a scheduled session (the waiting card, ADR 0173). */
   function openPlanting(opener?: HTMLElement | null, prefill?: StartPrefill): void {
+    // seedlings go into your own garden: home first (ADR 0419)
+    if (guest) void guest.goHome();
     const st = controller.status();
     if (!st.canStart) {
       // up to three grow at once: say so gently and offer to switch instead (ADR 0156)
@@ -543,7 +557,7 @@ export function createUI(deps: UIDeps): UI {
     const name = deps.getSpecies(done.speciesId)?.name ?? 'Your plant';
     const text = completionLine(name, done.taskName, plant === null && unplaced === true);
     line.say(text, 'complete');
-    ctx.announce(text);
+    if (!guest) ctx.announce(text);
   });
 
   // Autoplay policy: wake the soundscape on the first gesture once sound is on (persisted).

@@ -1,5 +1,19 @@
+import type { GardenState } from '../core/state';
+import type { PlantStory } from './plant-card';
 import type { PreviewCache } from './previews';
 import type { UIDeps, UIMode } from './types';
+
+/** A friend's garden on the stage (ADR 0419): what the stage's parts read and say meanwhile. */
+export interface GuestGarden {
+  state(): GardenState;
+  /** what the plant card says of a plant, below its note */
+  facts(plant: PlantStory): string[];
+  /** your garden is back at once; resolves when it is painted */
+  goHome(): Promise<void>;
+}
+
+/** The garden the stage shows: a friend's during a visit, else your own. */
+export const viewedState = (ctx: UIContext): GardenState => ctx.guest?.state() ?? ctx.deps.store.get();
 
 /**
  * State shared by the UI components (internal to src/ui). Components never talk to each other
@@ -21,4 +35,8 @@ export interface UIContext {
   closeDialog(dialog: HTMLDialogElement): void;
   /** names of open dialogs (data-dialog attribute) */
   openDialogs(): string[];
+  /** set during a visit, by the visit UI only */
+  readonly guest: GuestGarden | null;
+  /** a visit begins, turns to another garden, or ends (null); an open plant card closes */
+  setGuest(guest: GuestGarden | null): void;
 }
