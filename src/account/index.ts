@@ -154,32 +154,37 @@ export function start({ store, clock, dev }: StartDeps): AccountLayer {
   if (dev) installAccountDebug({ api, accounts, getState: store.get, apiBase: base, sync: engine, lifecycle });
   engine.start();
   lifecycle.start();
-  // the "Garden & sign-in" sheet: its own chunk, grown inside the Garden data sheet (ADR 0412)
-  void import('../ui/account-sheet').then((m) =>
-    m.attachAccountSheet({
-      ...layer,
-      store,
-      clock,
-      storage,
-      deviceName,
-      reload: () => location.reload(),
-      copy: async (text) => {
-        try {
-          await navigator.clipboard.writeText(text);
-          return true;
-        } catch {
-          return false;
-        }
-      },
-      download: (name, text) => {
-        const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
-        const a = Object.assign(document.createElement('a'), { href: url, download: name });
-        document.body.append(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-      },
-    }),
-  );
+  const deps = {
+    ...layer,
+    store,
+    clock,
+    storage,
+    deviceName,
+    reload: () => location.reload(),
+    copy: async (text: string) => {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    download: (name: string, text: string) => {
+      const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+      const a = Object.assign(document.createElement('a'), { href: url, download: name });
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    },
+  };
+  // the "Garden & sign-in" sheet, until the dialogs of ADR 0425 replace it
+  void import('../ui/account-sheet').then((m) => m.attachAccountSheet(deps));
+  // the account button and what plugs into it (docs/research/accounts-ux.md §10)
+  void Promise.all([import('../ui/account/attach'), import('../ui/friends'), import('../ui/visit')]).then(async ([account, friends, visit]) => {
+    const shell = await account.attachAccount(deps);
+    friends.attachFriends(shell, deps);
+    visit.attachVisit(shell, deps);
+  });
   return layer;
 }

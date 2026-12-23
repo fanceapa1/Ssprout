@@ -3,13 +3,15 @@ import './ui.css';
 import { startPrefill, type OccurrenceView, type StartPrefill } from '../core/schedule';
 import { clampGoalMinutes } from '../core/session';
 import type { TipId } from '../core/tips';
+import { accountsOn } from '../account/flags';
+import { reserveAccountRoom } from './account/room';
 import type { UIContext } from './context';
 import { createCalendar, type Calendar } from './calendar';
 import { createDock } from './dock';
 import { guideLines } from './dock-guide';
 import { h } from './dom';
 import { completionLine } from './format';
-import { accountTipFacts, createGardenData } from './garden-data';
+import { accountTipFacts, createGardenData, offerAccountHost } from './garden-data';
 import { createHerbarium } from './herbarium';
 import { createHints } from './hints';
 import { createNearView } from './near-view';
@@ -393,7 +395,7 @@ export function createUI(deps: UIDeps): UI {
   root.append(tips.el, scrollbar.el, live, planting.el, herbarium.el, data.el, hints.el, soundMixer.el);
   if (scheduleSheet) root.append(scheduleSheet.el);
   root.dataset.mode = mode;
-  for (const d of allDialogs()) {
+  const wireDialog = (d: HTMLDialogElement): void =>
     d.addEventListener('close', () => {
       if (d === planting.el && mode === 'planting') ctx.setMode('garden');
       const opener = openers.get(d);
@@ -404,6 +406,12 @@ export function createUI(deps: UIDeps): UI {
       ctx.changed();
       if (mode === 'garden') line.check();
     });
+  for (const d of allDialogs()) wireDialog(d);
+  // the account UI's way in (ADR 0425); gone from the default build
+  if (import.meta.env.VITE_API_URL && accountsOn(location)) {
+    reserveAccountRoom(root);
+    const addDialog = (el: HTMLDialogElement): void => (root.append(el), wireDialog(el));
+    offerAccountHost({ ctx, root, stageLayer: stage.layer, dock, addDialog, dataBody: data.body });
   }
 
   // ── flows ─────────────────────────────────────────────────────────────────────────────
