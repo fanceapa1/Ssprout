@@ -16,7 +16,6 @@ import { COAST } from '.';
 import { POOL_WATER, SEA_WATER } from './geometry';
 import { BEACH, COAST_SKY_LAYOUT, FAR_HILL, LAND, openSky, PATH, PROMONTORY, SHELF, SPLASH_ROCKS, STEPS, TEMPLE_SHAPES, WALLS } from './layout';
 
-// the studio loads only the released gardens' painters; the coast is behind its flag
 await COAST.painters.load();
 
 const scene = COAST.geometry;

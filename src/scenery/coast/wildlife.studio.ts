@@ -14,7 +14,6 @@ import { COAST } from '.';
 import { COAST_GROUND, COAST_PERCHES, COAST_REGIONS, COAST_STANDS, COAST_WALLS, coastPerspective } from './wildlife';
 import { bedAt, fissureAt, fissureFoot, PROMONTORY_FORM, topAt } from './shapes';
 
-// the studio loads only the released gardens' painters; the coast is behind its flag
 await COAST.painters.load();
 
 /** Colour and the height (world units at scale 1) of what would use each perch kind. */

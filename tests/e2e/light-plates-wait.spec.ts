@@ -76,7 +76,7 @@ test.describe('light plates wait for the lazy painters (devlog 155)', () => {
   test.use({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   test.beforeEach(({ context }) => context.addInitScript(openAt));
 
-  for (const scenery of ['japanese-garden', 'waterfall', 'oasis'] as const) {
+  for (const scenery of ['japanese-garden', 'waterfall', 'oasis', 'coast'] as const) {
     test(`a repeat visit missing its light plate, with a slow painters chunk, gives a fresh paint's lit frame (${scenery})`, async ({ page }) => {
       test.slow();
       const at = 'e2eat=02:00';

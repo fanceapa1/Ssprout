@@ -39,14 +39,13 @@ describe('the registry', () => {
   it('holds the oasis, offered to everyone since its release (phase 13)', () => {
     expect(getScenery('oasis')).toBe(OASIS);
     expect(hasScenery('oasis')).toBe(true);
-    for (const q of ['', 'dev', 'scenery=oasis']) expect(sceneries(new URLSearchParams(q)).map((s) => s.id), q).toEqual(['japanese-garden', 'waterfall', 'oasis']);
+    for (const q of ['', 'dev', 'scenery=oasis']) expect(sceneries(new URLSearchParams(q)).map((s) => s.id), q).toContain('oasis');
   });
 
-  it('holds the Greek coast, offered only with ?dev&scenery=coast until it is painted (phase 15)', () => {
+  it('holds the Greek coast, offered to everyone, last of the four', () => {
     expect(getScenery('coast')).toBe(COAST);
     expect(hasScenery('coast')).toBe(true);
-    for (const q of ['', 'dev', 'scenery=coast', 'dev&scenery=oasis']) expect(sceneries(new URLSearchParams(q)).map((s) => s.id), q).not.toContain('coast');
-    expect(sceneries(new URLSearchParams('dev&scenery=coast')).map((s) => s.id)).toEqual(['japanese-garden', 'waterfall', 'oasis', 'coast']);
+    for (const q of ['', 'dev', 'scenery=coast']) expect(sceneries(new URLSearchParams(q)).map((s) => s.id), q).toEqual(['japanese-garden', 'waterfall', 'oasis', 'coast']);
   });
 
   it('falls back to the default scenery for one not registered', () => {
@@ -55,13 +54,13 @@ describe('the registry', () => {
   });
 
   it('keeps each scenery consistent with itself', () => {
-    for (const s of sceneries(new URLSearchParams('dev&scenery=coast'))) {
+    for (const s of sceneries()) {
       expect(s.art.scenery, s.id).toBe(s.id);
       expect(s.art.scene, s.id).toBe(s.geometry);
       expect(s.light.sky, s.id).toBe(s.sky.layout);
       // every scenery says where its low sun stands (ADR 0284)
       expect(s.sky.layout.sunSide, s.id).toBeDefined();
-      expect(s.available(none), s.id).toBe(s.id !== 'coast');
+      expect(s.available(none), s.id).toBe(true);
       expect(Object.keys(SCENERIES), s.id).toContain(s.sound);
     }
   });

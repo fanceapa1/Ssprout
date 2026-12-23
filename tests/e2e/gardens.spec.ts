@@ -4,7 +4,7 @@ import { openUi, plantSession } from './ui-helpers';
 
 /**
  * The dock's Gardens section (ADR 0244): choosing a garden switches the one on view, and the
- * planting flow offers that garden's spots. Both gardens are offered to everyone since S17.
+ * planting flow offers that garden's spots. All four gardens are offered to everyone.
  */
 
 const viewed = (page: Page) => page.evaluate(() => window.sprout!.scenery().viewed);
@@ -22,14 +22,15 @@ async function shownSeedlings(page: Page): Promise<string[]> {
 test.describe('gardens · choosing the garden on view (ADR 0244)', () => {
   test.beforeEach(({ page }) => page.setViewportSize({ width: 1440, height: 900 }));
 
-  test('released: without ?dev the Gardens section offers all three, a new garden opens on the Japanese garden, and the choice is kept', async ({ page }) => {
+  test('released: without ?dev the Gardens section offers all four, a new garden opens on the Japanese garden, and the choice is kept', async ({ page }) => {
     // no `?dev`: no debug API, only what a visitor sees
     await page.goto('./');
-    await expect(section(page).locator('button.garden-card')).toHaveCount(3, { timeout: 30_000 });
+    await expect(section(page).locator('button.garden-card')).toHaveCount(4, { timeout: 30_000 });
     expect(await page.evaluate(() => 'sprout' in window)).toBe(false);
     await expect(card(page, 'japanese-garden')).toHaveAttribute('aria-pressed', 'true');
     await expect(card(page, 'waterfall')).toContainText('Rocky waterfall');
     await expect(card(page, 'oasis')).toContainText('Ksar oasis');
+    await expect(card(page, 'coast')).toContainText('Greek coast');
     await card(page, 'waterfall').click();
     await expect(card(page, 'waterfall')).toHaveAttribute('aria-pressed', 'true');
     // saved with the garden: a reload opens on the waterfall
@@ -39,10 +40,26 @@ test.describe('gardens · choosing the garden on view (ADR 0244)', () => {
     await expect(card(page, 'japanese-garden')).toHaveAttribute('aria-pressed', 'false');
   });
 
-  test('lists the three gardens, the one on view marked; choosing the waterfall switches', async ({ page }) => {
+  test('released: without ?dev the coast opens, takes a session, survives a reload, and the way back works', async ({ page }) => {
+    test.setTimeout(120_000);
+    const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('studysprout:v1') ?? '{}') as { scenery?: string; session?: { sceneryId: string } | null });
+    await page.goto('./');
+    await card(page, 'coast').click({ timeout: 30_000 });
+    await expect(card(page, 'coast')).toHaveAttribute('aria-pressed', 'true');
+    await plantSession(page, { species: 'sea-daffodil' });
+    await expect.poll(async () => (await stored()).session?.sceneryId).toBe('coast');
+    await page.reload();
+    await expect(card(page, 'coast')).toHaveAttribute('aria-pressed', 'true', { timeout: 30_000 });
+    await expect(page.locator('.panel')).toHaveAttribute('data-view', 'focus');
+    await card(page, 'japanese-garden').click();
+    await expect.poll(async () => (await stored()).scenery).toBe('japanese-garden');
+    await expect(page.locator('[data-ui="pill"] button.pill-away')).toContainText('Growing on the Greek coast');
+  });
+
+  test('lists the four gardens, the one on view marked; choosing the waterfall switches', async ({ page }) => {
     await openUi(page);
     await expect(section(page).getByRole('heading', { name: 'Gardens' })).toBeVisible();
-    await expect(section(page).locator('button.garden-card')).toHaveCount(3);
+    await expect(section(page).locator('button.garden-card')).toHaveCount(4);
     await expect(card(page, 'japanese-garden')).toHaveAttribute('aria-pressed', 'true');
     await expect(card(page, 'japanese-garden')).toContainText('Japanese garden');
     await expect(card(page, 'waterfall')).toContainText('Rocky waterfall');
@@ -58,6 +75,8 @@ test.describe('gardens · choosing the garden on view (ADR 0244)', () => {
       { id: 'japanese-garden', source: 'live' },
       { id: 'waterfall', source: 'live' },
       { id: 'oasis', source: 'painted' },
+      // its shipped still (ADR 0399)
+      { id: 'coast', source: 'painted' },
     ]);
   });
 
@@ -119,7 +138,7 @@ test.describe('gardens · choosing the garden on view (ADR 0244)', () => {
     await openUi(page);
     await page.evaluate(() => window.sprout!.ui.dockReady());
     const boxes = await section(page).locator('button.garden-card').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON() as DOMRect));
-    expect(boxes).toHaveLength(3);
+    expect(boxes).toHaveLength(4);
     for (const b of boxes) {
       expect(b.left).toBeGreaterThanOrEqual(0);
       expect(b.right).toBeLessThanOrEqual(390);

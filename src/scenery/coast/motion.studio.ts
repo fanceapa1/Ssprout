@@ -11,7 +11,6 @@ import type { StudioEntry, StudioSection } from '../../studio/types';
 import { COAST } from '.';
 import { createCoastMotion, type CoastMotion } from './motion';
 
-// the studio loads only the released gardens' painters; the coast is behind its flag
 await COAST.painters.load();
 
 const motions = new Map<number, CoastMotion>();

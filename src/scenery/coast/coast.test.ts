@@ -76,9 +76,9 @@ const inCrop = (x: number, margin = 0) => x >= crop.x0 + margin && x <= crop.x1 
 const temple = bounds(TEMPLE_SHAPES.flat());
 
 describe('the coast scenery', () => {
-  it('is offered only with ?dev&scenery=coast', () => {
-    for (const q of ['', 'dev', 'scenery=coast', 'dev&scenery=oasis']) expect(COAST.available(new URLSearchParams(q)), q).toBe(false);
-    expect(COAST.available(new URLSearchParams('dev&scenery=coast'))).toBe(true);
+  it('is offered to everyone, with its shipped thumbnail (released, devlog 265)', () => {
+    for (const q of ['', 'dev', 'scenery=coast']) expect(COAST.available(new URLSearchParams(q)), q).toBe(true);
+    expect(COAST.still).toMatch(/thumb.*\.webp$/);
   });
 
   it('is consistent with itself, has no building, lantern, eave, falls or streams; its sea moves (G6)', () => {
@@ -462,14 +462,13 @@ describe('the coast’s flora and wildlife (skeleton)', () => {
     expect(COAST.flora).toEqual({ realm: 'mediterranean', biomes: ['coast', 'scrub', 'garden', 'marine'], climate: 'mediterranean', cultivated: true });
   });
 
-  it('offers by biology only what grows or is planted round the Mediterranean, and stays behind the flag', () => {
+  it('offers by biology only what grows or is planted round the Mediterranean', () => {
     const offered = floraOf(allSpecies(), COAST.flora);
     for (const sp of offered) expect([...sp.range.realms, ...(sp.range.cultivatedIn ?? [])], sp.id).toContain('mediterranean');
     const ids = offered.map((sp) => sp.id);
     expect(ids).toEqual(expect.arrayContaining(['caper', 'ice-plant']));
     const foreign = [...floraOf(allSpecies(), getScenery('japanese-garden').flora), ...floraOf(allSpecies(), getScenery('waterfall').flora)].map((sp) => sp.id);
     for (const id of foreign) expect(ids, id).not.toContain(id);
-    expect(COAST.available(new URLSearchParams())).toBe(false);
   });
 
   it('shares the caper, oleander, pomegranate, grapevine and southern maidenhair with the oasis, and the ice plant with no other garden', () => {

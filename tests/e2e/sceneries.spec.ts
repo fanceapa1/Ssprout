@@ -4,8 +4,7 @@ import { storedOf } from './paint-store';
 import { calmUiMotion, plantSession, setMinutes } from './ui-helpers';
 
 /**
- * Switching the garden on view at runtime (ADR 0243). Both gardens are offered to everyone since
- * S17. docs/systems/scenery.md › Switching.
+ * Switching the garden on view at runtime (ADR 0243). All four gardens are offered to everyone. docs/systems/scenery.md › Switching.
  */
 
 const show = (page: Page, id: string) => page.evaluate((id) => window.sprout!.showScenery(id as never), id);
@@ -62,10 +61,10 @@ async function frameHash(page: Page): Promise<string> {
 test.describe('sceneries · switching the garden on view (ADR 0243)', () => {
   test.beforeEach(({ page }) => page.setViewportSize({ width: 1440, height: 900 }));
 
-  test('the three gardens are offered without a flag; a new garden opens on the Japanese garden', async ({ page }) => {
+  test('the four gardens are offered without a flag; a new garden opens on the Japanese garden', async ({ page }) => {
     await openDev(page);
-    expect(await page.evaluate(() => window.sprout!.scenery())).toMatchObject({ viewed: 'japanese-garden', available: ['japanese-garden', 'waterfall', 'oasis'] });
-    await expect(show(page, 'coast')).rejects.toThrow(/not available/);
+    expect(await page.evaluate(() => window.sprout!.scenery())).toMatchObject({ viewed: 'japanese-garden', available: ['japanese-garden', 'waterfall', 'oasis', 'coast'] });
+    await expect(show(page, 'reef')).rejects.toThrow(/not available/);
   });
 
   test('switches to the waterfall and back, cross-fading, without a reload', async ({ page }) => {

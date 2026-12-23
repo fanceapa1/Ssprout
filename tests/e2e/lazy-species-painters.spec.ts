@@ -23,7 +23,7 @@ test.describe('lazy species painters (ADR 0348)', () => {
     await page.evaluate(() => window.sprout!.plantsReady());
     const ids = await page.evaluate(() => {
       const s = window.sprout!;
-      return [...new Set((['japanese-garden', 'waterfall', 'oasis'] as const).flatMap((g) => s.flora(g)))];
+      return [...new Set((['japanese-garden', 'waterfall', 'oasis', 'coast'] as const).flatMap((g) => s.flora(g)))];
     });
     expect(ids.length).toBeGreaterThan(20);
     const chunkOf = (u: string) => ids.find((id) => new RegExp(`/assets/${id}-[\\w-]+\\.js$`).test(u));

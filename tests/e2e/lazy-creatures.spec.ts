@@ -58,6 +58,8 @@ test.describe('creatures per garden (ADR 0346)', () => {
     await page.evaluate(() => window.sprout!.gardens.prepaintReady());
     expect(asked(urls, 'waterfall')).toBe(true);
     expect(asked(urls, 'oasis')).toBe(true);
+    // the coast has a shipped still and is not pre-painted (ADR 0399)
+    expect(asked(urls, 'coast')).toBe(false);
     expect(await page.evaluate(() => window.sprout!.scenery().viewed)).toBe('japanese-garden');
     expect(await page.evaluate(() => window.sprout!.fauna.kinds())).toEqual(expect.arrayContaining(['dipper', 'bunting']));
   });
