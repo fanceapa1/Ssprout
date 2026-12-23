@@ -1,6 +1,6 @@
 import type { AccountStatus } from '../../account/account-store';
 import type { SyncStatus } from '../../account/sync';
-import { ago, SKEW_NOTE_MS } from '../account-sheet-model';
+import { ago, SKEW_NOTE_MS } from './model';
 
 /** The sync line's words (docs/research/accounts-ux.md §7): pure, one short line per state. */
 
@@ -43,7 +43,7 @@ export function statusLine({ account, sync, localOnly, now }: StatusInput): Stat
     if (loggedOutElsewhere(account, sync)) return { key: 'removed', text: 'You were logged out on this device.' };
     return localOnly ? { key: 'off', text: 'Not backed up' } : { key: 'not-yet', text: 'Not backed up yet' };
   }
-  if (choiceWaiting(account, sync)) return { key: 'choose', text: 'Choose which garden to keep.' };
+  if (choiceWaiting(account, sync)) return { key: 'choose', text: 'Sync is paused until you choose a garden.' };
   if (sync?.state === 'offline') return { key: 'offline', text: 'Offline. Changes are saved in this browser and will sync later.' };
   if (sync?.state === 'error') return { key: 'error', text: "Couldn't sync. Trying again soon." };
   if (sync === null || sync.lastSyncedAt === null) return account.claimed ? { key: 'first', text: 'Saving your garden…' } : { key: 'not-yet', text: 'Not backed up yet' };

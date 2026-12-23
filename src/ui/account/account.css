@@ -30,7 +30,7 @@
 .account-log-in {
   width: 80px;
   padding: 0 0 2px;
-  background: radial-gradient(closest-side, rgba(var(--ui-dab), 0.95) 55%, rgba(var(--ui-dab), 0.8) 80%, rgba(var(--ui-dab), 0));
+  background: var(--slip-faint) 0 0 / 100% 100% no-repeat;
   text-decoration: underline;
   text-decoration-color: transparent;
   text-underline-offset: 5px;
@@ -125,5 +125,247 @@
 @media (prefers-reduced-motion: reduce) {
   .account {
     animation: none;
+  }
+}
+
+/* ── the dialogs ────────────────────────────────────────────────────────────────────────── */
+.kit-dialog p.account-note,
+.account-choice-text {
+  font-size: 18.5px;
+  color: var(--ui-ink-soft);
+}
+.account-note:empty {
+  display: none;
+}
+.kit-dialog p.account-info {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 2px 0 18px;
+  font-size: 18.5px;
+  line-height: 1.35;
+}
+.account-info .ink-icon {
+  flex: none;
+  margin-top: 1px;
+}
+.kit-dialog p.account-forgot {
+  margin: -8px 0 8px;
+}
+.kit-foot > p {
+  margin: 0;
+}
+.kit-foot > p.account-note {
+  margin-top: 6px;
+}
+.account-fold > summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+}
+.account-fold > summary::-webkit-details-marker {
+  display: none;
+}
+.account-fold > summary::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  margin-left: 2px;
+  border-right: 1.6px solid currentColor;
+  border-bottom: 1.6px solid currentColor;
+  rotate: -45deg;
+}
+.account-fold[open] > summary::before {
+  rotate: 45deg;
+}
+.account-fold > p {
+  font-size: 18.5px;
+}
+
+.kit-dialog p.account-code {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px 18px;
+  margin: 0 0 12px;
+  padding: 18px 24px 20px;
+  border: 1px solid var(--ui-ink-faint);
+  border-radius: 4px 3px 5px 3px;
+  background: var(--kit-field);
+  font-family: var(--ui-display);
+  font-size: 23px;
+  letter-spacing: 0.02em;
+  text-align: center;
+  user-select: text;
+}
+.account-code-actions {
+  margin-bottom: 14px;
+}
+.kit-dialog .account-code-actions .account-note {
+  margin: 0;
+}
+
+/* two gardens: a small table, then the choices */
+.account-meet {
+  min-height: 118px;
+  margin-bottom: 14px;
+}
+.account-meet table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.account-meet :is(td, th) {
+  padding: 5px 0 6px 12px;
+  border-bottom: 1px solid var(--ui-ink-ghost);
+  font-weight: 500;
+  text-align: right;
+}
+.account-meet :is(td, th):first-child {
+  padding-left: 0;
+  text-align: left;
+}
+.account-meet thead :is(td, th) {
+  font-size: 18px;
+  font-weight: 600;
+  vertical-align: bottom;
+}
+.account-choices {
+  margin: 0 0 18px;
+  padding: 0;
+  border: 0;
+}
+.account-choice-text,
+.account-choice-note {
+  display: block;
+}
+
+/* ── settings ───────────────────────────────────────────────────────────────────────────── */
+.settings-row {
+  display: grid;
+  grid-template-columns: 132px 1fr auto;
+  align-items: center;
+  gap: 2px 16px;
+  min-height: 48px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--ui-ink-ghost);
+}
+.settings-row p {
+  margin: 0;
+}
+.settings-label {
+  margin: 0;
+  font-size: inherit;
+  font-weight: 600;
+}
+.settings-value {
+  overflow-wrap: anywhere;
+}
+.settings-action {
+  grid-column: 3;
+  justify-self: end;
+}
+.settings-row[data-row='delete'] {
+  margin-top: 18px;
+  border-bottom: 0;
+}
+.kit-dialog .settings-result {
+  margin: 12px 0 0;
+  color: var(--ui-ink);
+}
+.settings-heading {
+  margin: 4px 0 10px;
+  font-family: var(--ui-display);
+  font-size: 22px;
+  font-weight: 500;
+}
+.settings-heading:focus {
+  outline: none;
+}
+.ui-root .quiet.settings-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: -8px;
+  padding-inline: 2px 10px;
+}
+.settings-view .kit-form {
+  max-width: 400px;
+}
+.settings-devices {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.settings-device {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--ui-ink-ghost);
+}
+.settings-device p {
+  margin: 0;
+}
+.settings-device-name {
+  font-weight: 600;
+}
+.settings-others {
+  margin-top: 14px;
+}
+
+/* the export and import rows, and the one after them */
+.kit-dialog .data-row p {
+  margin: 0;
+}
+.data-rows + .data-row,
+.data-row.account-backup {
+  border-top: 1px dotted var(--ui-ink-faint);
+}
+
+/* ── automatic backup, in Garden data ───────────────────────────────────────────────────── */
+.account-backup-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.account-backup-title {
+  font-weight: 600;
+}
+
+@media (max-width: 600px) {
+  .settings-row {
+    grid-template-columns: 1fr auto;
+  }
+  .settings-label {
+    grid-column: 1 / -1;
+  }
+  .settings-value {
+    grid-column: 1;
+  }
+  .settings-value:empty {
+    display: none;
+  }
+  .settings-action {
+    grid-column: 2;
+  }
+  .settings-row:has(.settings-value:empty) .settings-label {
+    grid-column: 1;
+  }
+  .kit-dialog p.account-code {
+    grid-template-columns: repeat(2, 1fr);
+    padding-inline: 12px;
+  }
+  .account-meet :is(td, th) {
+    padding-left: 8px;
+    font-size: 18px;
+  }
+  .account-meet thead :is(td, th) {
+    font-size: 16.5px;
+    line-height: 1.2;
   }
 }

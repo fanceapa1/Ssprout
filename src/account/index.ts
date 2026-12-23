@@ -15,7 +15,7 @@ import { createLifecycle, type Lifecycle } from './lifecycle';
 import { offerTipFacts } from '../ui/garden-data';
 import { createSyncEngine, observeServerDate, type SyncEngine, type SyncStorage } from './sync';
 import { openSyncMeta } from './sync-meta';
-import { deviceLabel } from '../ui/account-sheet-model';
+import { deviceLabel } from '../ui/account/model';
 
 /**
  * The account layer's entry: its own lazy chunk, imported by `main.ts` only when
@@ -198,8 +198,6 @@ export function start({ store, clock, dev }: StartDeps): AccountLayer {
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     },
   };
-  // the "Garden & sign-in" sheet, until the dialogs of ADR 0425 replace it
-  void import('../ui/account-sheet').then((m) => m.attachAccountSheet(deps));
   // the account button and what plugs into it (docs/research/accounts-ux.md §10)
   void Promise.all([import('../ui/account/attach'), import('../ui/friends'), import('../ui/visit')]).then(async ([account, friends, visit]) => {
     const shell = await account.attachAccount(deps);
