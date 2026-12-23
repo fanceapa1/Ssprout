@@ -26,7 +26,15 @@ rule would have changed `scenery` on the way home.
   gardens you come back to. Starting a session should call `leave()` first.
 
 ## Results
-RESULTS_PLACEHOLDER
+- **Home frames:** 25 plants and a session at 1440×900, 500 frames, three alternating rounds against
+  `main`: mean work 1.25, 1.36, 1.28 ms before and 1.20, 1.37, 1.22 ms after.
+- **Size:** all scripts of the default build together +1.8 KB before compression.
+- **Screenshots looked at:** home, their pond, their waterfall, home again (1280×800, noon).
+- **A leak found and fixed, on `main` too:** every garden switch kept the painted koi and iwana of the
+  garden it left (each fish is painted by its own seed). Canvases alive after 3, 6 and 9 round trips,
+  collected: 259, 346, 421 on `main` (plain switching); with the fix, for visits, 189, 159, 171, and
+  123, 121, 121 for visits in the same scenery. `FaunaSim.resetResidents` now drops them
+  (`ArtCache.drop`). Other creatures are painted once per variant and kept, so that count is bounded.
 
 ## Left
 - The visit UI (U17).

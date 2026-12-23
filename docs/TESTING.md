@@ -1091,7 +1091,7 @@ Legend: unit tests as `folder/file › test`, under `src/` (`.test.ts` omitted).
 | VW2.2 | The same scenery switches too when it is someone else's, with the cross-fade | render/renderer; scenery/host | visit | ✔ |
 | VW2.3 | The camera returns to where it was, also after two visits in a row; the overview when a session brought another garden meanwhile; coming home never moves you to your session's garden | scenery/host | visit › the camera returns… | ✔ |
 | VW3.1 | The Gardens cards and their stored pictures never show the visited garden | — | visit › the Gardens cards… | ✔ |
-| VW3.2 | Seven visits keep no canvas, listener, node, sprite or paint-cache entry | render/view-store (listeners) | visit › entering and leaving again and again… | ✔ |
+| VW3.2 | Seven visits keep no listener, node, sprite or paint-cache entry, and no canvas but a creature variant's first painting; a garden's fish go with it | render/view-store (listeners); fauna/arrivals (painted fish); fauna/art-cache (dropping parts) | visit › entering and leaving again and again… | ✔ |
 
 ### Beyond the SPEC (covered, listed for completeness)
 Rendering contracts (render/renderer), paint engine (paint/*), species growth continuity

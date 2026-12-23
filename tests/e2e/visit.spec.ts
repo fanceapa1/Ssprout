@@ -200,10 +200,10 @@ test.describe('visiting a garden (ADR 0418)', () => {
     for (let i = 0; i < 5; i++) await cycle();
     const late = await held();
     test.info().annotations.push({ type: 'held', description: JSON.stringify({ early, late }) });
-    console.log(JSON.stringify({ early, late }));
     expect(late.sprites).toBe(early.sprites);
     expect(late.stored).toBe(early.stored);
-    // a frame's garbage may still be around: less than one of each per visit
-    for (const k of ['canvases', 'listeners', 'nodes'] as const) expect(late[k] - early[k], k).toBeLessThan(5);
+    for (const k of ['listeners', 'nodes'] as const) expect(late[k] - early[k], k).toBeLessThan(5);
+    // a creature variant seen for the first time is painted once and kept; fish kept per visit made it 118 (devlog 261)
+    expect(late.canvases - early.canvases).toBeLessThan(40);
   });
 });

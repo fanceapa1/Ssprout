@@ -398,6 +398,10 @@ composed per frame with `drawImage` transforms only — no vector shapes. Koi ge
 (bee/dragonfly blur sprites, bird up/down/fold, swallow spread/up/swept) or by foreshortening a
 single wing (butterflies horizontally, heron vertically).
 
+**Switching gardens** (devlog 261): `resetResidents()` also drops the koi and iwana parts
+(`ArtCache.drop`). Each fish is painted by its own seed, so a new garden's fish never reuse them. Key
+a part by variant where you can; one keyed by an individual must be dropped there too.
+
 **Close views** (ADR 0188): the resolution follows the camera once it rests — the overview's pixel
 scale, or a zoomed resting view's (`faunaResolution`) — so the bee on the flower you look at is as
 sharp as the flower. Parts are cached per key and resolution; a part missing at the new resolution
