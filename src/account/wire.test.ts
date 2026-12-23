@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { authApp, bearer } from '../../server/src/auth/test-app';
+import { friendsKit, list, type Person } from '../../server/src/routes/friends-kit';
 import type { Db } from '../../server/src/db';
 import { openTestDb } from '../../server/src/test/helpers';
 import fixture from '../core/fixtures/garden-v4-export.json';
@@ -121,5 +122,40 @@ describe('answer shapes, against the real server', () => {
     const invalid = await send('PUT', '/v1/garden', recovered.token, { schemaVersion: 5, doc: { ...parsed.value.state, version: 4 } }, { 'if-match': '1' });
     expect(keys(invalid)).toEqual(['error', 'message', ...same('problem')].sort());
     expect(READERS.problem.read(invalid)).not.toBeNull();
+  }, 60_000);
+
+  it('the friends readers name exactly the keys of the friends answers', async () => {
+    const { person } = friendsKit(app, 'wirefriends');
+    const [a, b, c] = [await person('Mika'), await person('Noor'), await person('Sol')];
+    const reads = (reader: keyof typeof READERS, value: unknown): void => {
+      expect(keys(value), reader).toEqual(same(reader));
+      expect(READERS[reader].read(value), reader).not.toBeNull();
+    };
+    const json = async (p: Person, method: 'POST' | 'PATCH', url: string, payload?: object) => (await p.call(method, url, payload)).json();
+
+    reads('profile', await json(a, 'PATCH', '/v1/friends/me', { visibility: 'private' }));
+    const asked = await json(a, 'POST', '/v1/friends/requests', { code: b.code });
+    reads('requested', asked);
+    reads('sentRequest', asked.request);
+    reads('befriended', await json(b, 'POST', '/v1/friends/requests', { code: a.code }));
+    const invite = await json(a, 'POST', '/v1/friends/invites');
+    reads('newInvite', invite);
+    reads('friendAnswer', await json(c, 'POST', '/v1/friends/invites/accept', { token: invite.token }));
+
+    await json(a, 'POST', '/v1/friends/invites');
+    const d = await person('Ori');
+    await d.call('POST', '/v1/friends/requests', { code: a.code });
+    await a.call('POST', '/v1/friends/requests', { code: (await person('Ren')).code });
+    await a.call('POST', '/v1/friends/blocks', { accountId: c.accountId });
+
+    const all = await list(a);
+    reads('friendList', all);
+    reads('profile', all.me);
+    reads('friend', all.friends[0]);
+    reads('gardenSummary', all.friends[0].garden);
+    reads('incoming', all.incoming[0]);
+    reads('sentRequest', all.outgoing[0]);
+    reads('invite', all.invites[0]);
+    reads('blockedPerson', all.blocked[0]);
   }, 60_000);
 });
