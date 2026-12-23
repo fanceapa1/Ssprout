@@ -173,7 +173,8 @@ test.describe('the Garden & sign-in sheet', () => {
     await a.sheet().getByRole('button', { name: 'Sign out', exact: true }).click();
     await expect(a.statusLine()).toHaveText('Only on this device for now.');
     expect(await a.status()).toMatchObject({ signedIn: false, hasToken: false });
-    expect((await a.garden()).logIds).toEqual([]);
+    // the status line turns with the account record; the garden is reset a step later
+    await expect.poll(async () => (await a.garden()).logIds).toEqual([]);
     expect(await a.page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('studysprout:backup:')))).toEqual([]);
 
     const b = await device();
