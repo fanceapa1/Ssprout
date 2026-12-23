@@ -1,10 +1,12 @@
 import type { StartPrefill } from '../core/schedule';
+import type { SpeciesData } from '../plants/species-data';
 import { speciesWords } from '../plants/types';
 import type { UIContext } from './context';
-import { clear, h, setText } from './dom';
+import { clear, h, setText, show } from './dom';
 import { createDurationControl } from './duration';
 import { placesPhrase, TIER_WORDS } from './format';
 import { createPlanLineSvg, planSummary, renderPlanLine } from './plan-line';
+import { previewPixels } from './previews';
 import { createSheet, type Sheet } from './sheet';
 import type { PlantingDraft } from './types';
 
@@ -65,6 +67,21 @@ interface WaitingPreview {
   speciesId: string;
   hurried?: Promise<void>;
 }
+
+/** A card stays for the life of the garden's list (ADR 0428): a refill changes only what differs. */
+interface Card {
+  li: HTMLLIElement;
+  button: HTMLButtonElement;
+  art: HTMLElement;
+  canvas: HTMLCanvasElement;
+  desc: HTMLElement;
+  habitat: HTMLElement;
+  description: string;
+  /** cannot be chosen: locked, or every spot taken */
+  off: boolean;
+  /** what the card shows, to skip one that did not change */
+  shows: string;
+}
 const TASK_SUGGESTIONS = ['Biology, chapter 4', 'Essay draft', 'Japanese vocabulary', 'Problem set 3', 'Reading for seminar'];
 
 export function createPlantingSheet(ctx: UIContext, draft: PlantingDraft, actions: PlantingActions): PlantingSheet {
@@ -77,7 +94,9 @@ export function createPlantingSheet(ctx: UIContext, draft: PlantingDraft, action
     onOpen: () => {
       task.value = draft.taskName;
       duration.set(draft.goalMinutes);
+      opening = true;
       refill();
+      opening = false;
     },
   });
 
@@ -139,9 +158,13 @@ export function createPlantingSheet(ctx: UIContext, draft: PlantingDraft, action
     h('div.sheet-foot.planting-foot', {}, summary, spotBtn),
   );
 
+  let plansShown = '';
   function renderPlans(): void {
     const list = controller.recommendPlans(draft.goalMinutes);
     if (!list.some((p) => p.id === draft.planId)) draft.planId = list[0]?.id ?? null;
+    const shows = JSON.stringify([draft.planId, list.map((p) => [p.id, p.name, p.blocks])]);
+    if (shows === plansShown) return;
+    plansShown = shows;
     clear(plans);
     for (const p of list) {
       const svg = createPlanLineSvg();
@@ -179,6 +202,7 @@ export function createPlantingSheet(ctx: UIContext, draft: PlantingDraft, action
 
   function selectPlan(id: string): void {
     draft.planId = id;
+    plansShown = '';
     controller.retireTip('plan');
     for (const c of plans.querySelectorAll<HTMLElement>('.plan-card')) {
       const on = c.dataset.planId === id;
@@ -245,11 +269,53 @@ export function createPlantingSheet(ctx: UIContext, draft: PlantingDraft, action
   }
 
   function prewarm(): void {
+    // the cards too, so the click that opens the sheet only shows them (ADR 0428)
+    if (cards.size === 0 && !sheet.isOpen()) renderPlants();
     for (const s of orderedSpecies()) void ctx.previews.prewarm(s.species.id, previewOptions(s.species.id));
   }
 
   async function previewsReady(): Promise<void> {
     while (waiting.size > 0) await Promise.all([...waiting.values()].map(hurry));
+  }
+
+  const cards = new Map<string, Card>();
+  let cardsFor: { sceneryId: string | null; slots: unknown; width: number } = { sceneryId: null, slots: null, width: 0 };
+  /** the sheet is being opened: previews that landed meanwhile are drawn, waiting ones watched */
+  let opening = false;
+
+  function createCard(def: SpeciesData, words: ReturnType<typeof speciesWords>, slots: ReturnType<UIContext['deps']['slots']>, width: number, height: number): Card {
+    // sized once here: a canvas resized later is cleared and laid out again
+    const canvas = h('canvas.plant-preview', { 'aria-hidden': 'true', width, height });
+    canvas.style.width = `${PREVIEW.w}px`;
+    canvas.style.height = `${PREVIEW.h}px`;
+    const art = h('span.plant-art', {}, canvas);
+    const desc = h('span.plant-desc', { id: `plant-desc-${def.id}` });
+    const habitat = h('span.plant-habitat', {}, placesPhrase(def, slots, ctx.deps.habitatWords?.()));
+    const button = h(
+      'button.plant-card',
+      { type: 'button', 'data-species-id': def.id, 'data-tier': def.tier, 'aria-pressed': 'false', 'aria-describedby': desc.id, onclick: () => choose(def.id) },
+      art,
+      h('span.plant-name', {}, def.name),
+      words.nativeName ? h('span.plant-native', { lang: words.nativeLang }, words.nativeName) : null,
+      desc,
+      habitat,
+    );
+    return { li: h('li', {}, button), button, art, canvas, desc, habitat, description: words.description, off: false, shows: '' };
+  }
+
+  function choose(id: string): void {
+    if (cards.get(id)?.off) return;
+    if (draft.speciesId !== id) draft.slotId = null;
+    draft.speciesId = id;
+    markChosen();
+    renderSummary();
+  }
+
+  function markChosen(): void {
+    for (const [id, c] of cards) {
+      const on = String(draft.speciesId === id);
+      if (c.button.getAttribute('aria-pressed') !== on) c.button.setAttribute('aria-pressed', on);
+    }
   }
 
   function renderPlants(): void {
@@ -262,62 +328,62 @@ export function createPlantingSheet(ctx: UIContext, draft: PlantingDraft, action
       if (draft.speciesId) draft.slotId = null;
       draft.speciesId = null;
     }
-    clear(plants);
-    waiting.clear();
     const ordered = orderedSpecies(list);
     // the habitat line names only places this garden has, where the species' sites allow (ADRs 0383, 0386)
     const slots = ctx.deps.slots();
     const sceneryId = ctx.deps.store.get().scenery;
-    for (const s of ordered) {
-      const def = s.species;
-      const words = speciesWords(def, sceneryId);
-      const canvas = h('canvas.plant-preview', { 'aria-hidden': 'true' });
-      canvas.style.width = `${PREVIEW.w}px`;
-      canvas.style.height = `${PREVIEW.h}px`;
-      // drawn now only if no sprite needs painting; else a quiet plot until it lands
-      const drawn = ctx.previews.paintReady(canvas, def.id, previewOptions(def.id));
-      const art = h('span.plant-art', { 'data-preview': drawn ? 'painted' : 'pending' }, canvas);
-      if (!drawn) {
-        ctx.previews.paintPlot(canvas, previewOptions(def.id));
-        waiting.set(art, { art, canvas, speciesId: def.id });
-      }
-      const selected = draft.speciesId === def.id;
-      const noSpot = full.has(def.id);
-      const card = h(
-        'button.plant-card',
-        {
-          type: 'button',
-          'data-species-id': def.id,
-          'data-tier': def.tier,
-          'data-locked': String(s.locked),
-          'data-earned': String(s.earned),
-          'data-full': String(noSpot),
-          'aria-pressed': String(selected),
-          'aria-disabled': s.locked || noSpot ? 'true' : undefined,
-          'aria-describedby': `plant-desc-${def.id}`,
-          onclick: () => {
-            if (s.locked || noSpot) return;
-            if (draft.speciesId !== def.id) draft.slotId = null;
-            draft.speciesId = def.id;
-            for (const c of plants.querySelectorAll('.plant-card')) c.setAttribute('aria-pressed', String((c as HTMLElement).dataset.speciesId === def.id));
-            renderSummary();
-          },
-        },
-        art,
-        h('span.plant-name', {}, def.name),
-        words.nativeName ? h('span.plant-native', { lang: words.nativeLang }, words.nativeName) : null,
-        h(
-          'span.plant-desc',
-          { id: `plant-desc-${def.id}` },
-          s.locked ? `Needs ${s.requiredMinutes} min+` : noSpot ? 'Its spots all hold growing seedlings just now' : words.description,
-        ),
-        s.locked ? null : h('span.plant-habitat', {}, placesPhrase(def, slots, ctx.deps.habitatWords?.())),
-      );
-      plants.appendChild(h('li', {}, card));
+    const { width, height } = previewPixels(previewOptions(''));
+    // another garden (its words, its places) or another pixel density: every card anew
+    if (sceneryId !== cardsFor.sceneryId || slots !== cardsFor.slots || width !== cardsFor.width) {
+      cardsFor = { sceneryId, slots, width };
+      cards.clear();
+      waiting.clear();
+      clear(plants);
     }
+    const offered = new Set(ordered.map((s) => s.species.id));
+    for (const [id, c] of cards) {
+      if (offered.has(id)) continue;
+      cards.delete(id);
+      waiting.delete(c.art);
+      c.li.remove();
+    }
+    let added = false;
+    ordered.forEach((s, i) => {
+      const def = s.species;
+      let c = cards.get(def.id);
+      if (!c) {
+        c = createCard(def, speciesWords(def, sceneryId), slots, width, height);
+        cards.set(def.id, c);
+      }
+      if (plants.children[i] !== c.li) plants.insertBefore(c.li, plants.children[i] ?? null);
+      // drawn now only if no sprite needs painting; else a quiet plot until it lands
+      const state = c.art.dataset.preview;
+      if (state === undefined || (opening && state !== 'painted')) {
+        const drawn = state === 'landed' || ctx.previews.paintReady(c.canvas, def.id, previewOptions(def.id));
+        c.art.dataset.preview = drawn ? 'painted' : 'pending';
+        if (drawn) waiting.delete(c.art);
+        else {
+          ctx.previews.paintPlot(c.canvas, previewOptions(def.id));
+          waiting.set(c.art, { art: c.art, canvas: c.canvas, speciesId: def.id });
+          added = true;
+        }
+      }
+      const noSpot = full.has(def.id);
+      const shows = `${s.locked}|${s.earned}|${noSpot}`;
+      if (shows !== c.shows) {
+        c.shows = shows;
+        c.off = s.locked || noSpot;
+        Object.assign(c.button.dataset, { locked: String(s.locked), earned: String(s.earned), full: String(noSpot) });
+        if (c.off) c.button.setAttribute('aria-disabled', 'true');
+        else c.button.removeAttribute('aria-disabled');
+        setText(c.desc, s.locked ? `Needs ${s.requiredMinutes} min+` : noSpot ? 'Its spots all hold growing seedlings just now' : c.description);
+        show(c.habitat, !s.locked);
+      }
+    });
+    markChosen();
     const tierWord = TIER_WORDS[ordered.find((s) => s.earned)?.species.tier ?? 1];
     setText(plantNote, `${draft.goalMinutes} minutes can grow up to a ${tierWord}.`);
-    watchPreviews();
+    if (added || opening) watchPreviews();
   }
 
   function renderSummary(): void {
