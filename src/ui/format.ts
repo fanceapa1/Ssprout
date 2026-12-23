@@ -74,6 +74,9 @@ export function inSentence(name: string): string {
     .join(' ');
 }
 
+/** "in the rocky waterfall", "on the Greek coast": where something grows. */
+export const inGarden = (name: string): string => `${/coast$/i.test(name) ? 'on' : 'in'} the ${inSentence(name)}`;
+
 export function spokenMinutes(minutes: number): string {
   const m = Math.max(0, Math.round(minutes));
   const hours = Math.floor(m / 60);

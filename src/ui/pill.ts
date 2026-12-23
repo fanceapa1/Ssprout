@@ -1,7 +1,7 @@
 import type { SceneryId } from '../scenery/ids';
 import type { UIContext } from './context';
 import { fragment, h, setText, show } from './dom';
-import { formatTimer, inSentence } from './format';
+import { formatTimer, inGarden } from './format';
 import { ICONS, sproutMarkSvg } from './icons';
 import { sessionView } from './session-view';
 import type { UIState } from './types';
@@ -89,9 +89,9 @@ export function createPill(ctx: UIContext, actions: PillActions): Pill {
     awayId = away?.id ?? null;
     show(awayBtn, !!away);
     if (away) {
-      setText(awayWhere, `Growing in the ${inSentence(away.name)}`);
+      setText(awayWhere, `Growing ${inGarden(away.name)}`);
       setText(awayShort, shortName(away.name));
-      awayBtn.setAttribute('aria-label', `Your seedling is growing in the ${inSentence(away.name)}. Go there`);
+      awayBtn.setAttribute('aria-label', `Your seedling is growing ${inGarden(away.name)}. Go there`);
     }
     if (more > 0) {
       setText(moreBtn, `+${more}`);
