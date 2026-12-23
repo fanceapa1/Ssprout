@@ -1,7 +1,6 @@
 /**
- * The registered sceneries: the Japanese garden (the default), the rocky waterfall and the Ksar
- * oasis, offered to everyone, and the Greek coast behind `?dev&scenery=coast` (phase 15).
- * docs/systems/scenery.md.
+ * The registered sceneries, all offered to everyone: the Japanese garden (the default), the rocky
+ * waterfall, the Ksar oasis and the Greek coast. docs/systems/scenery.md.
  */
 import { COAST } from './coast';
 import { DEFAULT_SCENERY, type SceneryId } from './ids';

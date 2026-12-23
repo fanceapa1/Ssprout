@@ -14,7 +14,6 @@ import { COAST } from '.';
 import { SEA_WATER } from './geometry';
 import { COAST_SKY_RECT } from './sky';
 
-// the studio loads only the released gardens' painters; the coast is behind its flag
 await COAST.painters.load();
 
 const WORLD: Rect = { x: 0, y: 0, w: WORLD_W, h: WORLD_H };

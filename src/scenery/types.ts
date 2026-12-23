@@ -80,6 +80,8 @@ export interface Scenery {
   id: SceneryId;
   name: string;
   blurb: string;
+  /** a shipped thumbnail; a garden with one is not pre-painted, so nothing of it loads until opened (ADR 0399) */
+  still?: string;
   /** position in lists */
   order: number;
   /** whether it can be chosen (a scenery in progress hides behind a dev flag) */

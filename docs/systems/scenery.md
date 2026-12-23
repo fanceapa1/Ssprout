@@ -13,7 +13,7 @@ wildlife progress belong to a scenery; the timeline, the weather and the dayligh
 | `types.ts` | the `Scenery` contract and its parts: `ScenerySky`, `SceneryAmbience`, `SceneryView`, `SceneryMotion` (and `SceneryFauna` from `src/fauna/habitat.ts`) |
 | `fauna.ts` | `faunaTable(id)`: every scenery's unlock table without loading its painting (the quiet line's arrival lines) |
 | `japanese-garden/fauna.ts` | `JAPANESE_FAUNA`: the garden's unlock table (SPEC §4, ADR 0248) |
-| `registry.ts` | `getScenery(id)` (the default for an id not registered yet), `hasScenery(id)`, `sceneries(flags?)` (available ones, in `order`: the garden, the waterfall and the oasis without any flag (the oasis was behind `?dev&scenery=oasis` until O8, devlog 140); the coast only with `?dev&scenery=coast` (phase 15)) |
+| `registry.ts` | `getScenery(id)` (the default for an id not registered yet), `hasScenery(id)`, `sceneries(flags?)` (available ones, in `order`: all four are offered without a flag; the oasis was behind `?dev&scenery=oasis` until O8, devlog 140, and the coast behind `?dev&scenery=coast` until devlog 265) |
 | `host.ts` | `createSceneryHost({ store, view?, renderer, getScenery })`: follows `state.scenery` and calls `renderer.setScenery` (see Switching, Visits) |
 | `host.test.ts` | the host follows the store; a session from another garden brings its garden into view first |
 | `japanese-garden/fauna.test.ts` | the garden's table is SPEC §4's plus the silent leaf |
@@ -67,14 +67,14 @@ The Japanese garden's painters stay in `src/scene/` (docs/systems/scene.md): its
 | `oasis/sky.ts`, `oasis/light.ts` | placeholders until O5: one golden wash per phase cut to the skyline, a plain basin sky; a shade at the bluff's foot and warm light on the ksar |
 | `oasis/map.studio.ts` | studio `oasis-map` (141): the composition map over the painting, and the painting under the midday plate |
 | `oasis/oasis.test.ts` | see Tests |
-| `coast/index.ts` | `COAST` ("Greek coast", behind `?dev&scenery=coast`, `order` 3), `COAST_ELEMENTS` (the paint steps by element, back to front), `COAST_ART` (seed 15), `COAST_SKY`, `COAST_LIGHT_ART`, `COAST_VIEW`, `COAST_PAINTERS` |
+| `coast/index.ts` | `COAST` ("Greek coast", offered to everyone, `order` 3, `still` `coast/thumb.webp`), `COAST_ELEMENTS` (the paint steps by element, back to front), `COAST_ART` (seed 15), `COAST_SKY`, `COAST_LIGHT_ART`, `COAST_VIEW`, `COAST_PAINTERS` |
 | `coast/layout.ts` | the composition (ADR 0360): `FAR_HILL`, `VILLAGE`, `CHAPEL`, `PROMONTORY`, `STYLOBATE`, `COLUMNS`, `ARCHITRAVE`, `DRUM`, `PROMONTORY_PINES`, `CAIQUE`, `SHORE_EDGE`, `WATERLINE_EDGE`, `BEACH`, `SHELF`, `POOLS`, `SPLASH_ROCKS`, `SHORE_BOULDERS`, `SHORE_SCRUB`, `WALLS`, `LAND`, `OLIVE`, `PINE`, `PATH`, `STEPS`; `TEMPLE_SHAPES`, `silhouetteAt`, `SKYLINE`/`skylineAt`/`openSky`, `COAST_SKY_RECT`, `LIFT`, `WALL_TERRACE`, `terraceScale`, `copingAt`, `COAST_SKY_LAYOUT` (both low suns on the left), `FOCUS`, `COAST_AMBIENCE`, `COAST_HABITAT_WORDS` |
 | `coast/geometry.ts` | `SEA_WATER` (the pond), `POOL_WATER`, `coastScene` |
 | `coast/slots.ts` | `COAST_SLOTS`: 48 slots, terrace lift in scale; `SLOT_TERRACE` |
-| `coast/flora.ts`, `coast/fauna.ts` | `COAST_FLORA` (ADR 0361; offers the five shared species and the ice plant so far); `COAST_FAUNA` (empty) and `COAST_WILDLIFE` |
+| `coast/flora.ts`, `coast/fauna.ts` | `COAST_FLORA` (ADR 0361; 21 species); `COAST_FAUNA` (the unlock table; the hoopoe and gecko rows wait for modules) and `COAST_WILDLIFE` |
 | `coast/painters.ts` | the lazy chunk: `coastSteps` runs each element's paint steps; `COAST_PAINTERS_LOADED` |
 | `coast/paint-shore.ts`, `coast/shore-shapes.ts` | the shore (GB2): the beach and the rock pools painted over the water's and the rock's steps; their placement, data with fixed seeds |
-| `coast/sky.ts`, `coast/light.ts` | placeholders: one wash per phase cut to the skyline with a low glow over the sea, a mirrored sea sky; a shade under the promontory and the walls, warm light on the temple at low suns |
+| `coast/sky.ts`, `coast/light.ts` | the daylight (G5, ADR 0372): the four skies, the sea's mirrored sky, shadows and low-sun light |
 | `coast/swell.ts`, `coast/motion.ts`, `coast/pose.ts`, `coast/motion.studio.ts` | the sea in motion (G6, GS1; ADRs 0282, 0374, 0362): the swell's crest schedule (eager data: `SWELL`, `arrival`, `crestDepth`, `swellAt`, `swashLimit`), the motion (`createCoastMotion`), the caique's pose, studio `coast-motion` (159) |
 | `coast/sea.ts`, `coast/paint-water.ts`, `coast/boat.ts`, `coast/water.studio.ts` | the water (G3, ADR 0366): its shapes (eager data: depth lines, seabed, reflections, the caique, foam and wrack lines), its painters (`paintSea`, `paintBeach`, `paintPools`, `paintCaique`), studio `coast-water` (153) |
 | `coast/map.studio.ts` | studio `coast-map` (152): the composition map over the placeholder painting (`map`), and the painting under the midday plate (`painting`) |
@@ -84,6 +84,7 @@ The Japanese garden's painters stay in `src/scene/` (docs/systems/scene.md): its
 ```ts
 interface Scenery {
   id: SceneryId; name: string; blurb: string; order: number;
+  still?: string;                               // a shipped card picture; such a garden is not pre-painted (ADR 0399)
   available(flags: URLSearchParams): boolean;   // a scenery in progress hides behind a dev flag
   geometry: SceneGeometry;                      // pond, waterline, streams, falls, rocks, path, structure, lights, eave, slots, skyBand
   art: SceneArt;                                // scenery id, seed, painting layout, steps(art, only?); art.scene === geometry
@@ -170,7 +171,7 @@ scenery's slots and habitat words through getters, so placement, the planting sh
 seedling framing, labels and the dev `slots()` hooks follow a switch.
 
 Dev API: `sprout.scenery()` → `{ viewed, available, fade }`; `sprout.showScenery(id)` resolves
-once the garden is ready (rejects an unavailable id). The Japanese garden, the waterfall and the oasis are offered without a flag; the coast only with `?dev&scenery=coast`.
+once the garden is ready (rejects an unavailable id). All four gardens are offered without a flag.
 
 ### Visits (ADR 0418)
 `createGardenView(home, bus)` (`src/render/view-store.ts`) is what the renderer and the host read.
@@ -806,7 +807,7 @@ waterfall's pace. Each element is clipped to its own water.
 ## Coast (phase 15, ADR 0360)
 A tended clifftop garden stepping down to an Ionian cove, from draft B ("Stepped terraces down to
 the shore", the owner's choice; docs/research/coast-biome.md §1). G1 (devlog 170) made it a scenery
-behind `?dev&scenery=coast`. Its painting, sky and light were placeholders: draft B's steps moved
+behind `?dev&scenery=coast`; devlog 265 released it to everyone. Its painting, sky and light were placeholders: draft B's steps moved
 onto the final layout (`paint-placeholder.ts`, deleted in GB2; `drafts/b` is a record). The rock, water, land and
 vegetation, daylight and motion tasks replace them; G2 (devlog 175) painted the rock and G2b (devlog 180) gave it a second pass at its seams with the water and the land (Rock below);
 G5 (devlog 182) painted the skies and the light (Daylight below).
@@ -874,8 +875,8 @@ y    0 ┌───────────────────────�
   (ADR 0130); the corner buttons reach 60 CSS px into the stage. Every slot's foot lies within the
   first 30 % of the dissolve in every landscape window (`coast.test.ts` › framing). `pathOut` is `PATH`.
 - **Flora** (ADR 0361): `{ realm: 'mediterranean', biomes: ['coast', 'scrub', 'garden', 'marine'],
-  climate: 'mediterranean', cultivated: true }`, the research's profile. By biology it offers the
-  species shared with the oasis and the ice plant so far; the phase 15 species bring the rest.
+  climate: 'mediterranean', cultivated: true }`, the research's profile. By biology it offers 21
+  species: 15 of its own and 6 shared with the oasis (`flora.test.ts` pins them).
   - **Shared** (GF1, devlog 174): the caper and the ice plant are `cultivatedIn: ['mediterranean']`;
     the pomegranate and the grapevine gained `'mediterranean'` in `cultivatedIn`; the oleander (stream-beds
     and scrub) and the southern maidenhair (seeps on wet sea cliffs) gained the biome `scrub`
@@ -1623,7 +1624,7 @@ hurt a first look. The lasting ones:
   latest crest for any time; a crest's run in from the horizon to the break (slower far out); the
   break peeling left to right; the water's height bounded, continuous, highest under a crest; no
   wave run up to a beach slot.
-- `src/scenery/coast/coast.test.ts` (G1): offered only with `?dev&scenery=coast`; self-consistency
+- `src/scenery/coast/coast.test.ts` (G1): offered to everyone; self-consistency
   with no building, lantern, eave, falls or streams, and its motion; its paint steps by element;
   habitat words; `pathOut` from the bottom edge up the terraces; the framing (the temple, open sea,
   the sea edge's slots and beds on all three terraces in the portrait crop; sky above the temple at
@@ -1724,11 +1725,11 @@ hurt a first look. The lasting ones:
 - `tests/e2e/garden-import.spec.ts` (S17): the same file through Garden data lands in the Japanese
   garden, which shows its plants while the waterfall shows none; a v4 export with plants in both
   gardens round-trips and each garden shows its own again.
-- `tests/e2e/gardens.spec.ts` › released (S17): without `?dev` the Gardens section offers both, a
+- `tests/e2e/gardens.spec.ts` › released (S17): without `?dev` the Gardens section offers all four, a
   new garden opens on the Japanese garden, a choice is saved and comes back on reload. The rest of
   the spec: listing, switching, planting in the waterfall through the real flow, keyboard, phone,
   each garden's flora, the herbarium.
-- `tests/e2e/sceneries.spec.ts`: both offered without a flag, switching with a cross-fade and back
+- `tests/e2e/sceneries.spec.ts`: all four offered without a flag, switching with a cross-fade and back
   to the same pixels, the paint cache on a second switch, each garden's own plants, a session
   counting in another garden, the cut under reduced motion, the waterfall's daylight.
 - `src/scene/geometry.test.ts`: the eave matches the engawa's frame; no streams, no falls, one

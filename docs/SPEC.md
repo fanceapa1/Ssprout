@@ -1,7 +1,7 @@
 # Study Sprout — Product Specification
 
 Study Sprout is a browser study timer wrapped in a living Japanese watercolour garden.
-There are three gardens to grow, a Japanese garden, a rocky waterfall and a Ksar oasis (§1a). Each starts serene but sparse. Every completed study session blooms a new plant.
+There are four gardens to grow, a Japanese garden, a rocky waterfall, a Ksar oasis and the Greek coast (§1a). Each starts serene but sparse. Every completed study session blooms a new plant.
 Over many sessions the garden fills, and wildlife slowly moves in.
 
 **Guiding principle: subtlety.** Nothing shouts. No confetti, no badges, no streak guilt.
@@ -45,10 +45,9 @@ watercolour language:
 - **The Ksar oasis**: a tended palm grove in the Draa valley, a mud-brick ksar on a red bluff,
   palm terraces stepping down to a stone basin fed by a seguia, and the oued bending past
   (phase 13, released in O8, devlog 140; docs/systems/scenery.md › Oasis).
-
-*Status:* a fourth garden, the Greek coast (phase 15: dry-stone terraces over a turquoise cove,
-docs/systems/scenery.md › Coast), is painted and runs only behind `?dev&scenery=coast`; it is
-not offered until the owner releases it (acceptance: devlog 225).
+- **The Greek coast**: dry-stone terraces under an old olive, stepping down to a turquoise cove
+  below a ruined temple, a white village and its chapel on the far hill (phase 15, released in
+  devlog 265; docs/systems/scenery.md › Coast).
 
 Rules:
 - **A new user starts in the Japanese garden.** A garden saved before there were sceneries is the
@@ -69,14 +68,24 @@ Rules:
     25 cultivated species (§3). The waterfall, a cool mountain gorge in Japan, offers 17: twelve of
     its own (iwatabako, daimonjisō, iwakagami, wasabi, kurinsō, baikamo, mizubashō, hototogisu,
     yamabuki, taniutsugi, katsura, tochinoki) and five it shares with the garden by biology
-    (maidenhair fern, Japanese maple, violet, wild strawberry, silver grass).
+    (maidenhair fern, Japanese maple, violet, wild strawberry, silver grass). The oasis offers its
+    own and the olive. The coast offers 21: fifteen of its own (Aleppo pine, cypress, cyclamen,
+    ice plant, lavender, Jerusalem sage, pink rock rose, rock samphire, sea daffodil, sea holly,
+    sea lavender, tree spurge, Posidonia, Cystoseira, peacock's tail) and six it shares with the
+    oasis (caper, grapevine, oleander, olive, pomegranate, southern maidenhair), with Greek names
+    and notes of their own there.
   - *Fauna*: each garden has its own unlock table (§4). At the waterfall: a brown dipper on the
     wet rocks, a damselfly, iwana and yamame char in the pool, sawagani crabs, a kajika frog,
     house martins on the cliff, Genji fireflies at night, a rare crested kingfisher, and the shared
-    striders, dragonfly, swallowtails, bees, wagtail and heron in their gorge forms.
+    striders, dragonfly, swallowtails, bees, wagtail and heron in their gorge forms. At the coast:
+    an island cat from the first visit, then a gull, a cicada, a green lizard, butterflies, a rock
+    crab, bees, swallows, a blue rock thrush, goats, a tortoise, damselfish, a scops owl, and the
+    rare octopus, heron and dolphins. *Status:* the hoopoe and the gecko in its table are not
+    drawn yet, so they never come.
   - *Light*: the four daylight phases (§5) are painted for each garden's own skyline.
   - *Sound*: each garden plays its own soundscape (§8): the pond's water at the Japanese garden,
-    the roar and spray of the falls, splashes, the dipper and the kajika at the waterfall.
+    the roar and spray of the falls, splashes, the dipper and the kajika at the waterfall, the sea
+    on the pebbles and cicadas at the coast.
   - *Motion*: the waterfall's falls move (pale surges and threads falling, churning foam, faint
     spray), drawn over the still painting; under reduced motion they stay still.
 - The waterfall has 49 spots: water in the pool, its rim and the stream's banks, the grassy banks,
@@ -87,6 +96,9 @@ each garden's whole overview at a fixed framing; a garden not yet seen here is p
 idle time (S5b, devlog 100). Shadows and rim light follow each garden's own sun side (S10b), and
 the waterfall's rock forms were reworked (S6b). A first visit to
 a garden paints it for a few seconds; later switches take it from the paint cache (devlog 95).
+The coast is not painted ahead: its card is a shipped picture and it paints when first opened
+(ADR 0399). On a tall phone its opening view holds the temple, the cove and the terraces' left
+ends; the village and the olive are off to the sides until you zoom in and pan.
 
 ## 2. Study sessions — "every task is a plant"
 
@@ -339,8 +351,9 @@ The **Sound mixer** (corner and Garden tools, ADR 0213) has two collections:
   (ADR 0283). The Japanese garden plays the pond (water, leaves, birds, crickets, rain). The
   waterfall plays the falls (a low plunge and a bright spray), wind, birds, crickets and rain,
   with splashes, the dipper by day and the kajika after dusk once one has been seen there; its
-  starting mixes are "By the falls" and "Dusk in the gorge". A coastal profile is ready for a
-  future scenery. *Status:* done; the levels and the glide between gardens are measured, nobody
+  starting mixes are "By the falls" and "Dusk in the gorge". The coast plays the sea on the
+  pebbles, a breeze in the pines, cicadas, far gulls and goat bells, and an owl at night; its
+  starting mixes are "Along the shore" and "A still night on the cove". *Status:* done; the levels and the glide between gardens are measured, nobody
   has listened by ear yet (devlog 94).
 
 ## 9. Persistence
@@ -461,7 +474,8 @@ The garden can be looked at closely, like leaning into a painting.
 - **Focus on the plant being grown.** When a session starts, the view glides to its seedling,
   framed a little off-centre with garden around it; switching to another session glides to that
   one. Choosing a spot (placement) glides back to the whole garden, and placement works at any
-  zoom. Completing or cancelling leaves the view where it is. Nothing else zooms on its own: once
+  zoom. Where a phone's view of the whole garden holds none of the plant's spots, it moves to the
+  nearest one. Completing or cancelling leaves the view where it is. Nothing else zooms on its own: once
   the gardener zooms out, the view stays out until the next start or switch.
 - **Close views stay a painting.** Once the view rests, the painting, the sky (moon, stars, sun)
   and the light (shadows, crown lights) are painted again for that view, and the plants in view

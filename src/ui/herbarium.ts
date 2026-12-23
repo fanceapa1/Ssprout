@@ -2,7 +2,7 @@ import type { PressedFlower } from '../core/state';
 import { speciesWords } from '../plants/types';
 import type { UIContext } from './context';
 import { clear, h, setText } from './dom';
-import { formatDay, inSentence } from './format';
+import { formatDay, inGarden } from './format';
 import { createSheet, type Sheet } from './sheet';
 
 /**
@@ -56,7 +56,7 @@ export function createHerbarium(ctx: UIContext): Sheet {
         p.taskName ? h('span.specimen-task', {}, `for “${p.taskName}”`) : null,
         h('span.specimen-date', {}, `pressed ${formatDay(p.removedAt)}`),
         h('span.specimen-grew', {}, `grew from ${formatDay(p.plantedAt)}`),
-        garden ? h('span.specimen-garden', {}, `in the ${inSentence(garden.name)}`) : null,
+        garden ? h('span.specimen-garden', {}, inGarden(garden.name)) : null,
       ),
     );
   }

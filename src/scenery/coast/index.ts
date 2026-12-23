@@ -1,7 +1,7 @@
 /**
  * The Greek coast as a scenery (phase 15, G1): draft B's clifftop terraces over an Ionian cove on
  * the scenery contract, with its slots, flora, its wildlife's table and places, and placeholder painting,
- * sky and light in a lazy chunk (ADR 0341). Hidden behind `?dev&scenery=coast`.
+ * sky and light in a lazy chunk (ADR 0341). Offered to everyone since its release (devlog 265).
  * docs/systems/scenery.md › Coast.
  */
 import type { LightArt } from '../../ambience/cast';
@@ -13,11 +13,6 @@ import { COAST_FLORA } from './flora';
 import { coastScene } from './geometry';
 import { COAST_GRADES, COAST_WATER_ALPHA } from './daylight';
 import { COAST_AMBIENCE, COAST_HABITAT_WORDS, COAST_SKY_LAYOUT, COAST_SKY_RECT, FOCUS, PATH, openSky } from './layout';
-
-/** Is the coast offered under these URL flags? Only to developers until it is painted. */
-export function coastAvailable(flags: URLSearchParams): boolean {
-  return flags.has('dev') && flags.get('scenery') === 'coast';
-}
 
 /** Its painters (`painters.ts`), loaded the first time one of its paints has to run (ADR 0341). */
 export const COAST_PAINTERS = lazyPainters<GardenPainters>(() => import('./painters').then((m) => m?.COAST_PAINTERS_LOADED));
@@ -68,7 +63,8 @@ export const COAST: Scenery = {
   name: 'Greek coast',
   blurb: 'Dry-stone terraces under an old olive, stepping down to a turquoise cove below a ruined temple.',
   order: 3,
-  available: coastAvailable,
+  still: new URL('./thumb.webp', import.meta.url).href,
+  available: () => true,
   geometry: coastScene,
   art: COAST_ART,
   sky: COAST_SKY,

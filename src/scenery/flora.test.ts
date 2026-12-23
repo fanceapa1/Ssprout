@@ -154,6 +154,16 @@ describe('each garden’s flora', () => {
     expect(RELEASED.map((s) => s.id)).toContain('oasis');
   });
 
+  it('the coast offers its 15 own species and six shared with the oasis (a regression pin)', () => {
+    // shared with the oasis: caper, grapevine, oleander, olive, pomegranate, southern-maidenhair
+    expect(ids(offered(getScenery('coast')))).toEqual([
+      'aleppo-pine', 'caper', 'cyclamen', 'cypress', 'cystoseira', 'grapevine', 'ice-plant', 'jerusalem-sage',
+      'lavender', 'oleander', 'olive', 'peacocks-tail', 'pomegranate', 'posidonia', 'rock-rose', 'rock-samphire',
+      'sea-daffodil', 'sea-holly', 'sea-lavender', 'southern-maidenhair', 'tree-spurge',
+    ]);
+    expect(RELEASED.map((s) => s.id)).toContain('coast');
+  });
+
   describe.each(RELEASED.map((s) => [s.id, s] as const))('released: %s', (_, s) => {
     const flora = offered(s);
 

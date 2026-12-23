@@ -8,7 +8,6 @@ import { paintSceneSync } from '../../scene/background';
 import type { StudioEntry, StudioSection } from '../../studio/types';
 import { COAST } from '.';
 
-// the studio loads only the released gardens' painters; the coast is behind its flag
 await COAST.painters.load();
 
 function region(id: string, label: string, rect: Rect, only: readonly string[] | undefined, w = 800): StudioEntry {

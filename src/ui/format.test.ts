@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { completionLine, crossedMilestone, faunaArrivalLine, formatTimer, habitatPhrase, inSentence, pickTips, placesPhrase, slotPlace, spokenMinutes, TIER_WORDS } from './format';
+import { completionLine, crossedMilestone, faunaArrivalLine, formatTimer, habitatPhrase, inGarden, inSentence, pickTips, placesPhrase, slotPlace, spokenMinutes, TIER_WORDS } from './format';
 
 const MIN = 60_000;
 
@@ -87,6 +87,11 @@ describe('ui format helpers', () => {
     expect(inSentence('Aleppo Pine')).toBe('Aleppo pine');
     expect(inSentence('Jerusalem Sage')).toBe('Jerusalem sage');
     expect(inSentence('Greek coast')).toBe('Greek coast');
+  });
+
+  it('says on a coast and in the other gardens', () => {
+    expect(inGarden('Greek coast')).toBe('on the Greek coast');
+    expect(inGarden('Rocky waterfall')).toBe('in the rocky waterfall');
   });
 
   describe('pickTips', () => {

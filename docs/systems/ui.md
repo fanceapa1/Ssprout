@@ -195,7 +195,8 @@ session discards its draft, so it cannot rename another session.
 ## Gardens (ADR 0244)
 With two or more available sceneries (`UIDeps.sceneries`) the dock shows **Gardens** (`gardens`,
 order 25, full span, helper "Each garden keeps its own plants."), from `ui/gardens-section.ts`.
-The waterfall (S17) and the oasis (O8) are offered to everyone, so every visitor has the section:
+The waterfall (S17), the oasis (O8) and the coast (devlog 265) are offered to everyone, so every
+visitor has the section:
 - a card per garden (`button.garden-card[data-scenery]`, a toggle: `aria-pressed` marks the
   garden on view) with a thumbnail, the scenery's name and blurb, and "On view" / "Go here";
 - choosing a card calls `controller.showScenery(id)`; the scenery host cross-fades the stage;
@@ -213,7 +214,8 @@ The waterfall (S17) and the oasis (O8) are offered to everyone, so every visitor
     so a reload shows each garden as last seen;
   - `painted`: a garden with neither, made from its overview painting (no plants, no sky plate),
     which the section pre-paints into the paint cache (below). Without a paint cache it is painted
-    small (`paintThumbnail`, `draft`);
+    small (`paintThumbnail`, `draft`). A garden with a shipped still (`Scenery.still`, the coast)
+    takes that picture instead and is never painted or stored from it (ADR 0399);
   - `waiting`: the pale wash.
 
   Dev: `sprout.ui.gardenThumbs()` → `[{ id, source }]`; `sprout.ui.gardenThumbsReady()` resolves
@@ -226,7 +228,8 @@ The waterfall (S17) and the oasis (O8) are offered to everyone, so every visitor
   paint jobs. It pauses while a session is active or the tab is hidden, and is skipped on
   `navigator.connection.saveData` or a battery at 20 % or less and unplugged (`prepaintSkip`).
   With `thumb` (the card has no stored thumbnail) the painting comes back and is composed into
-  the card's thumbnail. Dev: `sprout.gardens.prepaint()` → `{ state, reason }`,
+  the card's thumbnail. A garden with a still is left out: opening it is the first time its
+  painters and creatures are asked for. Dev: `sprout.gardens.prepaint()` → `{ state, reason }`,
   `sprout.gardens.prepaintReady()`, `sprout.scenePrepaint()`.
 
 When the active seedling grows in the other garden, the timer pill adds
@@ -445,7 +448,7 @@ brush marks. Auto means Follow the garden; an edit switches to custom without ch
 weather. Clear is scoped to the selected collection/place. The compact sticky playback bar uses
 the shared sheet's measured `--sheet-foot-h` for keyboard focus clearance. The optional audio
 integration adds `getScenery()` / `onSceneryChange(fn)`; a future scenery selector supplies the
-actual context to `GardenAudio.setScenery`. No coast selector is shown today.
+actual context to `GardenAudio.setScenery`.
 
 `createGardenAudio` is created in `main.ts` and passed as `audio`. The sound button toggles
 `settings.muted` via `controller.updateSettings` (audio follows `settings:changed`) and calls

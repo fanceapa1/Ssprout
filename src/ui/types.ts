@@ -278,4 +278,6 @@ export interface GardenChoice {
   id: SceneryId;
   name: string;
   blurb: string;
+  /** `Scenery.still` */
+  still?: string;
 }

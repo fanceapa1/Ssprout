@@ -60,7 +60,9 @@ as solid paint at every zoom (ADR 0187). Back at the overview the scene's detail
 
 ## When the camera moves by itself (ADR 0168)
 `session:start` → frame the seedling; `session:switch` → frame the new active seedling; entering
-placement → the whole garden. Completion and cancel leave it where it is. Nothing else re-zooms.
+placement → the whole garden. If that view holds none of the plant's spots (a phone's crop of the
+coast's scrub or beach), it glides on to the nearest one at `FULL_REACH_ZOOM` (`showSpot`, devlog
+265). Completion and cancel leave it where it is. Nothing else re-zooms.
 
 ## Gestures and controls (ADR 0164)
 Plain wheel scrolls the page; ctrl/⌘ + wheel or trackpad pinch zoom about the pointer

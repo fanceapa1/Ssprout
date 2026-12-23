@@ -10,7 +10,7 @@ import type { GardenChoice } from './types';
  * The dock's Gardens section (ADR 0244): a card per garden to choose from, the one on view
  * marked. Choosing dispatches `scenery/view`. Thumbnails are small overviews of each garden
  * (ADR 0285, `scenery/thumbnail.ts`): live, stored, or from the garden's pre-painted overview
- * (ADR 0339). docs/systems/ui.md › Gardens.
+ * (ADR 0339), or the garden's shipped still (ADR 0399). docs/systems/ui.md › Gardens.
  */
 export interface GardensSection {
   readonly el: HTMLElement;
@@ -71,6 +71,15 @@ const idle = (fn: () => void, timeout = 2000) => {
 const idleSlice = () => new Promise<void>((done) => idle(done, 250));
 const hidden = () => typeof document !== 'undefined' && document.hidden;
 
+async function loadStill(url: string): Promise<ImageBitmap | null> {
+  try {
+    const res = await fetch(url);
+    return res.ok ? await createImageBitmap(await res.blob()) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function createGardensSection(ctx: UIContext, choices: readonly GardenChoice[]): GardensSection {
   const { store, controller } = ctx.deps;
   const dpr = Math.min(2, Math.max(1, typeof devicePixelRatio === 'number' ? devicePixelRatio : 1));
@@ -101,6 +110,9 @@ export function createGardensSection(ctx: UIContext, choices: readonly GardenCho
       if (typeof ImageBitmap === 'undefined' || !(img instanceof ImageBitmap)) cache.store(id, img as AnyCanvas);
     },
     paint: async (id, thumb) => {
+      // a garden with a still is never pre-painted (ADR 0399)
+      const still = choices.find((c) => c.id === id)?.still;
+      if (still) return thumb ? loadStill(still) : null;
       const paint = ctx.deps.paintOverview;
       if (!paint || (await skipped) !== null) return null;
       pre.state = 'running';

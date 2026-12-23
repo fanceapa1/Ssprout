@@ -62,7 +62,7 @@ test.describe('scene · landscape from the paint cache (ADR 0228)', () => {
 
   // visits at night, framed at noon: the repeat visit's midday sky is not stored, so it waits for
   // the garden's painters (ADR 0341), held back here like a slow network (devlog 152)
-  for (const scenery of ['japanese-garden', 'waterfall', 'oasis'] as const) {
+  for (const scenery of ['japanese-garden', 'waterfall', 'oasis', 'coast'] as const) {
     test(`a repeat visit draws the landscape from the cache, pixel for pixel what a fresh paint gives (${scenery})`, async ({ page, context }) => {
       await context.addInitScript(openAt);
       const at = `scenery=${scenery}&e2eat=02:00`;
