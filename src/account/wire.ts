@@ -1,3 +1,5 @@
+import { readSnapshot, type VisitAnswer } from '../core/visit';
+
 /**
  * What the API sends and takes, written once for the client (docs/systems/accounts.md › Client).
  * Answers are read, not trusted: each reader returns null for anything that is not the documented
@@ -98,6 +100,42 @@ const saved = shape({ revision: num, schemaVersion: num });
 const conflict = shape({ revision: nullable(num), schemaVersion: nullable(num), doc: anything });
 const problem = shape({ path: str });
 
+export type Visibility = 'friends' | 'private';
+const visibility: Guard<Visibility> = (v): v is Visibility => v === 'friends' || v === 'private';
+const only =
+  <T extends string>(value: T): Guard<T> =>
+  (v): v is T =>
+    v === value;
+const like =
+  <T>(reader: { read(v: unknown): T | null }): Guard<T> =>
+  (v): v is T =>
+    reader.read(v) !== null;
+const listOf =
+  <T>(g: Guard<T>): Guard<T[]> =>
+  (v): v is T[] =>
+    Array.isArray(v) && v.every(g);
+
+const profile = shape({ displayName: nullable(str), friendCode: nullable(str), visibility });
+/** `null` on a friend's entry: the garden is resting. `mostPlanted` may be a garden this build lacks. */
+const gardenSummary = shape({ gardens: num, plants: num, mostPlanted: nullable(str) });
+const friend = shape({ id: str, displayName: nullable(str), since: str, garden: nullable(like(gardenSummary)) });
+const incoming = shape({ id: str, accountId: str, displayName: nullable(str), sentAt: str });
+const sentRequest = shape({ id: str, sentAt: str });
+const invite = shape({ id: str, createdAt: str, expiresAt: str });
+const blockedPerson = shape({ id: str, displayName: nullable(str), since: str });
+const friendList = shape({
+  me: like(profile),
+  friends: listOf(like(friend)),
+  incoming: listOf(like(incoming)),
+  outgoing: listOf(like(sentRequest)),
+  invites: listOf(like(invite)),
+  blocked: listOf(like(blockedPerson)),
+});
+const requested = shape({ status: only('requested'), request: like(sentRequest) });
+const befriended = shape({ status: only('friends'), friend: like(friend) });
+const friendAnswer = shape({ friend: like(friend) });
+const newInvite = shape({ id: str, token: str, expiresAt: str });
+
 /** `POST /accounts`: a new unnamed account and this device's token. */
 export type Created = NonNullable<ReturnType<typeof created.read>>;
 export type Claimed = NonNullable<ReturnType<typeof claimed.read>>;
@@ -112,8 +150,24 @@ export type Saved = NonNullable<ReturnType<typeof saved.read>>;
 /** The garden a `412` carries; every field is null when the account has no garden. */
 export type Conflict = NonNullable<ReturnType<typeof conflict.read>>;
 
+/** A `null` display name (reset by the owner, or reported by this person) reads "A gardener". */
+export type Profile = NonNullable<ReturnType<typeof profile.read>>;
+export type GardenSummary = NonNullable<ReturnType<typeof gardenSummary.read>>;
+export type Friend = NonNullable<ReturnType<typeof friend.read>>;
+export type IncomingRequest = NonNullable<ReturnType<typeof incoming.read>>;
+export type SentRequest = NonNullable<ReturnType<typeof sentRequest.read>>;
+export type Invite = NonNullable<ReturnType<typeof invite.read>>;
+export type BlockedPerson = NonNullable<ReturnType<typeof blockedPerson.read>>;
+export type FriendList = NonNullable<ReturnType<typeof friendList.read>>;
+export type RequestAnswer = NonNullable<ReturnType<typeof requested.read>> | NonNullable<ReturnType<typeof befriended.read>>;
+export type FriendAnswer = NonNullable<ReturnType<typeof friendAnswer.read>>;
+export type NewInvite = NonNullable<ReturnType<typeof newInvite.read>>;
+
 /** Readers by name, with the keys the server sends: `wire.test.ts` compares them to real answers. */
-export const READERS = { created, claimed, me, count, newKey, signedIn, recovered, device, garden, saved, conflict, problem } as const;
+export const READERS = {
+  ...{ created, claimed, me, count, newKey, signedIn, recovered, device, garden, saved, conflict, problem },
+  ...{ profile, gardenSummary, friend, incoming, sentRequest, invite, blockedPerson, friendList, requested, befriended, friendAnswer, newInvite },
+} as const;
 
 export const readCreated = created.read;
 export const readClaimed = claimed.read;
@@ -126,6 +180,20 @@ export const readGarden = garden.read;
 export const readSaved = saved.read;
 export const readConflict = conflict.read;
 export const readProblemPath = (v: unknown): string | null => problem.read(v)?.path ?? null;
+export const readProfile = profile.read;
+export const readFriendList = friendList.read;
+export const readRequestAnswer = (v: unknown): RequestAnswer | null => requested.read(v) ?? befriended.read(v);
+export const readFriendAnswer = friendAnswer.read;
+export const readNewInvite = newInvite.read;
+
+/** `GET /v1/friends/:id/garden`, its snapshot read by the core's own reader. */
+export type FriendGarden = VisitAnswer;
+
+export function readFriendGarden(v: unknown): FriendGarden | null {
+  if (!isRecord(v) || !(v.displayName === null || str(v.displayName))) return null;
+  const snapshot = readSnapshot(v.snapshot);
+  return snapshot === null ? null : { displayName: v.displayName, snapshot };
+}
 
 export function readDeviceList(v: unknown): DeviceInfo[] | null {
   if (!isRecord(v) || !Array.isArray(v.devices)) return null;

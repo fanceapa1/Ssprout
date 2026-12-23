@@ -7,11 +7,17 @@ import {
   readCreated,
   readDeviceList,
   readErrorBody,
+  readFriendAnswer,
+  readFriendGarden,
+  readFriendList,
   readGarden,
   readMe,
+  readNewInvite,
   readNewKey,
   readProblemPath,
+  readProfile,
   readRecovered,
+  readRequestAnswer,
   readSaved,
   readSignedIn,
   type ApiErrorCode,
@@ -19,15 +25,22 @@ import {
   type Conflict,
   type Created,
   type DeviceInfo,
+  type FriendAnswer,
+  type FriendGarden,
+  type FriendList,
   type GardenAnswer,
   type Me,
+  type NewInvite,
   type NewKey,
+  type Profile,
   type Proof,
   type Recovered,
+  type RequestAnswer,
   type Saved,
   type Secret,
   type SignedIn,
   type SignedOutCount,
+  type Visibility,
 } from './wire';
 
 /**
@@ -87,7 +100,7 @@ export interface ApiOptions {
 export const DEFAULT_TIMEOUT_MS = 8000;
 
 interface Call<T> {
-  method: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   path: string;
   auth?: boolean;
   body?: unknown;
@@ -203,6 +216,10 @@ export function createApi(options: ApiOptions) {
   }
 
   const etag = (revision: number): string => `"${revision}"`;
+  const at = (path: string, id: string): string => `/v1/friends${path}/${encodeURIComponent(id)}`;
+  const remove = (path: string): Promise<ApiResult<undefined>> => call({ method: 'DELETE', path, auth: true, empty: true, read: none });
+  const about = (path: string, accountId: string): Promise<ApiResult<undefined>> =>
+    call({ method: 'POST', path, auth: true, body: { accountId }, empty: true, read: none });
 
   return {
     /** `POST /v1/accounts`: an unnamed account and this device. */
@@ -267,6 +284,28 @@ export function createApi(options: ApiOptions) {
           return s === null ? null : { ...s, clientOutdated: s.schemaVersion > schemaVersion };
         },
       }),
+
+    /** `GET /v1/friends`: the person's own name and code, and every list (named accounts only). */
+    friends: (): Promise<ApiResult<FriendList>> => call({ method: 'GET', path: '/v1/friends', auth: true, read: readFriendList }),
+    updateFriendProfile: (change: { displayName?: string; visibility?: Visibility; newFriendCode?: true }): Promise<ApiResult<Profile>> =>
+      call({ method: 'PATCH', path: '/v1/friends/me', auth: true, body: change, read: readProfile }),
+    sendFriendRequest: (code: string): Promise<ApiResult<RequestAnswer>> =>
+      call({ method: 'POST', path: '/v1/friends/requests', auth: true, body: { code }, read: readRequestAnswer }),
+    acceptFriendRequest: (id: string): Promise<ApiResult<FriendAnswer>> =>
+      call({ method: 'POST', path: `${at('/requests', id)}/accept`, auth: true, read: readFriendAnswer }),
+    /** the sender withdraws, the receiver declines (silently) */
+    deleteFriendRequest: (id: string): Promise<ApiResult<undefined>> => remove(at('/requests', id)),
+    /** single use; the token is shown once */
+    createInvite: (): Promise<ApiResult<NewInvite>> => call({ method: 'POST', path: '/v1/friends/invites', auth: true, read: readNewInvite }),
+    deleteInvite: (id: string): Promise<ApiResult<undefined>> => remove(at('/invites', id)),
+    acceptInvite: (token: string): Promise<ApiResult<FriendAnswer>> =>
+      call({ method: 'POST', path: '/v1/friends/invites/accept', auth: true, body: { token }, read: readFriendAnswer }),
+    removeFriend: (id: string): Promise<ApiResult<undefined>> => remove(at('', id)),
+    block: (accountId: string): Promise<ApiResult<undefined>> => about('/v1/friends/blocks', accountId),
+    unblock: (accountId: string): Promise<ApiResult<undefined>> => remove(at('/blocks', accountId)),
+    reportName: (accountId: string): Promise<ApiResult<undefined>> => about('/v1/friends/reports', accountId),
+    getFriendGarden: (friendId: string): Promise<ApiResult<FriendGarden>> =>
+      call({ method: 'GET', path: `${at('', friendId)}/garden`, auth: true, read: readFriendGarden }),
   };
 }
 

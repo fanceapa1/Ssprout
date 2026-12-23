@@ -2,6 +2,7 @@ import { extendDebug } from '../dev/debug';
 import type { GardenState } from '../core/state';
 import type { Api, ApiResult, GardenPull, GardenPush } from './api';
 import type { AccountStatus, AccountStore } from './account-store';
+import type { Friends } from './friends';
 import type { Choice, ChoiceResult, Lifecycle, LifecycleStatus, Preview } from './lifecycle';
 import type { LinkChoice, SyncEngine, SyncStatus } from './sync';
 import type { Claimed, DeviceInfo, Me, NewKey, Proof, SignedOutCount } from './wire';
@@ -43,6 +44,8 @@ export interface AccountDebug {
   deleteAccount(proof?: Proof): Promise<ApiResult<undefined>>;
   /** U11: silent creation, the naming tip's facts, the meeting of two gardens */
   lifecycle?: LifecycleDebug;
+  /** the Friends store itself; `whenIdle()` is the readiness signal */
+  friends?: Friends;
 }
 
 export interface LifecycleDebug {
@@ -64,6 +67,7 @@ export interface AccountDebugDeps {
   apiBase: string;
   sync?: SyncEngine;
   lifecycle?: Lifecycle;
+  friends?: Friends;
 }
 
 const DEFAULT_DEVICE = 'Debug device';
@@ -86,7 +90,7 @@ function lifecycleDebug(lifecycle: Lifecycle): LifecycleDebug {
   };
 }
 
-export function createAccountDebug({ api, accounts, getState, apiBase, sync, lifecycle }: AccountDebugDeps): AccountDebug {
+export function createAccountDebug({ api, accounts, getState, apiBase, sync, lifecycle, friends }: AccountDebugDeps): AccountDebug {
   let revision: number | null = null;
 
   return {
@@ -148,6 +152,7 @@ export function createAccountDebug({ api, accounts, getState, apiBase, sync, lif
       return result;
     },
     ...(lifecycle ? { lifecycle: lifecycleDebug(lifecycle) } : {}),
+    ...(friends ? { friends } : {}),
   };
 }
 

@@ -933,6 +933,7 @@ Accounts (`src/account/debug.ts`, only in a build with `VITE_API_URL` and `?dev&
 `signIn(name, password | { gardenKey }, deviceName?)`, `signOut()`, `me()`, `pullGarden()`, `pushGarden(ifMatch?)`; each
 resolves to the client's result (`ok | error | outdated | unreachable`) with tokens removed. `sync()` runs the sync engine
 now and resolves with its status once done (U8's readiness signal); `syncStatus()` reads it (docs/systems/sync.md › Status).
+`friends` is the Friends store; `friends.whenIdle()` is its readiness signal (docs/systems/friends.md › Client).
 Query flags: `?fixtures` (dev `fx-*` species, ADR 0055), `?uitime=0.05` (UI delays),
 `?widget=fake`.
 
@@ -1082,7 +1083,8 @@ Without `VITE_API_URL` the branch is dropped, so the default build has no accoun
 storage key or CSP. `api.ts` (`createApi({ base, token, fetch?, timeoutMs? })`) resolves every call
 to `ok | error (typed by code) | outdated | unreachable` and never throws or retries;
 `account-store.ts` keeps the record under `studysprout:account` and tells listeners the status,
-never the token; `wire.ts` holds the wire types, readers and error codes; `csp.ts` builds the
+never the token; `friends.ts` is the Friends section's store (`layer.friends`; loads on demand and on
+visible, never on a timer); `wire.ts` holds the wire types, readers and error codes; `csp.ts` builds the
 policy for `vite.config.ts` (builds with `VITE_API_URL` only). `server/` never imports from
 `src/account`.
 
