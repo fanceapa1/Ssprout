@@ -185,7 +185,8 @@ export function faviconDataUrl(doc: Document, m: FaviconModel, size = FAVICON_RE
   const canvas = doc.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
-  const ctx = canvas.getContext('2d');
+  // read back at once: a CPU canvas does not wait for the garden's GPU work
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) return '';
   drawFavicon(ctx, m, size);
   return canvas.toDataURL('image/png');

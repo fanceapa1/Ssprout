@@ -59,8 +59,8 @@ export interface LightArt {
 export interface LightPainters {
   /** the scenery's own shadows, painted after the others (the engawa's); in parts when it returns them (ADR 0390) */
   shadows?(p: Painter, rng: Rng, scene: SceneGeometry, shadow: CastShadow, pigment: string): PaintParts | void;
-  /** the scenery's own lights on one phase's plate (the shoji's lamp light) */
-  lights?(p: Painter, rng: Rng, scene: SceneGeometry, phase: DayPhase): void;
+  /** the scenery's own lights on one phase's plate (the shoji's lamp light); in parts when it returns them */
+  lights?(p: Painter, rng: Rng, scene: SceneGeometry, phase: DayPhase): PaintParts | void;
 }
 
 /** A detail plate being painted in parts (ADR 0390); its parts return the plate. */
@@ -160,7 +160,8 @@ export function* castPlateParts(p: Painter, rng: Rng, phase: DayPhase, scene: Sc
   if (phase !== 'night') yield* paintShadows(p, rng, scene, art, sh, shadowPig, own);
   if (phase === 'sunrise' || phase === 'sunset') paintCrownLights(p, rng, art, phase, sunSide(sky)[phase]);
   yield;
-  own.lights?.(p, rng, scene, phase);
+  const lit = own.lights?.(p, rng, scene, phase);
+  if (lit) yield* lit;
   // (never on the plate's top rows: tall phones stretch row 0 over the paper above the world)
   if (phase === 'night') for (const s of stars(30, 'stars', sky)) if (s.y > 14) reserveStar(p.ctx, s, 0.9);
 }

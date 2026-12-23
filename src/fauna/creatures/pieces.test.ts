@@ -32,15 +32,15 @@ function record(fn: () => number[]): { hash: string; pieces: number[] } {
 }
 
 describe('creature sprites in pieces (GO5, ADR 0391)', () => {
-  it('the cat pauses after each of its 25 sprites and paints what the one call painted', () => {
+  it('the cat pauses after each of its 25 sprites and inside their washes, and paints what the one call painted', () => {
     const r = record(() => (['tabby', 'ginger', 'black'] as const).map((coat) => count(paintCatParts(4, 3700, coat))));
-    expect(r.pieces).toEqual([25, 25, 25]);
+    for (const n of r.pieces) expect(n).toBeGreaterThan(200);
     expect(r.hash).toBe(PINS.cat);
   });
 
-  it('the green lizard pauses after each of its first four sprites and paints what the one call painted', () => {
+  it('the green lizard pauses inside its bodies too and paints what the one call painted', () => {
     const r = record(() => [count(paintGreenLizardParts(4, 7310))]);
-    expect(r.pieces).toEqual([4]);
+    expect(r.pieces[0]).toBeGreaterThan(60);
     expect(r.hash).toBe(PINS.lizard);
   });
 });

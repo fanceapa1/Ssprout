@@ -60,6 +60,11 @@ export interface System {
   /** called once and on every resize (not on camera moves); may prerender caches at viewport.scale */
   init?(ctx: SystemContext): void | Promise<void>;
   update?(f: FrameInfo): void;
+  /**
+   * Whether nothing it draws now moves fast or fades, and no change waits for its next update: while
+   * every system is calm the renderer draws every other frame (ADR 0427). Left out: never calm.
+   */
+  calm?(): boolean;
   /** draw directly into a layer (ctx already transformed to world units) */
   draw?(layer: LayerId, ctx: CanvasRenderingContext2D, f: FrameInfo): void;
   /** contribute depth-sorted drawables to the `entities` layer */

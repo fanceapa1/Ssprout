@@ -113,6 +113,8 @@ export interface FrameStats {
 }
 
 const STAT_FRAMES = 600;
+/** Shortest gap (ms) between drawn frames while everything is calm: every other frame at 60 Hz (ADR 0427). */
+export const CALM_FRAME_MS = 24;
 /** Seconds the previous garden takes to fade out once the new one is ready (ADR 0243). */
 export const SCENERY_FADE_S = 0.9;
 
@@ -410,10 +412,14 @@ export function createRenderer(opts: RendererOptions): Renderer {
     if (intervals.length > STAT_FRAMES) intervals.shift();
   };
 
+  /** nothing on the stage moves fast enough for a skipped frame to show, and no painting waits to be shown */
+  const calm = () => !snapshot && !camera.moving() && (overviewBackground() ? dirty.size === 0 : !viewCacheDirty) && entries.every((e) => !e.ready || e.system.calm?.() === true);
+
   const loop = (ts: number) => {
     rafId = null;
     if (!running || frozen || disposed || !visible) return;
     rafId = requestFrame(loop);
+    if (lastTs !== null && ts - lastTs < CALM_FRAME_MS && calm()) return;
     const dt = lastTs === null ? 0 : Math.min(maxDt, Math.max(0, (ts - lastTs) / 1000));
     lastTs = ts;
     t += dt;

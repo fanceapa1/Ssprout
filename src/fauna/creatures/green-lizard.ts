@@ -5,12 +5,12 @@
  * first into a gap between the stones from the cat or a big bird. docs/devlog/207-green-lizard.md
  */
 import type { Rng } from '../../core/rng';
-import { drain, mix, PIGMENTS, smoothPolygon, type Painter } from '../../paint';
+import { drain, mix, PIGMENTS, smoothPolygon, type Painter, type PaintParts } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt, Rect } from '../../render/viewport';
 import { wallTopAt, type WallFace } from '../targets';
 import { clamp, rangeOf, TAU } from '../math';
-import { paintSprite, type Sprite } from '../sprite';
+import { paintSprite, paintSpriteParts, type Sprite } from '../sprite';
 import { BaseCreature, type Ctx, type FaunaWorld } from '../types';
 import type { CreatureDef } from './lib/def';
 
@@ -154,7 +154,7 @@ export function legReach(bend: number, side: number, fore: boolean): number {
   return fore ? r : -r;
 }
 
-function paintBody(p: Painter, bend: number): void {
+function* paintBody(p: Painter, bend: number): PaintParts {
   const rng = p.rng;
   const y = (x: number) => swing(x, bend) * k;
   const legs = (shadow: boolean) => {
@@ -165,17 +165,19 @@ function paintBody(p: Painter, bend: number): void {
     }
   };
   // the cast shadow on the stone: the body's own shape and legs, a little down and soft
-  p.glaze(bodyOutline(bend, 1.05, NECK, TAIL_TIP + 2, 0.25, 0.85), COL.shade, { rng, opacity: 0.34, edge: 0.05, sharpness: 0.15, deform: 0.06, spread: 0.1, centreLift: 0, granulation: 0.1 });
+  yield* p.parts.glaze(bodyOutline(bend, 1.05, NECK, TAIL_TIP + 2, 0.25, 0.85), COL.shade, { rng, opacity: 0.34, edge: 0.05, sharpness: 0.15, deform: 0.06, spread: 0.1, centreLift: 0, granulation: 0.1 });
   legs(true);
+  yield;
   // the legs under the body (it covers their joints)
   legs(false);
+  yield;
   const body = bodyOutline(bend);
   // a pale yellow-green ground for the flanks, then the green back laid into it wet, the tail going olive-brown
-  p.wash(body, COL.flank, { rng, opacity: 0.96, edge: 0.12, edgeWidth: 0.5 * k, sharpness: 0.12, deform: 0.04, spread: 0.05, centreLift: 0.1, granulation: 0.15, blend: 'source-over' });
-  p.glaze(bodyOutline(bend, 0.88, NECK, TAIL_TIP + 1), COL.green, { rng, opacity: 0.9, edge: 0, sharpness: 0.05, deform: 0.02, spread: 0.035, granulation: 0.35, flowScale: 4 * k, fade: { angle: Math.PI, start: 0.5, amount: 0.6, ragged: 0.4 } });
-  p.glaze(bodyOutline(bend, 1, -6, TAIL_TIP), COL.tail, { rng, opacity: 0.75, edge: 0.1, sharpness: 0.3, deform: 0.015, spread: 0.02, fade: { angle: 0, start: 0.1, amount: 1, ragged: 0.5 } });
+  yield* p.parts.wash(body, COL.flank, { rng, opacity: 0.96, edge: 0.12, edgeWidth: 0.5 * k, sharpness: 0.12, deform: 0.04, spread: 0.05, centreLift: 0.1, granulation: 0.15, blend: 'source-over' });
+  yield* p.parts.glaze(bodyOutline(bend, 0.88, NECK, TAIL_TIP + 1), COL.green, { rng, opacity: 0.9, edge: 0, sharpness: 0.05, deform: 0.02, spread: 0.035, granulation: 0.35, flowScale: 4 * k, fade: { angle: Math.PI, start: 0.5, amount: 0.6, ragged: 0.4 } });
+  yield* p.parts.glaze(bodyOutline(bend, 1, -6, TAIL_TIP), COL.tail, { rng, opacity: 0.75, edge: 0.1, sharpness: 0.3, deform: 0.015, spread: 0.02, fade: { angle: 0, start: 0.1, amount: 1, ragged: 0.5 } });
   // the shaded lower flank, so it has a round back in the light from above, and the belly's pale edge under it
-  p.glaze(bodyOutline(bend, 1, NECK - 0.5, -12, 0, 0.8), COL.deep, { rng, opacity: 0.58, edge: 0, sharpness: 0.2, deform: 0.05, fade: { angle: -Math.PI / 2, start: 0.45, amount: 1, ragged: 0.4 } });
+  yield* p.parts.glaze(bodyOutline(bend, 1, NECK - 0.5, -12, 0, 0.8), COL.deep, { rng, opacity: 0.58, edge: 0, sharpness: 0.2, deform: 0.05, fade: { angle: -Math.PI / 2, start: 0.45, amount: 1, ragged: 0.4 } });
   const belly: Pt[] = [];
   for (let x = SHOULDER + 0.5; x >= HIP - 1.5; x -= 0.8) belly.push({ x: x * k, y: y(x) + halfWidth(x) * 0.9 * k });
   p.inkLine(belly, { rng, width: 0.32 * k, opacity: 0.55, breaks: 0.3, wobble: 0.08, taper: [0.4, 0.4], pigment: COL.belly });
@@ -184,6 +186,7 @@ function paintBody(p: Painter, bend: number): void {
     const x = rng.range(-10, NECK - 0.3);
     const w = halfWidth(x) * 0.82;
     const r = rng.range(0.06, 0.13) * k * (x < -3 ? 0.8 : 1);
+    if (i % 40 === 39) yield;
     p.dab({ x: x * k, y: y(x) + rng.range(-w, w) * k }, COL.speck, { rng, variant: 'round', angle: rng.range(0, TAU), length: r * rng.range(1, 1.6), width: r, opacity: rng.range(0.35, 0.75), layers: 1 });
   }
   for (let i = 0; i < 130; i++) {
@@ -191,12 +194,13 @@ function paintBody(p: Painter, bend: number): void {
     const w = halfWidth(x);
     const s = rng.chance(0.5) ? 1 : -1;
     const r = rng.range(0.09, 0.17) * k;
+    if (i % 40 === 39) yield;
     p.dab({ x: x * k, y: y(x) + s * rng.range(0.1, 0.92) ** 0.6 * w * k }, COL.fleck, { rng, variant: 'round', angle: 0, length: r * 1.2, width: r, opacity: rng.range(0.5, 0.85), layers: 1, blend: 'source-over' });
   }
   // the light caught along the spine
   const spine: Pt[] = [];
   for (let x = NECK - 1; x >= -8; x -= 1) spine.push({ x: x * k, y: y(x) - 0.45 * k });
-  p.glaze(bodyOutline(bend, 0.42, NECK - 0.8, -9, 0, -0.5), COL.flank, { rng, opacity: 0.3, edge: 0, sharpness: 0.1, deform: 0.05, blend: 'source-over' });
+  yield* p.parts.glaze(bodyOutline(bend, 0.42, NECK - 0.8, -9, 0, -0.5), COL.flank, { rng, opacity: 0.3, edge: 0, sharpness: 0.1, deform: 0.05, blend: 'source-over' });
   p.inkLine(spine, { rng, width: 0.8 * k, opacity: 0.3, breaks: 0.35, wobble: 0.1, taper: [0.5, 0.6], pigment: PIGMENTS.petalWhite });
 }
 
@@ -238,15 +242,15 @@ export function paintGreenLizard(res: number, seed: number): GreenLizardParts {
   return drain(paintGreenLizardParts(res, seed));
 }
 
-/** `paintGreenLizard` a sprite at a time: it pauses after each (ADR 0391), the same sprites in the same order. */
+/** `paintGreenLizard` a sprite at a time: it pauses after each and inside the bodies (ADRs 0391, 0427), the same sprites in the same order. */
 export function* paintGreenLizardParts(res: number, seed: number): Generator<void, GreenLizardParts, undefined> {
   const box = { w: 40 * k, h: 19 * k, ox: 27 * k, oy: 9.5 * k };
   const headBox = { w: 6.4 * k, h: 5.6 * k, ox: 1.4 * k, oy: 2.3 * k };
-  const flat = paintSprite(res, box, seed, (p) => paintBody(p, 0));
+  const flat = yield* paintSpriteParts(res, box, seed, (p) => paintBody(p, 0));
   yield;
-  const one = paintSprite(res, box, seed + 1, (p) => paintBody(p, 1));
+  const one = yield* paintSpriteParts(res, box, seed + 1, (p) => paintBody(p, 1));
   yield;
-  const other = paintSprite(res, box, seed + 2, (p) => paintBody(p, -1));
+  const other = yield* paintSpriteParts(res, box, seed + 2, (p) => paintBody(p, -1));
   yield;
   const head = paintSprite(res, headBox, seed + 4, (p) => paintHead(p, false));
   yield;

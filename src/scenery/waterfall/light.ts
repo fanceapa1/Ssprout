@@ -7,7 +7,7 @@ import type { LightPainters } from '../../ambience/cast';
 import type { DayPhase } from '../../ambience/daylight';
 import type { CastShadow } from '../../ambience/sky-layout';
 import type { Rng } from '../../core/rng';
-import type { Painter } from '../../paint';
+import type { Painter, PaintParts } from '../../paint';
 import type { SceneGeometry } from '../../scene/geometry';
 import { FALLS } from './geometry';
 import { LEDGES, skylineAt, WATERFALL_SUN_SKY } from './layout';
@@ -16,19 +16,19 @@ import { LEDGES, skylineAt, WATERFALL_SUN_SKY } from './layout';
  * Shadows. Both low suns stand right of the buttress here, so the long shadows always fall left
  * (as the shared `dx` does, ADR 0284); midday leaves short pools under the ledges and the overhang.
  */
-function rockShadows(p: Painter, rng: Rng, _scene: SceneGeometry, sh: CastShadow, pig: string): void {
+function* rockShadows(p: Painter, rng: Rng, _scene: SceneGeometry, sh: CastShadow, pig: string): PaintParts {
   const low = Math.abs(sh.dx) > 0.6;
   const a = sh.alpha;
   const soft = { rng, spread: 0.5, deform: 0.35, edge: 0, edgeWidth: 0 };
   for (const l of LEDGES) {
     const [l0, l1] = l.edge;
-    p.glaze({ cx: (l0.x + l1.x) / 2, cy: (l0.y + l1.y) / 2 + 12, rx: (l1.x - l0.x) * 0.48, ry: 9 }, pig, { ...soft, opacity: a * 0.32 });
+    yield* p.parts.glaze({ cx: (l0.x + l1.x) / 2, cy: (l0.y + l1.y) / 2 + 12, rx: (l1.x - l0.x) * 0.48, ry: 9 }, pig, { ...soft, opacity: a * 0.32 });
   }
   // the cliff's foot: shade along the pool's back edge
-  p.glaze({ cx: 720, cy: 616, rx: 290, ry: 20 }, pig, { ...soft, opacity: a * (low ? 0.42 : 0.3) });
+  yield* p.parts.glaze({ cx: 720, cy: 616, rx: 290, ry: 20 }, pig, { ...soft, opacity: a * (low ? 0.42 : 0.3) });
   if (!low) return;
   // the buttress shades the notch and the falls' right half, fading to the left
-  p.glaze(
+  yield* p.parts.glaze(
     [
       { x: 712, y: 250 },
       { x: 640, y: 300 },
@@ -41,7 +41,7 @@ function rockShadows(p: Painter, rng: Rng, _scene: SceneGeometry, sh: CastShadow
     { ...soft, opacity: a * 0.34, fade: { angle: Math.PI, start: 0.3, amount: 0.9, ragged: 0.6 } },
   );
   // the left cliff is turned away from both low suns: a soft shade, fading toward the falls
-  p.glaze([{ x: -80, y: 300 }, { x: 470, y: 320 }, { x: 480, y: 630 }, { x: -80, y: 640 }], pig, {
+  yield* p.parts.glaze([{ x: -80, y: 300 }, { x: 470, y: 320 }, { x: 480, y: 630 }, { x: -80, y: 640 }], pig, {
     ...soft,
     opacity: a * 0.26,
     fade: { angle: 0, start: 0.45, amount: 0.9, ragged: 0.6 },

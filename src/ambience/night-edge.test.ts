@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fadeHeight, featherWidth } from '../ui/stage-edge';
 import { blendWeights, only, pinnedState } from './daylight';
-import { edgeBand, edgeStrength, nightEdgeFields, nightEdgeFor } from './night-edge';
+import { edgeBand, edgeBands, edgeStrength, nightEdgeFields, nightEdgeFor } from './night-edge';
 
 describe('night edge (ADR 0184)', () => {
   it('uses the same bands as the stage mask it sits inside', () => {
@@ -62,6 +62,28 @@ describe('night edge (ADR 0184)', () => {
     const a = nightEdgeFields({ w: 120, h: 80, cssPerPx: 2, seed: 'x' });
     const b = nightEdgeFields({ w: 120, h: 80, cssPerPx: 2, seed: 'x' });
     expect(a.lift).toEqual(b.lift);
+  });
+
+  it('is drawn in the four bands that hold all of it, leaving the bare middle out (ADR 0427)', () => {
+    const w = 600;
+    const h = 400;
+    const f = nightEdgeFields({ w, h, cssPerPx: 1, seed: 3 });
+    const rgba = (field: Float32Array) => {
+      const out = new Uint8ClampedArray(w * h * 4);
+      field.forEach((v, i) => (out[i * 4 + 3] = Math.round(v * 255)));
+      return out;
+    };
+    const bands = edgeBands(rgba(f.lift), rgba(f.rim), w, h)!;
+    expect(bands).toHaveLength(4);
+    const inBands = (x: number, y: number) => bands.some((b) => x >= b.x * w && x < (b.x + b.w) * w && y >= b.y * h && y < (b.y + b.h) * h);
+    let outside = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (!inBands(x + 0.5, y + 0.5) && (Math.round(f.lift[y * w + x]! * 255) || Math.round(f.rim[y * w + x]! * 255))) outside++;
+    expect(outside).toBe(0);
+    // most of the frame's fill is saved, and no pixel is drawn twice
+    const area = bands.reduce((n, b) => n + b.w * b.h, 0);
+    expect(area).toBeLessThan(0.55);
+    const painted = new Uint8ClampedArray(w * h * 4).fill(255);
+    expect(edgeBands(painted, painted, w, h)).toBeNull();
   });
 
   it('is one edge per seed for the page, so a garden switch never builds it again (ADR 0337)', () => {

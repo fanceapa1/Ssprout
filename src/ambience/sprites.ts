@@ -5,7 +5,8 @@
  * shapes. Browser only (canvas); the maths is in small pure helpers.
  */
 import { createRng, type Rng } from '../core/rng';
-import { makeCanvas, type AnyCanvas } from '../paint/canvas';
+import { makeCanvas } from '../paint/canvas';
+import { sealed, type Picture } from '../paint/seal';
 import { createSimplex2D, createValueNoise2D, fbm, type Noise2D } from '../paint/noise';
 import { WORLD_H, WORLD_W } from '../render/viewport';
 import type { Rgb } from './timeofday';
@@ -39,7 +40,7 @@ const smoothstep = (a: number, b: number, v: number) => {
 };
 
 /** Paint a canvas per pixel: `fn` returns alpha 0..1 and may set the colour via `rgb`. */
-function pixels(w: number, h: number, colour: Rgb, fn: (x: number, y: number, rgb: number[]) => number): AnyCanvas {
+function pixels(w: number, h: number, colour: Rgb, fn: (x: number, y: number, rgb: number[]) => number): Picture {
   const canvas = makeCanvas(w, h);
   const ctx = canvas.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
   const img = ctx.createImageData(canvas.width, canvas.height);
@@ -59,7 +60,7 @@ function pixels(w: number, h: number, colour: Rgb, fn: (x: number, y: number, rg
     }
   }
   ctx.putImageData(img, 0, 0);
-  return canvas;
+  return sealed(canvas);
 }
 
 /**
@@ -134,14 +135,14 @@ export function sunGlazeAt(wx: number, wy: number, bands: readonly SunBand[], li
   return clamp01(0.85 * ground * mottle * (1 - 0.92 * lift + 0.16 * rim));
 }
 
-function sunCanvas(bands: SunBand[], lifted: Array<[number, number]>, layout: SunLayout, noise: Noise2D): AnyCanvas {
+function sunCanvas(bands: SunBand[], lifted: Array<[number, number]>, layout: SunLayout, noise: Noise2D): Picture {
   const w = Math.ceil(WORLD_W * SUN_SCALE);
   const h = Math.ceil(WORLD_H * SUN_SCALE);
   return pixels(w, h, COLOURS.sunGlaze, (px, py) => sunGlazeAt((px + 0.5) / SUN_SCALE, (py + 0.5) / SUN_SCALE, bands, lifted, layout, noise));
 }
 
 /** Rain stroke sprite (vertical, head at the bottom) — tapered, faintly broken ink wash. */
-function rainSprite(rng: Rng, layer: number): AnyCanvas {
+function rainSprite(rng: Rng, layer: number): Picture {
   const W = 8;
   const H = 64;
   const n = createSimplex2D(rng);
@@ -160,7 +161,7 @@ function rainSprite(rng: Rng, layer: number): AnyCanvas {
 }
 
 /** Ripple ring: a broken deep line with a pale lifted line inside, sometimes a faint inner ring. */
-function rippleSprite(rng: Rng): AnyCanvas {
+function rippleSprite(rng: Rng): Picture {
   const S = 128;
   const R = 58;
   const n = createSimplex2D(rng);
@@ -189,7 +190,7 @@ function rippleSprite(rng: Rng): AnyCanvas {
 }
 
 /** A horizontal tapered dash of lifted paper. */
-function glintSprite(rng: Rng): AnyCanvas {
+function glintSprite(rng: Rng): Picture {
   const W = 48;
   const H = 8;
   const skew = rng.range(0.35, 0.65);
@@ -202,7 +203,7 @@ function glintSprite(rng: Rng): AnyCanvas {
 }
 
 /** A soft, slightly irregular speck. */
-function moteSprite(rng: Rng, colour: Rgb): AnyCanvas {
+function moteSprite(rng: Rng, colour: Rgb): Picture {
   const S = 16;
   const n = createSimplex2D(rng);
   return pixels(S, S, colour, (x, y) => {
@@ -216,7 +217,7 @@ function moteSprite(rng: Rng, colour: Rgb): AnyCanvas {
 }
 
 export interface MistBand {
-  canvas: AnyCanvas;
+  canvas: Picture;
   /** centre y and height (world units) */
   y: number;
   h: number;
@@ -227,7 +228,7 @@ export interface MistBand {
 }
 
 /** Horizontally tileable band of mist (world width 1600). */
-function mistCanvas(rng: Rng, hWorld: number): AnyCanvas {
+function mistCanvas(rng: Rng, hWorld: number): Picture {
   const w = Math.ceil(WORLD_W * MIST_SCALE);
   const h = Math.max(4, Math.ceil(hWorld * MIST_SCALE));
   const period = 8;
@@ -247,17 +248,17 @@ function mistCanvas(rng: Rng, hWorld: number): AnyCanvas {
 
 export interface Sprites {
   /** the sun's glaze, with the first and the second group of bands lifted out */
-  sun: [AnyCanvas, AnyCanvas];
+  sun: [Picture, Picture];
   /** [layer][variant] */
-  rain: AnyCanvas[][];
-  ripples: AnyCanvas[];
-  glints: AnyCanvas[];
+  rain: Picture[][];
+  ripples: Picture[];
+  glints: Picture[];
   /** warm dabs of sunlight caught on leaves */
-  leafGlints: AnyCanvas[];
+  leafGlints: Picture[];
   /** [gold..., green...] */
-  motes: AnyCanvas[];
+  motes: Picture[];
   mist: MistBand[];
-  flame: AnyCanvas;
+  flame: Picture;
 }
 
 export interface MistLayout {

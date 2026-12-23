@@ -609,6 +609,7 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
 
   return {
     id: 'scene',
+    calm: () => fade >= 1 && detailFade >= 1 && !(motionReady && motion?.fast) && daylight.version === skyVersion && (!camera || camera.detailVersion === seenDetail),
     async init(ctx: SystemContext) {
       reducedMotion = ctx.reducedMotion;
       overview = ctx.viewport;
@@ -868,6 +869,7 @@ export function createPaperSystem(seed = 1): System {
   let dpr = 1;
   return {
     id: 'paper',
+    calm: () => true,
     init(ctx) {
       const vp = ctx.viewport;
       dpr = vp.dpr;

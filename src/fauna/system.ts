@@ -57,6 +57,9 @@ export function sightedFauna(creatures: readonly Creature[], view: Rect, rows: r
   return ids;
 }
 
+/** Creatures slower than this (device px a second) move under two pixels between every other frame (ADR 0427). */
+const CALM_PX_S = 50;
+
 /** How often (s) to look for first sightings. */
 const SIGHT_EVERY = 0.5;
 
@@ -195,6 +198,7 @@ export function createFaunaSystem(opts: FaunaSystemOptions): FaunaSystem {
 
   return {
     id: 'fauna',
+    calm: () => !sim || sim.quickest * (camera?.view().pixelScale ?? viewport?.pixelScale ?? 1) < CALM_PX_S,
     get sim() {
       return sim;
     },

@@ -100,6 +100,16 @@ function perspectiveOf(scene: SceneGeometry, habitat: SceneryFauna | undefined, 
   return (y, x = pond.centre.x) => own(x, y);
 }
 
+/** How far (world units) a fish and its shadow reach from its head, with room to spare. */
+const SHEET_REACH = 120;
+
+/** The world rect a context shows, or null when its transform is not a plain scale. */
+function viewOf(ctx: Ctx): Rect | null {
+  const m = ctx.getTransform?.();
+  if (!m || !ctx.canvas || m.b !== 0 || m.c !== 0 || !(m.a > 0) || !(m.d > 0)) return null;
+  return { x: -m.e / m.a, y: -m.f / m.d, w: ctx.canvas.width / m.a, h: ctx.canvas.height / m.d };
+}
+
 export class FaunaSim {
   readonly world: FaunaWorld;
   creatures: Creature[] = [];
@@ -121,6 +131,8 @@ export class FaunaSim {
   /** simulation seconds (advanced by update; dev `step` and studio presimulation share it) */
   time = 0;
   private lastId = 0;
+  /** the fastest creature's speed in the last step, world units a second (one on the wing counts four times) */
+  quickest = 0;
   readonly rng: Rng;
 
   constructor(opts: SimOptions) {
@@ -295,7 +307,14 @@ export class FaunaSim {
         this.spawn(kind, { forced: false, count: n });
       }
     }
-    for (const c of this.creatures) c.update(step, w);
+    this.quickest = 0;
+    for (const c of this.creatures) {
+      const { x, y } = c;
+      c.update(step, w);
+      // wings beat in the air even where the body hangs still
+      const v = Math.hypot(c.x - x, c.y - y) / step;
+      this.quickest = Math.max(this.quickest, c.layer === 'air' && v > 2 ? v * 4 : v);
+    }
     this.creatures = this.creatures.filter((c) => !c.done);
     for (const r of this.ripples) r.age += step;
     this.ripples = this.ripples.filter((r) => r.age < r.life);
@@ -376,7 +395,16 @@ export class FaunaSim {
           drawSprite(ctx, this.rippleSprite(r.variant), r.x, r.y, 0, s, s, r.strength * (1 - k) ** 1.4);
         }
       }
-      for (const c of this.creatures) c.draw(layer, ctx, w);
+      // a fish out of a close view is neither composed nor drawn
+      const seen = viewOf(ctx);
+      const shown = this.creatures.filter((c) => !c.sheet || !seen || (c.x > seen.x - SHEET_REACH && c.x < seen.x + seen.w + SHEET_REACH && c.y > seen.y - SHEET_REACH && c.y < seen.y + seen.h + SHEET_REACH));
+      const sheet = shown.some((c) => c.sheet);
+      if (sheet) {
+        w.art.openSheet();
+        for (const c of shown) c.sheet?.(layer, w);
+      }
+      for (const c of shown) c.draw(layer, ctx, w);
+      if (sheet) w.art.closeSheet();
       ctx.restore();
       return;
     }

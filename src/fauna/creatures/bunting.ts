@@ -2,11 +2,11 @@
  * Hops the copings, rim and stones, pecks, drinks, dips from wall to wall; a pair by day. Facing right.
  * docs/devlog/128-house-bunting.md; docs/systems/fauna.md › Creatures and behaviour. */
 import type { Rng } from '../../core/rng';
-import { blob, drain, mix, smoothPolygon, PIGMENTS, type Painter, type Pigment } from '../../paint';
+import { blob, drain, mix, smoothPolygon, PIGMENTS, type Painter, type Pigment, type PaintParts } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt, Rect } from '../../render/viewport';
 import { clamp, cubic, cubicLength, cubicTangent, dist, easeInOut, lerp, rangeOf } from '../math';
-import { paintSprite, type Sprite } from '../sprite';
+import { paintSprite, paintSpriteParts, type Sprite } from '../sprite';
 import { perchY, type Perch } from '../targets';
 import { BaseCreature, type Ctx, type FaunaWorld } from '../types';
 import { heldSpots } from './bird';
@@ -104,7 +104,7 @@ function wingShape(r: number, a: number, len: number, wide: number, side: number
 }
 
 /** Body and head in body units (r = S / 20): hip at the origin, bill toward +x. */
-function paintBody(p: Painter, r: number, c: Colours, sex: BuntingSex, wing: Wing): void {
+function* paintBody(p: Painter, r: number, c: Colours, sex: BuntingSex, wing: Wing): PaintParts {
   const rng = p.rng;
   const P = (x: number, y: number) => ({ x: x * r, y: y * r });
   // a slim finch: round head on a short neck, a full breast, the back running down to the rump
@@ -113,7 +113,7 @@ function paintBody(p: Painter, r: number, c: Colours, sex: BuntingSex, wing: Win
     2,
   );
   // one wet wash: the grey hood bleeding into the cinnamon body along a line from nape to breast
-  p.wetInWet(sil, c.hood, c.body, {
+  yield* p.parts.wetInWet(sil, c.hood, c.body, {
     rng,
     angle: Math.PI - 0.57,
     split: 0.4,
@@ -145,7 +145,7 @@ function paintBody(p: Painter, r: number, c: Colours, sex: BuntingSex, wing: Win
     M.fill(blob(q.x, q.y, rng.range(0.7, 1.2) * r, rng.range(0.28, 0.5) * r, rng, { rotation: rng.range(-0.4, 0.2), irregularity: 0.35, points: 12 }), c.shade, rng.range(0.12, 0.24));
   }
   M.fill(blob(0.0 * r, -2.7 * r, 5.6 * r, 1.2 * r, rng, { rotation: -0.06, irregularity: 0.25 }), c.shade, 0.32);
-  M.dry({ opacity: 0.88, edge: 0.14, edgeWidth: 0.3 * r, sharpness: 0.3, centreLift: 0, granulation: 0.3, granules: 0.1, flow: 0.4, flowScale: 2.5 * r });
+  yield* M.dryParts({ opacity: 0.88, edge: 0.14, edgeWidth: 0.3 * r, sharpness: 0.3, centreLift: 0, granulation: 0.3, granules: 0.1, flow: 0.4, flowScale: 2.5 * r });
   // fine dark streaks over the crown and nape, finer and sparser on the throat
   const head = { x: 4.6, y: -10.6 };
   for (let i = 0; i < 16; i++) {
@@ -165,25 +165,25 @@ function paintBody(p: Painter, r: number, c: Colours, sex: BuntingSex, wing: Win
   p.dryBrush([P(5.4, -8.8), P(6.5, -8.5)], { rng, pigment: '#e2ddd6', width: 0.36 * r, opacity: 0.26, dryness: 0.6 });
   p.inkLine([P(3.5, -10.25), P(4.8, -10.4)], { rng, width: 0.3 * r, opacity: 0.28, breaks: 0.2, pigment: c.streak, taper: [0.5, 0.2] });
   // a cinnamon glaze deepens the belly and rump, lost before the hood; fine granules settle in it
-  p.glaze(sil, c.shade, { rng, opacity: 0.32, edge: 0.12, edgeWidth: 0.3 * r, sharpness: 0.35, granulation: 0.3, deform: 0.05, spread: 0.08, fade: { angle: -0.57, start: 0.4, amount: 1, ragged: 0.7 } });
+  yield* p.parts.glaze(sil, c.shade, { rng, opacity: 0.32, edge: 0.12, edgeWidth: 0.3 * r, sharpness: 0.35, granulation: 0.3, deform: 0.05, spread: 0.08, fade: { angle: -0.57, start: 0.4, amount: 1, ragged: 0.7 } });
   p.granulate(sil, c.shade, { rng, strength: 0.16 });
   // where the light hits: the crown and mantle
   const Lt = p.layer({ x: -8 * r, y: -14 * r, w: 18 * r, h: 8 * r });
   Lt.clip(sil);
   Lt.fill(blob(1.0 * r, -10.0 * r, 4.4 * r, 1.2 * r, rng, { rotation: 0.3, irregularity: 0.3 }), c.light, 0.5);
   Lt.fill(blob(5.0 * r, -12.2 * r, 2.0 * r, 0.7 * r, rng, { irregularity: 0.25 }), '#c4c6ca', 0.45);
-  Lt.dry({ opacity: 0.4, edge: 0, sharpness: 0.12, centreLift: 0, granulation: 0.2, flow: 0.5, flowScale: 2 * r, blend: 'source-over' });
+  yield* Lt.dryParts({ opacity: 0.4, edge: 0, sharpness: 0.12, centreLift: 0, granulation: 0.2, flow: 0.5, flowScale: 2 * r, blend: 'source-over' });
   // the conical bill: a dark upper mandible over a yellow-orange lower one
   const upper = smoothPolygon([P(7.4, -10.6), P(8.6, -10.25), P(9.7, -9.75), P(8.6, -9.55), P(7.5, -9.6)], 1);
   const lower = smoothPolygon([P(7.5, -9.55), P(8.6, -9.5), P(9.5, -9.65), P(8.5, -9.05), P(7.4, -8.95)], 1);
-  p.wash(lower, '#d39e5c', { rng, opacity: 0.92, edge: 0.3, edgeWidth: 0.15 * r, sharpness: 0.5, deform: 0.03, spread: 0.03 });
-  p.wash(upper, '#45434a', { rng, opacity: 0.92, edge: 0.3, edgeWidth: 0.15 * r, sharpness: 0.5, deform: 0.03, spread: 0.03 });
+  yield* p.parts.wash(lower, '#d39e5c', { rng, opacity: 0.92, edge: 0.3, edgeWidth: 0.15 * r, sharpness: 0.5, deform: 0.03, spread: 0.03 });
+  yield* p.parts.wash(upper, '#45434a', { rng, opacity: 0.92, edge: 0.3, edgeWidth: 0.15 * r, sharpness: 0.5, deform: 0.03, spread: 0.03 });
   // the eye: a soft dark socket, the iris, a catch-light
   p.dab(P(EYE.x - 0.1, EYE.y + 0.05), c.streak, { rng, variant: 'round', angle: 0, length: 1.6 * r, width: 1.35 * r, opacity: 0.3, edge: 0.05, sharpness: 0.15 });
   p.dab(P(EYE.x, EYE.y), '#1d1714', { rng, variant: 'round', angle: 0, length: 0.95 * r, width: 0.9 * r, opacity: 0.94, edge: 0.3 });
   p.dab(P(EYE.x + 0.2, EYE.y - 0.22), '#fbf7ef', { rng, variant: 'round', angle: 0, length: 0.26 * r, width: 0.24 * r, opacity: 0.85, blend: 'source-over' });
   if (wing === 'fold') {
-    paintFoldedWing(p, r, c);
+    yield* paintFoldedWing(p, r, c);
     return;
   }
   // open wings: rufous coverts bled into duskier flight feathers, the trailing edge lost
@@ -210,18 +210,18 @@ function paintBody(p: Painter, r: number, c: Colours, sex: BuntingSex, wing: Win
 }
 
 /** The folded wing along the flank: plain rufous, darker feather centres, warm (never white) edges. */
-function paintFoldedWing(p: Painter, r: number, c: Colours): void {
+function* paintFoldedWing(p: Painter, r: number, c: Colours): PaintParts {
   const rng = p.rng;
   const P = (x: number, y: number) => ({ x: x * r, y: y * r });
   const wing = smoothPolygon([P(3.0, -8.8), P(0.8, -9.3), P(-2.0, -8.7), P(-4.8, -7.5), P(-7.2, -6.1), P(-8.5, -5.4), P(-7.0, -5.1), P(-4.4, -5.3), P(-1.4, -5.8), P(1.4, -6.4), P(3.1, -7.3)], 2);
-  p.wetInWet(wing, c.wing, c.wingDark, { rng, angle: Math.PI + 0.25, split: 0.62, softness: 0.55, fingers: 0.5, opacity: 0.82, edge: 0.18, edgeWidth: 0.3 * r, sharpness: 0.42, granulation: 0.35, flow: 0.45, flowScale: 2 * r, deform: 0.05, spread: 0.05, blend: 'source-over', fade: { angle: -Math.PI / 2, start: 0.75, amount: 0.3 } });
+  yield* p.parts.wetInWet(wing, c.wing, c.wingDark, { rng, angle: Math.PI + 0.25, split: 0.62, softness: 0.55, fingers: 0.5, opacity: 0.82, edge: 0.18, edgeWidth: 0.3 * r, sharpness: 0.42, granulation: 0.35, flow: 0.45, flowScale: 2 * r, deform: 0.05, spread: 0.05, blend: 'source-over', fade: { angle: -Math.PI / 2, start: 0.75, amount: 0.3 } });
   // tertial and greater-covert centres, softly darker; no bars
   for (const [x, y, rx, ry, rot] of [
     [-1.8, -7.7, 1.6, 0.65, 0.35],
     [-4.0, -6.8, 1.5, 0.55, 0.4],
     [0.8, -7.9, 1.3, 0.55, 0.2],
   ] as const) {
-    p.wash(blob(x * r, y * r, rx * r, ry * r, rng, { rotation: rot, irregularity: 0.3 }), c.wingDark, { rng, opacity: 0.32, edge: 0.2, edgeWidth: 0.2 * r, sharpness: 0.3, deform: 0.06, spread: 0.06 });
+    yield* p.parts.wash(blob(x * r, y * r, rx * r, ry * r, rng, { rotation: rot, irregularity: 0.3 }), c.wingDark, { rng, opacity: 0.32, edge: 0.2, edgeWidth: 0.2 * r, sharpness: 0.3, deform: 0.06, spread: 0.06 });
   }
   // warm feather edges, broken, and the primaries' dusky tips past the rump
   for (let k = 0; k < 3; k++) {
@@ -231,14 +231,14 @@ function paintFoldedWing(p: Painter, r: number, c: Colours): void {
   p.dab(P(-7.2, -5.6), c.wingDark, { rng, variant: 'leaf', angle: Math.PI - 0.3, length: 2.6 * r, width: 0.9 * r, opacity: 0.5 });
 }
 
-function paintTail(p: Painter, r: number, c: Colours, spread = 1): void {
+function* paintTail(p: Painter, r: number, c: Colours, spread = 1): PaintParts {
   // long, a little notched, rufous-edged; lost into the rump at its root
   const w = spread;
   const tail = smoothPolygon(
     [{ x: 1.0 * r, y: -0.7 * r * w }, { x: -3.0 * r, y: -0.85 * r * w }, { x: -6.3 * r, y: -1.2 * r * w }, { x: -6.9 * r, y: -0.75 * r * w }, { x: -6.5 * r, y: 0.0 }, { x: -6.9 * r, y: 0.8 * r * w }, { x: -6.2 * r, y: 1.15 * r * w }, { x: -3.0 * r, y: 0.75 * r * w }, { x: 1.0 * r, y: 0.7 * r * w }],
     2,
   );
-  p.wetInWet(tail, c.wing, c.tail, { rng: p.rng, angle: Math.PI, split: 0.3, softness: 0.5, opacity: 0.9, edge: 0.24, edgeWidth: 0.35 * r, sharpness: 0.4, granulation: 0.4, flow: 0.5, flowScale: 2 * r, deform: 0.05, blend: 'source-over', fade: { angle: 0, start: 0.75, amount: 0.55 } });
+  yield* p.parts.wetInWet(tail, c.wing, c.tail, { rng: p.rng, angle: Math.PI, split: 0.3, softness: 0.5, opacity: 0.9, edge: 0.24, edgeWidth: 0.35 * r, sharpness: 0.4, granulation: 0.4, flow: 0.5, flowScale: 2 * r, deform: 0.05, blend: 'source-over', fade: { angle: 0, start: 0.75, amount: 0.55 } });
   p.inkLine([{ x: 0.2 * r, y: -0.8 * r * w }, { x: -6.3 * r, y: -1.05 * r * w }], { rng: p.rng, width: 0.2 * r, opacity: 0.3, breaks: 0.4, pigment: c.wing });
   p.inkLine([{ x: 0.6 * r, y: 0.1 * r }, { x: -6.0 * r, y: 0.1 * r }], { rng: p.rng, width: 0.13 * r, opacity: 0.18, breaks: 0.5, pigment: c.edge });
 }
@@ -252,7 +252,7 @@ export function* paintBuntingParts(res: number, seed: number, sex: BuntingSex): 
   const S = BUNTING_SIZE;
   const r = R;
   const c = colours(sex);
-  const body = paintSprite(res, { w: 21 * r, h: 15 * r, ox: 9.5 * r, oy: 14 * r }, seed, (p) => paintBody(p, r, c, sex, 'fold'));
+  const body = yield* paintSpriteParts(res, { w: 21 * r, h: 15 * r, ox: 9.5 * r, oy: 14 * r }, seed, (p) => paintBody(p, r, c, sex, 'fold'));
   yield;
   const legs = paintSprite(res, { w: 9 * r, h: 6 * r, ox: 4.4 * r, oy: 5 * r }, seed + 1, (p, rng) => {
     // slender pinkish legs from the belly feathers, the far one greyer; three toes forward, one back
@@ -274,11 +274,11 @@ export function* paintBuntingParts(res: number, seed: number, sex: BuntingSex): 
     }
   });
   yield;
-  const tail = paintSprite(res, { w: 9.5 * r, h: 4 * r, ox: 7.8 * r, oy: 2 * r }, seed + 2, (p) => paintTail(p, r, c));
+  const tail = yield* paintSpriteParts(res, { w: 9.5 * r, h: 4 * r, ox: 7.8 * r, oy: 2 * r }, seed + 2, (p) => paintTail(p, r, c));
   yield;
   const flyBox = { w: 28 * r, h: 27 * r, ox: 14 * r, oy: 15 * r };
   const fly = (wing: Wing, k: number) =>
-    paintSprite(res, flyBox, seed + 3 + k, (p) => {
+    paintSpriteParts(res, flyBox, seed + 3 + k, function* (p) {
       p.ctx.save();
       // level in flight, the head forward, the body centre at the origin
       p.ctx.rotate(0.3);
@@ -287,18 +287,18 @@ export function* paintBuntingParts(res: number, seed: number, sex: BuntingSex): 
       p.ctx.save();
       p.ctx.translate(-5.4 * r, -5.7 * r);
       p.ctx.rotate(-0.1);
-      paintTail(p, r, c, wing === 'fold' ? 1 : 1.25);
+      yield* paintTail(p, r, c, wing === 'fold' ? 1 : 1.25);
       p.ctx.restore();
-      paintBody(p, r, c, sex, wing);
+      yield* paintBody(p, r, c, sex, wing);
       p.ctx.restore();
     });
-  const flyUp = fly('up', 0);
+  const flyUp = yield* fly('up', 0);
   yield;
-  const flyMid = fly('mid', 1);
+  const flyMid = yield* fly('mid', 1);
   yield;
-  const flyDown = fly('down', 2);
+  const flyDown = yield* fly('down', 2);
   yield;
-  return { body, legs, tail, flyUp, flyMid, flyDown, glide: fly('fold', 3), size: S };
+  return { body, legs, tail, flyUp, flyMid, flyDown, glide: yield* fly('fold', 3), size: S };
 }
 
 // ---------------------------------------------------------------------------------------------

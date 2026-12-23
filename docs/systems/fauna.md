@@ -62,7 +62,7 @@ kinds of that garden's table that have a module. The registry only knows the set
 | `math.ts` | steering (`springStep`, `arrive`, `turnToward`), polygons (`carveEllipse`, `clockwise`, `containPoint`), pond plane, cubic paths, hours |
 | `sim.ts` | `FaunaSim`: world (still water, water clip, targets), residents upkeep, visits, ripples, per-layer drawing, entities |
 | `system.ts` | render System wrapper: store → that garden's rows and targets, scenery → its `fauna`, session → lively, clock → night; first sightings → `fauna:arrived` (`sightedFauna`, ADR 0120) |
-| `sprite.ts` | `paintSprite` (engine-painted parts), `deepCopy` (under-water copy), `ArtCache`, scratch canvas |
+| `sprite.ts` | `paintSprite` (engine-painted parts, handed out as bitmaps), `paintSpriteParts` (a big one, pausing inside its marks), `deepCopy` (under-water copy), `ArtCache`, the frame's sheet |
 | `types.ts` | shared shapes: the creature world (`PondInfo`, `WaterInfo`, targets, art cache, rng, noise); `Creature.drawLights?` is drawn on the `lights` layer (ADR 0280) |
 | `stage.ts`, `fauna.studio.ts`, `close-view.studio.ts` | studio stages (`pond`, `falls`, `oasis`, `coast`) and entries (`close-view.studio.ts`: **Close view · creatures**, ADR 0188) |
 | `dev.ts` | `window.sprout.fauna` |
@@ -297,7 +297,7 @@ rock entity they stand on (feet are on its top, which is above its base). On a l
 the edge's y (+1).
 - `dipper` (waterfall) on a perch or in the water → `entities` (depth: the perch's, or `max(rock depth, y)` in the water; clipped above the waterline), the part below the waterline and the whole bird when under → `underwater`, in flight → `air` (devlog 77).
 - `damselfly` (waterfall) flying and perched → `air`, like the butterflies (devlog 79).
-- `iwana` (waterfall) → `underwater` (clipped to the water; the crisp and the deep copy mixed by depth in one scratch, its shadow on the bed under it).
+- `iwana` (waterfall) → `underwater` (clipped to the water; the crisp and the deep copy mixed by depth in one cell of the frame's sheet, its shadow on the bed under it).
 - `sawagani` (waterfall) → `entities` (depth: its stone's base y + 0.5 when out, − 0.5 going to or from its den behind the stone's foot).
 - `kajika` (waterfall) on a stone and in a hop between stones → `entities` (depth: the base of the stone it is on or making for + 0.5), a leap into the water or a climb out → `air`, swimming → `waterSurface` (head and eyes) over `underwater` (the body's deep copy), hidden under a stone → nothing.
 - `iwatsubame` (waterfall) flying, clinging at its cup and the cups → `air`.
@@ -409,12 +409,21 @@ is painted at once only if no other resolution has it, otherwise the softer copy
 the sharp one is painted from idle callbacks, 8 ms at a time (`ArtCache.paintPending`), within the
 frame's shared sharpening budget (ADR 0396). A big
 set registered with `getParts` is painted a sprite at a time, so one idle callback never paints a
-whole set (ADR 0391); every creature with more than one sprite does (`paintXParts`, a generator over
+whole set (ADR 0391), and the cat's and the green lizard's big sprites pause inside their marks too
+(`paintSpriteParts`, ADR 0427); every creature with more than one sprite does (`paintXParts`, a generator over
 `paintSet`, with `paintX` its drained form for the studio, ADR 0392). A creature drawn for the first
 time is not drawn until its sprites are in (`ArtCache.getPartsSoon` returns null while the running
 app's `stagger` queues them, ADR 0394; `fauna.settleArt()` paints them at once). Two
 resolutions are kept (current and previous): a return to the overview repaints nothing. Studio:
 **Close view · creatures** (overview parts upscaled | close parts).
+
+**The frame's sheet** (ADR 0427): a creature composed from parts at full opacity (koi, iwana) implements
+`sheet(layer, w)` and takes a cell from `ArtCache.cell(this, n, px, paint)`; the sim lets all of them
+compose before any creature draws, so one canvas is drawn once a frame and read from. `draw` asks for
+the same cell and lays it down. Never redraw a canvas per creature per frame.
+
+**Calm** (ADR 0427): `FaunaSim.quickest` is the fastest creature's speed in the last step (one on the wing
+counts four times); under 50 device px a second the garden may draw every other frame.
 
 ## Dev API (`window.sprout.fauna`, ?dev)
 `kinds()` (the loaded kinds: the gardens shown or pre-painted so far), `loadAll()` (every garden's

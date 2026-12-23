@@ -79,8 +79,8 @@ export interface FaunaDebug {
   /** Where creatures go right now: flower heads, lily pads, perches, heron wading spots. */
   targets(): { flowers: Pt[]; pads: Pt[]; perches: Pt[]; stands: Pt[] };
   view(): Rect;
-  /** The painted parts' cache: resolution (px per unit), parts waiting to be painted sharper, parts painted so far. */
-  art(): { res: number; pending: number; painted: number };
+  /** The painted parts' cache: resolution (px per unit), parts waiting to be painted sharper, parts painted so far, and the pieces that took over 8 ms. */
+  art(): { res: number; pending: number; painted: number; slow: Array<{ piece: string; ms: number }> };
   /** Paint every part waiting for a sharper resolution now (screenshots; normally idle time does it). */
   settleArt(): void;
   /** Time update + draw of all fauna layers over `frames` simulated frames at the real canvas size. */
@@ -153,7 +153,7 @@ export function installFaunaDebug(system: FaunaSystem): void {
     view: () => ({ ...sim().world.view }),
     art: () => {
       const a = sim().world.art;
-      return { res: a.res, pending: a.pending, painted: a.painted };
+      return { res: a.res, pending: a.pending, painted: a.painted, slow: [...a.slow].map(([piece, ms]) => ({ piece, ms })).sort((x, y) => y.ms - x.ms) };
     },
     settleArt: () => {
       sim().world.art.paintPending(Infinity);

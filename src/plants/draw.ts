@@ -198,14 +198,41 @@ export function morphBetween(lo: Frac | null | undefined, hi: Frac | null | unde
   return { sx: clampRatio(wHi / wLo), sy: clampRatio(hHi / hLo), ax: anchor.x, ay: anchor.y };
 }
 
+/** A whole-pixel part of a picture `of` this size. */
+export interface PicturePart extends Box {
+  of: { w: number; h: number };
+}
+
+/** Where a part of a picture laid into `box` goes: the whole of `part`'s own buffer as a crop. */
+export function partCrop(box: Box, part: PicturePart): Crop {
+  const kx = box.w / part.of.w;
+  const ky = box.h / part.of.h;
+  return { src: { x: 0, y: 0, w: part.w, h: part.h }, dst: { x: box.x + part.x * kx, y: box.y + part.y * ky, w: part.w * kx, h: part.h * ky } };
+}
+
+/**
+ * The part of a `w × h` picture that can show in a view: its painted fractions (`ink`), let out by a
+ * quarter about the anchor for the growth morph, inside the view's rect in picture px (`seen`).
+ */
+export function visiblePart(w: number, h: number, ink: Frac, anchor: { x: number; y: number }, seen: Box): PicturePart {
+  const out = (v: number, about: number) => about + (v - about) * 1.25;
+  const x0 = Math.max(0, Math.floor(Math.max(Math.min(ink.left, out(ink.left, anchor.x)) * w - 2, seen.x)));
+  const y0 = Math.max(0, Math.floor(Math.max(Math.min(ink.top, out(ink.top, anchor.y)) * h - 2, seen.y)));
+  const x1 = Math.min(w, Math.ceil(Math.min(Math.max(ink.right, out(ink.right, anchor.x)) * w + 2, seen.x + seen.w)));
+  const y1 = Math.min(h, Math.ceil(Math.min(Math.max(ink.bottom, out(ink.bottom, anchor.y)) * h + 2, seen.y + seen.h)));
+  return { x: x0, y: y0, w: Math.max(1, x1 - x0), h: Math.max(1, y1 - y0), of: { w, h } };
+}
+
 /**
  * `(1 − weight)·a + weight·b` per pixel into `out` (premultiplied colours add under `lighter`),
- * each image stretched to the buffer. With only one image (or weight 0/1) it is copied.
+ * each image stretched to the buffer. With only one image (or weight 0/1) it is copied. With
+ * `part`, the buffer holds only that part of a picture `part.of` in size (ADR 0427).
  */
-export function crossFade(out: Scratch, a: CanvasImageSource | null, b: CanvasImageSource | null, weight: number, morph?: Morph | null): void {
+export function crossFade(out: Scratch, a: CanvasImageSource | null, b: CanvasImageSource | null, weight: number, morph?: Morph | null, part?: PicturePart | null): void {
   const { ctx, canvas } = out;
-  const w = canvas.width;
-  const h = canvas.height;
+  const w = part?.of.w ?? canvas.width;
+  const h = part?.of.h ?? canvas.height;
+  if (part) ctx.setTransform(1, 0, 0, 1, -part.x, -part.y);
   const wb = b ? Math.max(0, Math.min(1, weight)) : 0;
   const wa = a ? 1 - wb : 0;
   const put = (img: CanvasImageSource, sx: number, sy: number) => {
@@ -224,6 +251,7 @@ export function crossFade(out: Scratch, a: CanvasImageSource | null, b: CanvasIm
     ctx.globalAlpha = wb;
     put(b, morph ? morph.sx ** (wb - 1) : 1, morph ? morph.sy ** (wb - 1) : 1);
   }
+  if (part) ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
 }

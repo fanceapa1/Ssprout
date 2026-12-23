@@ -1,11 +1,11 @@
 /** Island cat: the coast's quiet resident, dozing on the wall copings and in the olive's shade. Side view, facing right.
  * docs/devlog/185-island-cat.md; docs/systems/fauna.md › Creatures and behaviour. */
 import type { Rng } from '../../core/rng';
-import { blob, drain, mix, PIGMENTS, smoothPolygon, type Painter, type Pigment } from '../../paint';
+import { blob, drain, mix, PIGMENTS, smoothPolygon, type Painter, type PaintParts, type Pigment } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt, Rect } from '../../render/viewport';
 import { clamp, dist, easeInOut, lerp, pointInPolygon, rangeOf, TAU } from '../math';
-import { paintSprite, type Sprite } from '../sprite';
+import { paintSpriteParts, type Sprite } from '../sprite';
 import { perchY, type GroundSpot, type Perch } from '../targets';
 import { BaseCreature, type Ctx, type FaunaWorld } from '../types';
 import { heldSpots } from './bird';
@@ -122,15 +122,15 @@ interface FurOpts {
 }
 
 /** A white wash, the cool turn of the form underneath, coat patches bled in wet, a few dry strokes and broken edges. */
-function fur(p: Painter, shape: Pt[], c: Coat, o: FurOpts): void {
+function* fur(p: Painter, shape: Pt[], c: Coat, o: FurOpts): PaintParts {
   const rng = p.rng;
   const xs = shape.map((q) => q.x);
   const ys = shape.map((q) => q.y);
   const box = { x: Math.min(...xs) - 2, y: Math.min(...ys) - 2, w: Math.max(...xs) - Math.min(...xs) + 4, h: Math.max(...ys) - Math.min(...ys) + 4 };
-  p.wash(shape, c.white, { rng, opacity: 0.97, edge: 0.28, edgeWidth: 0.5, sharpness: 0.35, centreLift: 0.05, granulation: 0.12, deform: 0.05, spread: 0.04, layers: 6, blend: 'source-over' });
+  yield* p.parts.wash(shape, c.white, { rng, opacity: 0.97, edge: 0.28, edgeWidth: 0.5, sharpness: 0.35, centreLift: 0.05, granulation: 0.12, deform: 0.05, spread: 0.04, layers: 6, blend: 'source-over' });
   // cool where the body turns under, a warm bounce off the stone along the belly's edge
-  p.glaze(shape, c.shade, { rng, opacity: 0.24, edge: 0.05, darken: 0, deform: 0.08, spread: 0.05, fade: { angle: -Math.PI / 2 - 0.25, start: 0.15, amount: 1, ragged: 0.7 } });
-  p.glaze(shape, c.warm, { rng, opacity: 0.22, edge: 0, darken: 0, deform: 0.12, fade: { angle: -Math.PI / 2, start: 0.05, amount: 1, ragged: 0.8 } });
+  yield* p.parts.glaze(shape, c.shade, { rng, opacity: 0.24, edge: 0.05, darken: 0, deform: 0.08, spread: 0.05, fade: { angle: -Math.PI / 2 - 0.25, start: 0.15, amount: 1, ragged: 0.7 } });
+  yield* p.parts.glaze(shape, c.warm, { rng, opacity: 0.22, edge: 0, darken: 0, deform: 0.12, fade: { angle: -Math.PI / 2, start: 0.05, amount: 1, ragged: 0.8 } });
   if (o.patches.length > 0 || o.allOver) {
     const M = p.layer(box);
     M.clip(shape);
@@ -147,15 +147,15 @@ function fur(p: Painter, shape: Pt[], c: Coat, o: FurOpts): void {
         M.fill(blob(q.x, q.y, rng.range(1.6, 2.6), rng.range(0.32, 0.5), rng, { rotation: o.stripeAngle + rng.range(-0.2, 0.2), irregularity: 0.3, points: 10 }), c.stripe, c.stripes * rng.range(0.5, 0.9));
       }
     }
-    M.dry({ opacity: 0.88, edge: 0.1, edgeWidth: 0.4, sharpness: 0.16, centreLift: 0.1, granulation: 0.35, granules: 0.1, flow: 0.55, flowScale: 2.5 });
-    if (o.patches.length > 0) p.glaze(shape, c.shade, { rng, opacity: 0.22, edge: 0, darken: 0, deform: 0.06, fade: { angle: -Math.PI / 2, start: 0.35, amount: 1, ragged: 0.6 } });
+    yield* M.dryParts({ opacity: 0.88, edge: 0.1, edgeWidth: 0.4, sharpness: 0.16, centreLift: 0.1, granulation: 0.35, granules: 0.1, flow: 0.55, flowScale: 2.5 });
+    if (o.patches.length > 0) yield* p.parts.glaze(shape, c.shade, { rng, opacity: 0.22, edge: 0, darken: 0, deform: 0.06, fade: { angle: -Math.PI / 2, start: 0.35, amount: 1, ragged: 0.6 } });
   }
   for (const s of o.strokes) p.dryBrush(s, { rng, pigment: mix(c.shade, c.ink, 0.2), width: 1.0, opacity: 0.12, dryness: 0.8, taper: [0.3, 0.6] });
   for (const e of o.edges) p.inkLine(e, { rng, width: 0.3, opacity: 0.3, breaks: 0.45, wobble: 0.25, pigment: mix(c.shade, c.ink, 0.45), taper: [0.3, 0.5] });
 }
 
 /** The head around its centre, sleeping (eyes shut) or awake. */
-function paintHead(p: Painter, c: Coat, sleep: boolean): void {
+function* paintHead(p: Painter, c: Coat, sleep: boolean): PaintParts {
   const rng = p.rng;
   const skull = smoothPolygon(SKULL, 2);
   const far = smoothPolygon(EAR_FAR, 1);
@@ -165,12 +165,12 @@ function paintHead(p: Painter, c: Coat, sleep: boolean): void {
     [far, 0.75],
     [near, 1],
   ] as const) {
-    p.wash(ear, mix(c.patch, c.white, 0.08), { rng, opacity: 0.92, edge: 0.5, edgeWidth: 0.4, sharpness: 0.4, deform: 0.04, spread: 0.03, layers: 4, blend: 'source-over' });
+    yield* p.parts.wash(ear, mix(c.patch, c.white, 0.08), { rng, opacity: 0.92, edge: 0.5, edgeWidth: 0.4, sharpness: 0.4, deform: 0.04, spread: 0.03, layers: 4, blend: 'source-over' });
     const xs = ear.map((q) => q.x);
     const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
     p.dab(P(cx + 0.3, -6.6), c.ear, { rng, variant: 'leaf', angle: -Math.PI / 2 + (cx > 0 ? 0.2 : -0.3), length: 4.2 * k, width: 1.7 * k, opacity: 0.55, layers: 2, edge: 0.2 });
   }
-  fur(p, skull, c, {
+  yield* fur(p, skull, c, {
     // the cap: crown and the back of the head, a white blaze and muzzle left
     patches: [
       [-2.8, -5.4, 4.4, 2.4, 0.3],
@@ -208,7 +208,7 @@ function paintHead(p: Painter, c: Coat, sleep: boolean): void {
 }
 
 /** A tail along a centre line (`line`), round-tipped, all in coat colour with darker rings for a tabby. */
-function paintTail(p: Painter, c: Coat, line: readonly Pt[], w0: number, w1: number): void {
+function* paintTail(p: Painter, c: Coat, line: readonly Pt[], w0: number, w1: number): PaintParts {
   const left: Pt[] = [];
   const right: Pt[] = [];
   line.forEach((q, i) => {
@@ -226,7 +226,7 @@ function paintTail(p: Painter, c: Coat, line: readonly Pt[], w0: number, w1: num
   const l = Math.hypot(end.x - prev.x, end.y - prev.y) || 1;
   const tip = P(end.x + ((end.x - prev.x) / l) * w1 * 0.6, end.y + ((end.y - prev.y) / l) * w1 * 0.6);
   const shape = smoothPolygon([...left, tip, ...right.reverse()], 1);
-  fur(p, shape, c, { patches: [], strokes: [], edges: [], stripeAngle: 0, allOver: true });
+  yield* fur(p, shape, c, { patches: [], strokes: [], edges: [], stripeAngle: 0, allOver: true });
   if (c.stripes > 0) {
     for (let i = 2; i < line.length - 1; i += 2) {
       const a = line[i - 1]!;
@@ -264,9 +264,9 @@ const TAIL_TIP = curve(pts([[0, 0], [2.6, -0.3], [5, -1.2], [6.6, -2.6]]), 6);
 type Shape = readonly (readonly [number, number])[];
 
 /** The washing paw (sitting), drawn down from its shoulder. */
-function paintForeleg(p: Painter, c: Coat): void {
+function* paintForeleg(p: Painter, c: Coat): PaintParts {
   const shape = smoothPolygon(pts([[-2.2, -2], [2.2, -2], [1.9, 6], [1.4, 12.6], [2.6, 14.8], [3.0, 16.2], [-1.3, 16.4], [-1.3, 13.6], [-1.5, 6]]), 1);
-  fur(p, shape, c, { patches: [], strokes: [[P(0.6, 2), P(0.4, 9)]], edges: [[P(2.0, 5), P(1.5, 12)]], stripeAngle: 0 });
+  yield* fur(p, shape, c, { patches: [], strokes: [[P(0.6, 2), P(0.4, 9)]], edges: [[P(2.0, 5), P(1.5, 12)]], stripeAngle: 0 });
   p.inkLine([P(0.6, 16.3), P(3.0, 16.2)], { rng: p.rng, width: 0.3, opacity: 0.35, breaks: 0.3, pigment: c.ink });
 }
 
@@ -307,12 +307,12 @@ function boxOf(shape: Shape, m = 0.8): { w: number; h: number; ox: number; oy: n
 
 const farCoat = (c: Coat, far: boolean): Coat => (far ? { ...c, white: mix(c.white, c.shade, 0.45) } : c);
 
-function paintLimb(p: Painter, c: Coat, shape: Shape, stroke: Pt[], edge: Pt[]): void {
-  fur(p, smoothPolygon(pts(shape), 1), c, { patches: [], strokes: [stroke], edges: [edge], stripeAngle: 0 });
+function* paintLimb(p: Painter, c: Coat, shape: Shape, stroke: Pt[], edge: Pt[]): PaintParts {
+  yield* fur(p, smoothPolygon(pts(shape), 1), c, { patches: [], strokes: [stroke], edges: [edge], stripeAngle: 0 });
 }
 
 /** A paw from the side, toes forward; spread, the toes fanned apart with the claws just out. */
-function paintPaw(p: Painter, c: Coat, spread: boolean): void {
+function* paintPaw(p: Painter, c: Coat, spread: boolean): PaintParts {
   const rng = p.rng;
   if (spread) {
     for (const [x, y, a] of [
@@ -321,26 +321,26 @@ function paintPaw(p: Painter, c: Coat, spread: boolean): void {
       [4.05, 1.75, 0.15],
       [3.45, 2.2, 0.5],
     ] as const) {
-      p.wash(blob(x, y, 0.85, 0.55, rng, { rotation: a, irregularity: 0.15, points: 10 }), c.white, { rng, opacity: 0.95, edge: 0.35, edgeWidth: 0.35, sharpness: 0.3, deform: 0.03, layers: 3, blend: 'source-over' });
+      yield* p.parts.wash(blob(x, y, 0.85, 0.55, rng, { rotation: a, irregularity: 0.15, points: 10 }), c.white, { rng, opacity: 0.95, edge: 0.35, edgeWidth: 0.35, sharpness: 0.3, deform: 0.03, layers: 3, blend: 'source-over' });
       p.inkLine([P(x + Math.cos(a) * 0.7, y + Math.sin(a) * 0.7), P(x + Math.cos(a) * 1.5, y + Math.sin(a) * 1.5 + 0.2)], { rng, width: 0.16, opacity: 0.45, breaks: 0, pigment: c.ink, taper: [0.1, 0.9] });
     }
   }
-  paintLimb(p, c, spread ? PALM : PAW, [P(0.2, 0.2), P(1.6, 0.8)], [P(0.4, 2.0), P(2.6, 2.0)]);
+  yield* paintLimb(p, c, spread ? PALM : PAW, [P(0.2, 0.2), P(1.6, 0.8)], [P(0.4, 2.0), P(2.6, 2.0)]);
   if (!spread)
     for (const x of [2.5, 3.1]) p.inkLine([P(x, 1.0), P(x + 0.2, 1.95)], { rng, width: 0.16, opacity: 0.35, breaks: 0.2, pigment: mix(c.shade, c.ink, 0.5) });
 }
 
 /** The face turned to us: both eyes, the nose between them, the ears either side. */
-function paintHeadFront(p: Painter, c: Coat): void {
+function* paintHeadFront(p: Painter, c: Coat): PaintParts {
   const rng = p.rng;
   const ears = c.tipped ? [EARS_FRONT[0]!, EAR_TIPPED_FRONT] : EARS_FRONT;
   for (const e of ears) {
     const ear = smoothPolygon(e, 1);
-    p.wash(ear, mix(c.patch, c.white, 0.08), { rng, opacity: 0.92, edge: 0.5, edgeWidth: 0.4, sharpness: 0.4, deform: 0.04, spread: 0.03, layers: 4, blend: 'source-over' });
+    yield* p.parts.wash(ear, mix(c.patch, c.white, 0.08), { rng, opacity: 0.92, edge: 0.5, edgeWidth: 0.4, sharpness: 0.4, deform: 0.04, spread: 0.03, layers: 4, blend: 'source-over' });
     const cx = e[1]!.x * 0.85;
     p.dab(P(cx + (cx < 0 ? 0.8 : -0.8), -7.2), c.ear, { rng, variant: 'leaf', angle: -Math.PI / 2 + (cx < 0 ? 0.25 : -0.25), length: 3.8, width: 1.6, opacity: 0.55, layers: 2, edge: 0.2 });
   }
-  fur(p, smoothPolygon(SKULL_FRONT, 2), c, {
+  yield* fur(p, smoothPolygon(SKULL_FRONT, 2), c, {
     patches: [
       [-3.4, -4.4, 3.4, 2.2, 0.35],
       [3.4, -4.4, 3.4, 2.2, -0.35],
@@ -361,10 +361,10 @@ function paintHeadFront(p: Painter, c: Coat): void {
 }
 
 /** The back of the head: the cap and the ears' backs, a pale nape. */
-function paintHeadBack(p: Painter, c: Coat): void {
+function* paintHeadBack(p: Painter, c: Coat): PaintParts {
   const rng = p.rng;
-  for (const e of EARS_FRONT) p.wash(smoothPolygon(e, 1), mix(c.patch, c.shade, 0.15), { rng, opacity: 0.92, edge: 0.5, edgeWidth: 0.4, sharpness: 0.4, deform: 0.04, spread: 0.03, layers: 4, blend: 'source-over' });
-  fur(p, smoothPolygon(SKULL_BACK, 2), c, {
+  for (const e of EARS_FRONT) yield* p.parts.wash(smoothPolygon(e, 1), mix(c.patch, c.shade, 0.15), { rng, opacity: 0.92, edge: 0.5, edgeWidth: 0.4, sharpness: 0.4, deform: 0.04, spread: 0.03, layers: 4, blend: 'source-over' });
+  yield* fur(p, smoothPolygon(SKULL_BACK, 2), c, {
     patches: [[0, -2.4, 6.6, 4.2, 0]],
     strokes: [[P(-3, 3.6), P(-1, 5.2)], [P(3, 3.6), P(1, 5.2)]],
     edges: [[P(-4.2, 5.0), P(0, 6.0), P(4.2, 5.0)]],
@@ -405,27 +405,29 @@ export interface CatParts {
 const headBox = { w: 23, h: 21, ox: 3.6, oy: 17.6 };
 const headFrontBox = { w: 20, h: 20, ox: 10, oy: 17.4 };
 /** Head painted around its centre, shifted so the sprite's origin is the neck join. */
-const headAt = (p: Painter, join: Pt, f: () => void) => {
+function* headAt(p: Painter, join: Pt, head: PaintParts): PaintParts {
   p.ctx.save();
   p.ctx.translate(-join.x, -join.y);
-  f();
+  yield* head;
   p.ctx.restore();
-};
+}
 
 export function paintCat(res: number, seed: number, coatName: CatCoat): CatParts {
   return drain(paintCatParts(res, seed, coatName));
 }
 
-/** `paintCat` a sprite at a time: it pauses after each (ADR 0391), the same sprites in the same order. */
+/** `paintCat` a sprite at a time: it pauses after each and inside its washes (ADRs 0391, 0427), the same sprites in the same order. */
 export function* paintCatParts(res: number, seed: number, coatName: CatCoat): Generator<void, CatParts, undefined> {
   const c = coat(coatName);
-  const S = (box: { w: number; h: number; ox: number; oy: number }, k: number, f: (p: Painter) => void) => paintSprite(res, box, seed + k, (p) => f(p));
-  const pair = (k: number, shape: Shape, f: (p: Painter, c: Coat) => void): [Sprite, Sprite] => [S(boxOf(shape), k, (p) => f(p, c)), S(boxOf(shape), k + 1, (p) => f(p, farCoat(c, true)))];
-  const plan: { [K in keyof CatParts]: () => CatParts[K] } = {
-    head: () => S(headBox, 1, (p) => headAt(p, NECK_JOIN, () => paintHead(p, c, false))),
-    headSleep: () => S(headBox, 1, (p) => headAt(p, NECK_JOIN, () => paintHead(p, c, true))),
-    headFront: () => S(headFrontBox, 16, (p) => headAt(p, NECK_FRONT, () => paintHeadFront(p, c))),
-    headBack: () => S(headFrontBox, 17, (p) => headAt(p, NECK_FRONT, () => paintHeadBack(p, c))),
+  const S = (box: { w: number; h: number; ox: number; oy: number }, k: number, f: (p: Painter) => PaintParts) => paintSpriteParts(res, box, seed + k, f);
+  function* pair(k: number, shape: Shape, f: (p: Painter, c: Coat) => PaintParts): PaintParts<[Sprite, Sprite]> {
+    return [yield* S(boxOf(shape), k, (p) => f(p, c)), yield* S(boxOf(shape), k + 1, (p) => f(p, farCoat(c, true)))];
+  }
+  const plan: { [K in keyof CatParts]: () => PaintParts<CatParts[K]> } = {
+    head: () => S(headBox, 1, (p) => headAt(p, NECK_JOIN, paintHead(p, c, false))),
+    headSleep: () => S(headBox, 1, (p) => headAt(p, NECK_JOIN, paintHead(p, c, true))),
+    headFront: () => S(headFrontBox, 16, (p) => headAt(p, NECK_FRONT, paintHeadFront(p, c))),
+    headBack: () => S(headFrontBox, 17, (p) => headAt(p, NECK_FRONT, paintHeadBack(p, c))),
     loaf: () => S({ w: 38, h: 20, ox: 20, oy: 18.5 }, 2, (p) =>
       fur(p, smoothPolygon(LOAF, 2), c, {
         patches: [
@@ -437,8 +439,8 @@ export function* paintCatParts(res: number, seed: number, coatName: CatCoat): Ge
         stripeAngle: Math.PI / 2 - 0.2,
       }),
     ),
-    curl: () => S({ w: 40, h: 22, ox: 19, oy: 20 }, 3, (p) => {
-      fur(p, smoothPolygon(CURL, 2), c, {
+    curl: () => S({ w: 40, h: 22, ox: 19, oy: 20 }, 3, function* (p) {
+      yield* fur(p, smoothPolygon(CURL, 2), c, {
         patches: [
           [-4, -11.6, 9.5, 4, 0.08],
           [-12.6, -6, 3.2, 3.6, 0.4],
@@ -452,9 +454,9 @@ export function* paintCatParts(res: number, seed: number, coatName: CatCoat): Ge
       p.ctx.translate(10.4, -7.2);
       p.ctx.rotate(0.55);
       p.ctx.scale(HEAD_K, HEAD_K);
-      paintHead(p, c, true);
+      yield* paintHead(p, c, true);
       p.ctx.restore();
-      paintTail(p, c, curve(pts([[-14.6, -2.6], [-6, -0.8], [4, -0.6], [11, -1.6], [15.6, -3.8]]), 12), 4.2, 3.0);
+      yield* paintTail(p, c, curve(pts([[-14.6, -2.6], [-6, -0.8], [4, -0.6], [11, -1.6], [15.6, -3.8]]), 12), 4.2, 3.0);
     }),
     sit: () => S({ w: 30, h: 34, ox: 15.6, oy: 31.6 }, 4, (p) =>
       fur(p, smoothPolygon(SIT, 2), c, {
@@ -485,8 +487,8 @@ export function* paintCatParts(res: number, seed: number, coatName: CatCoat): Ge
     pawSpread: () => pair(26, [...PALM, [4.9, 1.5]], (p, k) => paintPaw(p, k, true)),
     thigh: () => pair(28, THIGH, (p, k) => paintLimb(p, k, THIGH, [P(-1, 0), P(0.2, 5)], [P(3.4, 0.5), P(2.2, 5.8)])),
     shin: () => pair(30, SHIN, (p, k) => paintLimb(p, k, SHIN, [P(-0.4, 0.5), P(-0.6, 5.5)], [P(-1.6, 3), P(-1.4, 7.4)])),
-    meta: () => pair(32, META, (p, k) => {
-      paintLimb(p, k, META, [P(-0.2, 1), P(0.6, 5)], [P(0.6, 7.8), P(3.4, 7.8)]);
+    meta: () => pair(32, META, function* (p, k) {
+      yield* paintLimb(p, k, META, [P(-0.2, 1), P(0.6, 5)], [P(0.6, 7.8), P(3.4, 7.8)]);
       for (const x of [2.9, 3.5]) p.inkLine([P(x, 6.8), P(x + 0.2, 7.8)], { rng: p.rng, width: 0.16, opacity: 0.35, breaks: 0.2, pigment: mix(k.shade, k.ink, 0.5) });
     }),
     bodyFront: () => S(boxOf(BODY_FRONT), 34, (p) =>
@@ -512,13 +514,13 @@ export function* paintCatParts(res: number, seed: number, coatName: CatCoat): Ge
         stripeAngle: 0,
       }),
     ),
-    legFront: () => pair(36, LEG_FRONT, (p, k) => {
-      paintLimb(p, k, LEG_FRONT, [P(0, 1), P(0, 9)], [P(1.4, 4), P(1.3, 11)]);
+    legFront: () => pair(36, LEG_FRONT, function* (p, k) {
+      yield* paintLimb(p, k, LEG_FRONT, [P(0, 1), P(0, 9)], [P(1.4, 4), P(1.3, 11)]);
       for (const x of [-0.8, 0.8]) p.inkLine([P(x, 12.6), P(x, 13.9)], { rng: p.rng, width: 0.16, opacity: 0.35, breaks: 0.2, pigment: mix(k.shade, k.ink, 0.5) });
     }),
     legBack: () => pair(38, LEG_BACK, (p, k) => paintLimb(p, k, LEG_BACK, [P(0, 0), P(0, 6)], [P(-1.5, 5.6), P(-1.3, 10)])),
-    pads: () => S(boxOf(LEG_BACK), 40, (p) => {
-      paintLimb(p, c, LEG_BACK, [P(0, 0), P(0, 6)], [P(-1.5, 5.6), P(-1.3, 10)]);
+    pads: () => S(boxOf(LEG_BACK), 40, function* (p) {
+      yield* paintLimb(p, c, LEG_BACK, [P(0, 0), P(0, 6)], [P(-1.5, 5.6), P(-1.3, 10)]);
       const pad = mix(c.nose, c.ink, 0.35);
       p.dab(P(0, 9.6), pad, { rng: p.rng, variant: 'round', angle: 0, length: 2.0, width: 1.5, opacity: 0.6, layers: 2, edge: 0.3 });
       for (const x of [-1, 0, 1]) p.dab(P(x, 10.7), pad, { rng: p.rng, variant: 'round', angle: 0, length: 0.7, width: 0.6, opacity: 0.55, layers: 1, edge: 0.3 });
@@ -527,7 +529,7 @@ export function* paintCatParts(res: number, seed: number, coatName: CatCoat): Ge
     tailWrap: () => S({ w: 28, h: 7, ox: 2.6, oy: 3.4 }, 13, (p) => paintTail(p, c, TAIL_WRAP, 4.4, 3.4)),
     tailTip: () => S({ w: 11, h: 8, ox: 1.6, oy: 5 }, 14, (p) => paintTail(p, c, TAIL_TIP, 3.4, 2.6)),
     shadow: () => S({ w: 46, h: 6, ox: 23, oy: 3 }, 15, (p) =>
-      p.wash(smoothPolygon(pts([[-21, 0], [-12, -1.6], [8, -1.8], [20, -0.4], [9, 1.6], [-12, 1.4]]), 1), PIGMENTS.shadow, {
+      p.parts.wash(smoothPolygon(pts([[-21, 0], [-12, -1.6], [8, -1.8], [20, -0.4], [9, 1.6], [-12, 1.4]]), 1), PIGMENTS.shadow, {
         rng: p.rng,
         opacity: 0.32,
         edge: 0,
@@ -541,7 +543,7 @@ export function* paintCatParts(res: number, seed: number, coatName: CatCoat): Ge
   };
   const parts: Partial<Record<keyof CatParts, unknown>> = {};
   for (const k of Object.keys(plan) as (keyof CatParts)[]) {
-    parts[k] = plan[k]();
+    parts[k] = yield* plan[k]();
     yield;
   }
   return parts as CatParts;

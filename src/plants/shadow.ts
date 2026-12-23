@@ -5,16 +5,17 @@
  * under the moon) and multiplied under the plant every frame. One sprite for every plant.
  */
 import { createRng } from '../core/rng';
-import { PIGMENTS, createPainter, makeCanvas, mix, type AnyCanvas } from '../paint';
+import { PIGMENTS, createPainter, makeCanvas, mix } from '../paint';
+import { sealed, type Picture } from '../paint/seal';
 import type { CastShadow } from '../ambience/sky-layout';
 
 /** The blot is painted in a 160 × 48 box; its foot (where the plant stands) is at x 16. */
 const BLOT = { w: 160, h: 48, footX: 16 };
 
-let blot: AnyCanvas | null | undefined;
+let blot: Picture | null | undefined;
 
 /** The shared blot (painted once, at 2 px per unit). Null without canvas support. */
-export function shadowBlot(): AnyCanvas | null {
+export function shadowBlot(): Picture | null {
   if (blot !== undefined) return blot;
   try {
     const res = 2;
@@ -25,7 +26,7 @@ export function shadowBlot(): AnyCanvas | null {
     const pig = mix(PIGMENTS.shadow, PIGMENTS.ultramarine, 0.22);
     p.glaze({ cx: 80, cy: 24, rx: 70, ry: 13 }, pig, { rng, opacity: 0.85, deform: 0.28, edge: 0.3, fade: { angle: 0, start: 0.25, amount: 0.95, ragged: 0.5 } });
     p.glaze({ cx: 28, cy: 24, rx: 16, ry: 8 }, pig, { rng, opacity: 0.5, deform: 0.2 });
-    blot = c;
+    blot = sealed(c);
   } catch {
     blot = null;
   }

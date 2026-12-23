@@ -26,6 +26,38 @@ Per zoom it prints the worst frame (`performance.now()` in a `requestAnimationFr
 scripts (invoker, function, duration, and with `--dist` the source line from the build's maps).
 `--cold` skips step 1. `--json` writes the runs to a file.
 
+## The open garden (`scripts/perf/running.ts`)
+
+```sh
+npx vite build --sourcemap --outDir <dir>
+npx tsx scripts/perf/running.ts --dist <dir> --sceneries coast --plants 0,15,40 --memory
+```
+
+It serves the build itself (`--port`), in the installed Chrome with a fresh profile, plants and stores each
+garden first, then opens it again and records, per garden and plant count: `idle` (4 s), `zoom` (to 2.5),
+`pan`, `out`, `arrive` (every creature of the garden's roster brought in, 0.4 s apart), `grow` (a session at 20×),
+`phase` (16:00 to 18:00 in 6 s, through the sunset) and `switch`. `--only` picks some; `--memory` adds
+the canvases and the heap before and after three rounds of a minute of wildlife, the clock at 60× and a
+zoom, with the line that made each big canvas; `--profile` adds the main thread's largest functions.
+
+- **`busy`** is the main thread's share of the wall time (CDP `TaskDuration`), `rendererCpu` and `gpuCpu` the
+  two processes' CPU time (`SystemInfo.getProcessInfo`), `gpu` the machine's GPU use (`ioreg`). A blank page
+  is not zero there: other apps use the GPU too. Compare builds in one session.
+- **Read `gpuCpu` and `gpu` for a garden at rest.** Its script is about 1 ms a frame; what makes it lag on a
+  busy machine is what the frame asks of the GPU process (ADR 0427).
+- **`drawn`** counts the garden's own frames (600 at most): half of `frames` while everything is calm.
+- `window.sprout.fauna.art().slow` lists the creature pieces that took over 8 ms from the idle queue: what to
+  split next (`paintSpriteParts`).
+- The frame interval of a *blank page* measured this way has a p95 of 18.1–18.5 ms: the clock is read
+  in the callback, a little late now and then. So 18 is a full 60 a second.
+- `?scenery=<id>` only offers a garden. The script puts it on view with `showScenery` and opens it again.
+  (`first-zoom.ts` before devlog 262 did not: its "coast" was the Japanese garden.)
+- `sprout.mute({ fauna: '*' })` leaves a system out: the quickest way to see what one costs.
+
+What a frame may not do, each found once here: redraw a canvas of its own and blit it (upload and a pass
+each; use the fauna's sheet), blit a painted canvas instead of its bitmap (`sealed`), read a GPU canvas
+back (it waits for the frame), compose a picture larger than the canvas it lands on.
+
 ## Why fresh-profile and headless-shell numbers mislead
 - **A fresh profile is a cold paint cache.** Every plate is painted in the page, and what the
   painting keeps (a light plate's grade wash) is there for the first zoom. A repeat visit takes the

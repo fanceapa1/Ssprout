@@ -1,5 +1,5 @@
 import { ease } from './watering';
-import { crossFade, drawPlant, scratch, type Box } from './draw';
+import { crossFade, drawPlant, partCrop, scratch, type Box, type PicturePart } from './draw';
 
 /**
  * Withering (SPEC §2 Cancel, docs/systems/plants.md › Wither, ADR 0115): when a session is
@@ -102,6 +102,8 @@ export function drawWithering(
   side: 1 | -1,
   /** false when `img` is a reused buffer whose pixels change (no caching of its dried twin) */
   stableImage = true,
+  /** `img` holds only this part of the sprite (`imgW × imgH` is then the part's size) */
+  part?: PicturePart | null,
 ): void {
   const st = witherState(u);
   if (st.alpha <= 0.003) return;
@@ -112,7 +114,7 @@ export function drawWithering(
     crossFade(buf, img, dried, st.tint);
     if (st.sink > 0) {
       // dissolve from the top: an erasing wash whose lower edge descends toward the soil
-      const g = buf.ctx.createLinearGradient(0, 0, 0, imgH);
+      const g = buf.ctx.createLinearGradient(0, -(part?.y ?? 0), 0, (part?.of.h ?? imgH) - (part?.y ?? 0));
       const edge = Math.min(0.999, st.sink);
       g.addColorStop(0, `rgba(0,0,0,${Math.min(1, st.sink * 1.4)})`);
       g.addColorStop(edge, `rgba(0,0,0,${st.sink * 0.6})`);
@@ -124,5 +126,5 @@ export function drawWithering(
     }
     source = buf.canvas;
   }
-  drawPlant(ctx, source, box, baseX, baseY, { lean: st.droop * side, bend: 2, scaleY: st.squash, alpha: st.alpha });
+  drawPlant(ctx, source, box, baseX, baseY, { lean: st.droop * side, bend: 2, scaleY: st.squash, alpha: st.alpha }, part && partCrop(box, part));
 }

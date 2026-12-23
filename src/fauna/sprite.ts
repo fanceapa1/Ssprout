@@ -3,10 +3,11 @@
  * transparent canvas (a `Sprite`) and composed per frame with plain `drawImage` transforms.
  */
 import { createRng, type Rng } from '../core/rng';
-import { createPainter, drain, makeCanvas, PIGMENTS, type AnyCanvas, type Painter, type Pigment } from '../paint';
+import { sealed, type Picture } from '../paint/seal';
+import { createPainter, drain, makeCanvas, PIGMENTS, type AnyCanvas, type Painter, type PaintParts, type Pigment } from '../paint';
 
 export interface Sprite {
-  img: AnyCanvas;
+  img: Picture;
   /** box size in world units */
   w: number;
   h: number;
@@ -28,7 +29,16 @@ export function paintSprite(res: number, box: SpriteBox, seed: number, paint: (p
   const p = createPainter(img, { seed, quality: 'normal' });
   p.ctx.setTransform(res, 0, 0, res, box.ox * res, box.oy * res);
   paint(p, createRng(seed));
-  return { img, ...box };
+  return { img: sealed(img), ...box };
+}
+
+/** `paintSprite` for a big sprite: `paint` pauses between and inside its marks (ADR 0427). */
+export function* paintSpriteParts(res: number, box: SpriteBox, seed: number, paint: (p: Painter, rng: Rng) => PaintParts): PaintParts<Sprite> {
+  const img = makeCanvas(box.w * res, box.h * res);
+  const p = createPainter(img, { seed, quality: 'normal' });
+  p.ctx.setTransform(res, 0, 0, res, box.ox * res, box.oy * res);
+  yield* paint(p, createRng(seed));
+  return { img: sealed(img), ...box };
 }
 
 /**
@@ -53,7 +63,7 @@ export function deepCopy(s: Sprite, res: number, tint: Pigment = PIGMENTS.celado
   o.globalAlpha = tintAlpha;
   o.fillStyle = tint;
   o.fillRect(0, 0, W, H);
-  return { ...s, img: out };
+  return { ...s, img: sealed(out) };
 }
 
 /** Draw a sprite with its anchor at (x, y), rotated, scaled and faded. */
@@ -68,15 +78,28 @@ export function drawSprite(ctx: CanvasRenderingContext2D, s: Sprite, x: number, 
   ctx.restore();
 }
 
-/** A set of parts painted an entry at a time, pausing after each: what `ArtCache.getParts` takes (ADR 0392). */
-export function* paintSet<T extends object>(plan: { [K in keyof T]: () => T[K] }): Generator<void, T, undefined> {
+const isParts = <V>(v: V | PaintParts<V>): v is PaintParts<V> => typeof (v as { next?: unknown } | null)?.next === 'function';
+
+/** A set of parts painted an entry at a time, pausing after each (and inside an entry made in parts): what `ArtCache.getParts` takes (ADR 0392). */
+export function* paintSet<T extends object>(plan: { [K in keyof T]: () => T[K] | PaintParts<T[K]> }): Generator<void, T, undefined> {
   const out = {} as T;
   for (const k of Object.keys(plan) as (keyof T)[]) {
-    out[k] = plan[k]();
+    const made = plan[k]();
+    out[k] = isParts(made) ? yield* made : made;
     yield;
   }
   return out;
 }
+
+/** A creature's composed picture on the frame's sheet: its top-left corner, px. */
+export interface SheetCell {
+  canvas: AnyCanvas;
+  x: number;
+  y: number;
+}
+
+/** The sheet's width, px: three koi side by side at the overview. */
+const SHEET_W = 1024;
 
 /** A queued part: how it is made, and whether `make` returns its pieces (a generator). */
 interface Queued {
@@ -99,7 +122,9 @@ export class ArtCache {
   private _res = 2;
   private queue = new Map<string, Queued>();
   /** the queued part being painted in pieces, and what is left of it */
-  private piece: { key: string; parts: Generator<void, unknown, undefined> } | null = null;
+  private piece: { key: string; parts: Generator<void, unknown, undefined>; n: number } | null = null;
+  /** pieces that took over 8 ms from the queue, by `key#piece` (the longest of each, ms): what to split next */
+  readonly slow = new Map<string, number>();
   /** number of parts painted since creation (perf / tests) */
   painted = 0;
   /** whether `getPartsSoon` leaves a first paint to idle time (the running app; ADR 0394) */
@@ -184,7 +209,7 @@ export class ArtCache {
         const [key, q] = next.value;
         this.queue.delete(key);
         if (map.has(key)) continue;
-        if (q.parts) this.piece = { key, parts: q.make(this._res) as Generator<void, unknown, undefined> };
+        if (q.parts) this.piece = { key, parts: q.make(this._res) as Generator<void, unknown, undefined>, n: 0 };
         else {
           map.set(key, q.make(this._res));
           this.known.add(key);
@@ -193,7 +218,11 @@ export class ArtCache {
       }
       const piece = this.piece;
       if (piece) {
+        const t = now();
         const r = piece.parts.next();
+        const ms = now() - t;
+        const id = `${piece.key}#${piece.n++}`;
+        if (ms > 8) this.slow.set(id, Math.max(ms, this.slow.get(id) ?? 0));
         if (r.done) {
           this.piece = null;
           this.known.add(piece.key);
@@ -214,24 +243,76 @@ export class ArtCache {
     return m;
   }
 
-  private scratchCanvas: AnyCanvas | null = null;
+  /** the frame's work canvas and the cells handed out on it, row by row */
+  private sheet: { canvas: AnyCanvas; x: number; y: number; row: number } | null = null;
+  private cells = new Map<object, SheetCell[]>();
+  private sheetOpen = false;
 
   /**
-   * A shared square work canvas of at least `px` × `px`, cleared, for composing a multi-part
-   * creature at full opacity before blitting it faded (no double alpha where parts overlap).
+   * Between `openSheet` and `closeSheet` every multi-part creature composes into its own cell of
+   * one canvas before any is laid down: a frame then uploads one picture, not one each (ADR 0427).
    */
-  scratch(px: number): { canvas: AnyCanvas; ctx: CanvasRenderingContext2D; size: number } {
+  openSheet(): void {
+    this.clearSheet();
+    this.sheetOpen = true;
+  }
+
+  closeSheet(): void {
+    this.sheetOpen = false;
+  }
+
+  /** `owner`'s `n`th picture this frame, `px` square: composed by `paint` (origin: the cell's corner) unless it is there. */
+  cell(owner: object, n: number, px: number, paint: (ctx: CanvasRenderingContext2D, x: number, y: number) => void): SheetCell {
+    if (!this.sheetOpen) this.clearSheet();
+    const known = this.cells.get(owner)?.[n];
+    if (known) return known;
     const size = Math.max(16, Math.ceil(px));
-    let c = this.scratchCanvas;
-    if (!c || c.width < size) {
-      c = makeCanvas(size, size);
-      this.scratchCanvas = c;
+    const s = (this.sheet ??= { canvas: makeCanvas(Math.max(SHEET_W, size), size), x: 0, y: 0, row: 0 });
+    if (s.x > 0 && s.x + size > s.canvas.width) {
+      s.x = 0;
+      s.y += s.row + 1;
+      s.row = 0;
     }
-    const ctx = c.getContext('2d') as CanvasRenderingContext2D;
+    const w = Math.max(s.canvas.width, size);
+    const h = Math.max(s.canvas.height, s.y + size);
+    if (w > s.canvas.width || h > s.canvas.height) {
+      const grown = makeCanvas(w, h);
+      if (this.cells.size) (grown.getContext('2d') as CanvasRenderingContext2D).drawImage(s.canvas as CanvasImageSource, 0, 0);
+      s.canvas = grown;
+      for (const list of this.cells.values()) for (const c of list) if (c) c.canvas = grown;
+    }
+    const cell: SheetCell = { canvas: s.canvas, x: s.x, y: s.y };
+    const ctx = s.canvas.getContext('2d') as CanvasRenderingContext2D;
+    ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.globalAlpha = 1;
-    ctx.clearRect(0, 0, size + 1, size + 1);
-    return { canvas: c, ctx, size };
+    ctx.beginPath();
+    ctx.rect(cell.x, cell.y, size, size);
+    ctx.clip();
+    paint(ctx, cell.x, cell.y);
+    ctx.restore();
+    s.x += size + 1;
+    s.row = Math.max(s.row, size);
+    const list = this.cells.get(owner) ?? [];
+    list[n] = cell;
+    this.cells.set(owner, list);
+    return cell;
+  }
+
+  private clearSheet(): void {
+    this.cells.clear();
+    const s = this.sheet;
+    if (!s) return;
+    const used = s.y + s.row;
+    s.x = s.y = s.row = 0;
+    if (used === 0) return;
+    // back from a close view: the next frame makes one its own size
+    if (s.canvas.height > SHEET_W / 4 && s.canvas.height > used * 2) {
+      this.sheet = null;
+      return;
+    }
+    const ctx = s.canvas.getContext('2d') as CanvasRenderingContext2D;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, s.canvas.width, used + 1);
   }
 
   has(key: string): boolean {

@@ -94,6 +94,9 @@ store (plants, session) ──sync──▶ records ──requests──▶ spri
   seedlings and rim masks blit only that part (`inkCrop` → `drawPlant(…, crop)`), in the same place
   and through the same bend slices (slices that miss it are skipped): about half the fill of the
   whole box. A cross-fade buffer is drawn whole.
+- The plant view composes only the part of a framed picture that can show (`visiblePart`, ADR 0427): a
+  seed framed by growth is a picture up to 8× the view (4320×3312), nearly all of it bare or outside. A
+  wilting plant's picture is composed once and its dried twin made once.
 - Growth is quantised to **24 steps** (`GROWTH_STEPS`). Finished plants use only step 24. The
   growing plant draws the two steps around its growth, **cross-faded exactly** (`lighter` into a
   scratch buffer = per-pixel lerp, no double darkening) and **morphed**: the lower step is scaled

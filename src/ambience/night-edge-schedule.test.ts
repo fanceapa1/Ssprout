@@ -147,7 +147,8 @@ describe('night edge: freed by day, rebuilt on idle', () => {
     edge.draw(ctxOf(c), 1);
     expect(edge.stats()).toMatchObject({ building: false, sizes: ['600x400@1.000'] });
     expect(edge.stats().last).toMatchObject({ parts: 2, sync: true });
-    expect(c.ctx.count('drawImage')).toBe(2);
+    // the lift and the rim, each in the four bands round the bare middle (ADR 0427)
+    expect(c.ctx.count('drawImage')).toBe(8);
     q.drain();
     expect(edge.stats().last!.parts).toBe(2);
   });

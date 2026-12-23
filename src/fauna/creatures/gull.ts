@@ -1,11 +1,11 @@
 /** Yellow-legged gull (Larus michahellis): the coast's harbour gull on the caique, a splash rock and the temple. Side view, facing right.
  * docs/devlog/189-yellow-legged-gull.md; docs/systems/fauna.md › Creatures and behaviour. */
 import type { Rng } from '../../core/rng';
-import { drain, mix, PIGMENTS, smoothPolygon, type Painter, type Pigment } from '../../paint';
+import { drain, mix, PIGMENTS, smoothPolygon, type Painter, type Pigment, type PaintParts } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt, Rect } from '../../render/viewport';
 import { approach, clamp, cubic, cubicLength, cubicTangent, dist, distanceToPolygon, easeInOut, isOffscreen, lerp, rangeOf, TAU } from '../math';
-import { paintSet, paintSprite, type Sprite } from '../sprite';
+import { paintSet, paintSprite, paintSpriteParts, type Sprite } from '../sprite';
 import { carried, inRegion, perchY, type Perch, type Region } from '../targets';
 import { BaseCreature, type Ctx, type FaunaWorld } from '../types';
 import { heldSpots } from './bird';
@@ -102,25 +102,25 @@ const WRIST = P(3.6, -25.6);
 const HAND = pts([[1.4, 3], [0.6, -4], [-3.4, -11], [-9.6, -18.4], [-17, -24.6], [-23.4, -28.2], [-24.6, -26.6], [-21, -21], [-17, -14.4], [-13.4, -7.6], [-10.6, -1], [-9.4, 3]]);
 
 /** A white wash laid opaque (the paper must not let the sea through), the form turned with cool shade below. */
-function whiteForm(p: Painter, c: Colours, shape: Pt[], shadeAngle = -Math.PI / 2 - 0.2, shade = 0.28): void {
+function* whiteForm(p: Painter, c: Colours, shape: Pt[], shadeAngle = -Math.PI / 2 - 0.2, shade = 0.28): PaintParts {
   const rng = p.rng;
-  p.wash(shape, c.white, { rng, opacity: 0.98, edge: 0, edgeWidth: 0.4, sharpness: 0.2, centreLift: 0.06, granulation: 0.08, deform: 0.04, spread: 0.03, layers: 6, blend: 'source-over' });
-  if (shade > 0) p.glaze(shape, c.shade, { rng, opacity: shade, edge: 0, darken: 0, deform: 0.1, spread: 0.05, fade: { angle: shadeAngle, start: 0.35, amount: 1, ragged: 0.75 } });
-  p.glaze(shape, c.warm, { rng, opacity: 0.12, edge: 0, darken: 0, deform: 0.14, fade: { angle: shadeAngle + Math.PI, start: 0.45, amount: 1, ragged: 0.8 } });
+  yield* p.parts.wash(shape, c.white, { rng, opacity: 0.98, edge: 0, edgeWidth: 0.4, sharpness: 0.2, centreLift: 0.06, granulation: 0.08, deform: 0.04, spread: 0.03, layers: 6, blend: 'source-over' });
+  if (shade > 0) yield* p.parts.glaze(shape, c.shade, { rng, opacity: shade, edge: 0, darken: 0, deform: 0.1, spread: 0.05, fade: { angle: shadeAngle, start: 0.35, amount: 1, ragged: 0.75 } });
+  yield* p.parts.glaze(shape, c.warm, { rng, opacity: 0.12, edge: 0, darken: 0, deform: 0.14, fade: { angle: shadeAngle + Math.PI, start: 0.45, amount: 1, ragged: 0.8 } });
 }
 
 /** An opaque white ground under a wing's colour, so what lies behind it does not show through. */
-function opaque(p: Painter, c: Colours, shape: Pt[]): void {
-  p.wash(shape, c.white, { rng: p.rng, opacity: 1, edge: 0, darken: 0, deform: 0.02, spread: 0.01, layers: 3, blend: 'source-over' });
+function* opaque(p: Painter, c: Colours, shape: Pt[]): PaintParts {
+  yield* p.parts.wash(shape, c.white, { rng: p.rng, opacity: 1, edge: 0, darken: 0, deform: 0.02, spread: 0.01, layers: 3, blend: 'source-over' });
 }
 
 /** The standing body (no head, no legs), feet at the origin: white, the grey mantle and folded wing, the crossed black primaries. */
-function paintBody(p: Painter, c: Colours): void {
+function* paintBody(p: Painter, c: Colours): PaintParts {
   const rng = p.rng;
-  whiteForm(p, c, smoothPolygon(BODY, 2));
+  yield* whiteForm(p, c, smoothPolygon(BODY, 2));
   // the mantle and the folded wing: one soft grey wash, darker toward the back's ridge
   const wing = smoothPolygon(WING, 2);
-  p.wetInWet(wing, c.mantleDeep, c.mantle, { rng, angle: Math.PI / 2 + 0.25, split: 0.35, softness: 0.6, fingers: 0.35, opacity: 0.8, edge: 0.3, edgeWidth: 0.5, deform: 0.08, granulation: 0.3, flow: 0.4, flowScale: 5 * U, blend: 'source-over' });
+  yield* p.parts.wetInWet(wing, c.mantleDeep, c.mantle, { rng, angle: Math.PI / 2 + 0.25, split: 0.35, softness: 0.6, fingers: 0.35, opacity: 0.8, edge: 0.3, edgeWidth: 0.5, deform: 0.08, granulation: 0.3, flow: 0.4, flowScale: 5 * U, blend: 'source-over' });
   // the tertials' white crescent and the secondaries' white edge along the folded wing's foot
   p.inkLine(pts([[6, -18.2], [0, -16.6], [-8, -16], [-14.6, -16.4]]), { rng, width: 0.9 * U, opacity: 0.85, breaks: 0.3, wobble: 0.2, pigment: c.white, taper: [0.5, 0.6] });
   p.inkLine(pts([[-6, -22.6], [-12, -20.6], [-15.4, -18.6]]), { rng, width: 0.6 * U, opacity: 0.55, breaks: 0.4, pigment: c.white, taper: [0.5, 0.5] });
@@ -128,7 +128,7 @@ function paintBody(p: Painter, c: Colours): void {
   for (const row of [[[7, -21], [0, -21.4], [-6, -20.2]], [[3, -19], [-4, -18.8], [-10, -18.4]]] as const) p.inkLine(pts(row), { rng, width: 0.25 * U, opacity: 0.16, breaks: 0.6, wobble: 0.3, pigment: c.mantleDeep, taper: [0.4, 0.4] });
   // the long primaries crossed over the tail: crisp black, each tip with a small white spot
   const prim = smoothPolygon(PRIMARIES, 1);
-  p.wash(prim, c.black, { rng, opacity: 0.92, edge: 0.45, edgeWidth: 0.35, sharpness: 0.6, deform: 0.02, spread: 0.01, layers: 4, blend: 'source-over', fade: { angle: 0, start: 0.75, ragged: 0.4 } });
+  yield* p.parts.wash(prim, c.black, { rng, opacity: 0.92, edge: 0.45, edgeWidth: 0.35, sharpness: 0.6, deform: 0.02, spread: 0.01, layers: 4, blend: 'source-over', fade: { angle: 0, start: 0.75, ragged: 0.4 } });
   for (const [x, y] of [[-31, -16], [-28.4, -15.8], [-25.8, -15.6], [-23.2, -15.5]] as const) {
     p.dab(P(x, y), c.white, { rng, variant: 'round', angle: 0.1, length: 1.5 * U, width: 0.9 * U, opacity: 0.92, layers: 2, edge: 0.1, blend: 'source-over' });
   }
@@ -139,10 +139,10 @@ function paintBody(p: Painter, c: Colours): void {
 }
 
 /** The head about its centre with the bill; `open` drops the lower mandible (the long call). */
-function paintHead(p: Painter, c: Colours, open: boolean): void {
+function* paintHead(p: Painter, c: Colours, open: boolean): PaintParts {
   const rng = p.rng;
   const head = smoothPolygon(pts([[6, -2.4], [4.8, -4.6], [1.6, -5.8], [-2.4, -5.6], [-5.2, -3.6], [-6, 0], [-5.4, 3.4], [-2.4, 5], [2.4, 4.6], [5.2, 2.6], [6, 0.6]]), 2);
-  whiteForm(p, c, head, -Math.PI / 2 + 0.5, 0.1);
+  yield* whiteForm(p, c, head, -Math.PI / 2 + 0.5, 0.1);
   // the bill: stout, yellow, the hooked tip paler; the red gonys spot on the lower mandible
   const upper = smoothPolygon(pts([[5, -3.0], [9, -2.8], [12.6, -2.3], [14.3, -1.3], [13.8, -0.3], [12.4, -0.5], [9, -0.7], [5.4, -0.6]]), 1);
   const gape = open ? 0.32 : 0;
@@ -152,12 +152,12 @@ function paintHead(p: Painter, c: Colours, open: boolean): void {
     return { x: 5.4 * U + x * Math.cos(gape) - y * Math.sin(gape), y: -0.6 * U + x * Math.sin(gape) + y * Math.cos(gape) };
   });
   const lower = smoothPolygon(lowerPts, 1);
-  for (const b of [upper, lower]) p.wash(b, c.bill, { rng, opacity: 0.95, edge: 0.35, edgeWidth: 0.4, sharpness: 0.5, deform: 0.03, spread: 0.02, layers: 4, blend: 'source-over', fade: { angle: 0, start: 0.7, ragged: 0.4 } });
+  for (const b of [upper, lower]) yield* p.parts.wash(b, c.bill, { rng, opacity: 0.95, edge: 0.35, edgeWidth: 0.4, sharpness: 0.5, deform: 0.03, spread: 0.02, layers: 4, blend: 'source-over', fade: { angle: 0, start: 0.7, ragged: 0.4 } });
   p.dab(P(13.4, -1.2), c.billTip, { rng, variant: 'round', angle: 0, length: 1.4 * U, width: 1.0 * U, opacity: 0.6, layers: 2, edge: 0.1 });
   const spot = lowerPts[3]!;
   p.dab({ x: spot.x - 0.3 * U, y: spot.y - 0.5 * U }, c.red, { rng, variant: 'round', angle: gape, length: 1.6 * U, width: 1.1 * U, opacity: 0.9, layers: 3, edge: 0.3 });
   p.inkLine(open ? [P(5.6, -0.6), P(12.8, -0.4)] : [P(5.6, -0.7), P(13.2, -0.6)], { rng, width: 0.16 * U, opacity: 0.28, breaks: 0.35, pigment: mix(c.bill, c.ink, 0.5), taper: [0.2, 0.6] });
-  if (open) p.wash(smoothPolygon([P(6, -0.5), P(12, -0.4), lowerPts[2]!, P(6, 0)], 1), c.red, { rng, opacity: 0.5, edge: 0.2, deform: 0.05, layers: 3 });
+  if (open) yield* p.parts.wash(smoothPolygon([P(6, -0.5), P(12, -0.4), lowerPts[2]!, P(6, 0)], 1), c.red, { rng, opacity: 0.5, edge: 0.2, deform: 0.05, layers: 3 });
   // the eye: pale iris in a red ring, a small pupil (only up close does it show)
   p.dab(P(2.2, -2.8), c.red, { rng, variant: 'round', angle: 0, length: 2.0 * U, width: 1.8 * U, opacity: 0.55, layers: 2, edge: 0.3 });
   p.dab(P(2.2, -2.8), c.iris, { rng, variant: 'round', angle: 0, length: 1.3 * U, width: 1.25 * U, opacity: 0.95, layers: 3, blend: 'source-over', edge: 0.1 });
@@ -168,38 +168,38 @@ function paintHead(p: Painter, c: Colours, open: boolean): void {
 }
 
 /** One leg from the hip, the webbed foot forward: yellow. */
-function paintLeg(p: Painter, c: Colours): void {
+function* paintLeg(p: Painter, c: Colours): PaintParts {
   const rng = p.rng;
   p.inkLine([P(0, 0), P(0.3, LEG * 0.5), P(0.2, LEG)], { rng, width: 1.2 * U, opacity: 0.92, breaks: 0, pigment: c.leg, taper: [0, 0.1] });
   p.inkLine([P(-0.3, LEG * 0.1), P(0, LEG * 0.6)], { rng, width: 0.35 * U, opacity: 0.3, breaks: 0.3, pigment: mix(c.leg, c.ink, 0.5) });
   const web = smoothPolygon(pts([[-1.4, LEG - 0.4], [2.6, LEG - 0.6], [4.4, LEG + 0.2], [0.4, LEG + 0.5], [-1.6, LEG + 0.3]]), 1);
-  p.wash(web, mix(c.leg, '#c09a34', 0.4), { rng, opacity: 0.92, edge: 0.4, deform: 0.05, layers: 3, blend: 'source-over' });
+  yield* p.parts.wash(web, mix(c.leg, '#c09a34', 0.4), { rng, opacity: 0.92, edge: 0.4, deform: 0.05, layers: 3, blend: 'source-over' });
 }
 
-function paintFlyBody(p: Painter, c: Colours): void {
+function* paintFlyBody(p: Painter, c: Colours): PaintParts {
   const rng = p.rng;
-  whiteForm(p, c, smoothPolygon(FLY_BODY, 2), -Math.PI / 2, 0.34);
+  yield* whiteForm(p, c, smoothPolygon(FLY_BODY, 2), -Math.PI / 2, 0.34);
   // the mantle shows along the back between the wings
-  p.glaze(smoothPolygon(pts([[10, -4.2], [2, -5.4], [-8, -4.6], [-12, -3.4], [-4, -3.2], [6, -3.2]]), 1), c.mantle, { rng, opacity: 0.55, edge: 0.2, deform: 0.1 });
+  yield* p.parts.glaze(smoothPolygon(pts([[10, -4.2], [2, -5.4], [-8, -4.6], [-12, -3.4], [-4, -3.2], [6, -3.2]]), 1), c.mantle, { rng, opacity: 0.55, edge: 0.2, deform: 0.1 });
   p.inkLine(pts([[13, 2], [6, 4.2], [-6, 3.6], [-16, 1.4]]), { rng, width: 0.3 * U, opacity: 0.2, breaks: 0.6, pigment: mix(c.shade, c.ink, 0.35), taper: [0.3, 0.5] });
 }
 
 /** The inner wing in plan view: soft grey, a white trailing edge. */
-function paintArm(p: Painter, c: Colours): void {
+function* paintArm(p: Painter, c: Colours): PaintParts {
   const rng = p.rng;
   const arm = smoothPolygon(ARM, 1);
-  opaque(p, c, arm);
-  p.wetInWet(arm, c.mantle, mix(c.mantle, c.white, 0.2), { rng, angle: Math.PI, split: 0.6, softness: 0.6, fingers: 0.4, opacity: 0.97, edge: 0.22, edgeWidth: 0.45, deform: 0.06, granulation: 0.3, blend: 'source-over' });
+  yield* opaque(p, c, arm);
+  yield* p.parts.wetInWet(arm, c.mantle, mix(c.mantle, c.white, 0.2), { rng, angle: Math.PI, split: 0.6, softness: 0.6, fingers: 0.4, opacity: 0.97, edge: 0.22, edgeWidth: 0.45, deform: 0.06, granulation: 0.3, blend: 'source-over' });
   p.inkLine(pts([[-10.6, 0], [-10, -9], [-8.8, -18], [-6.6, -26]]), { rng, width: 1.4 * U, opacity: 0.9, breaks: 0.2, wobble: 0.15, pigment: c.white, taper: [0.2, 0.3] });
   p.inkLine(pts([[2.6, -1], [3.8, -12], [4.2, -23]]), { rng, width: 0.3 * U, opacity: 0.22, breaks: 0.5, pigment: c.mantleDeep, taper: [0.3, 0.4] });
 }
 
 /** The outer wing in plan view from the wrist: grey into crisp black tips with white mirrors and spots. */
-function paintHand(p: Painter, c: Colours): void {
+function* paintHand(p: Painter, c: Colours): PaintParts {
   const rng = p.rng;
   const hand = smoothPolygon(HAND, 1);
-  opaque(p, c, hand);
-  p.wetInWet(hand, c.mantle, c.black, { rng, angle: -Math.PI / 2 - 0.75, split: 0.5, softness: 0.25, fingers: 0.7, opacity: 0.97, edge: 0.4, edgeWidth: 0.4, deform: 0.04, granulation: 0.2, blend: 'source-over' });
+  yield* opaque(p, c, hand);
+  yield* p.parts.wetInWet(hand, c.mantle, c.black, { rng, angle: -Math.PI / 2 - 0.75, split: 0.5, softness: 0.25, fingers: 0.7, opacity: 0.97, edge: 0.4, edgeWidth: 0.4, deform: 0.04, granulation: 0.2, blend: 'source-over' });
   // primaries' separations in the black
   for (const k of [0, 1, 2, 3]) p.inkLine(pts([[-9 - k * 1.4, -12 - k * 0.4], [-19 - k * 0.6, -25 + k * 1.4]]), { rng, width: 0.2 * U, opacity: 0.25, breaks: 0.4, pigment: mix(c.black, c.mantle, 0.5) });
   // the mirror near the outermost tip and the small white tips
@@ -253,7 +253,7 @@ export function paintGull(res: number, seed: number): GullParts {
 /** `paintGull` a sprite at a time: it pauses after each (ADR 0391), the same sprites in the same order. */
 export function* paintGullParts(res: number, seed: number): Generator<void, GullParts, undefined> {
   const c = colours();
-  const body = paintSprite(res, { w: 50 * U, h: 20 * U, ox: 33 * U, oy: 26.6 * U }, seed, (p) => paintBody(p, c));
+  const body = yield* paintSpriteParts(res, { w: 50 * U, h: 20 * U, ox: 33 * U, oy: 26.6 * U }, seed, (p) => paintBody(p, c));
   yield;
   return yield* paintSet<GullParts>({
     floatBody: () => floatOf(res, body, seed + 10),
@@ -261,13 +261,13 @@ export function* paintGullParts(res: number, seed: number): Generator<void, Gull
       p.wash(smoothPolygon(pts([[-15, 0], [-6, -1.4], [8, -1.5], [15, -0.2], [6, 1.3], [-8, 1.2]]), 1), PIGMENTS.shadow, { rng, opacity: 0.32, edge: 0, darken: 0, deform: 0.2, spread: 0.15, layers: 5, fade: { angle: Math.PI, start: 0.3, ragged: 0.6 } }),
     ),
     body: () => body,
-    neck: () => paintSprite(res, { w: 12 * U, h: 16 * U, ox: 6 * U, oy: 13 * U }, seed + 9, (p) => whiteForm(p, c, smoothPolygon(pts([[2.6, 2], [3, -4], [2.8, -9], [0, -11.4], [-2.8, -9], [-3, -4], [-2.6, 2], [0, 2.6]]), 2), Math.PI, 0)),
-    head: () => paintSprite(res, { w: 23 * U, h: 18 * U, ox: 8 * U, oy: 8 * U }, seed + 1, (p) => paintHead(p, c, false)),
-    headOpen: () => paintSprite(res, { w: 23 * U, h: 18 * U, ox: 8 * U, oy: 8 * U }, seed + 1, (p) => paintHead(p, c, true)),
-    leg: () => paintSprite(res, { w: 8 * U, h: 11 * U, ox: 2.4 * U, oy: 1 * U }, seed + 4, (p) => paintLeg(p, c)),
-    flyBody: () => paintSprite(res, { w: 40 * U, h: 12 * U, ox: 24.4 * U, oy: 6.4 * U }, seed + 5, (p) => paintFlyBody(p, c)),
-    arm: () => paintSprite(res, { w: 18 * U, h: 32 * U, ox: 12.4 * U, oy: 30.4 * U }, seed + 6, (p) => paintArm(p, c)),
-    hand: () => paintSprite(res, { w: 28 * U, h: 34 * U, ox: 26 * U, oy: 29.6 * U }, seed + 8, (p) => paintHand(p, c)),
+    neck: () => paintSpriteParts(res, { w: 12 * U, h: 16 * U, ox: 6 * U, oy: 13 * U }, seed + 9, (p) => whiteForm(p, c, smoothPolygon(pts([[2.6, 2], [3, -4], [2.8, -9], [0, -11.4], [-2.8, -9], [-3, -4], [-2.6, 2], [0, 2.6]]), 2), Math.PI, 0)),
+    head: () => paintSpriteParts(res, { w: 23 * U, h: 18 * U, ox: 8 * U, oy: 8 * U }, seed + 1, (p) => paintHead(p, c, false)),
+    headOpen: () => paintSpriteParts(res, { w: 23 * U, h: 18 * U, ox: 8 * U, oy: 8 * U }, seed + 1, (p) => paintHead(p, c, true)),
+    leg: () => paintSpriteParts(res, { w: 8 * U, h: 11 * U, ox: 2.4 * U, oy: 1 * U }, seed + 4, (p) => paintLeg(p, c)),
+    flyBody: () => paintSpriteParts(res, { w: 40 * U, h: 12 * U, ox: 24.4 * U, oy: 6.4 * U }, seed + 5, (p) => paintFlyBody(p, c)),
+    arm: () => paintSpriteParts(res, { w: 18 * U, h: 32 * U, ox: 12.4 * U, oy: 30.4 * U }, seed + 6, (p) => paintArm(p, c)),
+    hand: () => paintSpriteParts(res, { w: 28 * U, h: 34 * U, ox: 26 * U, oy: 29.6 * U }, seed + 8, (p) => paintHand(p, c)),
   });
 }
 

@@ -8,7 +8,7 @@ import type { LightPainters } from '../../ambience/cast';
 import type { DayPhase } from '../../ambience/daylight';
 import { reserveStar, type CastShadow } from '../../ambience/sky-layout';
 import type { Rng } from '../../core/rng';
-import { blob, type Painter, type Pt } from '../../paint';
+import { blob, type Painter, type Pt, type PaintParts } from '../../paint';
 import type { SceneGeometry } from '../../scene/geometry';
 import { OASIS_GRADES, OASIS_SKY_LAYOUT, skylineAt } from './layout';
 import { bluffTopAt, ROCK_SHAPES } from './paint-rocks';
@@ -59,7 +59,7 @@ const towers = ROCK_SHAPES.ksar.filter((s) => s.block.kind === 'tower');
  * Shadows. Low suns stand right of everything here, so long shadows fall left (as the shared `dx`
  * does with this sun side, ADR 0284); midday leaves short pools under the walls, palms and coping.
  */
-function oasisShadows(p: Painter, rng: Rng, _scene: SceneGeometry, sh: CastShadow, pig: string): void {
+function* oasisShadows(p: Painter, rng: Rng, _scene: SceneGeometry, sh: CastShadow, pig: string): PaintParts {
   const low = Math.abs(sh.dx) > 0.6;
   const a = sh.alpha;
   const dir = Math.sign(sh.dx) || 1;
@@ -68,20 +68,20 @@ function oasisShadows(p: Painter, rng: Rng, _scene: SceneGeometry, sh: CastShado
   for (const face of WALL_FACES) {
     const n = face.length / 2;
     const foot = face.slice(n);
-    p.glaze(face, pig, { ...soft, spread: 0.2, opacity: a * (low ? 0.3 : 0.14) });
+    yield* p.parts.glaze(face, pig, { ...soft, spread: 0.2, opacity: a * (low ? 0.3 : 0.14) });
     const depth = low ? 14 : 7;
-    p.glaze([...foot, ...foot.slice().reverse().map((q) => ({ x: q.x - dir * (low ? 10 : 2), y: q.y + depth }))], pig, { ...soft, opacity: a * (low ? 0.4 : 0.28), fade: { angle: Math.PI / 2, start: 0.3, amount: 0.9, ragged: 0.6 } });
+    yield* p.parts.glaze([...foot, ...foot.slice().reverse().map((q) => ({ x: q.x - dir * (low ? 10 : 2), y: q.y + depth }))], pig, { ...soft, opacity: a * (low ? 0.4 : 0.28), fade: { angle: Math.PI / 2, start: 0.3, amount: 0.9, ragged: 0.6 } });
   }
   // the basin's far coping shades a strip of water; at a low sun the right coping too
   const [fl, fr, nr] = WATER_SHAPES.basin as [Pt, Pt, Pt, Pt];
-  p.glaze([{ x: fl.x, y: fl.y - 2 }, { x: fr.x, y: fr.y - 2 }, { x: fr.x - 4, y: fr.y + (low ? 7 : 4) }, { x: fl.x + 4, y: fl.y + (low ? 7 : 4) }], pig, { ...soft, opacity: a * 0.32 });
-  if (low) p.glaze([fr, nr, { x: nr.x - 26, y: nr.y }, { x: fr.x - 18, y: fr.y + 6 }], pig, { ...soft, opacity: a * 0.3, fade: { angle: Math.PI, start: 0.3, amount: 0.9, ragged: 0.5 } });
+  yield* p.parts.glaze([{ x: fl.x, y: fl.y - 2 }, { x: fr.x, y: fr.y - 2 }, { x: fr.x - 4, y: fr.y + (low ? 7 : 4) }, { x: fl.x + 4, y: fl.y + (low ? 7 : 4) }], pig, { ...soft, opacity: a * 0.32 });
+  if (low) yield* p.parts.glaze([fr, nr, { x: nr.x - 26, y: nr.y }, { x: fr.x - 18, y: fr.y + 6 }], pig, { ...soft, opacity: a * 0.3, fade: { angle: Math.PI, start: 0.3, amount: 0.9, ragged: 0.5 } });
   // the bluff's foot along the high terrace, deeper when the sun is low
-  p.glaze(blob(420, 468, 520, low ? 20 : 12, rng, { irregularity: 0.3 }), pig, { ...soft, spread: 0.8, deform: 0.6, opacity: a * (low ? 0.3 : 0.18), fade: { angle: 0, start: 0.5, amount: 0.8, ragged: 0.7 } });
+  yield* p.parts.glaze(blob(420, 468, 520, low ? 20 : 12, rng, { irregularity: 0.3 }), pig, { ...soft, spread: 0.8, deform: 0.6, opacity: a * (low ? 0.3 : 0.18), fade: { angle: 0, start: 0.5, amount: 0.8, ragged: 0.7 } });
   paintPalmShadows(p, rng, sh, pig, low, dir);
   if (!low) return;
   // the bluff's left ridge is turned from the low sun: a soft shade fading toward the ksar
-  p.glaze([{ x: -80, y: 220 }, { x: 430, y: 300 }, { x: 440, y: 470 }, { x: -80, y: 470 }], pig, {
+  yield* p.parts.glaze([{ x: -80, y: 220 }, { x: 430, y: 300 }, { x: 440, y: 470 }, { x: -80, y: 470 }], pig, {
     ...soft,
     opacity: a * 0.24,
     fade: { angle: 0, start: 0.4, amount: 0.9, ragged: 0.6 },
@@ -91,7 +91,7 @@ function oasisShadows(p: Painter, rng: Rng, _scene: SceneGeometry, sh: CastShado
     const x0 = t.block.x;
     const top = t.block.base - t.block.h;
     const reach = Math.min(70, t.block.h * 0.5);
-    p.glaze(
+    yield* p.parts.glaze(
       [
         { x: x0 + 2, y: top + t.block.h * 0.3 },
         { x: x0 + 2, y: t.block.base + 18 },
@@ -145,7 +145,7 @@ function paintPalmShadows(p: Painter, rng: Rng, sh: CastShadow, pig: string, low
 }
 
 /** Warm light on what faces the low sun; moonlight on the basin and the pisé at night. */
-function oasisLights(p: Painter, rng: Rng, _scene: SceneGeometry, phase: DayPhase): void {
+function* oasisLights(p: Painter, rng: Rng, _scene: SceneGeometry, phase: DayPhase): PaintParts {
   if (phase === 'sunrise' || phase === 'sunset') {
     const sunset = phase === 'sunset';
     const k = sunset ? 0.62 : 0.45;
@@ -164,7 +164,7 @@ function oasisLights(p: Painter, rng: Rng, _scene: SceneGeometry, phase: DayPhas
     for (let x = 0; x <= 420; x += 40) dab(p, x + rng.range(-6, 6), bluffTopAt(x) + 10, 46, 14, k * 0.5 * (0.4 + x / 700), warm);
     // the far range and the dunes under the sun take the sky's colour (they read as a pale strip)
     dab(p, sunX + 40, skylineAt(sunX) + 10, 300, 40, k * 0.2, warm);
-    p.glaze(blob(1340, 350, 440, 46, rng, { irregularity: 0.3 }), sunset ? '#ec8a64' : '#e8b4a4', { rng, opacity: sunset ? 0.3 : 0.2, deform: 0.4, spread: 0.9, edge: 0, edgeWidth: 0 });
+    yield* p.parts.glaze(blob(1340, 350, 440, 46, rng, { irregularity: 0.3 }), sunset ? '#ec8a64' : '#e8b4a4', { rng, opacity: sunset ? 0.3 : 0.2, deform: 0.4, spread: 0.9, edge: 0, edgeWidth: 0 });
     // the palms: the trunks' right flanks and the crowns' sun side
     for (const palm of VEG_SHAPES.bigPalms) {
       for (let i = 2; i < palm.trunk.length - 2; i++) {

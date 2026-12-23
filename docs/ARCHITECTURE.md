@@ -200,6 +200,8 @@ export interface System {
   draw?(layer: LayerId, ctx: CanvasRenderingContext2D, f: FrameInfo): void;
   /** contribute depth-sorted drawables to the `entities` layer */
   entities?(f: FrameInfo): Drawable[];
+  /** nothing it draws now moves fast or fades: when every system is calm, every other frame is drawn (ADR 0427) */
+  calm?(): boolean;
   dispose?(): void;
 }
 export interface SystemContext { viewport: Viewport /* the overview */; camera?: CameraView /* live */; store: Store; bus: EventBus; clock: Clock; scene: SceneGeometry /* = scenery.geometry */; scenery?: Scenery /* on view */; visit?: number /* 0: yours */; reducedMotion: boolean; }
@@ -387,7 +389,7 @@ interface GardenPainters {                    // a scenery's painters.ts, the ch
   steps(art, only?): PaintStep[];             // the landscape's paint steps, back to front
   rock?(rock, seed, scale, quality): Generator<void, Sprite>; tuft?(tuft, i, seed, scale, quality): Sprite;
   sky: { paint(p, rng, phase); paintWater(p, rng, phase, box) };
-  light: { shadows?(p, rng, scene, shadow, pigment): PaintParts | void; lights?(p, rng, scene, phase) };  // shadows in parts: ADR 0390
+  light: { shadows?(p, rng, scene, shadow, pigment): PaintParts | void; lights?(p, rng, scene, phase): PaintParts | void };  // shadows in parts: ADR 0390
 }
 ```
 **Lazy painters (ADR 0341).** Everything that only paints sits in the scenery's `painters.ts`, a
