@@ -934,12 +934,15 @@ export function createPlantSystem(opts: PlantSystemOptions): PlantSystem {
       for (const rec of finished.values()) {
         if (fadeValue(rec.presence, t) < 0.5 || rec.appear === 'waiting') continue;
         const inst = rec.inst;
-        const sprite = cache.best(inst.speciesId, inst.seed, FINAL_STEP, specFor(inst, FINAL_STEP).w);
         list.push({
           id: rec.plant.id,
           box: inst.box,
           depth: inst.slot.y,
-          mask: sprite ? alphaMask(sprite.image) : null,
+          // read back from the bitmap only once the point is in the box (the first hover froze on 15 of them)
+          get mask() {
+            const sprite = cache.best(inst.speciesId, inst.seed, FINAL_STEP, specFor(inst, FINAL_STEP).w);
+            return sprite ? alphaMask(sprite.image) : null;
+          },
           hit: { id: rec.plant.id, kind: 'finished', speciesId: inst.speciesId, slotId: inst.slot.id, box: { ...inst.box } },
         });
       }
