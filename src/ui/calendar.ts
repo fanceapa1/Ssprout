@@ -528,8 +528,13 @@ export function createCalendar(ctx: UIContext, deps: CalendarDeps): Calendar {
   }
 
   // ── render ─────────────────────────────────────────────────────────────────────────────
+  /** what the last drawing was made from: another change of the garden's state leaves it alone (ADR 0428) */
+  let drawnFrom: readonly unknown[] = [];
   function render(): void {
     const now = clock.now();
+    const from = store.get();
+    const inputs = [from.log, from.session, from.waiting, from.schedules, view, anchor, Math.floor(now / MIN)];
+    if ((view === 'month' || openedFor !== '') && inputs.every((x, i) => x === drawnFrom[i])) return;
     // following today past midnight: turn to the new day, still following
     let rolled = false;
     if (follow && view === 'day' && dayKey(anchor) !== dayKey(now) && dayKey(anchor) < dayKey(now)) {
@@ -537,7 +542,7 @@ export function createCalendar(ctx: UIContext, deps: CalendarDeps): Calendar {
       openedFor = '';
       rolled = true;
     }
-    const state = store.get();
+    const state = from;
     const range = viewRange(view, anchor, weekStartsOn);
     const occurrences = scheduler.occurrences(range);
     const items = calendarItems(state, occurrences, range, now);
@@ -596,6 +601,7 @@ export function createCalendar(ctx: UIContext, deps: CalendarDeps): Calendar {
 
     if (focused) body.querySelector<HTMLElement>(focused)?.focus({ preventScroll: true });
 
+    drawnFrom = [from.log, from.session, from.waiting, from.schedules, view, anchor, Math.floor(now / MIN)];
     current = {
       view,
       date: dayKey(anchor),
