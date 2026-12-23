@@ -10,6 +10,7 @@ import { friendRoutes } from './routes/friends.ts';
 import { gardenRoutes } from './routes/garden.ts';
 import { healthRoutes } from './routes/health.ts';
 import { sessionRoutes } from './routes/sessions.ts';
+import { visitRoutes } from './routes/visit.ts';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -97,6 +98,7 @@ export function buildApp({ db, config, auth, logStream }: BuildOptions): Fastify
     sessionRoutes(scope);
     gardenRoutes(scope, app.exportParts);
     friendRoutes(scope, app.exportParts);
+    visitRoutes(scope);
   });
   return app;
 }
