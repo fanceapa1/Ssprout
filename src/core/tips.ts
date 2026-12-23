@@ -143,8 +143,8 @@ export const TIPS: readonly TipDef[] = [
   {
     // accounts only (ADR 0400): never during a session, retired once it has had its moment
     id: 'name-garden',
-    anchor: 'data',
-    copy: 'Your garden is growing. Give it a name to keep it on every device.',
+    anchor: 'account',
+    copy: 'Sign up to save your garden and open it on any device.',
     relevant: (s, ctx) => ctx.naming && s.session === null && grownEnoughToName(s),
     exists: (ctx) => ctx.accounts,
   },
