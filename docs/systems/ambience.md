@@ -155,7 +155,8 @@ override's, or null for a pinned light). Not wanted: `keep(false)` frees the can
 0×0). Wanted and missing: they are built on idle, a band of rows per callback (`EDGE_PART_PX`
 120,000 field pixels, ~10 parts of 5–25 ms at 1412×846, ~105 ms in all). A draw that finds the edge
 missing (the clock jumped to the dark, a new size) finishes the build in that frame, so no frame
-ever lacks the edge; the pixels are the same either way.
+ever lacks the edge; the pixels are the same either way. It is drawn in the four bands round its bare
+middle (`edgeBands`, ADR 0427): the same pixels for about a third of the fill.
 
 ## Switching gardens (ADR 0337)
 A switch (ADR 0243) makes a new engine for the new garden, but the old one keeps updating and

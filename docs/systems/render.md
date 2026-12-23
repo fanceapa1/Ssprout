@@ -50,6 +50,14 @@ Back → front: `background`, `underwater`, `waterSurface`, `entities`, `air`, `
   advance while frozen), `dt` is clamped to `maxDt` (0.1 s) so a background tab doesn't jump,
   `now` comes from the injected `Clock` (accelerated in `?dev&speed=N`).
 - Each frame: `update(f)` for every ready system, then compositing.
+- **Calm frames** (ADR 0427): when every ready system says it is `calm()`, the camera rests and no
+  switch is under way, a frame closer than `CALM_FRAME_MS` (24 ms) to the last drawn one is skipped,
+  so a 60 Hz display gets every other frame and a sway or a slow swell costs half. The next frame's
+  `dt` covers both. The question is asked at every display frame, so a glide, a gesture, rain, a
+  bird taking off or a plant fading in is back at full rate at once. A system without `calm` never is.
+  `calm` also answers false while a change waits for the system's next `update` (a new light, a changed
+  store, a camera at rest somewhere new), so the next display frame always shows it: code and tests that
+  change something and wait one browser frame keep working.
 - A system is only called (update/draw/entities) after its `init` has resolved. `init` runs on
   `add()` (if sized) and again on every resize (debounced 200 ms, window `resize` +
   `ResizeObserver`); systems keep drawing with their old caches until re-init completes.
