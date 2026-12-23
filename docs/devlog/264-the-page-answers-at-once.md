@@ -71,8 +71,9 @@ intended change: the planting sheet's two columns on a phone are now equal. They
 longest word before.
 
 ## Checks
-- Typecheck; the full unit suite: 3824 of 3825. The one failure is a 20 s timeout in
-  `damask-rose.test.ts` (untouched here) on the loaded laptop; it timed out again when run alone under load.
+- Typecheck; the full unit suite on the final rebase: 3890 of 3893. The three failures are timeouts with
+  four jobs running at once (`scene-cache`, `henna`, `retama`); all pass when run on their own.
+- The numbers above were taken before the last rebases (devlog 263 and others landed since).
 - 94 of 94 in ui-shell, overlays, backdrops, calendar, deferred-dock, ui-session, camera, polish and
   tips-scroll. Before the last rebase also tips-dismiss, parallel-sessions, plant-card-phone and
   v2-acceptance.
