@@ -1,11 +1,11 @@
 /** Hermann's tortoise: the coast's slow walker, plodding along one terrace and grazing by the scrub and the flower mats. Side view, facing right.
  * docs/devlog/193-hermanns-tortoise.md; docs/systems/fauna.md › Creatures and behaviour. */
 import type { Rng } from '../../core/rng';
-import { drain, makeCanvas, mix, smoothPolygon, PIGMENTS, type AnyCanvas, type Painter } from '../../paint';
+import { drain, makeCanvas, mix, smoothPolygon, PIGMENTS, type AnyCanvas, type Painter, type PaintParts } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt, Rect } from '../../render/viewport';
 import { clamp, dist, easeInOut, lerp, pointInPolygon, rangeOf, TAU } from '../math';
-import { paintSet, paintSprite, type Sprite } from '../sprite';
+import { paintSet, paintSpriteParts, type Sprite } from '../sprite';
 import type { GroundSpot } from '../targets';
 import { BaseCreature, type Ctx, type FaunaWorld } from '../types';
 import { heldSpots } from './bird';
@@ -113,10 +113,10 @@ interface Scute {
 }
 
 /** One scute: a small wet wash, its blotch dropped in wet, growth rings round its core. */
-function paintScute(p: Painter, s: Scute, rng: Rng, shade: number): void {
+function* paintScute(p: Painter, s: Scute, rng: Rng, shade: number): PaintParts {
   const smooth = smoothPolygon(s.shape, 1);
   const base = mix(mix('#e0c25c', '#cfa246', rng.next()), '#a88a5c', shade * 0.25);
-  p.wash(smooth, base, {
+  yield* p.parts.wash(smooth, base, {
     rng,
     opacity: 0.9,
     layers: 5,
@@ -185,28 +185,28 @@ export function shellOutline(): Pt[] {
 }
 
 /** The light comes from world left: on a sprite facing +x that is its rear (`light` −1), flipped its head (+1). */
-function paintShellSide(p: Painter, light: -1 | 1): void {
+function* paintShellSide(p: Painter, light: -1 | 1): PaintParts {
   const rng = p.rng;
   const outline = smoothPolygon(shellOutline(), 1);
   // the bridge of the plastron under the edge, between the legs
   const bridge: Pt[] = [];
   for (let i = 0; i <= 8; i++) bridge.push(P(lerp(-5.5, 6, i / 8), lowerEdge(lerp(0.25, 0.77, i / 8)).y - 0.4));
   for (let i = 8; i >= 0; i--) bridge.push(P(lerp(-5.5, 6, i / 8), lowerEdge(lerp(0.25, 0.77, i / 8)).y + 1.0 - 0.3 * Math.abs(i / 4 - 1) ** 2));
-  p.wash(smoothPolygon(bridge, 1), '#d8c48e', { rng, opacity: 0.9, layers: 4, deform: 0.08, spread: 0.05, edge: 0.4, edgeWidth: 0.3, blend: 'source-over' });
+  yield* p.parts.wash(smoothPolygon(bridge, 1), '#d8c48e', { rng, opacity: 0.9, layers: 4, deform: 0.08, spread: 0.05, edge: 0.4, edgeWidth: 0.3, blend: 'source-over' });
   p.inkLine([P(-1.2, -2.6), P(-1.1, -1.95)], { rng, width: 0.15, opacity: 0.4, pigment: BLOTCH });
   // pale straw under everything: the seams between the scutes
-  p.wash(outline, STRAW, { rng, opacity: 0.96, layers: 6, deform: 0.05, spread: 0.04, edge: 0.3, edgeWidth: 0.4, sharpness: 0.4, centreLift: 0.05, granulation: 0.15, blend: 'source-over' });
+  yield* p.parts.wash(outline, STRAW, { rng, opacity: 0.96, layers: 6, deform: 0.05, spread: 0.04, edge: 0.3, edgeWidth: 0.4, sharpness: 0.4, centreLift: 0.05, granulation: 0.15, blend: 'source-over' });
   for (const s of sideScutes(rng)) {
     const away = clamp(0.5 - (light * (s.core.x + 1)) / 22, 0, 1);
-    paintScute(p, s, rng, away);
+    yield* paintScute(p, s, rng, away);
   }
   // the dome turns away from the light: a cool glaze lost toward the upper left (or right)
-  p.glaze(outline, mix(PIGMENTS.shadow, '#6a5a46', 0.35), { rng, opacity: 0.42, edge: 0.06, darken: 0, deform: 0.06, spread: 0.04, fade: { angle: Math.atan2(-1, 0.75 * light), start: 0.2, amount: 1, ragged: 0.6 } });
+  yield* p.parts.glaze(outline, mix(PIGMENTS.shadow, '#6a5a46', 0.35), { rng, opacity: 0.42, edge: 0.06, darken: 0, deform: 0.06, spread: 0.04, fade: { angle: Math.atan2(-1, 0.75 * light), start: 0.2, amount: 1, ragged: 0.6 } });
   // a warm bounce off the ground along the lower marginals
   const low: Pt[] = [];
   for (let i = 0; i <= 10; i++) low.push(shellPoint(i / 10, 0));
   for (let i = 10; i >= 0; i--) low.push(shellPoint(i / 10, 0.14));
-  p.glaze(smoothPolygon(low, 1), '#b07a3a', { rng, opacity: 0.18, edge: 0, darken: 0, deform: 0.1, fade: { angle: -Math.PI / 2, start: 0.2, amount: 1, ragged: 0.6 } });
+  yield* p.parts.glaze(smoothPolygon(low, 1), '#b07a3a', { rng, opacity: 0.18, edge: 0, darken: 0, deform: 0.1, fade: { angle: -Math.PI / 2, start: 0.2, amount: 1, ragged: 0.6 } });
   // lost edges: ink only where the shell turns away
   const edge: Pt[] = [];
   for (let i = 0; i <= 12; i++) edge.push(shellPoint(i / 12, 0));
@@ -218,20 +218,20 @@ function paintShellSide(p: Painter, light: -1 | 1): void {
 }
 
 /** Scaly skin: a grey-olive wash with ochre in it, a pale underside, a few scale dabs. */
-function skin(p: Painter, shape: Pt[], far: boolean, scales: readonly Pt[], under: number): void {
+function* skin(p: Painter, shape: Pt[], far: boolean, scales: readonly Pt[], under: number): PaintParts {
   const rng = p.rng;
   const c = far ? mix(SKIN, PIGMENTS.shadow, 0.45) : SKIN;
-  p.wash(shape, c, { rng, opacity: 0.95, layers: 5, deform: 0.06, spread: 0.05, edge: 0.4, edgeWidth: 0.3, sharpness: 0.45, centreLift: 0.12, granulation: 0.3, flow: 0.5, flowScale: 3, blend: 'source-over' });
-  if (under) p.glaze(shape, SKIN_LIGHT, { rng, opacity: 0.4 * under, edge: 0, darken: 0, deform: 0.08, fade: { angle: -Math.PI / 2, start: 0.35, amount: 1, ragged: 0.6 } });
+  yield* p.parts.wash(shape, c, { rng, opacity: 0.95, layers: 5, deform: 0.06, spread: 0.05, edge: 0.4, edgeWidth: 0.3, sharpness: 0.45, centreLift: 0.12, granulation: 0.3, flow: 0.5, flowScale: 3, blend: 'source-over' });
+  if (under) yield* p.parts.glaze(shape, SKIN_LIGHT, { rng, opacity: 0.4 * under, edge: 0, darken: 0, deform: 0.08, fade: { angle: -Math.PI / 2, start: 0.35, amount: 1, ragged: 0.6 } });
   for (const q of scales) p.dab(q, far ? mix(SKIN_LIGHT, PIGMENTS.shadow, 0.35) : SKIN_LIGHT, { rng, variant: 'round', angle: rng.range(0, 3), length: 1.0, width: 0.75, opacity: 0.55, layers: 2, edge: 0.4 });
 }
 
-function paintHead(p: Painter, sleep: boolean): void {
+function* paintHead(p: Painter, sleep: boolean): PaintParts {
   const rng = p.rng;
   const head = smoothPolygon(pts([[0, -1.6], [1.4, -2.05], [3.0, -1.95], [4.1, -1.35], [4.65, -0.4], [4.5, 0.5], [3.8, 1.1], [2.4, 1.45], [0.8, 1.45], [0, 1.05]]), 1);
-  skin(p, head, false, [], 0.6);
+  yield* skin(p, head, false, [], 0.6);
   // the crown darker, the pale cheek patch behind the eye
-  p.glaze(head, mix(SKIN, BLOTCH, 0.35), { rng, opacity: 0.45, edge: 0, darken: 0, deform: 0.08, fade: { angle: Math.PI / 2, start: 0.25, amount: 1, ragged: 0.5 } });
+  yield* p.parts.glaze(head, mix(SKIN, BLOTCH, 0.35), { rng, opacity: 0.45, edge: 0, darken: 0, deform: 0.08, fade: { angle: Math.PI / 2, start: 0.25, amount: 1, ragged: 0.5 } });
   p.dab(P(1.55, 0.35), '#e6d488', { rng, variant: 'round', angle: 0.2, length: 1.8, width: 1.1, opacity: 0.75, layers: 3, edge: 0.3 });
   // the horny jaw and the mouth line, a nostril
   p.inkLine([P(4.55, 0.35), P(3.9, 0.85), P(2.7, 0.95)], { rng, width: 0.17, opacity: 0.6, breaks: 0.1, pigment: INK, taper: [0.2, 0.6] });
@@ -246,10 +246,10 @@ function paintHead(p: Painter, sleep: boolean): void {
   p.inkLine([P(eye.x - 0.8, eye.y - 0.2), P(eye.x - 0.1, eye.y - 0.7), P(eye.x + 0.6, eye.y - 0.4)], { rng, width: 0.13, opacity: 0.45, breaks: 0.2, pigment: INK, taper: [0.3, 0.3] });
 }
 
-function paintNeck(p: Painter): void {
+function* paintNeck(p: Painter): PaintParts {
   const rng = p.rng;
   const neck = smoothPolygon(pts([[-6.2, -1.5], [-3, -1.45], [0.4, -1.25], [0.6, 1.2], [-3, 1.4], [-6.2, 1.45]]), 1);
-  skin(p, neck, false, [P(-1.5, -0.8), P(-3.6, -0.7), P(-5, -0.9)], 0.8);
+  yield* skin(p, neck, false, [P(-1.5, -0.8), P(-3.6, -0.7), P(-5, -0.9)], 0.8);
   // the wrinkles across it
   for (const x of [-0.8, -1.9, -3.1, -4.4]) {
     p.inkLine([P(x + 0.25, -1.2), P(x - 0.15, 0), P(x + 0.2, 1.1)], { rng, width: 0.11, opacity: 0.38, breaks: 0.35, wobble: 0.3, pigment: mix(INK, SKIN, 0.3), taper: [0.3, 0.3] });
@@ -257,7 +257,7 @@ function paintNeck(p: Painter): void {
 }
 
 /** A stout scaly leg hanging from its joint (y 0) to the sole (y `len`), claws forward. */
-function paintLeg(p: Painter, fore: boolean, far: boolean, len: number): void {
+function* paintLeg(p: Painter, fore: boolean, far: boolean, len: number): PaintParts {
   const rng = p.rng;
   const w = fore ? 1.35 : 1.7;
   const shape = smoothPolygon(
@@ -268,9 +268,9 @@ function paintLeg(p: Painter, fore: boolean, far: boolean, len: number): void {
   );
   // forelegs carry big yellowish scales down their front
   const scales = fore ? [P(w - 0.4, len * 0.2), P(w - 0.3, len * 0.45), P(w - 0.2, len * 0.7), P(0, len * 0.35)] : [P(0.4, len * 0.3), P(-0.6, len * 0.55)];
-  skin(p, shape, far, scales, 0);
+  yield* skin(p, shape, far, scales, 0);
   // in the shell's shadow at the top, the rear edge darker
-  p.glaze(shape, mix(PIGMENTS.shadow, BLOTCH, 0.3), { rng, opacity: 0.5, edge: 0, darken: 0, deform: 0.08, fade: { angle: Math.PI / 2, start: 0.15, amount: 1, ragged: 0.5 } });
+  yield* p.parts.glaze(shape, mix(PIGMENTS.shadow, BLOTCH, 0.3), { rng, opacity: 0.5, edge: 0, darken: 0, deform: 0.08, fade: { angle: Math.PI / 2, start: 0.15, amount: 1, ragged: 0.5 } });
   p.inkLine([P(-w - 0.15, len * 0.15), P(-w - 0.25, len * 0.6), P(-w - 0.3, len * 0.95)], { rng, width: 0.16, opacity: 0.35, breaks: 0.4, wobble: 0.2, pigment: INK, taper: [0.3, 0.3] });
   // stout claws
   const n = fore ? 3 : 2;
@@ -281,7 +281,7 @@ function paintLeg(p: Painter, fore: boolean, far: boolean, len: number): void {
 }
 
 /** The front view (only seen in a turn): the dome, the head between the forelegs. */
-function paintFront(p: Painter): void {
+function* paintFront(p: Painter): PaintParts {
   const rng = p.rng;
   const map = (u: number, v: number): Pt => {
     const a = Math.PI * (1 - u);
@@ -291,12 +291,12 @@ function paintFront(p: Painter): void {
   // the forelegs splayed either side, under the rim
   for (const s of [-1, 1]) {
     const leg = smoothPolygon(pts([[s * 5.2, -3.5], [s * 7.6, -3.5], [s * 8.3, -0.2], [s * 7.9, 0], [s * 5.3, 0], [s * 5.4, -1.6]]), 1);
-    skin(p, leg, false, [P(s * 7.2, -2.4), P(s * 6.3, -1.4)], 0);
+    yield* skin(p, leg, false, [P(s * 7.2, -2.4), P(s * 6.3, -1.4)], 0);
     for (let i = 0; i < 3; i++) p.inkLine([P(s * (5.8 + i * 0.8), -0.4), P(s * (5.9 + i * 0.8), 0.05)], { rng, width: 0.28, opacity: 0.6, breaks: 0, pigment: CLAW, taper: [0.1, 0.8] });
   }
   const outline: Pt[] = [];
   for (let i = 0; i <= 18; i++) outline.push(map(i / 18, 0));
-  p.wash(smoothPolygon(outline, 1), STRAW, { rng, opacity: 0.96, layers: 6, deform: 0.05, spread: 0.04, edge: 0.3, edgeWidth: 0.4, sharpness: 0.4, centreLift: 0.05, granulation: 0.15, blend: 'source-over' });
+  yield* p.parts.wash(smoothPolygon(outline, 1), STRAW, { rng, opacity: 0.96, layers: 6, deform: 0.05, spread: 0.04, edge: 0.3, edgeWidth: 0.4, sharpness: 0.4, centreLift: 0.05, granulation: 0.15, blend: 'source-over' });
   const scutes: Scute[] = [];
   const marg = Array.from({ length: 10 }, (_, i) => i / 9);
   for (let i = 0; i < marg.length - 1; i++) scutes.push({ shape: cell(map, marg[i]!, marg[i + 1]!, () => 0, () => 0.2, 0.22), core: map((marg[i]! + marg[i + 1]!) / 2, 0.12), blotch: 0.45, rings: false });
@@ -306,15 +306,15 @@ function paintFront(p: Painter): void {
     [0.66, 1],
   ] as const)
     scutes.push({ shape: cell(map, u0, u1, () => 0.2, () => 0.7, 0.26), core: map((u0 + u1) / 2, 0.45), blotch: 0.7, rings: true });
-  for (const s of scutes) paintScute(p, s, rng, clamp(centroid(s.shape).x / 18 + 0.4, 0, 1));
-  p.glaze(smoothPolygon(outline, 1), mix(PIGMENTS.shadow, '#6a5a46', 0.35), { rng, opacity: 0.38, edge: 0.06, darken: 0, deform: 0.06, fade: { angle: Math.atan2(-1, -0.75), start: 0.2, amount: 1, ragged: 0.6 } });
+  for (const s of scutes) yield* paintScute(p, s, rng, clamp(centroid(s.shape).x / 18 + 0.4, 0, 1));
+  yield* p.parts.glaze(smoothPolygon(outline, 1), mix(PIGMENTS.shadow, '#6a5a46', 0.35), { rng, opacity: 0.38, edge: 0.06, darken: 0, deform: 0.06, fade: { angle: Math.atan2(-1, -0.75), start: 0.2, amount: 1, ragged: 0.6 } });
   // the shadowed opening under the rim, the head looking out of it
   const hole: Pt[] = [];
   for (let i = 0; i <= 10; i++) hole.push(map(i / 10, 0.7));
-  p.wash(smoothPolygon(hole, 1), mix(mix(SKIN, BLOTCH, 0.4), PIGMENTS.shadow, 0.35), { rng, opacity: 0.85, layers: 4, deform: 0.08, edge: 0.3, edgeWidth: 0.3 });
+  yield* p.parts.wash(smoothPolygon(hole, 1), mix(mix(SKIN, BLOTCH, 0.4), PIGMENTS.shadow, 0.35), { rng, opacity: 0.85, layers: 4, deform: 0.08, edge: 0.3, edgeWidth: 0.3 });
   const head = smoothPolygon(pts([[-1.7, -3.3], [-1.6, -5.3], [0, -6.0], [1.6, -5.3], [1.7, -3.3], [0, -2.6]]), 1);
-  skin(p, head, false, [], 0);
-  p.glaze(head, mix(SKIN, BLOTCH, 0.35), { rng, opacity: 0.4, edge: 0, darken: 0, deform: 0.08, fade: { angle: Math.PI / 2, start: 0.3, amount: 1, ragged: 0.5 } });
+  yield* skin(p, head, false, [], 0);
+  yield* p.parts.glaze(head, mix(SKIN, BLOTCH, 0.35), { rng, opacity: 0.4, edge: 0, darken: 0, deform: 0.08, fade: { angle: Math.PI / 2, start: 0.3, amount: 1, ragged: 0.5 } });
   // the eyes at the sides of the blunt head, the pale cheek patches under them, the beak's tip
   for (const s of [-1, 1]) {
     p.dab(P(s * 1.35, -4.7), '#3a3026', { rng, variant: 'leaf', angle: s * 0.3, length: 0.55, width: 0.38, opacity: 0.8, layers: 2, edge: 0.4 });
@@ -348,7 +348,7 @@ export function paintTortoise(res: number, seed: number): TortoiseParts {
 
 /** `paintTortoise` a sprite at a time: it pauses after each (ADR 0391), the same sprites in the same order. */
 export function* paintTortoiseParts(res: number, seed: number): Generator<void, TortoiseParts, undefined> {
-  const S = (box: { w: number; h: number; ox: number; oy: number }, k: number, f: (p: Painter) => void) => paintSprite(res, box, seed + k, (p) => f(p));
+  const S = (box: { w: number; h: number; ox: number; oy: number }, k: number, f: (p: Painter) => PaintParts) => paintSpriteParts(res, box, seed + k, f);
   const shellBox = { w: 28, h: 18, ox: 14, oy: 16.5 };
   const leg = (fore: boolean, far: boolean, k: number) => S({ w: 7, h: (fore ? FORE_LEN : HIND_LEN) + 2.6, ox: 3, oy: 1.6 }, k, (p) => paintLeg(p, fore, far, fore ? FORE_LEN : HIND_LEN));
   return yield* paintSet<TortoiseParts>({
@@ -363,7 +363,7 @@ export function* paintTortoiseParts(res: number, seed: number): Generator<void, 
     hindFar: () => leg(false, true, 7),
     tail: () => S({ w: 5, h: 3, ox: 3.6, oy: 1.2 }, 8, (p) => skin(p, smoothPolygon(pts([[0.4, -0.8], [-1.6, -0.55], [-3.0, 0.4], [-1.4, 0.8], [0.4, 0.75]]), 1), false, [], 0.3)),
     shadow: () => S({ w: 32, h: 6, ox: 16, oy: 3 }, 9, (p) =>
-      p.wash(smoothPolygon(pts([[-14, 0], [-8, -1.5], [6, -1.7], [14, -0.3], [7, 1.6], [-8, 1.5]]), 1), PIGMENTS.shadow, { rng: p.rng, opacity: 0.4, edge: 0, darken: 0, deform: 0.2, spread: 0.15, layers: 5 }),
+      p.parts.wash(smoothPolygon(pts([[-14, 0], [-8, -1.5], [6, -1.7], [14, -0.3], [7, 1.6], [-8, 1.5]]), 1), PIGMENTS.shadow, { rng: p.rng, opacity: 0.4, edge: 0, darken: 0, deform: 0.2, spread: 0.15, layers: 5 }),
     ),
     front: () => S({ w: 22, h: 18, ox: 11, oy: 16.2 }, 10, paintFront),
   });

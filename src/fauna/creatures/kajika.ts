@@ -6,11 +6,11 @@
  * now and then. Three-quarter side view, painted facing right. docs/systems/fauna.md.
  */
 import type { Rng } from '../../core/rng';
-import { blob, drain, mix, smoothPolygon, type Painter } from '../../paint';
+import { blob, drain, mix, smoothPolygon, type Painter, type PaintParts } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt, Rect } from '../../render/viewport';
 import { clamp, closestOnPolygon, dist, distanceToPolygon, easeInOut, insideWithMargin, lerp, pointInPolygon, polygonBounds, rangeOf } from '../math';
-import { paintSet, deepCopy, paintSprite, type Sprite } from '../sprite';
+import { paintSet, deepCopy, paintSpriteParts, type Sprite } from '../sprite';
 import { perchesOf, perchY } from '../targets';
 import { BaseCreature, type Ctx, type FaunaWorld } from '../types';
 import type { CreatureDef } from './lib/def';
@@ -77,7 +77,7 @@ export const CHIN = { sit: { x: 0.44, y: -0.04 }, raised: { x: 0.45, y: -0.14 } 
 /** The front rises about the hips (x −0.2) when it calls. */
 const lift = (x: number, y: number, raise: number) => ({ x, y: y - raise * 0.21 * Math.max(0, x + 0.2) });
 
-function paintBody(p: Painter, L: number, raise: number): void {
+function* paintBody(p: Painter, L: number, raise: number): PaintParts {
   const rng = p.rng;
   const P = (x: number, y: number) => {
     const q = lift(x, y, raise);
@@ -85,7 +85,7 @@ function paintBody(p: Painter, L: number, raise: number): void {
   };
   const G = (x: number, y: number) => ({ x: x * L, y: y * L });
   // a soft cool shadow where it presses on the stone
-  p.wash(blob(-0.02 * L, 0.012 * L, 0.44 * L, 0.04 * L, rng, { irregularity: 0.08 }), '#8c89a1', { rng, opacity: 0.3, edge: 0, sharpness: 0.15, centreLift: 0, granulation: 0.3, fade: { angle: 0, start: 0.6, amount: 0.8 } });
+  yield* p.parts.wash(blob(-0.02 * L, 0.012 * L, 0.44 * L, 0.04 * L, rng, { irregularity: 0.08 }), '#8c89a1', { rng, opacity: 0.3, edge: 0, sharpness: 0.15, centreLift: 0, granulation: 0.3, fade: { angle: 0, start: 0.6, amount: 0.8 } });
   // the far hand, a little ahead of the near one
   p.dab(G(0.47, 0.004), C.leg, { rng, variant: 'round', angle: 0, length: L * 0.07, width: L * 0.03, opacity: 0.45 });
 
@@ -93,7 +93,7 @@ function paintBody(p: Painter, L: number, raise: number): void {
     [P(0.57, -0.08), P(0.52, -0.13), P(0.44, -0.18), P(0.36, -0.245), P(0.29, -0.3), P(0.21, -0.275), P(0.12, -0.235), P(-0.05, -0.245), P(-0.22, -0.262), P(-0.34, -0.235), P(-0.44, -0.16), P(-0.47, -0.08), P(-0.42, -0.025), P(-0.1, -0.012), P(0.2, -0.01), P(0.42, -0.03), P(0.52, -0.05)],
     2,
   );
-  p.wetInWet(body, C.back, C.flank, {
+  yield* p.parts.wetInWet(body, C.back, C.flank, {
     rng,
     angle: Math.PI / 2 + 0.1,
     split: 0.5,
@@ -123,23 +123,23 @@ function paintBody(p: Painter, L: number, raise: number): void {
   // the dark stripe from the eye to the nostril, and the fold over the eardrum
   M.fill(smoothPolygon([P(0.35, -0.255), P(0.53, -0.13), P(0.52, -0.105), P(0.34, -0.215)], 1), C.bar, 0.5);
   M.fill(smoothPolygon([P(0.23, -0.27), P(0.13, -0.235), P(0.07, -0.17), P(0.1, -0.16), P(0.16, -0.215), P(0.23, -0.24)], 1), C.bar, 0.45);
-  M.dry({ opacity: 0.75, edge: 0.25, edgeWidth: L * 0.015, sharpness: 0.35, granulation: 0.5, flow: 0.5 });
+  yield* M.dryParts({ opacity: 0.75, edge: 0.25, edgeWidth: L * 0.015, sharpness: 0.35, granulation: 0.5, flow: 0.5 });
   p.granulate(body, '#7e7a6e', { rng, strength: 0.5 });
   // a cool glaze low on the flank, lost upward: it sits on the stone
-  p.glaze(body, '#8c89a1', { rng, opacity: 0.2, edge: 0, fade: { angle: -Math.PI / 2, start: 0.25, amount: 1 } });
+  yield* p.parts.glaze(body, '#8c89a1', { rng, opacity: 0.2, edge: 0, fade: { angle: -Math.PI / 2, start: 0.25, amount: 1 } });
 
   // the folded hind leg over the flank: a soft shadow under the thigh, the thigh lit on top and barred
   const thigh = smoothPolygon([P(-0.45, -0.12), P(-0.36, -0.19), P(-0.18, -0.175), P(0.0, -0.12), P(0.09, -0.075), P(0.06, -0.04), P(-0.12, -0.035), P(-0.42, -0.03)], 2);
-  p.wetInWet(thigh, mix(C.back, C.flank, 0.5), C.leg, { rng, angle: Math.PI / 2 + 0.25, split: 0.5, softness: 0.5, opacity: 0.85, edge: 0.22, edgeWidth: L * 0.014, sharpness: 0.4, granulation: 0.5, flow: 0.5, flowScale: L * 0.2, deform: 0.05 });
+  yield* p.parts.wetInWet(thigh, mix(C.back, C.flank, 0.5), C.leg, { rng, angle: Math.PI / 2 + 0.25, split: 0.5, softness: 0.5, opacity: 0.85, edge: 0.22, edgeWidth: L * 0.014, sharpness: 0.4, granulation: 0.5, flow: 0.5, flowScale: L * 0.2, deform: 0.05 });
   const B = p.layer({ x: -L * 0.55, y: -L * 0.3, w: L * 0.75, h: L * 0.32 });
   B.clip(thigh);
   for (const u of [-0.33, -0.19, -0.05]) {
     const c = P(u + rng.range(-0.015, 0.015), -0.1);
     B.fill(smoothPolygon([{ x: c.x - L * 0.012, y: c.y - L * 0.09 }, { x: c.x + L * 0.03, y: c.y - L * 0.08 }, { x: c.x + L * 0.03, y: c.y + L * 0.08 }, { x: c.x - L * 0.015, y: c.y + L * 0.08 }], 1), C.bar, rng.range(0.3, 0.42));
   }
-  B.dry({ opacity: 0.7, edge: 0.2, sharpness: 0.3, granulation: 0.45, flow: 0.5 });
+  yield* B.dryParts({ opacity: 0.7, edge: 0.2, sharpness: 0.3, granulation: 0.45, flow: 0.5 });
   const shank = smoothPolygon([P(0.08, -0.06), P(0.06, -0.02), P(-0.32, 0.004), P(-0.36, -0.025), P(-0.2, -0.045)], 2);
-  p.wash(shank, C.leg, { rng, opacity: 0.42, edge: 0.08, edgeWidth: L * 0.01, sharpness: 0.3, granulation: 0.4, deform: 0.05, fade: { angle: Math.PI / 2, start: 0.5, amount: 0.5 } });
+  yield* p.parts.wash(shank, C.leg, { rng, opacity: 0.42, edge: 0.08, edgeWidth: L * 0.01, sharpness: 0.3, granulation: 0.4, deform: 0.05, fade: { angle: Math.PI / 2, start: 0.5, amount: 0.5 } });
 
   const toes = (from: Pt, tips: readonly Pt[], op: number) => {
     for (const t of tips) {
@@ -150,14 +150,14 @@ function paintBody(p: Painter, L: number, raise: number): void {
   };
   // the hind foot: long toes forward along the stone, under the knee
   const sole = smoothPolygon([G(-0.3, -0.004), G(-0.1, -0.01), G(0.0, 0.004), G(-0.1, 0.02), G(-0.28, 0.016)], 1);
-  p.wash(sole, C.leg, { rng, opacity: 0.35, edge: 0.05, sharpness: 0.25, granulation: 0.3, deform: 0.06 });
+  yield* p.parts.wash(sole, C.leg, { rng, opacity: 0.35, edge: 0.05, sharpness: 0.25, granulation: 0.3, deform: 0.06 });
   toes(G(-0.02, 0.006), [G(0.06, 0.026), G(0.11, 0.008), G(0.09, 0.03)], 0.4);
   // the near arm: elbow back and out, a splayed hand on the stone
   const sh = P(0.27, -0.1);
   const wr = G(0.35, -0.004);
   const el = { x: lerp(sh.x, wr.x, 0.45) - L * 0.04, y: lerp(sh.y, wr.y, 0.55) };
   const arm = smoothPolygon([{ x: sh.x - L * 0.04, y: sh.y }, { x: sh.x + L * 0.04, y: sh.y - L * 0.005 }, { x: el.x + L * 0.032, y: el.y }, { x: wr.x + L * 0.016, y: wr.y }, { x: wr.x - L * 0.014, y: wr.y + L * 0.004 }, { x: el.x - L * 0.024, y: el.y + L * 0.01 }], 1);
-  p.wetInWet(arm, C.leg, C.blotch, { rng, angle: Math.PI, split: 0.55, opacity: 0.85, edge: 0.25, edgeWidth: L * 0.01, sharpness: 0.4, granulation: 0.4, deform: 0.04 });
+  yield* p.parts.wetInWet(arm, C.leg, C.blotch, { rng, angle: Math.PI, split: 0.55, opacity: 0.85, edge: 0.25, edgeWidth: L * 0.01, sharpness: 0.4, granulation: 0.4, deform: 0.04 });
   toes(wr, [G(0.43, 0.01), G(0.47, 0.0), G(0.39, 0.016)], 0.55);
 
   // eye: a bump, a gold iris with a dark horizontal pupil and one speck of light
@@ -171,16 +171,16 @@ function paintBody(p: Painter, L: number, raise: number): void {
   p.inkLine([P(0.55, -0.075), P(0.4, -0.12), P(0.22, -0.14)], { rng, pigment: '#5e564a', width: L * 0.01, opacity: 0.3, breaks: 0.35, taper: [0.2, 0.5] });
 }
 
-function paintSac(p: Painter, L: number): void {
+function* paintSac(p: Painter, L: number): PaintParts {
   const rng = p.rng;
   const r = L * 0.13;
   // a pale bubble hung from the chin: no rim, lost where it joins, a cool shade low, light high
   const shape = blob(0, r * 0.8, r, r * 0.86, rng, { irregularity: 0.05 });
-  p.wetInWet(shape, '#f6f2ea', '#aaa4b8', { rng, angle: Math.PI / 2 + 0.5, split: 0.6, softness: 0.55, opacity: 0.86, edge: 0.04, sharpness: 0.25, centreLift: 0, granulation: 0.08, fade: { angle: -Math.PI / 2, start: 0.6, amount: 0.7 }, deform: 0.03, blend: 'source-over' });
+  yield* p.parts.wetInWet(shape, '#f6f2ea', '#aaa4b8', { rng, angle: Math.PI / 2 + 0.5, split: 0.6, softness: 0.55, opacity: 0.86, edge: 0.04, sharpness: 0.25, centreLift: 0, granulation: 0.08, fade: { angle: -Math.PI / 2, start: 0.6, amount: 0.7 }, deform: 0.03, blend: 'source-over' });
   p.dab({ x: r * 0.28, y: r * 0.4 }, '#ffffff', { rng, variant: 'round', angle: 0, length: r * 0.42, width: r * 0.34, opacity: 0.7, edge: 0, sharpness: 0.2, blend: 'source-over' });
 }
 
-function paintLeap(p: Painter, L: number): void {
+function* paintLeap(p: Painter, L: number): PaintParts {
   const rng = p.rng;
   const P = (x: number, y: number) => ({ x: x * L, y: y * L });
   // the hind legs trail behind, nearly straight, the webbed feet spread: one wet layer
@@ -190,25 +190,25 @@ function paintLeap(p: Painter, L: number): void {
     LG.fill(leg, C.leg, op);
     LG.fill(smoothPolygon([P(-0.85, dy - 0.005), P(-0.99, dy - 0.04), P(-1.02, dy + 0.015), P(-0.98, dy + 0.06), P(-0.85, dy + 0.03)], 1), C.leg, op * 0.6);
   }
-  LG.dry({ opacity: 0.85, edge: 0.25, edgeWidth: L * 0.012, sharpness: 0.4, granulation: 0.45, flow: 0.5 });
+  yield* LG.dryParts({ opacity: 0.85, edge: 0.25, edgeWidth: L * 0.012, sharpness: 0.4, granulation: 0.45, flow: 0.5 });
   for (const dy of [0.035, -0.03]) for (const t of [-0.04, 0.012, 0.062]) p.dab(P(-1.0, dy + t), C.pad, { rng, variant: 'round', angle: 0, length: L * 0.03, width: L * 0.026, opacity: 0.55, blend: 'source-over' });
   const body = smoothPolygon([P(0.5, -0.03), P(0.42, -0.11), P(0.2, -0.15), P(-0.1, -0.13), P(-0.3, -0.07), P(-0.32, 0.02), P(0.0, 0.06), P(0.3, 0.05), P(0.48, 0.02)], 2);
-  p.wetInWet(body, C.back, C.flank, { rng, angle: Math.PI / 2, split: 0.5, opacity: 0.9, edge: 0.2, edgeWidth: L * 0.02, sharpness: 0.4, granulation: 0.5, flow: 0.6, flowScale: L * 0.25, deform: 0.05, drops: [{ pigment: C.blotch, at: P(-0.05, -0.08), size: L * 0.12, alpha: 0.45 }, { pigment: C.warm, at: P(0.2, -0.08), size: L * 0.06, alpha: 0.2 }] });
+  yield* p.parts.wetInWet(body, C.back, C.flank, { rng, angle: Math.PI / 2, split: 0.5, opacity: 0.9, edge: 0.2, edgeWidth: L * 0.02, sharpness: 0.4, granulation: 0.5, flow: 0.6, flowScale: L * 0.25, deform: 0.05, drops: [{ pigment: C.blotch, at: P(-0.05, -0.08), size: L * 0.12, alpha: 0.45 }, { pigment: C.warm, at: P(0.2, -0.08), size: L * 0.06, alpha: 0.2 }] });
   p.granulate(body, '#7e7a6e', { rng, strength: 0.45 });
   // the arms reach forward and down for the landing
   const arm = smoothPolygon([P(0.26, 0.0), P(0.34, -0.01), P(0.55, 0.07), P(0.53, 0.09)], 2);
-  p.wash(arm, C.leg, { rng, opacity: 0.5, edge: 0.2, sharpness: 0.35, deform: 0.05 });
+  yield* p.parts.wash(arm, C.leg, { rng, opacity: 0.5, edge: 0.2, sharpness: 0.35, deform: 0.05 });
   const eye = P(0.3, -0.13);
   p.dab(eye, C.eye, { rng, variant: 'round', angle: 0, length: L * 0.075, width: L * 0.068, opacity: 0.9, blend: 'source-over' });
   p.dab(eye, '#3b352e', { rng, variant: 'round', angle: 0, length: L * 0.045, width: L * 0.018, opacity: 0.85 });
 }
 
-function paintSwim(p: Painter, L: number): void {
+function* paintSwim(p: Painter, L: number): PaintParts {
   const rng = p.rng;
   const P = (x: number, y: number) => ({ x: x * L, y: y * L });
   // only the top of the head breaks the surface: a low wedge with two eye bumps
   const head = smoothPolygon([P(0.32, 0), P(0.26, -0.06), P(0.12, -0.1), P(-0.04, -0.09), P(-0.12, -0.03), P(-0.1, 0.01), P(0.15, 0.015)], 2);
-  p.wash(head, C.back, { rng, opacity: 0.85, edge: 0.25, edgeWidth: L * 0.02, sharpness: 0.4, granulation: 0.5, fade: { angle: Math.PI, start: 0.6, amount: 0.7 } });
+  yield* p.parts.wash(head, C.back, { rng, opacity: 0.85, edge: 0.25, edgeWidth: L * 0.02, sharpness: 0.4, granulation: 0.5, fade: { angle: Math.PI, start: 0.6, amount: 0.7 } });
   for (const [x, s] of [[0.12, 1], [0.04, 0.75]] as const) {
     p.dab(P(x, -0.095), C.eye, { rng, variant: 'round', angle: 0, length: L * 0.06 * s, width: L * 0.055 * s, opacity: 0.9, blend: 'source-over' });
     p.dab(P(x, -0.095), '#3b352e', { rng, variant: 'round', angle: 0, length: L * 0.035 * s, width: L * 0.016 * s, opacity: 0.85 });
@@ -223,15 +223,15 @@ export function paintKajika(res: number, seed: number): KajikaParts {
 export function* paintKajikaParts(res: number, seed: number): Generator<void, KajikaParts, undefined> {
   const L = KAJIKA_SIZE;
   const box = { w: L * 1.3, h: L * 0.66, ox: L * 0.64, oy: L * 0.52 };
-  const leap = paintSprite(res, { w: L * 1.8, h: L * 0.5, ox: L * 1.1, oy: L * 0.26 }, seed + 3, (p) => paintLeap(p, L));
+  const leap = yield* paintSpriteParts(res, { w: L * 1.8, h: L * 0.5, ox: L * 1.1, oy: L * 0.26 }, seed + 3, (p) => paintLeap(p, L));
   yield;
   return yield* paintSet<KajikaParts>({
-    sit: () => paintSprite(res, box, seed, (p) => paintBody(p, L, 0)),
+    sit: () => paintSpriteParts(res, box, seed, (p) => paintBody(p, L, 0)),
     // the same seed: the same mottling, lifted
-    raised: () => paintSprite(res, box, seed, (p) => paintBody(p, L, 1)),
-    sac: () => paintSprite(res, { w: L * 0.32, h: L * 0.3, ox: L * 0.16, oy: L * 0.02 }, seed + 2, (p) => paintSac(p, L)),
+    raised: () => paintSpriteParts(res, box, seed, (p) => paintBody(p, L, 1)),
+    sac: () => paintSpriteParts(res, { w: L * 0.32, h: L * 0.3, ox: L * 0.16, oy: L * 0.02 }, seed + 2, (p) => paintSac(p, L)),
     leap: () => leap,
-    swim: () => paintSprite(res, { w: L * 0.5, h: L * 0.16, ox: L * 0.14, oy: L * 0.12 }, seed + 4, (p) => paintSwim(p, L)),
+    swim: () => paintSpriteParts(res, { w: L * 0.5, h: L * 0.16, ox: L * 0.14, oy: L * 0.12 }, seed + 4, (p) => paintSwim(p, L)),
     deep: () => deepCopy(leap, res, '#5b9a91', 0.3, 3),
   });
 }

@@ -5,11 +5,11 @@
  * Side view, painted facing right. docs/systems/fauna.md › Creatures and behaviour.
  */
 import type { Rng } from '../../core/rng';
-import { blob, drain, mix, smoothPolygon, PIGMENTS, type Painter, type Pigment } from '../../paint';
+import { blob, drain, mix, smoothPolygon, PIGMENTS, type Painter, type Pigment, type PaintParts } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt, Rect } from '../../render/viewport';
 import { clamp, dist, easeInOut, insideWithMargin, isOffscreen, lerp, polygonCentroid, rangeOf, TAU } from '../math';
-import { paintSet, deepCopy, paintSprite, type Sprite } from '../sprite';
+import { paintSet, deepCopy, paintSprite, paintSpriteParts, type Sprite } from '../sprite';
 import { perchY, type Perch } from '../targets';
 import { BaseCreature, type Ctx, type FaunaWorld } from '../types';
 import type { CreatureDef } from './lib/def';
@@ -101,7 +101,7 @@ function wingShape(r: number, a: number, len: number, wide: number, side: number
 }
 
 /** Body and head in body units (r = S / 20): hip at the origin, bill toward +x. */
-function paintBody(p: Painter, r: number, c: Colours, wing: Wing): void {
+function* paintBody(p: Painter, r: number, c: Colours, wing: Wing): PaintParts {
   const rng = p.rng;
   const P = (x: number, y: number) => ({ x: x * r, y: y * r });
   // round as a wren: a big head with a steep brow, a full breast, the back sloping to a cocked rump
@@ -110,7 +110,7 @@ function paintBody(p: Painter, r: number, c: Colours, wing: Wing): void {
     2,
   );
   // wet-in-wet: the lit crown and back into chocolate below, darker drops bleeding in the belly
-  p.wetInWet(sil, c.sheen, c.brown, {
+  yield* p.parts.wetInWet(sil, c.sheen, c.brown, {
     rng,
     angle: Math.PI / 2 + 0.3,
     split: 0.42,
@@ -150,21 +150,21 @@ function paintBody(p: Painter, r: number, c: Colours, wing: Wing): void {
   }
   M.fill(blob(0.8 * r, -1.0 * r, 6.0 * r, 1.6 * r, rng, { rotation: -0.08, irregularity: 0.25 }), c.dark, 0.3);
   M.fill(blob(7.2 * r, -8.6 * r, 1.4 * r, 2.6 * r, rng, { irregularity: 0.25 }), c.dark, 0.14);
-  M.dry({ opacity: 0.85, edge: 0.15, edgeWidth: 0.35 * r, sharpness: 0.3, centreLift: 0, granulation: 0.35, granules: 0.12, flow: 0.4, flowScale: 2.5 * r });
+  yield* M.dryParts({ opacity: 0.85, edge: 0.15, edgeWidth: 0.35 * r, sharpness: 0.3, centreLift: 0, granulation: 0.35, granules: 0.12, flow: 0.4, flowScale: 2.5 * r });
   // a chocolate glaze deepens all but the lit top; fine granules settle in it
-  p.glaze(sil, c.brown, { rng, opacity: 0.5, edge: 0.12, edgeWidth: 0.3 * r, sharpness: 0.35, granulation: 0.3, deform: 0.05, spread: 0.08, fade: { angle: -Math.PI / 2 - 0.3, start: 0.45, amount: 0.95, ragged: 0.7 } });
+  yield* p.parts.glaze(sil, c.brown, { rng, opacity: 0.5, edge: 0.12, edgeWidth: 0.3 * r, sharpness: 0.35, granulation: 0.3, deform: 0.05, spread: 0.08, fade: { angle: -Math.PI / 2 - 0.3, start: 0.45, amount: 0.95, ragged: 0.7 } });
   p.granulate(sil, c.dark, { rng, strength: 0.2 });
   // where the light hits: a soft paler wash over the crown and mantle, lost downward
   const Lt = p.layer({ x: -8 * r, y: -15 * r, w: 18 * r, h: 9 * r });
   Lt.clip(sil);
   Lt.fill(blob(1.6 * r, -12.4 * r, 6.2 * r, 1.9 * r, rng, { rotation: 0.18, irregularity: 0.3 }), c.light, 0.55);
   Lt.fill(blob(5.0 * r, -12.6 * r, 2.4 * r, 1.0 * r, rng, { irregularity: 0.25 }), c.light, 0.35);
-  Lt.dry({ opacity: 0.4, edge: 0, sharpness: 0.12, centreLift: 0, granulation: 0.25, flow: 0.5, flowScale: 2 * r, blend: 'source-over' });
+  yield* Lt.dryParts({ opacity: 0.4, edge: 0, sharpness: 0.12, centreLift: 0, granulation: 0.25, flow: 0.5, flowScale: 2 * r, blend: 'source-over' });
   // and a dry, broken lift of warm sheen along it
   p.dryBrush([P(-3.8, -9.6), P(-0.6, -11.3), P(2.6, -12.4), P(5.4, -12.4)], { rng, pigment: c.light, width: 0.9 * r, opacity: 0.35, dryness: 0.6 });
   // a slender dark bill, the eye set in the head with a soft dark socket
   const bill = smoothPolygon([P(8.0, -10.6), P(9.4, -10.25), P(10.5, -9.95), P(9.4, -9.75), P(8.0, -9.4)], 1);
-  p.wash(bill, '#2a221d', { rng, opacity: 0.9, edge: 0.3, edgeWidth: 0.2 * r, sharpness: 0.5, deform: 0.03, spread: 0.03 });
+  yield* p.parts.wash(bill, '#2a221d', { rng, opacity: 0.9, edge: 0.3, edgeWidth: 0.2 * r, sharpness: 0.5, deform: 0.03, spread: 0.03 });
   p.dab(P(EYE.x - 0.1, EYE.y + 0.1), c.dark, { rng, variant: 'round', angle: 0, length: 1.9 * r, width: 1.6 * r, opacity: 0.35, edge: 0.05, sharpness: 0.15 });
   p.dab(P(EYE.x, EYE.y), '#1d1714', { rng, variant: 'round', angle: 0, length: 0.95 * r, width: 0.9 * r, opacity: 0.92, edge: 0.3 });
   p.dab(P(EYE.x + 0.2, EYE.y - 0.22), '#fbf7ef', { rng, variant: 'round', angle: 0, length: 0.26 * r, width: 0.24 * r, opacity: 0.85, blend: 'source-over' });
@@ -204,10 +204,10 @@ function paintBody(p: Painter, r: number, c: Colours, wing: Wing): void {
   }
 }
 
-function paintTail(p: Painter, r: number, c: Colours): void {
+function* paintTail(p: Painter, r: number, c: Colours): PaintParts {
   // a short square stub, broad where it leaves the rump, lost into it at the root
   const tail = smoothPolygon([{ x: 1.4 * r, y: -1.6 * r }, { x: -3.0 * r, y: -1.5 * r }, { x: -4.6 * r, y: -1.0 * r }, { x: -4.9 * r, y: 0.1 * r }, { x: -4.4 * r, y: 1.1 * r }, { x: -2.8 * r, y: 1.2 * r }, { x: 1.4 * r, y: 1.7 * r }], 1);
-  p.wetInWet(tail, c.brown, c.dark, { rng: p.rng, angle: Math.PI, split: 0.3, softness: 0.5, opacity: 0.95, edge: 0.3, edgeWidth: 0.4 * r, sharpness: 0.4, granulation: 0.45, flow: 0.5, flowScale: 2 * r, deform: 0.05, blend: 'source-over', fade: { angle: 0, start: 0.8, amount: 0.5 } });
+  yield* p.parts.wetInWet(tail, c.brown, c.dark, { rng: p.rng, angle: Math.PI, split: 0.3, softness: 0.5, opacity: 0.95, edge: 0.3, edgeWidth: 0.4 * r, sharpness: 0.4, granulation: 0.45, flow: 0.5, flowScale: 2 * r, deform: 0.05, blend: 'source-over', fade: { angle: 0, start: 0.8, amount: 0.5 } });
   p.inkLine([{ x: 0.6 * r, y: 0.1 * r }, { x: -4.2 * r, y: 0.1 * r }], { rng: p.rng, width: 0.16 * r, opacity: 0.15, breaks: 0.5, pigment: c.light });
 }
 
@@ -221,7 +221,7 @@ export function* paintDipperParts(res: number, seed: number): Generator<void, Di
   const r = S / 20;
   const c = colours();
   const box = { w: S * 0.98, h: S * 0.78, ox: S * 0.38, oy: S * 0.71 };
-  const body = paintSprite(res, box, seed, (p) => paintBody(p, r, c, 'fold'));
+  const body = yield* paintSpriteParts(res, box, seed, (p) => paintBody(p, r, c, 'fold'));
   yield;
   const legs = paintSprite(res, { w: S * 0.5, h: S * 0.34, ox: S * 0.24, oy: S * 0.3 }, seed + 1, (p, rng) => {
     // stout pale legs rooted up in the belly feathers, the far one a little greyer
@@ -246,7 +246,7 @@ export function* paintDipperParts(res: number, seed: number): Generator<void, Di
   });
   yield;
   const legsDeep = deepCopy(legs, res, '#4e5560', 0.6, 2);
-  const tail = paintSprite(res, { w: S * 0.34, h: S * 0.2, ox: S * 0.27, oy: S * 0.1 }, seed + 2, (p) => paintTail(p, r, c));
+  const tail = yield* paintSpriteParts(res, { w: S * 0.34, h: S * 0.2, ox: S * 0.27, oy: S * 0.1 }, seed + 2, (p) => paintTail(p, r, c));
   yield;
   const lid = paintSprite(res, { w: S * 0.12, h: S * 0.1, ox: S * 0.06, oy: S * 0.05 }, seed + 3, (p, rng) =>
     p.dab({ x: -0.75 * r, y: 0 }, PIGMENTS.petalWhite, { rng, variant: 'leaf', angle: 0, length: 1.6 * r, width: 1.15 * r, opacity: 1, blend: 'source-over', layers: 6 }),
@@ -254,7 +254,7 @@ export function* paintDipperParts(res: number, seed: number): Generator<void, Di
   yield;
   const flyBox = { w: S * 1.25, h: S * 1.15, ox: S * 0.6, oy: S * 0.65 };
   const fly = (wing: 'up' | 'mid' | 'down' | 'swim', k: number) =>
-    paintSprite(res, flyBox, seed + 4 + k, (p) => {
+    paintSpriteParts(res, flyBox, seed + 4 + k, function* (p) {
       p.ctx.save();
       // level in flight, head forward; floating it sits as it stands
       p.ctx.rotate(wing === 'swim' ? 0.08 : 0.26);
@@ -266,13 +266,13 @@ export function* paintDipperParts(res: number, seed: number): Generator<void, Di
       p.ctx.save();
       p.ctx.translate(-6.1 * r, -7.8 * r);
       p.ctx.rotate(wing === 'swim' ? 0.1 : -0.12);
-      paintTail(p, r, c);
+      yield* paintTail(p, r, c);
       p.ctx.restore();
-      paintBody(p, r, c, wing);
+      yield* paintBody(p, r, c, wing);
       p.ctx.restore();
     });
   // the whirr: a pale haze over the wing's sweep, drawn under every frame so the beat never pops
-  const haze = paintSprite(res, flyBox, seed + 8, (p, rng) => {
+  const haze = yield* paintSpriteParts(res, flyBox, seed + 8, function* (p, rng) {
     p.ctx.save();
     p.ctx.rotate(0.26);
     p.ctx.translate(0.8 * r, -3.2 * r);
@@ -284,11 +284,11 @@ export function* paintDipperParts(res: number, seed: number): Generator<void, Di
       }).concat([{ x: 0.6 * r, y: 0.8 * r }, { x: 0.6 * r, y: -0.8 * r }]),
       2,
     );
-    p.wash(fan, mix(c.brown, c.sheen, 0.5), { rng, opacity: 0.22, edge: 0, sharpness: 0.1, centreLift: 0, granulation: 0.2, deform: 0.08, spread: 0.2, fade: { angle: Math.PI, start: 0.3, amount: 0.8 } });
+    yield* p.parts.wash(fan, mix(c.brown, c.sheen, 0.5), { rng, opacity: 0.22, edge: 0, sharpness: 0.1, centreLift: 0, granulation: 0.2, deform: 0.08, spread: 0.2, fade: { angle: Math.PI, start: 0.3, amount: 0.8 } });
     p.ctx.restore();
   });
   yield;
-  const swim = fly('swim', 3);
+  const swim = yield* fly('swim', 3);
   yield;
   const wake = paintSprite(res, { w: S * 1.5, h: S * 0.4, ox: S * 0.75, oy: S * 0.16 }, seed + 9, (p, rng) => {
     p.ripple({ x: 0, y: 0 }, { rng, width: S * 1.3, count: 2, squash: 0.2, opacity: 0.55, light: 0.8, lineWidth: 0.7 * r, pigment: PIGMENTS.celadonDeep });

@@ -1,11 +1,11 @@
 /** Yamasemi (crested kingfisher): the waterfall's rare visitor, sumi bars on reserved white. Side view, facing right.
  * docs/devlog/92-yamasemi.md; docs/systems/fauna.md › Creatures and behaviour. */
 import type { Rng } from '../../core/rng';
-import { blob, drain, lighten, mix, ribbon, smoothPolygon, PIGMENTS, type Painter, type Pigment } from '../../paint';
+import { blob, drain, lighten, mix, ribbon, smoothPolygon, PIGMENTS, type Painter, type Pigment, type PaintParts } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt } from '../../render/viewport';
 import { approach, clamp, closestOnPolygon, dist, easeInOut, insideWithMargin, isOffscreen, lerp, offscreenPoint, pointInPolygon, polygonCentroid, rangeOf, TAU } from '../math';
-import { paintSet, paintSprite, type Sprite } from '../sprite';
+import { paintSet, paintSprite, paintSpriteParts, type Sprite } from '../sprite';
 import { perchY, type Perch } from '../targets';
 import { BaseCreature, type Ctx, type FaunaWorld } from '../types';
 import type { CreatureDef } from './lib/def';
@@ -70,12 +70,12 @@ function colours(): Colours {
 const P = (x: number, y: number): Pt => ({ x: x * U, y: y * U });
 
 /** Fine broken bars across `region`: rows of short ink touches along `angle`, `gap` apart, bowed by `bend` to follow the form. */
-function bars(
+function* bars(
   p: Painter,
   rng: Rng,
   region: Pt[],
   o: { angle: number; gap: number; width: number; dash: [number, number]; skip: [number, number]; opacity: [number, number]; pigments: Pigment[]; bend?: number; blend?: GlobalCompositeOperation },
-): void {
+): PaintParts {
   const xs = region.map((q) => q.x);
   const ys = region.map((q) => q.y);
   const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
@@ -123,7 +123,7 @@ function bars(
     flush();
   }
   const white = o.pigments.every((q) => q === PIGMENTS.petalWhite);
-  L.dry({ opacity: 1, edge: white ? 0 : 0.35, edgeWidth: 0.3, darken: white ? 0 : 0.3, sharpness: 0.8, centreLift: 0.1, granulation: white ? 0 : 0.15, flow: 0.3, flowScale: 3, ...(o.blend ? { blend: o.blend } : {}) });
+  yield* L.dryParts({ opacity: 1, edge: white ? 0 : 0.35, edgeWidth: 0.3, darken: white ? 0 : 0.3, sharpness: 0.8, centreLift: 0.1, granulation: white ? 0 : 0.15, flow: 0.3, flowScale: 3, ...(o.blend ? { blend: o.blend } : {}) });
 }
 
 /** Specks of reserved white picked out of a dark mass. */
@@ -140,8 +140,8 @@ function specks(p: Painter, rng: Rng, region: Pt[], n: number, size: number, c: 
 }
 
 /** The white ground of a part: opaque paper-white with a soft edge and no rim (it is reserved paper). */
-function ground(p: Painter, shape: Pt[], c: Colours, rng: Rng): void {
-  p.wash(shape, c.white, { rng, opacity: 1, edge: 0, darken: 0, sharpness: 0.4, centreLift: 0, granulation: 0, flow: 0, deform: 0.06, spread: 0.05, layers: 6, blend: 'source-over' });
+function* ground(p: Painter, shape: Pt[], c: Colours, rng: Rng): PaintParts {
+  yield* p.parts.wash(shape, c.white, { rng, opacity: 1, edge: 0, darken: 0, sharpness: 0.4, centreLift: 0, granulation: 0, flow: 0, deform: 0.06, spread: 0.05, layers: 6, blend: 'source-over' });
 }
 
 // perched (feet at the origin): the body leans forward, the tail hangs down behind the feet
@@ -150,33 +150,33 @@ const NECK = P(1.2, -17.6);
 const TAIL = [P(-2.4, -4.8), P(-5.6, -3.0), P(-10.6, 7.0), P(-9.6, 8.8), P(-7.0, 9.0), P(-6.4, 7.8), P(-1.6, -1.8)];
 const WING = [P(0.2, -18.6), P(-3.0, -18.8), P(-5.8, -17.0), P(-7.9, -13.4), P(-8.2, -8.8), P(-7.0, -4.4), P(-6.0, -0.2), P(-4.2, -1.2), P(-1.4, -5.2), P(0.8, -9.8), P(1.6, -14.4)];
 
-function paintTail(p: Painter, c: Colours, rng: Rng, shape: Pt[], axis: number): void {
-  ground(p, shape, c, rng);
+function* paintTail(p: Painter, c: Colours, rng: Rng, shape: Pt[], axis: number): PaintParts {
+  yield* ground(p, shape, c, rng);
   // black with white bars, about even
-  bars(p, rng, shape, { angle: axis + Math.PI / 2, gap: 1.25 * U, width: 0.7 * U, dash: [2.5 * U, 5 * U], skip: [0.2 * U, 0.6 * U], opacity: [0.65, 0.95], pigments: [c.ink, c.cool], bend: 0.1 });
-  p.glaze(shape, c.ink, { rng, opacity: 0.2, edge: 0.3, deform: 0.06, fade: { angle: axis + Math.PI, start: 0.45 } });
+  yield* bars(p, rng, shape, { angle: axis + Math.PI / 2, gap: 1.25 * U, width: 0.7 * U, dash: [2.5 * U, 5 * U], skip: [0.2 * U, 0.6 * U], opacity: [0.65, 0.95], pigments: [c.ink, c.cool], bend: 0.1 });
+  yield* p.parts.glaze(shape, c.ink, { rng, opacity: 0.2, edge: 0.3, deform: 0.06, fade: { angle: axis + Math.PI, start: 0.45 } });
 }
 
-function paintPerchBody(p: Painter, c: Colours): void {
+function* paintPerchBody(p: Painter, c: Colours): PaintParts {
   const rng = p.rng;
-  paintTail(p, c, rng, smoothPolygon(TAIL, 1), Math.atan2(12, -4.6));
+  yield* paintTail(p, c, rng, smoothPolygon(TAIL, 1), Math.atan2(12, -4.6));
   const body = smoothPolygon(BODY, 2);
-  ground(p, body, c, rng);
+  yield* ground(p, body, c, rng);
   // the round form: a cool shade low under the belly, lost toward the lit breast
-  p.glaze(body, c.shade, { rng, opacity: 0.2, edge: 0, darken: 0, deform: 0.08, fade: { angle: -Math.PI / 2 + 0.7, start: 0.15, amount: 1, ragged: 0.7 } });
+  yield* p.parts.glaze(body, c.shade, { rng, opacity: 0.2, edge: 0, darken: 0, deform: 0.08, fade: { angle: -Math.PI / 2 + 0.7, start: 0.15, amount: 1, ragged: 0.7 } });
   // breast band: fine grey scallops, a rusty touch among them (the male's)
   const band = smoothPolygon([P(7.0, -16.2), P(3.4, -17.6), P(1.2, -15.0), P(1.6, -11.2), P(5.2, -10.0), P(7.9, -11.8)], 1);
-  p.glaze(band, c.pale, { rng, opacity: 0.28, edge: 0.1, deform: 0.2, fade: { angle: Math.PI / 2, start: 0.55 } });
-  bars(p, rng, band, { angle: 0.12, gap: 0.85 * U, width: 0.42 * U, dash: [1.2 * U, 3.2 * U], skip: [0.3 * U, 0.9 * U], opacity: [0.5, 0.9], pigments: [c.ink, c.ink, c.cool, c.rust], bend: 0.12 });
+  yield* p.parts.glaze(band, c.pale, { rng, opacity: 0.28, edge: 0.1, deform: 0.2, fade: { angle: Math.PI / 2, start: 0.55 } });
+  yield* bars(p, rng, band, { angle: 0.12, gap: 0.85 * U, width: 0.42 * U, dash: [1.2 * U, 3.2 * U], skip: [0.3 * U, 0.9 * U], opacity: [0.5, 0.9], pigments: [c.ink, c.ink, c.cool, c.rust], bend: 0.12 });
   // flanks under the wing: sparse fine bars fading into the white belly
   const flank = smoothPolygon([P(5.4, -9.8), P(1.0, -9.0), P(-1.8, -3.8), P(1.4, -2.0), P(4.8, -4.6), P(6.8, -7.8)], 1);
-  bars(p, rng, flank, { angle: 0.2, gap: 1.1 * U, width: 0.32 * U, dash: [0.8 * U, 2.2 * U], skip: [1.0 * U, 3.0 * U], opacity: [0.25, 0.5], pigments: [c.pale, c.ink], bend: 0.1 });
+  yield* bars(p, rng, flank, { angle: 0.2, gap: 1.1 * U, width: 0.32 * U, dash: [0.8 * U, 2.2 * U], skip: [1.0 * U, 3.0 * U], opacity: [0.25, 0.5], pigments: [c.pale, c.ink], bend: 0.1 });
   // folded wing: a slate ink wash, then close fine bars, darkest along the primaries
   const wing = smoothPolygon(WING, 2);
-  p.wetInWet(wing, mix(c.pale, c.ink, 0.45), c.ink, { rng, angle: Math.PI / 2 + 0.25, split: 0.45, softness: 0.5, fingers: 0.6, opacity: 0.9, edge: 0.45, edgeWidth: 0.45, deform: 0.12, granulation: 0.3, flow: 0.5, flowScale: 5 * U });
-  bars(p, rng, wing, { angle: 0.3, gap: 0.95 * U, width: 0.3 * U, dash: [0.9 * U, 2.6 * U], skip: [0.4 * U, 1.3 * U], opacity: [0.55, 0.9], pigments: [c.white], bend: -0.12, blend: 'source-over' });
+  yield* p.parts.wetInWet(wing, mix(c.pale, c.ink, 0.45), c.ink, { rng, angle: Math.PI / 2 + 0.25, split: 0.45, softness: 0.5, fingers: 0.6, opacity: 0.9, edge: 0.45, edgeWidth: 0.45, deform: 0.12, granulation: 0.3, flow: 0.5, flowScale: 5 * U });
+  yield* bars(p, rng, wing, { angle: 0.3, gap: 0.95 * U, width: 0.3 * U, dash: [0.9 * U, 2.6 * U], skip: [0.4 * U, 1.3 * U], opacity: [0.55, 0.9], pigments: [c.white], bend: -0.12, blend: 'source-over' });
   const primaries = smoothPolygon([P(-2.4, -8.0), P(-7.8, -7.0), P(-6.0, -0.2), P(-4.2, -1.2)], 1);
-  p.glaze(primaries, c.ink, { rng, opacity: 0.5, edge: 0.4, deform: 0.12, fade: { angle: -Math.PI / 2, start: 0.35 } });
+  yield* p.parts.glaze(primaries, c.ink, { rng, opacity: 0.5, edge: 0.4, deform: 0.12, fade: { angle: -Math.PI / 2, start: 0.35 } });
   specks(p, rng, wing, 10, 0.45 * U, c, 0.75);
   // a few broken touches of pale ink round the belly: the brush lifts off, no outline
   p.inkLine([P(7.8, -12.4), P(7.4, -8.4), P(5.2, -4.6), P(2.8, -2.4)], { rng, width: 0.3 * U, opacity: 0.25, breaks: 0.8, wobble: 0.3, pigment: c.pale, taper: [0.3, 0.5] });
@@ -190,14 +190,14 @@ function paintPerchBody(p: Painter, c: Colours): void {
 }
 
 /** Head and bill, anchored at the neck (the head's centre is up and a little forward). */
-function paintHead(p: Painter, c: Colours): void {
+function* paintHead(p: Painter, c: Colours): PaintParts {
   const rng = p.rng;
   const head = smoothPolygon([P(6.8, -7.8), P(5.0, -10.6), P(1.6, -11.8), P(-2.2, -11.2), P(-5.0, -8.6), P(-5.6, -4.8), P(-4.4, -1.4), P(-1.4, 0.8), P(2.6, 0.8), P(5.6, -1.6), P(7.0, -4.6)], 2);
-  ground(p, head, c, rng);
+  yield* ground(p, head, c, rng);
   // the dark cap down over the eye, broken by the dry brush where it meets the white cheek
   const cap = smoothPolygon([P(7.0, -7.0), P(5.0, -10.9), P(1.6, -12.0), P(-2.2, -11.4), P(-5.2, -8.6), P(-5.7, -5.6), P(-3.4, -6.0), P(0.2, -5.4), P(3.2, -5.6), P(5.6, -5.6)], 1);
-  p.wetInWet(cap, mix(c.ink, c.cool, 0.4), c.ink, { rng, angle: Math.PI / 2 + 0.4, split: 0.4, softness: 0.45, fingers: 0.7, opacity: 0.97, edge: 0.5, edgeWidth: 0.4, deform: 0.24, spread: 0.12, granulation: 0.3, flow: 0.45, flowScale: 3 * U, dry: 0.1 });
-  p.glaze(cap, c.ink, { rng, opacity: 0.4, edge: 0.3, deform: 0.2, fade: { angle: Math.PI / 2, start: 0.6, ragged: 0.9 } });
+  yield* p.parts.wetInWet(cap, mix(c.ink, c.cool, 0.4), c.ink, { rng, angle: Math.PI / 2 + 0.4, split: 0.4, softness: 0.45, fingers: 0.7, opacity: 0.97, edge: 0.5, edgeWidth: 0.4, deform: 0.24, spread: 0.12, granulation: 0.3, flow: 0.45, flowScale: 3 * U, dry: 0.1 });
+  yield* p.parts.glaze(cap, c.ink, { rng, opacity: 0.4, edge: 0.3, deform: 0.2, fade: { angle: Math.PI / 2, start: 0.6, ragged: 0.9 } });
   for (let i = 0; i < 7; i++) {
     const q = P(rng.range(-4.4, 4.4), rng.range(-10.4, -6.6));
     if (pointInPolygon(q, cap)) p.dab(q, c.ink, { rng, variant: 'leaf', angle: Math.PI + rng.range(-0.3, 0.3), length: rng.range(1.8, 3.0) * U, width: 0.6 * U, opacity: 0.55, layers: 2 });
@@ -205,16 +205,16 @@ function paintHead(p: Painter, c: Colours): void {
   specks(p, rng, smoothPolygon([P(4.6, -10.0), P(1.6, -11.2), P(-2.2, -10.6), P(-4.8, -8.2), P(-4.8, -6.6), P(0, -6.6), P(2.4, -7.6)], 1), 16, 0.45 * U, c);
   // the malar stripe: speckled black from the bill's base down to the breast band
   const malar = smoothPolygon([P(6.8, -4.8), P(4.8, -4.8), P(2.0, -2.4), P(-0.2, 0.9), P(2.4, 1.0), P(4.6, -1.6), P(6.9, -3.6)], 1);
-  p.glaze(malar, c.pale, { rng, opacity: 0.35, edge: 0.15, deform: 0.18 });
-  bars(p, rng, malar, { angle: 0.7, gap: 0.75 * U, width: 0.42 * U, dash: [1.0 * U, 2.4 * U], skip: [0.2 * U, 0.6 * U], opacity: [0.6, 0.95], pigments: [c.ink, c.cool] });
+  yield* p.parts.glaze(malar, c.pale, { rng, opacity: 0.35, edge: 0.15, deform: 0.18 });
+  yield* bars(p, rng, malar, { angle: 0.7, gap: 0.75 * U, width: 0.42 * U, dash: [1.0 * U, 2.4 * U], skip: [0.2 * U, 0.6 * U], opacity: [0.6, 0.95], pigments: [c.ink, c.cool] });
   // the hindneck: slate, barred white, behind the white half-collar
   const nape = smoothPolygon([P(-5.8, -6.2), P(-3.6, -6.2), P(-3.0, -3.6), P(-3.6, 0.2), P(-5.0, -1.2), P(-5.8, -3.8)], 1);
-  p.wetInWet(nape, mix(c.pale, c.ink, 0.45), c.ink, { rng, angle: Math.PI, split: 0.4, opacity: 0.85, edge: 0.35, deform: 0.2, granulation: 0.3, fade: { angle: 0, start: 0.55, ragged: 0.8 } });
-  bars(p, rng, nape, { angle: 0.3, gap: 0.95 * U, width: 0.3 * U, dash: [0.8 * U, 2.0 * U], skip: [0.4 * U, 1.2 * U], opacity: [0.5, 0.85], pigments: [c.white], blend: 'source-over' });
+  yield* p.parts.wetInWet(nape, mix(c.pale, c.ink, 0.45), c.ink, { rng, angle: Math.PI, split: 0.4, opacity: 0.85, edge: 0.35, deform: 0.2, granulation: 0.3, fade: { angle: 0, start: 0.55, ragged: 0.8 } });
+  yield* bars(p, rng, nape, { angle: 0.3, gap: 0.95 * U, width: 0.3 * U, dash: [0.8 * U, 2.0 * U], skip: [0.4 * U, 1.2 * U], opacity: [0.5, 0.85], pigments: [c.white], blend: 'source-over' });
   // the heavy dagger bill: dark, its tip paler, the gape a fine dark line
   const bill = smoothPolygon([P(5.8, -8.0), P(10.8, -7.0), P(15.0, -5.4), P(18.4, -3.7), P(14.8, -3.3), P(10.6, -3.2), P(6.0, -3.2)], 1);
-  p.wetInWet(bill, c.bill, c.tip, { rng, angle: 0.18, split: 0.8, softness: 0.25, fingers: 0.2, opacity: 0.97, edge: 0.5, edgeWidth: 0.35, deform: 0.03, spread: 0.03, blend: 'source-over' });
-  p.glaze(smoothPolygon([P(5.8, -8.0), P(13.0, -6.2), P(13.0, -5.2), P(6.2, -5.8)], 1), c.ink, { rng, opacity: 0.5, edge: 0.2, deform: 0.05 });
+  yield* p.parts.wetInWet(bill, c.bill, c.tip, { rng, angle: 0.18, split: 0.8, softness: 0.25, fingers: 0.2, opacity: 0.97, edge: 0.5, edgeWidth: 0.35, deform: 0.03, spread: 0.03, blend: 'source-over' });
+  yield* p.parts.glaze(smoothPolygon([P(5.8, -8.0), P(13.0, -6.2), P(13.0, -5.2), P(6.2, -5.8)], 1), c.ink, { rng, opacity: 0.5, edge: 0.2, deform: 0.05 });
   p.inkLine([P(6.6, -4.8), P(11.5, -4.3), P(15.5, -3.8)], { rng, width: 0.26 * U, opacity: 0.6, breaks: 0.15, pigment: c.ink, taper: [0.1, 0.6] });
   // the eye in the cap's lower edge: dark on dark, only a glint shows it
   p.dab(P(3.9, -6.5), PIGMENTS.sumi, { rng, variant: 'round', angle: 0, length: 1.5 * U, width: 1.5 * U, opacity: 0.95, layers: 3 });
@@ -229,11 +229,11 @@ const RING_LIFE = 3.2;
 const CREST_ROOT = P(-1.4, -10.2);
 
 /** The shaggy crest, anchored at its root on the back of the crown, swept back and up. */
-function paintCrest(p: Painter, c: Colours): void {
+function* paintCrest(p: Painter, c: Colours): PaintParts {
   const rng = p.rng;
   // a small wet core at the root, then the feathers flung back from it: tapering strokes, ragged tips
   const core = smoothPolygon([P(2.4, 0.6), P(1.2, -2.6), P(-2.0, -4.4), P(-5.4, -3.6), P(-6.0, -0.8), P(-2.6, 1.0)], 1);
-  p.wetInWet(core, c.cool, c.ink, { rng, angle: Math.PI, split: 0.5, opacity: 0.85, edge: 0.4, edgeWidth: 0.4, deform: 0.25, spread: 0.12, granulation: 0.35, dry: 0.15 });
+  yield* p.parts.wetInWet(core, c.cool, c.ink, { rng, angle: Math.PI, split: 0.5, opacity: 0.85, edge: 0.4, edgeWidth: 0.4, deform: 0.25, spread: 0.12, granulation: 0.35, dry: 0.15 });
   for (let i = 0; i < 28; i++) {
     const k = rng.next();
     // most lie back over the nape, a few stand up: a mop, not a fan
@@ -256,22 +256,22 @@ const FLY_BODY = [P(8.8, -2.8), P(5.0, -4.6), P(-1.0, -4.8), P(-6.2, -3.4), P(-8
 const FLY_NECK = P(8.6, 3.4);
 const SHOULDER = P(2.0, -2.8);
 
-function paintFlyBody(p: Painter, c: Colours): void {
+function* paintFlyBody(p: Painter, c: Colours): PaintParts {
   const rng = p.rng;
-  paintTail(p, c, rng, smoothPolygon([P(-6.6, -1.8), P(-18.6, -1.6), P(-19.4, 1.6), P(-6.6, 2.4)], 1), Math.PI);
+  yield* paintTail(p, c, rng, smoothPolygon([P(-6.6, -1.8), P(-18.6, -1.6), P(-19.4, 1.6), P(-6.6, 2.4)], 1), Math.PI);
   const body = smoothPolygon(FLY_BODY, 2);
-  ground(p, body, c, rng);
-  p.glaze(body, c.shade, { rng, opacity: 0.2, edge: 0, darken: 0, deform: 0.08, fade: { angle: -Math.PI / 2, start: 0.3 } });
+  yield* ground(p, body, c, rng);
+  yield* p.parts.glaze(body, c.shade, { rng, opacity: 0.2, edge: 0, darken: 0, deform: 0.08, fade: { angle: -Math.PI / 2, start: 0.3 } });
   const back = smoothPolygon([P(8.4, -2.4), P(5.0, -4.8), P(-1.0, -5.0), P(-6.2, -3.6), P(-8.8, -1.0), P(-4.0, -0.6), P(2.0, -1.2), P(7.0, -0.6)], 1);
-  p.wetInWet(back, mix(c.pale, c.ink, 0.45), c.ink, { rng, angle: -Math.PI / 2, split: 0.5, opacity: 0.9, edge: 0.35, deform: 0.14, granulation: 0.3 });
-  bars(p, rng, back, { angle: Math.PI / 2 + 0.15, gap: 0.95 * U, width: 0.3 * U, dash: [0.9 * U, 2.4 * U], skip: [0.4 * U, 1.3 * U], opacity: [0.55, 0.9], pigments: [c.white], blend: 'source-over' });
+  yield* p.parts.wetInWet(back, mix(c.pale, c.ink, 0.45), c.ink, { rng, angle: -Math.PI / 2, split: 0.5, opacity: 0.9, edge: 0.35, deform: 0.14, granulation: 0.3 });
+  yield* bars(p, rng, back, { angle: Math.PI / 2 + 0.15, gap: 0.95 * U, width: 0.3 * U, dash: [0.9 * U, 2.4 * U], skip: [0.4 * U, 1.3 * U], opacity: [0.55, 0.9], pigments: [c.white], blend: 'source-over' });
   const band = smoothPolygon([P(9.0, -0.6), P(6.0, -0.6), P(5.2, 2.6), P(8.0, 2.8)], 1);
-  bars(p, rng, band, { angle: Math.PI / 2, gap: 0.85 * U, width: 0.42 * U, dash: [1.0 * U, 2.6 * U], skip: [0.3 * U, 0.9 * U], opacity: [0.5, 0.85], pigments: [c.ink, c.cool, c.rust] });
-  bars(p, rng, smoothPolygon([P(4.0, 0.6), P(-5.0, 0.2), P(-3.0, 3.0), P(3.0, 3.6)], 1), { angle: Math.PI / 2, gap: 1.1 * U, width: 0.3 * U, dash: [0.8 * U, 2 * U], skip: [1.2 * U, 3 * U], opacity: [0.2, 0.45], pigments: [c.pale] });
+  yield* bars(p, rng, band, { angle: Math.PI / 2, gap: 0.85 * U, width: 0.42 * U, dash: [1.0 * U, 2.6 * U], skip: [0.3 * U, 0.9 * U], opacity: [0.5, 0.85], pigments: [c.ink, c.cool, c.rust] });
+  yield* bars(p, rng, smoothPolygon([P(4.0, 0.6), P(-5.0, 0.2), P(-3.0, 3.0), P(3.0, 3.6)], 1), { angle: Math.PI / 2, gap: 1.1 * U, width: 0.3 * U, dash: [0.8 * U, 2 * U], skip: [1.2 * U, 3 * U], opacity: [0.2, 0.45], pigments: [c.pale] });
 }
 
 /** One wing, raised: barred coverts at the shoulder, a fan of long spotted flight feathers. */
-function paintWing(p: Painter, c: Colours): void {
+function* paintWing(p: Painter, c: Colours): PaintParts {
   const rng = p.rng;
   // flight feathers first, the outermost (longest, most upright) last so it lies on top
   for (let k = 6; k >= 0; k--) {
@@ -289,9 +289,9 @@ function paintWing(p: Painter, c: Colours): void {
     }
   }
   const coverts = smoothPolygon([P(2.0, 0.6), P(2.4, -4.0), P(0.6, -7.6), P(-3.6, -7.2), P(-7.0, -4.6), P(-6.6, 0.6)], 1);
-  ground(p, coverts, c, rng);
-  p.wetInWet(coverts, mix(c.pale, c.ink, 0.45), c.ink, { rng, angle: -Math.PI / 2, split: 0.5, opacity: 0.88, edge: 0.4, deform: 0.14, granulation: 0.3 });
-  bars(p, rng, coverts, { angle: 0, gap: 0.95 * U, width: 0.3 * U, dash: [0.9 * U, 2.4 * U], skip: [0.4 * U, 1.3 * U], opacity: [0.55, 0.9], pigments: [c.white], blend: 'source-over' });
+  yield* ground(p, coverts, c, rng);
+  yield* p.parts.wetInWet(coverts, mix(c.pale, c.ink, 0.45), c.ink, { rng, angle: -Math.PI / 2, split: 0.5, opacity: 0.88, edge: 0.4, deform: 0.14, granulation: 0.3 });
+  yield* bars(p, rng, coverts, { angle: 0, gap: 0.95 * U, width: 0.3 * U, dash: [0.9 * U, 2.4 * U], skip: [0.4 * U, 1.3 * U], opacity: [0.55, 0.9], pigments: [c.white], blend: 'source-over' });
 }
 
 function paintFish(p: Painter): void {
@@ -304,11 +304,11 @@ function paintFish(p: Painter): void {
 }
 
 /** The plunge's splash: a broken column of white water thrown up, edged on one side with the pool's green. */
-function paintSplash(p: Painter, c0: Colours): void {
+function* paintSplash(p: Painter, c0: Colours): PaintParts {
   const rng = p.rng;
   const c = { ...c0, white: mix(PIGMENTS.petalWhite, PIGMENTS.celadon, 0.12) };
   const edge = PIGMENTS.celadonDeep;
-  p.wash(blob(0, 0, 8 * U, 2.2 * U, rng), c.white, { rng, opacity: 0.95, edge: 0, darken: 0, deform: 0.3, layers: 5, blend: 'source-over' });
+  yield* p.parts.wash(blob(0, 0, 8 * U, 2.2 * U, rng), c.white, { rng, opacity: 0.95, edge: 0, darken: 0, deform: 0.3, layers: 5, blend: 'source-over' });
   const jets = [0, 0.1, ...Array.from({ length: 12 }, () => rng.range(-1, 1))];
   for (const k of jets) {
     const a = -Math.PI / 2 + k * 1.1 + rng.range(-0.12, 0.12);
@@ -347,13 +347,13 @@ export function paintYamasemi(res: number, seed: number): YamasemiParts {
 export function* paintYamasemiParts(res: number, seed: number): Generator<void, YamasemiParts, undefined> {
   const c = colours();
   return yield* paintSet<YamasemiParts>({
-    body: () => paintSprite(res, { w: 21 * U, h: 33 * U, ox: 12 * U, oy: 23 * U }, seed, (p) => paintPerchBody(p, c)),
-    head: () => paintSprite(res, { w: 26 * U, h: 15.5 * U, ox: 6.6 * U, oy: 13 * U }, seed + 1, (p) => paintHead(p, c)),
-    crest: () => paintSprite(res, { w: 16 * U, h: 14 * U, ox: 12.8 * U, oy: 11.6 * U }, seed + 2, (p) => paintCrest(p, c)),
-    flyBody: () => paintSprite(res, { w: 31 * U, h: 12 * U, ox: 20.5 * U, oy: 6 * U }, seed + 3, (p) => paintFlyBody(p, c)),
-    wing: () => paintSprite(res, { w: 21 * U, h: 20 * U, ox: 14 * U, oy: 18.8 * U }, seed + 4, (p) => paintWing(p, c)),
+    body: () => paintSpriteParts(res, { w: 21 * U, h: 33 * U, ox: 12 * U, oy: 23 * U }, seed, (p) => paintPerchBody(p, c)),
+    head: () => paintSpriteParts(res, { w: 26 * U, h: 15.5 * U, ox: 6.6 * U, oy: 13 * U }, seed + 1, (p) => paintHead(p, c)),
+    crest: () => paintSpriteParts(res, { w: 16 * U, h: 14 * U, ox: 12.8 * U, oy: 11.6 * U }, seed + 2, (p) => paintCrest(p, c)),
+    flyBody: () => paintSpriteParts(res, { w: 31 * U, h: 12 * U, ox: 20.5 * U, oy: 6 * U }, seed + 3, (p) => paintFlyBody(p, c)),
+    wing: () => paintSpriteParts(res, { w: 21 * U, h: 20 * U, ox: 14 * U, oy: 18.8 * U }, seed + 4, (p) => paintWing(p, c)),
     fish: () => paintSprite(res, { w: 9 * U, h: 3 * U, ox: 4.2 * U, oy: 1.5 * U }, seed + 5, (p) => paintFish(p)),
-    splash: () => paintSprite(res, { w: 24 * U, h: 19 * U, ox: 12 * U, oy: 16 * U }, seed + 6, (p) => paintSplash(p, c)),
+    splash: () => paintSpriteParts(res, { w: 24 * U, h: 19 * U, ox: 12 * U, oy: 16 * U }, seed + 6, (p) => paintSplash(p, c)),
     rings: () => paintSprite(res, { w: 64 * U, h: 18 * U, ox: 32 * U, oy: 9 * U }, seed + 7, (p, rng) =>
       p.ripple({ x: 0, y: 0 }, { rng, width: 60 * U, count: 3, squash: 0.24, opacity: 0.9, light: 1, lineWidth: 1.1 * U, pigment: mix(PIGMENTS.celadonDeep, PIGMENTS.sumi, 0.45) }),
     ),

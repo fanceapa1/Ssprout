@@ -100,6 +100,16 @@ function perspectiveOf(scene: SceneGeometry, habitat: SceneryFauna | undefined, 
   return (y, x = pond.centre.x) => own(x, y);
 }
 
+/** How far (world units) a fish and its shadow reach from its head, with room to spare. */
+const SHEET_REACH = 120;
+
+/** The world rect a context shows, or null when its transform is not a plain scale. */
+function viewOf(ctx: Ctx): Rect | null {
+  const m = ctx.getTransform?.();
+  if (!m || !ctx.canvas || m.b !== 0 || m.c !== 0 || !(m.a > 0) || !(m.d > 0)) return null;
+  return { x: -m.e / m.a, y: -m.f / m.d, w: ctx.canvas.width / m.a, h: ctx.canvas.height / m.d };
+}
+
 export class FaunaSim {
   readonly world: FaunaWorld;
   creatures: Creature[] = [];
@@ -385,12 +395,15 @@ export class FaunaSim {
           drawSprite(ctx, this.rippleSprite(r.variant), r.x, r.y, 0, s, s, r.strength * (1 - k) ** 1.4);
         }
       }
-      const sheet = this.creatures.some((c) => c.sheet);
+      // a fish out of a close view is neither composed nor drawn
+      const seen = viewOf(ctx);
+      const shown = this.creatures.filter((c) => !c.sheet || !seen || (c.x > seen.x - SHEET_REACH && c.x < seen.x + seen.w + SHEET_REACH && c.y > seen.y - SHEET_REACH && c.y < seen.y + seen.h + SHEET_REACH));
+      const sheet = shown.some((c) => c.sheet);
       if (sheet) {
         w.art.openSheet();
-        for (const c of this.creatures) c.sheet?.(layer, w);
+        for (const c of shown) c.sheet?.(layer, w);
       }
-      for (const c of this.creatures) c.draw(layer, ctx, w);
+      for (const c of shown) c.draw(layer, ctx, w);
       if (sheet) w.art.closeSheet();
       ctx.restore();
       return;

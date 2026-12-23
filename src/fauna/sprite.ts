@@ -78,11 +78,14 @@ export function drawSprite(ctx: CanvasRenderingContext2D, s: Sprite, x: number, 
   ctx.restore();
 }
 
-/** A set of parts painted an entry at a time, pausing after each: what `ArtCache.getParts` takes (ADR 0392). */
-export function* paintSet<T extends object>(plan: { [K in keyof T]: () => T[K] }): Generator<void, T, undefined> {
+const isParts = <V>(v: V | PaintParts<V>): v is PaintParts<V> => typeof (v as { next?: unknown } | null)?.next === 'function';
+
+/** A set of parts painted an entry at a time, pausing after each (and inside an entry made in parts): what `ArtCache.getParts` takes (ADR 0392). */
+export function* paintSet<T extends object>(plan: { [K in keyof T]: () => T[K] | PaintParts<T[K]> }): Generator<void, T, undefined> {
   const out = {} as T;
   for (const k of Object.keys(plan) as (keyof T)[]) {
-    out[k] = plan[k]();
+    const made = plan[k]();
+    out[k] = isParts(made) ? yield* made : made;
     yield;
   }
   return out;
@@ -119,7 +122,9 @@ export class ArtCache {
   private _res = 2;
   private queue = new Map<string, Queued>();
   /** the queued part being painted in pieces, and what is left of it */
-  private piece: { key: string; parts: Generator<void, unknown, undefined> } | null = null;
+  private piece: { key: string; parts: Generator<void, unknown, undefined>; n: number } | null = null;
+  /** pieces that took over 8 ms from the queue, by `key#piece` (the longest of each, ms): what to split next */
+  readonly slow = new Map<string, number>();
   /** number of parts painted since creation (perf / tests) */
   painted = 0;
   /** whether `getPartsSoon` leaves a first paint to idle time (the running app; ADR 0394) */
@@ -204,7 +209,7 @@ export class ArtCache {
         const [key, q] = next.value;
         this.queue.delete(key);
         if (map.has(key)) continue;
-        if (q.parts) this.piece = { key, parts: q.make(this._res) as Generator<void, unknown, undefined> };
+        if (q.parts) this.piece = { key, parts: q.make(this._res) as Generator<void, unknown, undefined>, n: 0 };
         else {
           map.set(key, q.make(this._res));
           this.known.add(key);
@@ -213,7 +218,11 @@ export class ArtCache {
       }
       const piece = this.piece;
       if (piece) {
+        const t = now();
         const r = piece.parts.next();
+        const ms = now() - t;
+        const id = `${piece.key}#${piece.n++}`;
+        if (ms > 8) this.slow.set(id, Math.max(ms, this.slow.get(id) ?? 0));
         if (r.done) {
           this.piece = null;
           this.known.add(piece.key);
@@ -296,6 +305,11 @@ export class ArtCache {
     const used = s.y + s.row;
     s.x = s.y = s.row = 0;
     if (used === 0) return;
+    // back from a close view: the next frame makes one its own size
+    if (s.canvas.height > SHEET_W / 4 && s.canvas.height > used * 2) {
+      this.sheet = null;
+      return;
+    }
     const ctx = s.canvas.getContext('2d') as CanvasRenderingContext2D;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, s.canvas.width, used + 1);
