@@ -12,6 +12,7 @@ export const API_ERROR_CODES = [
   'bad_credentials',
   'current_password_required',
   'forbidden',
+  'resting',
   'origin_not_allowed',
   'not_found',
   'no_such_device',

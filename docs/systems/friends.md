@@ -70,7 +70,8 @@ minute per device. Path ids that are not UUIDs answer the route's own `404`.
 
 | Route | Body → answer | Errors |
 |---|---|---|
-| `GET /friends` | → `{ me: { displayName, friendCode, visibility }, friends: [{ id, displayName, since }], incoming: [{ id, accountId, displayName, sentAt }], outgoing: [{ id, sentAt }], invites: [{ id, createdAt, expiresAt }], blocked: [{ id, displayName, since }] }` | — |
+| `GET /friends` | → `{ me: { displayName, friendCode, visibility }, friends: [{ id, displayName, since, garden: { gardens, plants, mostPlanted } \| null }], incoming: [{ id, accountId, displayName, sentAt }], outgoing: [{ id, sentAt }], invites: [{ id, createdAt, expiresAt }], blocked: [{ id, displayName, since }] }` | — |
+| `GET /friends/:id/garden` | → `{ displayName, snapshot }` (`VisitAnswer`, `src/core/visit.ts`) | 403 `resting` (one answer for every reason) |
 | `PATCH /friends/me` | `{ displayName?, visibility?: 'friends' \| 'private', newFriendCode?: true }` → `me` | 400 (nothing to change, bad shape), 409 `no_display_name` (a new code before a name), 422 `bad_display_name`, 429 (10 names or codes an hour) |
 | `POST /friends/requests` | `{ code }` → `201 { status: 'requested', request: { id, sentAt } }` or `201 { status: 'friends', friend }` (they had asked you) | 404 `no_such_code`, 409 `own_code`, 409 `already_requested`, 409 `already_friends`, 409 `no_display_name`, 422 `request_limit`, 422 `friend_limit`, 429 |
 | `POST /friends/requests/:id/accept` | → `{ friend }` | 404 `no_such_request`, 409 `no_display_name`, 422 `friend_limit` |

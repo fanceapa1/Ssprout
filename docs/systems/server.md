@@ -72,6 +72,7 @@ at most 4 KiB, refuse unknown fields (`400`) and non-JSON bodies (`415`), and an
 | `GET /garden` | device | `If-None-Match: <rev>` → `200 { revision, schemaVersion, doc }` + `ETag`, or `304` | 404 `no_garden` |
 | `PUT /garden` | device | `If-Match: <rev>` or `*`, `{ schemaVersion, doc }` (gzip allowed) → `200 { revision, schemaVersion }` + `ETag` | 400, 409 `client_outdated`, 409 `server_outdated`, 412, 413, 415, 422 `invalid`, 428 |
 | `GET /friends` | device (named) | → `{ me, friends, incoming, outgoing, invites, blocked }` (`docs/systems/friends.md`) | 409 `not_named` |
+| `GET /friends/:id/garden` | device (named) | → `{ displayName, snapshot: { v: 1, gardens: [{ sceneryId, plants: [{ speciesId, slotId, seed, bloomed: 'YYYY-MM' }] }] } }`; an open garden with no plants has `gardens: []` (types `VisitAnswer`, `VisitSnapshot` in `src/core/visit.ts`) | 403 `resting` (one answer: only me, not friends, blocked, unknown or malformed id), 409 `not_named` |
 | `PATCH /friends/me` | device (named) | `{ displayName?, visibility?, newFriendCode?: true }` → `{ displayName, friendCode, visibility }` | 409 `no_display_name`, 422 `bad_display_name`, 429 |
 | `POST /friends/requests` | device (named) | `{ code }` → `201 { status: 'requested', request }` or `201 { status: 'friends', friend }` | 404 `no_such_code`, 409 `own_code` / `already_requested` / `already_friends` / `no_display_name`, 422 `request_limit` / `friend_limit`, 429 (30 an hour per account, 300 per address) |
 | `POST /friends/requests/:id/accept` · `DELETE /friends/requests/:id` | device (named) | accept → `{ friend }`; withdraw or decline (silent) → `204` | 404 `no_such_request`, 409 `no_display_name`, 422 `friend_limit` |
@@ -103,6 +104,7 @@ parser's, which can quote the body. Every `429` has `Retry-After` in seconds.
 | `bad_credentials` | 401 | wrong password or key, or no such name (one answer) |
 | `current_password_required` | 401 | the action needs the password (or key) |
 | `origin_not_allowed` | 403 | CORS |
+| `resting` | 403 | a friend's garden that is not open to you, whatever the reason |
 | `not_found` / `no_such_device` | 404 | no route / not one of this account's devices |
 | `already_named` / `username_taken` / `not_named` | 409 | claim twice / name in use / needs a named account |
 | `payload_too_large` | 413 | over the route's body limit (4 KiB on auth routes; 4 MiB of raw JSON on the garden) |
