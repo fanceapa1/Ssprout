@@ -230,7 +230,11 @@ visitor has the section:
     which the section pre-paints into the paint cache (below). Without a paint cache it is painted
     small (`paintThumbnail`, `draft`). A garden with a shipped still (`Scenery.still`, the coast)
     takes that picture instead and is never painted or stored from it (ADR 0399);
-  - `waiting`: the pale wash.
+  - `waiting`: a pale wash (CSS only: sky, two far hills, ground).
+
+  A stored thumbnail and a shipped still need no painting (devlog 273): a card within 400 px of the
+  window takes them at once (`Thumbnails.show`), also before the garden is ready, during a session
+  and while another garden is being painted.
 
   Dev: `sprout.ui.gardenThumbs()` → `[{ id, source }]`; `sprout.ui.gardenThumbsReady()` resolves
   once the garden on view has its live thumbnail and the others have one too (it starts the fill).
@@ -238,8 +242,9 @@ visitor has the section:
   goes over every garden not on view and calls `deps.paintOverview(id, w, h, yieldTo, thumb)`
   (main: `prepaintThumbnail` → `sceneSystem.prepaint`). That paints the garden's overview and its
   sprites into the paint cache at the view a switch would paint, unless the cache holds them
-  already. It runs in 8 ms slices, one per idle callback (250 ms timeout), after the scene's own
-  paint jobs. It pauses while a session is active or the tab is hidden, and is skipped on
+  already. It runs in 8 ms slices after the scene's own paint jobs: one per frame while a card in
+  the window itself is still waiting for its picture (devlog 273), else one per idle callback
+  (250 ms timeout). Cards in the window are filled first. It pauses while a session is active or the tab is hidden, and is skipped on
   `navigator.connection.saveData` or a battery at 20 % or less and unplugged (`prepaintSkip`).
   With `thumb` (the card has no stored thumbnail) the painting comes back and is composed into
   the card's thumbnail. A garden with a still is left out: opening it is the first time its

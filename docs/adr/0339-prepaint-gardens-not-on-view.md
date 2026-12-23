@@ -29,7 +29,8 @@ from those paintings.
 - **In parts, in idle time.** The paint runs through the cooperative painter in 8 ms slices. Each
   slice waits for an idle callback (250 ms timeout, so a busy page still gets a few slices a
   second). Since ADRs 0226 and 0238 a slice ends within one part, so a task stays under about
-  50 ms.
+  50 ms. Since devlog 273 a slice takes a frame instead of an idle callback while a card in the
+  window is still waiting for its picture, and cards in the window are filled first.
 - **The garden's own work goes first.** Between slices the pre-paint waits while the scene has a
   paint job (a switch's landscape, a resize repaint, a close view's detail) or the scenery's
   motion is preparing. Switching to the garden being pre-painted cancels the pre-paint, and the
