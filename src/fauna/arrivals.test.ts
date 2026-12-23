@@ -8,6 +8,7 @@ import type { Scenery } from '../scenery/types';
 import { WATERFALL_WILDLIFE } from '../scenery/waterfall/fauna';
 import { waterfallScene } from '../scenery/waterfall/geometry';
 import { createViewport } from '../render/viewport';
+import { createGardenView } from '../render/view-store';
 import type { SystemContext } from '../render/types';
 import { createFaunaSystem, sightedFauna } from './system';
 import type { TargetSpecies } from './targets';
@@ -58,6 +59,41 @@ describe('fauna arrivals', () => {
     expect(arrived).toEqual([]);
     for (let i = 0; i < 40; i++) system.update!({ t: i * 0.1, dt: 0.1, now: 12 * 3600_000 });
     expect(arrived.filter((id) => id.endsWith('/koi-1'))).toEqual(['japanese-garden/koi-1']);
+    system.dispose!();
+  });
+
+  it('shows a visited garden’s creatures without announcing them, and still announces yours later (ADR 0418)', () => {
+    const noon = 12 * 3600_000;
+    const store = createStore(createDefaultState(0), reducer);
+    const bus = createEventBus();
+    const view = createGardenView(store, bus);
+    const arrived: string[] = [];
+    bus.on('fauna:arrived', ({ id }) => arrived.push(id));
+    const system = createFaunaSystem({ species: () => flower, seed: 3 });
+    const scenery = { id: 'japanese-garden', fauna: { unlocks: JAPANESE_FAUNA } } as unknown as Scenery;
+    const init = () =>
+      system.init!({ viewport: createViewport(1600, 1000), store: view.store, bus: view.bus, visit: view.visit.id(), clock: { now: () => noon }, scene: gardenScene, scenery, reducedMotion: false } as unknown as SystemContext);
+    const run = () => {
+      for (let i = 0; i < 80; i++) system.update!({ t: i * 0.1, dt: 0.1, now: noon });
+    };
+    init();
+    run();
+    const always = system.unlocked().map((r) => r.id);
+    expect(always).not.toContain('koi-1');
+    const guest = { ...createDefaultState(0), plants: plants(6) };
+    view.visit.enter(guest, 'Mika');
+    init();
+    run();
+    expect(system.unlocked().map((r) => r.id)).toContain('koi-1');
+    expect(system.sim!.creatures.some((c) => c.kind === 'koi')).toBe(true);
+    expect(arrived).toEqual([]);
+    view.visit.leave();
+    init();
+    expect(system.unlocked().map((r) => r.id)).toEqual(always);
+    expect(system.sim!.creatures).toEqual([]);
+    store.dispatch({ type: 'state/replace', state: { ...store.get(), plants: plants(3) } });
+    run();
+    expect(arrived).toContain('koi-1');
     system.dispose!();
   });
 

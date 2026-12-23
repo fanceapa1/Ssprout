@@ -235,6 +235,8 @@ export function createPlantSystem(opts: PlantSystemOptions): PlantSystem {
   let activeId: string | null = null;
   /** the garden on view (from SystemContext.scenery; the store's `scenery` before the first init) */
   let viewedId: SceneryId | null = null;
+  /** whose garden it is (SystemContext.visit) */
+  let visit = 0;
   const withering: WitherRec[] = [];
   let watering: { id: string; start: number | null } | null = null;
   /** session id to water on the next frame */
@@ -761,7 +763,8 @@ export function createPlantSystem(opts: PlantSystemOptions): PlantSystem {
       sys = c;
       scene = c.scene;
       slotById = new Map(c.scene.slots.map((s) => [s.id, s]));
-      const switched = !!c.scenery && viewedId !== null && c.scenery.id !== viewedId;
+      const switched = (!!c.scenery && viewedId !== null && c.scenery.id !== viewedId) || (c.visit ?? 0) !== visit;
+      visit = c.visit ?? 0;
       if (c.scenery) viewedId = c.scenery.id;
       if (c.scenery) sky = c.scenery.sky.layout;
       if (switched) {
