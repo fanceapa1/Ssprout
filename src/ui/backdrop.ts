@@ -1,3 +1,4 @@
+import { blobUrl } from './blob-url';
 import { SHEET, grainOffset, sheetMaskSvg, sheetShadowSvg, svgData, type SheetStrength } from './backdrop-sheet';
 import type { NearView } from './near-view';
 
@@ -20,6 +21,8 @@ export interface Backdrop {
   layout(): void;
   /** how many times the images were drawn */
   paints(): number;
+  /** resolves once the images last drawn are on the page */
+  settled(): Promise<void>;
   dispose(): void;
 }
 
@@ -53,6 +56,29 @@ export function createBackdrop(host: HTMLElement, opts: BackdropOptions): Backdr
   let count = 0;
   let raf: number | null = null;
   let disposed = false;
+  let shown: Promise<void> = Promise.resolve();
+  let urls: string[] = [];
+
+  /** Put a drawing's images on the page; the last one stays, stretched, until they have loaded. */
+  function put(mask: string, wash: string, size: string): void {
+    const show = (m: string, s: string) => {
+      el.style.setProperty('--sheet-mask', m);
+      el.style.setProperty('--sheet-shadow', s);
+      el.dataset.paints = String(count);
+      el.dataset.size = size;
+    };
+    const decodes = typeof Image === 'function' && 'decode' in Image.prototype;
+    const next = decodes ? [blobUrl(mask), blobUrl(wash)].filter((u) => u !== null) : [];
+    if (next.length < 2) return show(svgData(mask), svgData(wash));
+    const drop = (list: string[]) => list.forEach((u) => URL.revokeObjectURL(u));
+    const images = next.map((src) => Object.assign(new Image(), { src }));
+    shown = Promise.all(images.map((i) => i.decode().catch(() => {}))).then(() => {
+      if (disposed || size !== `${w}x${h}`) return drop(next); // a later size is on its way
+      show(`url("${next[0]}")`, `url("${next[1]}")`);
+      drop(urls);
+      urls = next;
+    });
+  }
 
   function layout(): void {
     raf = null;
@@ -64,11 +90,8 @@ export function createBackdrop(host: HTMLElement, opts: BackdropOptions): Backdr
     h = nh;
     // a narrow sheet (a phone) casts a shallower wash: the same weight would read heavy beside it
     const st = w < 520 ? { ...style, depth: style.depth * 0.66 } : style;
-    el.style.setProperty('--sheet-mask', svgData(sheetMaskSvg(opts.seed, w, h, st)));
-    el.style.setProperty('--sheet-shadow', svgData(sheetShadowSvg(opts.seed, w, h, st)));
     count++;
-    el.dataset.paints = String(count);
-    el.dataset.size = `${w}x${h}`;
+    put(sheetMaskSvg(opts.seed, w, h, st), sheetShadowSvg(opts.seed, w, h, st), `${w}x${h}`);
   }
   const schedule = () => {
     if (disposed) return;
@@ -85,10 +108,12 @@ export function createBackdrop(host: HTMLElement, opts: BackdropOptions): Backdr
     strength,
     layout,
     paints: () => count,
+    settled: () => shown,
     dispose() {
       disposed = true;
       if (raf !== null) cancelAnimationFrame(raf);
       ro?.disconnect();
+      for (const u of urls) URL.revokeObjectURL(u);
       el.remove();
     },
   };
