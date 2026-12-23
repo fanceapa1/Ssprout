@@ -1027,6 +1027,16 @@ Legend: unit tests as `folder/file › test`, under `src/` (`.test.ts` omitted).
 | AC7.1 | The account kit: a dialog's focus on open and close, clicks beside the paper; a field's label, hint, error and *Show*; a form sends once, says it is busy, goes to the first wrong field; the menu and tabs by keyboard; toasts wait for dialogs, hold while focused; the inline question; ink on every avatar wash ≥ 4.5:1 | ui/kit/kit | studio `ui-kit` (look) | ✔ |
 | AC7.2 | The account button: guest and person, the menu's items in order, one mark (attention before requests), items from other features, the sync line's words for every state; both widths, the keyboard, the room kept before the chunk loads | ui/account/shell, status | accounts-shell | ✔ |
 
+### Friends client (phase 16, U15 data half, docs/systems/friends.md › Client)
+| ID | Behaviour | Unit | E2E | Status |
+|---|---|---|---|---|
+| FC1.1 | Every friends answer has exactly the keys its reader requires, against the running server | account/wire | — | ✔ |
+| FC1.2 | Signed out or unnamed sends nothing; naming loads an empty section; name, visibility, new code, `no_display_name`, `bad_display_name`; two and three accounts: codes, the pending count, accept, decline, withdraw, asking back, the code remembered for a sent request | account/friends (friends store) | — | ✔ |
+| FC1.3 | Remove, block, unblock and report show at once; an unreachable or refused change is rolled back; `no_such_friend` reads the lists again; a read answered before a change is read again; `offline` and `error` phases | account/friends | — | ✔ |
+| FC1.4 | Loads on visible only, one read at a time, again only after 5 minutes or a failure; log out empties the store, the sent codes and the waiting invite, and drops an answer in flight | account/friends | — | ✔ |
+| FC2.1 | `?friend=` leaves the address bar with the other parameters as typed; the invite is kept in memory across sign-up and log-in; redeemed, spent (`invite_gone`, `own_invite`) and dismissed invites go, an unreachable one stays | account/friends (invite links) | accounts-friends-store | ✔ |
+| FC3.1 | Against the real route: the list's summary; a friend's garden read, kept 10 minutes, shared in flight, dropped with the friendship; `resting` and another shape are not kept | account/friends (a friend's garden) | — | ✔ |
+
 ### Account harness (phase 16, U8, `tests/e2e/accounts-harness.spec.ts`, § Account specs)
 | ID | Behaviour | Unit | E2E | Status |
 |---|---|---|---|---|

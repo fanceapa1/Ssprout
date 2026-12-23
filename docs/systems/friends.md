@@ -197,6 +197,52 @@ UPDATE reports SET resolved_at = now() WHERE reported_id = '<reported_id>' AND r
 `deleteIdleUnnamedAccounts`; nothing schedules it yet (U20). Expired invites are also purged when
 their owner makes a new one, and never answer.
 
+## Client
+`src/account/`: the friends methods of `api.ts` (readers in `wire.ts`, checked against the running
+server in `wire.test.ts`), the store in `friends.ts` and the invite link in `friend-invite.ts`. No
+UI yet. `start()` returns the store as `friends`; under `?dev` it is `sprout.account.friends`.
+
+**State** (`state()`, `subscribe(fn)`): `phase`, `loaded`, `refreshing`, `me`, `friends`,
+`incoming`, `outgoing` (with the `code` typed on this device, or null), `invites`, `blocked`,
+`pending` (incoming requests: the badge), `error`, `invite` (true while an opened link waits).
+
+| `phase` | Meaning |
+|---|---|
+| `signed-out` | no named account (nothing is sent): name the garden or sign in first |
+| `idle`, `loading` | nothing loaded yet |
+| `ready`, `empty` | loaded; `empty` has no friends, requests or invites (there may be blocks) |
+| `offline`, `error` | the last read failed (`error` says how); the lists are the last known, if `loaded` |
+
+`me.displayName === null` means the UI asks for a name before anything social.
+
+**When it loads** (docs/research/accounts-ux.md §8): `refresh()` (the panel opens), at start, when
+the device becomes named, and on becoming visible or `online` if the lists are over 5 minutes old or
+the last read failed. Never on a timer and never while hidden.
+
+**Changes** answer the client's `ApiResult`, so the UI words the refusal by `code`.
+`accept`, `decline`, `withdraw`, `withdrawInvite`, `remove`, `block`, `unblock`, `report` and
+`setVisibility` show at once and roll back if the server does not take them. Each is kept as a patch
+laid over the server's last answer, so a refresh or a second change cannot undo a rollback; a read
+that was answered before a change landed is read again. A refusal that means the lists are old
+(`no_such_*`, `already_*`, `friend_limit`) reads them again. Names, codes, requests and invites
+wait for the server.
+
+**Invite links.** `start()` takes `?friend=<token>` out of the address bar before anything else and
+keeps it in memory only, across a sign-up and a log-in (neither reloads); a reload forgets it and the
+link has to be opened again. `redeemInvite()` uses it; it is dropped when redeemed, when it can never
+work (`invite_gone`, `own_invite`, `already_friends`), on `dismissInvite()` and on log out.
+`createInvite()` answers the link to share (`…?accounts&friend=` until release).
+
+**Log out** (the named account leaves the device, a forced `unknown_device` too) empties the store
+and removes the waiting invite and the sent codes (`studysprout:sent-codes`). An answer still on its
+way for the old account is dropped.
+
+**`getFriendGarden(friendId)`** keeps an answer for 10 minutes in memory, drops it with the
+friendship, and shares a fetch in flight. It gives `VisitAnswer`, the snapshot already through
+`readSnapshot`; the visit reads it again with what its build can show. A refusal is `resting`. Each
+entry of `friends` carries the list's `garden` summary (`null`: resting; missing just after
+`accept()`, until the lists are read).
+
 ## For the next tasks
 - **U15 (the Friends section):** `null` display names read "A gardener". Remember the code a
   request was sent with locally (the server gives only `{ id, sentAt }`). Offer *Block* on friend

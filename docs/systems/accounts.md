@@ -140,6 +140,7 @@ account store and the sync engine, wires the browser's events and returns `{ api
 | `flags.ts` | the switches above |
 | `wire.ts` | `API_ERROR_CODES`, the request and answer types, hand-written readers (`null` for anything not the documented shape) |
 | `api.ts` | `createApi({ base, token, fetch?, timeoutMs? })`: one method per route that exists today |
+| `friends.ts`, `friend-invite.ts` | the Friends store and the `?friend=` invite link (docs/systems/friends.md › Client) |
 | `account-store.ts` | the record under `studysprout:account`, its reader, change notification |
 | `debug.ts` | `sprout.account` (`?dev` only) |
 | `csp.ts` | `buildCsp(apiUrl)` for `vite.config.ts`; not in the bundle |
@@ -180,8 +181,8 @@ Every call resolves (never throws, never retries: the sync engine owns backoff) 
   or message, and the client never logs.
 - **Methods:** `createAccount`, `claim`, `me`, `changePassword`, `newGardenKey`, `deleteAccount`,
   `exportAccount`, `signIn` (password or garden key), `recover`, `signOut`, `devices`,
-  `removeDevice`, `removeOtherDevices`, `getGarden`, `putGarden`. Pairing and friends come with
-  their routes.
+  `removeDevice`, `removeOtherDevices`, `getGarden`, `putGarden`, and the friends methods
+  (docs/systems/friends.md › Client). Pairing comes with its routes.
 
 ## Keeping the client and the server from drifting
 
@@ -224,7 +225,7 @@ it, `settled()` resolves once no sync runs (with the status), `link('combine' | 
 engine with that choice; `devices()`, `changePassword(next, current?, signOutOthers?)`,
 `newGardenKey(password)` and `deleteAccount(proof?)` (clears the record on success);
 `lifecycle.status()`, `settled()` (no account being made), `namingOffered()`, `preview()`,
-`choose(choice)`, `backups()`. Results are the client's, with tokens removed. The first methods are thin on purpose: no merging,
+`choose(choice)`, `backups()`; `friends` is the Friends store itself. Results are the client's, with tokens removed. The first methods are thin on purpose: no merging,
 no retry; the engine does that.
 
 ## The lifecycle (`lifecycle.ts`, U11; ADRs 0400, 0411, 0414)
