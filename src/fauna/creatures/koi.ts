@@ -4,7 +4,7 @@
  * sink again (softer, cooler). Painted body strip + fins, composed along the spine each frame.
  */
 import type { Rng } from '../../core/rng';
-import { blob, jitter, lighten, mix, PIGMENTS, shade, smoothPolygon, type Painter, type Pigment } from '../../paint';
+import { blob, jitter, lighten, mix, PIGMENTS, shade, smoothPolygon, drain, type Painter, type Pigment, type PaintParts } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt } from '../../render/viewport';
 import {
@@ -22,7 +22,7 @@ import {
   toWorld,
   turnToward,
 } from '../math';
-import { deepCopy, drawSprite, paintSprite, type SheetCell, type Sprite } from '../sprite';
+import { deepCopy, drawSprite, paintSprite, paintSpriteParts, type SheetCell, type Sprite } from '../sprite';
 import { FAUNA_TUNING, SIZES, SPEEDS } from '../tuning';
 import { BaseCreature, type Ctx, type FaunaWorld } from '../types';
 import { hashString } from '../../core/rng';
@@ -112,7 +112,7 @@ interface Spot {
 }
 
 /** Wet-in-wet pattern patches inside the body, each set merging in one drying pass. */
-function patches(p: Painter, rng: Rng, poly: Pt[], len: number, pigment: Pigment, spots: Spot[], opts: { alpha?: number; over?: boolean } = {}): void {
+function* patches(p: Painter, rng: Rng, poly: Pt[], len: number, pigment: Pigment, spots: Spot[], opts: { alpha?: number; over?: boolean } = {}): PaintParts {
   const lb = len * BODY;
   const hw = len * HALF_W;
   const L = p.layer({ x: -3, y: -hw - 3, w: lb + 6, h: hw * 2 + 6 });
@@ -121,7 +121,7 @@ function patches(p: Painter, rng: Rng, poly: Pt[], len: number, pigment: Pigment
     const shape = blob(q.s * lb, q.dy * hw, q.rx * lb, q.ry * hw, rng, { irregularity: 0.3, points: 22 });
     for (let k = 0; k < 4; k++) L.fill(shape, jitter(pigment, rng, 0.03), (opts.alpha ?? 0.92) / 4 + 0.04);
   }
-  L.dry({ opacity: 0.9, edge: 0.42, edgeWidth: 1.2, sharpness: 0.45, centreLift: 0.15, flow: 0.55, flowScale: 6, blend: opts.over ? 'source-over' : 'multiply' });
+  yield* L.dryParts({ opacity: 0.9, edge: 0.42, edgeWidth: 1.2, sharpness: 0.45, centreLift: 0.15, flow: 0.55, flowScale: 6, blend: opts.over ? 'source-over' : 'multiply' });
 }
 
 /** Red patches along the back, kohaku-style: 2–3, broad, wrapping the body, a gap at the tail. */
@@ -137,17 +137,17 @@ function redSpots(rng: Rng, head = true): Spot[] {
   return out;
 }
 
-function paintBody(p: Painter, rng: Rng, len: number, pattern: KoiPattern): void {
+function* paintBody(p: Painter, rng: Rng, len: number, pattern: KoiPattern): PaintParts {
   const lb = len * BODY;
   const hw = len * HALF_W;
   const poly = bodyPolygon(len);
   const pal = palette(pattern);
   const wash = { rng, blend: 'source-over' as const, opacity: 0.94, deform: 0.04, spread: 0.03, edge: 0.35, edgeWidth: 0.9, centreLift: 0.12, granulation: 0.04, flow: 0.25, flowScale: 8 };
-  p.wash(poly, pal.base, wash);
+  yield* p.parts.wash(poly, pal.base, wash);
   if (pattern === 'asagi') {
     // orange flanks under a blue-grey back, the two bleeding into each other; a pale head
-    patches(p, rng, poly, len, ASAGI_BACK, [{ s: 0.56, dy: 0, rx: 0.44, ry: 0.62 }], { over: true });
-    p.glaze(blob(lb * 0.07, 0, lb * 0.09, hw * 0.75, rng), lighten(ASAGI_BACK, 0.45), { rng, opacity: 0.7, blend: 'source-over' });
+    yield* patches(p, rng, poly, len, ASAGI_BACK, [{ s: 0.56, dy: 0, rx: 0.44, ry: 0.62 }], { over: true });
+    yield* p.parts.glaze(blob(lb * 0.07, 0, lb * 0.09, hw * 0.75, rng), lighten(ASAGI_BACK, 0.45), { rng, opacity: 0.7, blend: 'source-over' });
     // the netted scales: tiny broken arcs
     for (let i = 0; i < 7; i++) {
       for (let j = -1; j <= 1; j++) {
@@ -159,19 +159,19 @@ function paintBody(p: Painter, rng: Rng, len: number, pattern: KoiPattern): void
   }
   if (pattern === 'yamabuki') {
     // soft metallic sheen: a pale lift along the back and on the head
-    p.glaze(blob(lb * 0.45, 0, lb * 0.34, hw * 0.28, rng), lighten(GOLD, 0.45), { rng, opacity: 0.55, blend: 'source-over' });
-    p.glaze(blob(lb * 0.1, 0, lb * 0.1, hw * 0.65, rng), lighten(GOLD, 0.3), { rng, opacity: 0.45, blend: 'source-over' });
+    yield* p.parts.glaze(blob(lb * 0.45, 0, lb * 0.34, hw * 0.28, rng), lighten(GOLD, 0.45), { rng, opacity: 0.55, blend: 'source-over' });
+    yield* p.parts.glaze(blob(lb * 0.1, 0, lb * 0.1, hw * 0.65, rng), lighten(GOLD, 0.3), { rng, opacity: 0.45, blend: 'source-over' });
   }
-  if (pattern === 'kohaku' || pattern === 'sanke') patches(p, rng, poly, len, RED, redSpots(rng, pattern === 'kohaku' || rng.chance(0.5)));
+  if (pattern === 'kohaku' || pattern === 'sanke') yield* patches(p, rng, poly, len, RED, redSpots(rng, pattern === 'kohaku' || rng.chance(0.5)));
   if (pattern === 'sanke') {
     const spots = Array.from({ length: rng.int(3, 5) }, () => ({ s: rng.range(0.3, 0.8), dy: rng.range(-0.55, 0.55), rx: rng.range(0.02, 0.04), ry: rng.range(0.2, 0.38) }));
-    patches(p, rng, poly, len, SUMI, spots, { alpha: 0.8 });
+    yield* patches(p, rng, poly, len, SUMI, spots, { alpha: 0.8 });
   }
   if (pattern === 'showa') {
     // black base patterns wrapping the body (and the head), red and white between
-    patches(p, rng, poly, len, RED, redSpots(rng, true), { over: true });
+    yield* patches(p, rng, poly, len, RED, redSpots(rng, true), { over: true });
     const bands = [{ s: 0.1, dy: 0, rx: 0.1, ry: 1.3 }, ...Array.from({ length: rng.int(3, 4) }, (_, i) => ({ s: 0.3 + i * 0.17 + rng.range(-0.03, 0.03), dy: rng.range(-0.5, 0.5), rx: rng.range(0.06, 0.1), ry: rng.range(0.8, 1.4) }))];
-    patches(p, rng, poly, len, SUMI, bands, { over: true, alpha: 1 });
+    yield* patches(p, rng, poly, len, SUMI, bands, { over: true, alpha: 1 });
   }
   // continuous dorsal fin along the back: a translucent ridge with a fine ink edge
   const ridge = smoothPolygon(
@@ -184,7 +184,7 @@ function paintBody(p: Painter, rng: Rng, len: number, pattern: KoiPattern): void
     ],
     1,
   );
-  p.glaze(ridge, shade(pal.base === PIGMENTS.petalWhite ? PIGMENTS.petalShade : pal.base, 0.25), { rng, opacity: 0.4 });
+  yield* p.parts.glaze(ridge, shade(pal.base === PIGMENTS.petalWhite ? PIGMENTS.petalShade : pal.base, 0.25), { rng, opacity: 0.4 });
   p.inkLine(
     [
       { x: lb * 0.3, y: rng.range(-0.2, 0.2) },
@@ -195,7 +195,7 @@ function paintBody(p: Painter, rng: Rng, len: number, pattern: KoiPattern): void
   );
   // the far flank in cool shade
   const lower = poly.filter((q) => q.y >= 0);
-  p.glaze([{ x: 0, y: 0 }, ...lower.reverse(), { x: lb, y: 0 }], shade(pal.base, 0.35), { rng, opacity: 0.14, fade: -Math.PI / 2 });
+  yield* p.parts.glaze([{ x: 0, y: 0 }, ...lower.reverse(), { x: lb, y: 0 }], shade(pal.base, 0.35), { rng, opacity: 0.14, fade: -Math.PI / 2 });
   // eyes set wide on the broad head, and the pair of barbels at the mouth
   for (const side of [-1, 1]) {
     p.dab({ x: lb * 0.07, y: side * hw * 0.62 }, PIGMENTS.sumi, { rng, variant: 'round', length: 1.3, width: 1.1, opacity: 0.6, angle: 0 });
@@ -210,15 +210,18 @@ function paintBody(p: Painter, rng: Rng, len: number, pattern: KoiPattern): void
   }
 }
 
-/** Paint one koi's parts (body strip, caudal fin, pectoral fin) and their deep-water copies. */
-export function paintKoi(res: number, seed: number, pattern: KoiPattern, len: number): KoiParts {
+export const paintKoi = (res: number, seed: number, pattern: KoiPattern, len: number): KoiParts => drain(paintKoiParts(res, seed, pattern, len));
+
+/** Paint one koi's parts (body strip, caudal fin, pectoral fin) and their deep-water copies, pausing between and inside them. */
+export function* paintKoiParts(res: number, seed: number, pattern: KoiPattern, len: number): PaintParts<KoiParts> {
   const pal = palette(pattern);
   const lb = len * BODY;
   const hw = len * HALF_W;
   const pad = 3;
-  const body = paintSprite(res, { w: lb + pad + len * 0.05, h: hw * 2 + pad * 2, ox: len * 0.05, oy: hw + pad }, seed, (p, rng) => paintBody(p, rng, len, pattern));
+  const body = yield* paintSpriteParts(res, { w: lb + pad + len * 0.05, h: hw * 2 + pad * 2, ox: len * 0.05, oy: hw + pad }, seed, (p, rng) => paintBody(p, rng, len, pattern));
 
   // soft, flowing caudal fin: two long lobes that curl outward, fine rays
+  yield;
   const tailLen = len * 0.28;
   const tail = paintSprite(res, { w: tailLen + 4, h: tailLen * 1.3 + 4, ox: 1.5, oy: tailLen * 0.65 + 2 }, seed + 1, (p, rng) => {
     const finPig = pattern === 'showa' ? mix(pal.fin, SUMI, 0.2) : pal.fin;
@@ -239,6 +242,7 @@ export function paintKoi(res: number, seed: number, pattern: KoiPattern, len: nu
   });
 
   // long, flowing pectoral fins
+  yield;
   const finLen = len * 0.22;
   const fin = paintSprite(res, { w: finLen + 3, h: finLen * 0.85 + 2, ox: 1, oy: finLen * 0.42 + 1 }, seed + 2, (p, rng) => {
     const finPig = pattern === 'showa' ? mix(pal.fin, SUMI, 0.35) : pal.fin;
@@ -249,6 +253,7 @@ export function paintKoi(res: number, seed: number, pattern: KoiPattern, len: nu
     }
   });
 
+  yield;
   return { len, pattern, body, bodyDeep: deepCopy(body, res), tail, tailDeep: deepCopy(tail, res), fin, finDeep: deepCopy(fin, res) };
 }
 
@@ -473,7 +478,8 @@ export class Koi extends BaseCreature {
   }
 
   private lay(w: FaunaWorld, put: (c: SheetCell, px: number, alpha: number) => void): void {
-    const parts = w.art.get(`koi:${this.seed}:${this.pattern}:${this.len.toFixed(1)}`, (res) => paintKoi(res, this.seed, this.pattern, this.len));
+    const parts = w.art.getPartsSoon(`koi:${this.seed}:${this.pattern}:${this.len.toFixed(1)}`, (res) => paintKoiParts(res, this.seed, this.pattern, this.len));
+    if (!parts) return;
     const near = 1 - smoothstep((this.deep - 0.25) / 0.6);
     const a = lerp(0.95, 0.5, this.deep) * this.alpha;
     if (a < 0.01) return;

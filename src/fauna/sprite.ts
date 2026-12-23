@@ -91,6 +91,16 @@ export function* paintSet<T extends object>(plan: { [K in keyof T]: () => T[K] |
   return out;
 }
 
+/** A list of sprites, pausing after each. */
+export function* paintEach<K, T>(keys: readonly K[], make: (key: K) => T): PaintParts<T[]> {
+  const out: T[] = [];
+  for (const k of keys) {
+    out.push(make(k));
+    yield;
+  }
+  return out;
+}
+
 /** A creature's composed picture on the frame's sheet: its top-left corner, px. */
 export interface SheetCell {
   canvas: AnyCanvas;
@@ -123,7 +133,7 @@ export class ArtCache {
   private queue = new Map<string, Queued>();
   /** the queued part being painted in pieces, and what is left of it */
   private piece: { key: string; parts: Generator<void, unknown, undefined>; n: number } | null = null;
-  /** pieces that took over 8 ms from the queue, by `key#piece` (the longest of each, ms): what to split next */
+  /** pieces, and sets made in one go, that took over 8 ms from the queue, by `key#piece` or `key` (the longest of each, ms): what to split next */
   readonly slow = new Map<string, number>();
   /** number of parts painted since creation (perf / tests) */
   painted = 0;
@@ -211,18 +221,18 @@ export class ArtCache {
         if (map.has(key)) continue;
         if (q.parts) this.piece = { key, parts: q.make(this._res) as Generator<void, unknown, undefined>, n: 0 };
         else {
+          const t = now();
           map.set(key, q.make(this._res));
           this.known.add(key);
           this.painted++;
+          this.time(key, now() - t);
         }
       }
       const piece = this.piece;
       if (piece) {
         const t = now();
         const r = piece.parts.next();
-        const ms = now() - t;
-        const id = `${piece.key}#${piece.n++}`;
-        if (ms > 8) this.slow.set(id, Math.max(ms, this.slow.get(id) ?? 0));
+        this.time(`${piece.key}#${piece.n++}`, now() - t);
         if (r.done) {
           this.piece = null;
           this.known.add(piece.key);
@@ -235,6 +245,10 @@ export class ArtCache {
       if (now() - t0 >= budgetMs) break;
     }
     return this.pending;
+  }
+
+  private time(id: string, ms: number): void {
+    if (ms > 8) this.slow.set(id, Math.max(ms, this.slow.get(id) ?? 0));
   }
 
   private mapFor(res: number): Map<string, unknown> {

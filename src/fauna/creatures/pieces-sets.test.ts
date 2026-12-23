@@ -26,6 +26,22 @@ import { paintSwallowsParts } from './swallow';
 import { paintOctopusParts } from './octopus';
 import { paintDropwingParts } from './dropwing';
 import { paintSawaganiParts } from './sawagani';
+import { paintIwanaParts } from './iwana';
+import { paintKoiParts } from './koi';
+import { paintButterflyParts } from './butterfly';
+import { paintDragonflyParts } from './dragonfly';
+import { paintFrogParts } from './frog';
+import { paintDolphinParts } from './dolphin';
+import { paintBee } from './bee';
+import { striderSprites } from './strider';
+
+/** Small sets still painted in one call: here because the recordings after them follow on theirs. */
+const oneGo = (paint: () => unknown) =>
+  function* () {
+    yield;
+    yield;
+    paint();
+  };
 
 /**
  * Recording hashes from a fresh process, in this order (the engine's pooled canvases make a
@@ -56,6 +72,17 @@ const CASES: [string, () => Generator<void, unknown, undefined>, string][] = [
   ['octopus', () => paintOctopusParts(5, 6230), '28cb450e'],
   ['dropwing', () => paintDropwingParts(4, 3110, 'male'), '180ce1dd'],
   ['sawagani', () => paintSawaganiParts(4, 2300, 'red'), '101354ff'],
+  ['iwana', () => paintIwanaParts(4, 2400, 'iwana', 48), '2e395cf5'],
+  ['yamame', () => paintIwanaParts(4, 2405, 'yamame', 42), '34465976'],
+  ['koi', () => paintKoiParts(4, 2700, 'sanke', 66), 'a392c398'],
+  ['koi-asagi', () => paintKoiParts(4, 2710, 'asagi', 66), '4d1ab99c'],
+  ['butterfly', () => paintButterflyParts(4, 500, 'white'), '8dc99669'],
+  ['swallowtail', () => paintButterflyParts(4, 505, 'swallowtail'), '5c61bd6b'],
+  ['dragonfly', () => paintDragonflyParts(4, 400, 0), 'e9b86465'],
+  ['bee', oneGo(() => paintBee(4, 600)), '5058d445'],
+  ['frog', () => paintFrogParts(4, 1200), '62e9436d'],
+  ['strider', oneGo(() => striderSprites(4, 300)), '090980fb'],
+  ['dolphin', () => paintDolphinParts(6, 6100), '806f0590'],
 ];
 
 /** Drain `parts`, counting its pauses. */

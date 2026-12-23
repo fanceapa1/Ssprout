@@ -5,11 +5,11 @@
  * Day and night. docs/devlog/203-rock-crab.md
  */
 import type { Rng } from '../../core/rng';
-import { blob, drain, mix, smoothPolygon, PIGMENTS, type Painter } from '../../paint';
+import { blob, drain, mix, smoothPolygon, PIGMENTS, type Painter, type PaintParts } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt, Rect } from '../../render/viewport';
 import { approach, clamp, dist, lerp, polygonCentroid, rangeOf, smoothstep, TAU } from '../math';
-import { paintSet, paintSprite, type Sprite } from '../sprite';
+import { paintSet, paintSprite, paintEach, type Sprite } from '../sprite';
 import { BaseCreature, type Ctx, type FaunaWorld } from '../types';
 import type { CreatureDef } from './lib/def';
 import { plantCovers, type PlantCover } from './lib/ground';
@@ -172,7 +172,7 @@ export function* paintRockCrabParts(res: number, seed: number): Generator<void, 
       p.glaze(blob(0, 0, 8.5 * k, 2 * k, rng, { irregularity: 0.1 }), mix(PIGMENTS.shadow, PIGMENTS.sumi, 0.3), { rng, opacity: 0.32, edge: 0, sharpness: 0.1, deform: 0.15 });
     }),
     body: () => paintSprite(res, { w: 11.5 * k, h: 10 * k, ox: 5.75 * k, oy: 4.6 * k }, seed, paintBody),
-    legs: () => ([0, 1, 2] as const).map((g) => paintSprite(res, legBox, seed + 2 + g, (p) => paintLegs(p, g))) as RockCrabParts['legs'],
+    legs: () => paintEach([0, 1, 2] as const, (g) => paintSprite(res, legBox, seed + 2 + g, (p) => paintLegs(p, g))) as PaintParts<RockCrabParts['legs']>,
     claw: () => paintSprite(res, { w: 5.5 * k, h: 4.6 * k, ox: 2.6 * k, oy: 0.8 * k }, seed + 6, paintClaw),
     foam: () => paintSprite(res, { w: 26 * k, h: 9 * k, ox: 13 * k, oy: 2 * k }, seed + 9, (p, rng) => {
       p.wash(blob(0, 3 * k, 12 * k, 3 * k, rng, { irregularity: 0.2 }), COL.foam, { rng, opacity: 0.7, edge: 0.5, edgeWidth: 0.5 * k, deform: 0.2, blend: 'source-over' });

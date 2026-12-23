@@ -3,11 +3,11 @@
  * breathes; once in a long while it hops into the water with a ring, stays under a while, and
  * climbs back onto its pad. Painted three-quarter side view facing right.
  */
-import { blob, lighten, mix, PIGMENTS, smoothPolygon, type Painter } from '../../paint';
+import { blob, lighten, mix, PIGMENTS, smoothPolygon, drain, type Painter, type PaintParts } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt } from '../../render/viewport';
 import { clamp, easeInOut, insideWithMargin, lerp, rangeOf, toPlane, toWorld } from '../math';
-import { paintSprite, type Sprite } from '../sprite';
+import { paintSprite, paintSet, paintSpriteParts, type Sprite } from '../sprite';
 import type { Pad } from '../targets';
 import { FAUNA_TUNING, SIZES } from '../tuning';
 import { BaseCreature, type Ctx, type FaunaWorld } from '../types';
@@ -21,17 +21,17 @@ export interface FrogParts {
 
 const SKIN = mix(PIGMENTS.sap, PIGMENTS.sage, 0.35);
 
-function paintSit(p: Painter, L: number): void {
+function* paintSit(p: Painter, L: number): PaintParts {
   const rng = p.rng;
   const P = (x: number, y: number) => ({ x: x * L, y: y * L });
   // body hunched, head forward-right, feet at y = 0
   const body = smoothPolygon([P(0.48, -0.36), P(0.34, -0.5), P(0.05, -0.52), P(-0.3, -0.38), P(-0.46, -0.12), P(-0.38, 0), P(0.2, 0), P(0.46, -0.08), P(0.55, -0.22)], 2);
-  p.wetInWet(body, SKIN, mix(PIGMENTS.petalWhite, PIGMENTS.gold, 0.25), { rng, angle: Math.PI / 2 + 0.2, split: 0.72, softness: 0.3, opacity: 0.92, edge: 0.5, edgeWidth: 0.7, deform: 0.06, spread: 0.05, blend: 'source-over' });
+  yield* p.parts.wetInWet(body, SKIN, mix(PIGMENTS.petalWhite, PIGMENTS.gold, 0.25), { rng, angle: Math.PI / 2 + 0.2, split: 0.72, softness: 0.3, opacity: 0.92, edge: 0.5, edgeWidth: 0.7, deform: 0.06, spread: 0.05, blend: 'source-over' });
   // spots on the back
   const M = p.layer({ x: -L * 0.6, y: -L * 0.7, w: L * 1.3, h: L * 0.8 });
   M.clip(body);
   for (let i = 0; i < 5; i++) M.fill(blob(rng.range(-0.3, 0.25) * L, rng.range(-0.46, -0.28) * L, L * rng.range(0.03, 0.06), L * rng.range(0.025, 0.04), rng), PIGMENTS.olive, 0.5);
-  M.dry({ opacity: 0.6, edge: 0.4, edgeWidth: 0.5 });
+  yield* M.dryParts({ opacity: 0.6, edge: 0.4, edgeWidth: 0.5 });
   // folded hind leg (big thigh), front leg
   p.dab(P(-0.1, -0.06), mix(SKIN, PIGMENTS.olive, 0.25), { rng, variant: 'leaf', angle: Math.PI + 0.25, length: L * 0.42, width: L * 0.2, opacity: 0.85 });
   p.dab(P(-0.42, -0.02), mix(SKIN, PIGMENTS.olive, 0.3), { rng, variant: 'leaf', angle: 0.05, length: L * 0.36, width: L * 0.08, opacity: 0.8 });
@@ -42,26 +42,29 @@ function paintSit(p: Painter, L: number): void {
   p.inkLine([P(0.52, -0.25), P(0.38, -0.3), P(0.22, -0.32)], { rng, width: 0.3, opacity: 0.45, breaks: 0 });
 }
 
-function paintLeap(p: Painter, L: number): void {
+function* paintLeap(p: Painter, L: number): PaintParts {
   const rng = p.rng;
   const P = (x: number, y: number) => ({ x: x * L, y: y * L });
   const body = smoothPolygon([P(0.55, -0.12), P(0.4, -0.26), P(0, -0.24), P(-0.3, -0.12), P(-0.3, 0), P(0.1, 0.04), P(0.5, 0)], 2);
-  p.wetInWet(body, SKIN, mix(PIGMENTS.petalWhite, PIGMENTS.gold, 0.25), { rng, angle: Math.PI / 2, split: 0.62, opacity: 0.92, edge: 0.5, edgeWidth: 0.7, deform: 0.06, spread: 0.05, blend: 'source-over' });
+  yield* p.parts.wetInWet(body, SKIN, mix(PIGMENTS.petalWhite, PIGMENTS.gold, 0.25), { rng, angle: Math.PI / 2, split: 0.62, opacity: 0.92, edge: 0.5, edgeWidth: 0.7, deform: 0.06, spread: 0.05, blend: 'source-over' });
   for (const dy of [-0.06, 0.04]) p.dab(P(-0.26, dy), mix(SKIN, PIGMENTS.olive, 0.3), { rng, variant: 'blade', angle: Math.PI - 0.12 + dy, length: L * 0.62, width: L * 0.09, opacity: 0.85 });
   p.dab(P(0.4, 0.02), mix(SKIN, PIGMENTS.olive, 0.3), { rng, variant: 'blade', angle: 0.5, length: L * 0.2, width: L * 0.05, opacity: 0.8 });
   p.dab(P(0.38, -0.27), PIGMENTS.sumi, { rng, variant: 'round', angle: 0, length: L * 0.06, width: L * 0.06, opacity: 0.9 });
 }
 
-export function paintFrog(res: number, seed: number): FrogParts {
+export const paintFrog = (res: number, seed: number): FrogParts => drain(paintFrogParts(res, seed));
+
+/** `paintFrog` in pieces: it pauses between and inside its sprites. */
+export function* paintFrogParts(res: number, seed: number): PaintParts<FrogParts> {
   const L = SIZES.frog;
   const box = { w: L * 1.3, h: L * 0.8, ox: L * 0.55, oy: L * 0.65 };
-  return {
-    sit: paintSprite(res, box, seed, (p) => paintSit(p, L)),
-    leap: paintSprite(res, { w: L * 1.6, h: L * 0.6, ox: L * 0.95, oy: L * 0.35 }, seed + 1, (p) => paintLeap(p, L)),
-    throat: paintSprite(res, { w: L * 0.3, h: L * 0.22, ox: L * 0.15, oy: L * 0.04 }, seed + 2, (p, rng) => {
+  return yield* paintSet<FrogParts>({
+    sit: () => paintSpriteParts(res, box, seed, (p) => paintSit(p, L)),
+    leap: () => paintSpriteParts(res, { w: L * 1.6, h: L * 0.6, ox: L * 0.95, oy: L * 0.35 }, seed + 1, (p) => paintLeap(p, L)),
+    throat: () => paintSprite(res, { w: L * 0.3, h: L * 0.22, ox: L * 0.15, oy: L * 0.04 }, seed + 2, (p, rng) => {
       p.dab({ x: 0, y: 0 }, mix(PIGMENTS.petalWhite, PIGMENTS.gold, 0.3), { rng, variant: 'round', angle: Math.PI / 2, length: L * 0.16, width: L * 0.22, opacity: 0.85, blend: 'source-over' });
     }),
-  };
+  });
 }
 
 export class Frog extends BaseCreature {
@@ -166,7 +169,8 @@ export class Frog extends BaseCreature {
 
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     if (layer !== 'entities' || this.state === 'away') return;
-    const parts = w.art.get('frog', (res) => paintFrog(res, 1200));
+    const parts = w.art.getPartsSoon('frog', (res) => paintFrogParts(res, 1200));
+    if (!parts) return;
     const ps = this.pad.scale;
     ctx.save();
     ctx.globalAlpha = this.alpha;

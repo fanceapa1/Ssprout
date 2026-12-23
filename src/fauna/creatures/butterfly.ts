@@ -3,12 +3,12 @@
  * flower for a few breaths with wings slowly opening and closing, visit one or two more, and
  * drift away. Seen from above; each wing is drawn foreshortened by the flap.
  */
-import { blob, mix, PIGMENTS, smoothPolygon, type Painter } from '../../paint';
+import { blob, mix, PIGMENTS, smoothPolygon, drain, type Painter, type PaintParts } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt } from '../../render/viewport';
 import { approach, clamp, dist, isOffscreen, springStep, TAU } from '../math';
 import type { FlowerTarget } from '../targets';
-import { paintSprite, type Sprite } from '../sprite';
+import { paintSprite, paintSpriteParts, type Sprite } from '../sprite';
 import { FAUNA_TUNING, SIZES, SPEEDS, VISITS } from '../tuning';
 import { BaseCreature, type Ctx, type FaunaWorld } from '../types';
 import { variantOf, type CreatureDef } from './lib/def';
@@ -51,29 +51,29 @@ function hindwing(W: number, tail: boolean): Pt[] {
   return smoothPolygon(pts, 2);
 }
 
-function paintWing(p: Painter, W: number, species: ButterflySpecies): void {
+function* paintWing(p: Painter, W: number, species: ButterflySpecies): PaintParts {
   const rng = p.rng;
   const fw = forewing(W);
   const hw = hindwing(W, species === 'swallowtail');
   if (species === 'white') {
     const white = PIGMENTS.petalWhite;
-    p.wash(hw, mix(white, PIGMENTS.gold, 0.12), { rng, blend: 'source-over', opacity: 0.92, edge: 0.4, edgeWidth: 0.8, deform: 0.12 });
-    p.wash(fw, white, { rng, blend: 'source-over', opacity: 0.95, edge: 0.4, edgeWidth: 0.8, deform: 0.12 });
+    yield* p.parts.wash(hw, mix(white, PIGMENTS.gold, 0.12), { rng, blend: 'source-over', opacity: 0.92, edge: 0.4, edgeWidth: 0.8, deform: 0.12 });
+    yield* p.parts.wash(fw, white, { rng, blend: 'source-over', opacity: 0.95, edge: 0.4, edgeWidth: 0.8, deform: 0.12 });
     const L = p.layer({ x: -1, y: -W, w: W * 1.2, h: W * 1.8 });
     L.clip(fw);
     const apex = blob(W * 0.92, -W * 0.72, W * 0.2, W * 0.13, rng, { irregularity: 0.3 });
     for (let k = 0; k < 3; k++) L.fill(apex, mix(PIGMENTS.sumi, PIGMENTS.stone, 0.4), 0.3);
     const spot = blob(W * 0.55, -W * 0.36, W * 0.06, W * 0.055, rng, { irregularity: 0.2 });
     for (let k = 0; k < 3; k++) L.fill(spot, PIGMENTS.sumi, 0.3);
-    L.dry({ opacity: 0.8, edge: 0.5, edgeWidth: 0.6 });
+    yield* L.dryParts({ opacity: 0.8, edge: 0.5, edgeWidth: 0.6 });
     const B = p.layer({ x: -1, y: -W, w: W * 1.2, h: W * 1.8 });
     B.clip([...fw, ...hw]);
     B.fill(blob(W * 0.08, 0, W * 0.3, W * 0.3, rng), PIGMENTS.petalShade, 0.35);
-    B.dry({ opacity: 0.5, edge: 0.1, sharpness: 0.2 });
+    yield* B.dryParts({ opacity: 0.5, edge: 0.1, sharpness: 0.2 });
   } else {
     const cream = mix(PIGMENTS.petalWhite, PIGMENTS.gold, 0.42);
-    p.wash(hw, cream, { rng, blend: 'source-over', opacity: 0.92, edge: 0.45, edgeWidth: 0.8, deform: 0.1 });
-    p.wash(fw, cream, { rng, blend: 'source-over', opacity: 0.94, edge: 0.45, edgeWidth: 0.8, deform: 0.1 });
+    yield* p.parts.wash(hw, cream, { rng, blend: 'source-over', opacity: 0.92, edge: 0.45, edgeWidth: 0.8, deform: 0.1 });
+    yield* p.parts.wash(fw, cream, { rng, blend: 'source-over', opacity: 0.94, edge: 0.45, edgeWidth: 0.8, deform: 0.1 });
     // sumi bands along the margins and the base, then veins
     const ink = mix(PIGMENTS.sumi, PIGMENTS.wood, 0.15);
     for (const [poly, k] of [
@@ -87,7 +87,7 @@ function paintWing(p: Painter, W: number, species: ButterflySpecies): void {
       L.fill(outer, ink, 0.4);
       L.lift(inner, 1);
       L.fill(blob(0, 0, W * 0.22, W * 0.24, rng), ink, 0.35);
-      L.dry({ opacity: 0.6, edge: 0.45, edgeWidth: 0.6, flow: 0.5, flowScale: 6 });
+      yield* L.dryParts({ opacity: 0.6, edge: 0.45, edgeWidth: 0.6, flow: 0.5, flowScale: 6 });
     }
     for (let i = 0; i < 4; i++) {
       const a = -0.95 + i * 0.25;
@@ -98,12 +98,17 @@ function paintWing(p: Painter, W: number, species: ButterflySpecies): void {
   }
 }
 
-export function paintButterfly(res: number, seed: number, species: ButterflySpecies): ButterflyParts {
+export const paintButterfly = (res: number, seed: number, species: ButterflySpecies): ButterflyParts => drain(paintButterflyParts(res, seed, species));
+
+/** `paintButterfly` in pieces: it pauses between and inside its wings. */
+export function* paintButterflyParts(res: number, seed: number, species: ButterflySpecies): PaintParts<ButterflyParts> {
   const span = species === 'white' ? SIZES.butterfly : SIZES.swallowtail;
   const W = span / 2;
   const box = { w: W * 1.15, h: W * 2, ox: 0.4, oy: W * 0.95 };
-  const wingR = paintSprite(res, box, seed, (p) => paintWing(p, W, species));
-  const wingL = paintSprite(res, box, seed + 1, (p) => paintWing(p, W, species));
+  const wingR = yield* paintSpriteParts(res, box, seed, (p) => paintWing(p, W, species));
+  yield;
+  const wingL = yield* paintSpriteParts(res, box, seed + 1, (p) => paintWing(p, W, species));
+  yield;
   const body = paintSprite(res, { w: W * 0.6, h: W * 1.4, ox: W * 0.3, oy: W * 0.75 }, seed + 2, (p, rng) => {
     const dark = mix(PIGMENTS.sumi, species === 'white' ? PIGMENTS.stone : PIGMENTS.wood, 0.3);
     p.dab({ x: 0, y: -W * 0.42 }, dark, { rng, variant: 'leaf', angle: Math.PI / 2, length: W * 0.95, width: W * 0.13, opacity: 0.85 });
@@ -251,7 +256,8 @@ export class Butterfly extends BaseCreature {
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     if (layer !== 'air') return;
     const variant = this.id % 2;
-    const parts = w.art.get(`butterfly:${this.species}:${variant}`, (res) => paintButterfly(res, 500 + variant * 10 + (this.species === 'white' ? 0 : 5), this.species));
+    const parts = w.art.getPartsSoon(`butterfly:${this.species}:${variant}`, (res) => paintButterflyParts(res, 500 + variant * 10 + (this.species === 'white' ? 0 : 5), this.species));
+    if (!parts) return;
     const ps = w.perspective(this.y + 40, this.x);
     ctx.save();
     ctx.translate(this.x, this.y);
