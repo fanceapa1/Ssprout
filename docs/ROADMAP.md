@@ -412,7 +412,7 @@ Phase 16, second round (owner request 2026-12-23): "the system seems good functi
 | # | Task | Area | Status |
 |---|---|---|---|
 | A0 | The accounts, friends and visits UX specification | `docs/research/accounts-ux.md`, ADR 0425 | done 2026-12-23 (devlog 258, ADR 0425): an account button and avatar menu, one dialog per job in standard words, Friends as a dialog, a visit bar; copy, contracts, ownership and selectors. Not prototyped or tried with a person; for the owner to veto: Friends in the menu instead of the dock, login by recovery code dropped |
-| A1 | The UI kit, the account shell and the account dialogs (accounts-ux §3–7, §10) | `src/ui/kit/**`, `src/ui/account/**`, `src/ui/{garden-data,tools,index}.ts`, `src/account/{index,lifecycle}.ts` | in progress |
+| A1 | The UI kit, the account shell and the account dialogs (accounts-ux §3–7, §10) | `src/ui/kit/**`, `src/ui/account/**`, `src/ui/{garden-data,tools,index}.ts`, `src/account/{index,lifecycle}.ts` | in progress; stage 1 merged 2026-12-23 (devlog 266): the shared kit, the host seam, the account button and menu (they still open the old sheet). Left: the dialogs |
 | A2 | Friends UI: the UI half of U15 (accounts-ux §8) | `src/ui/friends/**` | in progress |
 | A3 | Visit UI: U17 (accounts-ux §9) | `src/ui/visit/**`, `src/ui/plant-card.ts` (guest card) | in progress |
 | B1 | The visit snapshot: U14 | as U14 | done 2026-12-23 (devlog 259, ADR 0417), see U14 |
