@@ -1014,6 +1014,10 @@ dialog :focus-visible {
   line-height: 1.35;
   color: var(--ui-ink-soft);
 }
+/* out of sight it holds its breath (`pill-aside`: the Study controls are on screen, ADR 0428) */
+.ui-root:not(.pill-aside) .idle-sprout .ink-icon {
+  animation-play-state: paused;
+}
 @keyframes sprout-breathe {
   0%,
   100% {
@@ -1929,6 +1933,12 @@ input.duration:focus-visible {
 }
 .plants > li {
   display: flex;
+  /* a card below the sheet's fold is neither styled nor laid out until it nears it (ADR 0428);
+     the room around it keeps its focus ring inside the paint box */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 166px auto 236px;
+  padding: 7px;
+  margin: -7px;
 }
 .plant-card {
   appearance: none;
