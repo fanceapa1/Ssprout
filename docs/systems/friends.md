@@ -277,7 +277,8 @@ chunk only; the controls are the account kit's (`src/ui/kit/`), the page's side 
   never shown again after a reload; *Requests* can still delete the link.
 - **An opened invite link** shows its dialog by itself when no session is active and no dialog is open.
   Otherwise it is the avatar's *!* and a menu row. *Not now* lets it go; × and `Esc` keep it until the
-  page is reloaded.
+  page is reloaded. A guest on a wide screen has no menu, so the row carries `slip`: the shell shows it
+  as its own button under *Log in* and *Sign up*, and `accountButton` prefers it when focus needs a home.
 - **Profile** opens from the line under every tab (*Friends see you as Mika. Edit profile*), in Settings › Profile
   (`shell.openSettings('profile')`); the menu's *Profile* leads there too.
 - **Visit** shows only when `shell.visit.current()` is not null. The dialog closes itself when

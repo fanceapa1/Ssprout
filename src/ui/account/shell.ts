@@ -55,6 +55,8 @@ export interface ShellMenuItem extends MenuItem {
   visible(): boolean;
   /** true puts *!* on the avatar */
   attention?(): boolean;
+  /** short words for a wide-screen guest's own button under Log in and Sign up, as they have no menu */
+  slip?: string;
 }
 
 export interface SettingsTab {
@@ -124,6 +126,15 @@ export function createShell(host: AccountHost, deps: AccountDeps, dialogs: (shel
   const person = h('span.account-person', {}, fragment(PERSON));
   const round = h('button.icon-btn.menu-item.account-round', { type: 'button', 'data-anchor': 'account' }, person, avatar.el, badge.el);
   const cluster = h('div.account', { 'data-ui': 'account' }, logIn, signUp, round);
+  const slips = new Map<ShellMenuItem, HTMLButtonElement>();
+  function addSlip(item: ShellMenuItem, text: string): void {
+    const mark = createBadge();
+    mark.set('!');
+    const label = `${item.label}, needs your attention`;
+    const slip: HTMLButtonElement = h('button.account-slip', { type: 'button', 'data-slip': item.id, 'aria-label': label, onclick: () => item.run(slip) }, text, mark.el);
+    slips.set(item, slip);
+    cluster.append(slip);
+  }
 
   // ── the menu's header: who, and how the garden is doing ──────────────────────────────────────
   const menuAvatar = createAvatar();
@@ -184,6 +195,7 @@ export function createShell(host: AccountHost, deps: AccountDeps, dialogs: (shel
     const waiting = who.signedIn ? requests : 0;
     const name = who.displayName ?? who.username;
     badge.set(attention ? '!' : waiting);
+    for (const [item, slip] of slips) slip.hidden = !item.visible();
     cluster.dataset.mark = attention ? 'attention' : waiting > 0 ? String(waiting) : 'none';
     round.setAttribute('aria-label', who.signedIn ? buttonName(name ?? '', waiting, attention) : attention ? 'Account, needs your attention' : 'Account');
     for (const a of [avatar, menuAvatar]) a.set({ name, seed: who.accountId });
@@ -220,6 +232,7 @@ export function createShell(host: AccountHost, deps: AccountDeps, dialogs: (shel
     },
     addMenuItem(item) {
       items.push(item);
+      if (item.slip) addSlip(item, item.slip);
       render();
       return { render };
     },

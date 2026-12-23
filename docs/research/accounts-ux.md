@@ -39,6 +39,10 @@ In the stage's top right corner, right of the garden tools (`.menu` moves left b
 < 1100 px, guest    [mix][sound][book][data][i] [person]   -> menu
 signed in, any width            … [i] (M)²                 -> menu
 ```
+- A guest holding an opened invite (§8) gets one more slip at ≥ 1100 px, under *Log in* and *Sign up*, right edges
+  aligned: *Friend invite* with *!* on its corner, name *Open friend invite, needs your attention*. It sits under the
+  row so the tools do not move (at 1100 px a running timer has no width to give). Below 1100 px the person button has
+  the *!* and the menu the row, as for everyone.
 - `Log in` is a plain paper slip (it must read over a night sky), `Sign up` a bolder one (not the seal: Study owns the page's seal).
 - Person icon: name *Account*. Avatar: 40 px disc in a 48 px target; name *Account: Mika*, plus *, 2 friend requests* or
   *, needs your attention*.
@@ -273,7 +277,9 @@ Add friend  Friend's code  [________________]  [ Send request ]
   5 minutes. Never polled.
 
 **Opening an invite link** (`?friend=<token>`): remove the token from the address bar at once and keep it in memory.
-Open when no session is active; otherwise the mark, and the menu row *Open friend invite*.
+Open when no session is active; otherwise the mark, and the menu row *Open friend invite*. While it waits, a guest on
+a wide screen also has the *Friend invite* slip (§3). × and `Esc` keep the invite and put the focus on that slip; *Not
+now*, accepting and an expired or used answer let it go, and the slip, mark and row leave with it. A reload forgets it.
 
 | Who | Dialog *Friend invite* |
 |---|---|
@@ -411,6 +417,7 @@ does not run it (docs/TESTING.md).
 | Selector | What |
 |---|---|
 | `[data-ui="account"]` | the corner cluster; `data-state="guest\|user"`, `data-mark="none\|attention\|<n>"` |
+| `[data-slip="invite"]` | the guest's *Friend invite* slip in the cluster |
 | `[data-ui="account-menu"]`, `[data-item="friends"]` | the menu and its items (`profile`, `friends`, `settings`, `log-out`, `choose-garden`, `recovery-code`, `invite`, `sign-up`, `log-in`) |
 | `dialog[data-dialog="…"]` | `sign-up`, `log-in`, `reset-password`, `recovery-code`, `choose-garden`, `settings`, `log-out`, `delete-account`, `friends`, `friend-invite` |
 | `form[data-form]`, `[data-field]`, `.kit-error`; `[data-tab]`, `[data-panel]` | forms, fields, errors; tabs |
