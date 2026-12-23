@@ -210,10 +210,52 @@ const idleSoon = (fn: () => void) => {
 };
 const perfNow = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
+type Rect = { x: number; y: number; w: number; h: number };
+const WHOLE: Rect = { x: 0, y: 0, w: 1, h: 1 };
+
+/**
+ * The bands that hold every painted pixel of two RGBA pictures, `w × h`, as fractions: above, below,
+ * left and right of a bare middle. Null when the middle is not bare. Pure.
+ */
+export function edgeBands(a: Uint8ClampedArray, b: Uint8ClampedArray, w: number, h: number): Rect[] | null {
+  const bare = (x: number, y: number) => a[(y * w + x) * 4 + 3] === 0 && b[(y * w + x) * 4 + 3] === 0;
+  const cx = w >> 1;
+  const cy = h >> 1;
+  let [x0, y0, x1, y1] = [cx, cy, cx, cy];
+  const row = (y: number) => {
+    for (let x = x0; x <= x1; x++) if (!bare(x, y)) return false;
+    return true;
+  };
+  const column = (x: number) => {
+    for (let y = y0; y <= y1; y++) if (!bare(x, y)) return false;
+    return true;
+  };
+  if (!bare(cx, cy)) return null;
+  // the bare middle grown a row or a column a side at a time, as far as each side goes
+  for (let grew = true; grew; ) {
+    grew = false;
+    if (x0 > 0 && column(x0 - 1)) grew = !!x0--;
+    if (x1 < w - 1 && column(x1 + 1)) grew = !!++x1;
+    if (y0 > 0 && row(y0 - 1)) grew = !!y0--;
+    if (y1 < h - 1 && row(y1 + 1)) grew = !!++y1;
+  }
+  // two pixels in: the pictures are stretched, so their edge bleeds a pixel
+  const [l, t, r, m] = [(x0 + 2) / w, (y0 + 2) / h, (x1 - 1) / w, (y1 - 1) / h];
+  if (r <= l || m <= t) return null;
+  return [
+    { x: 0, y: 0, w: 1, h: t },
+    { x: 0, y: m, w: 1, h: 1 - m },
+    { x: 0, y: t, w: l, h: m - t },
+    { x: r, y: t, w: 1 - r, h: m - t },
+  ];
+}
+
 interface Built {
   pw: number;
   ph: number;
   canvases: { lift: AnyCanvas; rim: AnyCanvas } | null;
+  /** the four bands round the bare middle, as fractions of the canvas (null: draw it whole) */
+  bands: Rect[] | null;
 }
 
 interface Job {
@@ -275,7 +317,7 @@ export function createNightEdge(seed = 'night-edge', opts: NightEdgeOptions = {}
     const lctx = lc?.getContext('2d') as CanvasRenderingContext2D | null;
     const rctx = rc?.getContext('2d') as CanvasRenderingContext2D | null;
     if (!lc || !rc || !lctx || !rctx) {
-      store(key, { pw, ph, canvases: null });
+      store(key, { pw, ph, canvases: null, bands: null });
       return null;
     }
     const f = edgeFieldBuild({ w: fw, h: fh, cssPerPx: 1, seed });
@@ -314,7 +356,7 @@ export function createNightEdge(seed = 'night-edge', opts: NightEdgeOptions = {}
     if (!done) return null;
     if (job === j) job = null;
     last = { parts: j.parts, longestMs: j.longestMs, totalMs: j.totalMs, sync };
-    const b: Built = { pw: j.pw, ph: j.ph, canvases: { lift: j.lc, rim: j.rc } };
+    const b: Built = { pw: j.pw, ph: j.ph, canvases: { lift: j.lc, rim: j.rc }, bands: edgeBands(li, ri, f.w, f.h) };
     store(j.key, b);
     return b;
   }
@@ -355,12 +397,22 @@ export function createNightEdge(seed = 'night-edge', opts: NightEdgeOptions = {}
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.imageSmoothingEnabled = true;
-      ctx.globalCompositeOperation = 'multiply';
-      ctx.globalAlpha = 0.2 * strength;
-      ctx.drawImage(c.rim as CanvasImageSource, 0, 0, pw, ph);
-      ctx.globalCompositeOperation = 'source-over';
-      ctx.globalAlpha = strength;
-      ctx.drawImage(c.lift as CanvasImageSource, 0, 0, pw, ph);
+      // only the bands: the middle of both pictures is bare, and most of a frame's fill (ADR 0427)
+      for (const r of b!.bands ?? [WHOLE]) {
+        ctx.save();
+        ctx.beginPath();
+        const x = Math.floor(r.x * pw);
+        const y = Math.floor(r.y * ph);
+        ctx.rect(x, y, Math.floor((r.x + r.w) * pw) - x, Math.floor((r.y + r.h) * ph) - y);
+        ctx.clip();
+        ctx.globalCompositeOperation = 'multiply';
+        ctx.globalAlpha = 0.2 * strength;
+        ctx.drawImage(c.rim as CanvasImageSource, 0, 0, pw, ph);
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = strength;
+        ctx.drawImage(c.lift as CanvasImageSource, 0, 0, pw, ph);
+        ctx.restore();
+      }
       ctx.restore();
     },
     keep(wanted, target) {
