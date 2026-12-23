@@ -656,6 +656,11 @@ describe('calm frames (ADR 0427)', () => {
     expect(r.frames).toBe(10);
   });
 
+  it('shows a repainted background at the next display frame', async () => {
+    const r = await drawn([], 1, 1000 / 60, (renderer) => renderer.invalidate('background'));
+    expect(r.frames).toBe(1);
+  });
+
   it('keeps every frame of a slow display', async () => {
     expect((await drawn([], 10, CALM_FRAME_MS + 1)).frames).toBe(10);
   });

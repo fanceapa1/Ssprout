@@ -165,7 +165,7 @@ export interface Ambience {
   prepare(state: DaylightState, warm?: readonly SpriteGroup[]): Promise<void>;
   /** the sprite groups built so far */
   sprites(): SpriteGroup[];
-  /** no rain is falling: nothing else in the air moves fast (ADR 0427) */
+  /** no rain is falling (nothing else in the air moves fast) and no change waits for the next frame (ADR 0427) */
   calm(): boolean;
   /** current eased level of one channel */
   level(channel: Channel): number;
@@ -582,7 +582,7 @@ export function createAmbience(opts: AmbienceOptions): Ambience {
       }
     },
     sprites: () => builtSprites(sprites),
-    calm: () => sim.rain.length === 0 && sim.drips.length === 0,
+    calm: () => sim.rain.length === 0 && sim.drips.length === 0 && !pendingSettle && !lightDirty,
     level: (c) => env.value[c],
     light: () => ({ grade, paints }),
     debug() {

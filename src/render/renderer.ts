@@ -412,8 +412,8 @@ export function createRenderer(opts: RendererOptions): Renderer {
     if (intervals.length > STAT_FRAMES) intervals.shift();
   };
 
-  /** nothing on the stage moves fast enough for a skipped frame to show */
-  const calm = () => !snapshot && !camera.moving() && entries.every((e) => !e.ready || e.system.calm?.() === true);
+  /** nothing on the stage moves fast enough for a skipped frame to show, and no painting waits to be shown */
+  const calm = () => !snapshot && !camera.moving() && (overviewBackground() ? dirty.size === 0 : !viewCacheDirty) && entries.every((e) => !e.ready || e.system.calm?.() === true);
 
   const loop = (ts: number) => {
     rafId = null;

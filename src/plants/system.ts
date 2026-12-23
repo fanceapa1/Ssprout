@@ -247,6 +247,7 @@ export function createPlantSystem(opts: PlantSystemOptions): PlantSystem {
   let lastWaiting: readonly ActiveSession[] | undefined;
   const activeGrow = (): GrowRec | null => (activeId ? growing.get(activeId) ?? null : null);
   let lastT = 0;
+  let seenHighlight: PlacementSnapshot = NO_PLACEMENT;
   /** finished plants fading, blooming or waiting to show in the last frame */
   let moving = 0;
   let boost = 0;
@@ -761,7 +762,11 @@ export function createPlantSystem(opts: PlantSystemOptions): PlantSystem {
   const system: PlantSystem = {
     id: 'plants',
     cache,
-    calm: () => !watering && waterPending === null && withering.length === 0 && moving === 0,
+    calm() {
+      const s = sys?.store.get();
+      const seen = !s || (s.plants === lastPlants && s.session === lastSession && s.waiting === lastWaiting);
+      return seen && highlight === seenHighlight && !watering && waterPending === null && withering.length === 0 && moving === 0;
+    },
     async init(c) {
       sys = c;
       scene = c.scene;
@@ -809,6 +814,7 @@ export function createPlantSystem(opts: PlantSystemOptions): PlantSystem {
       perfFrame = 0;
       timed(() => {
         cache.beginFrame();
+        seenHighlight = highlight;
         drawnThisFrame.clear();
         lastT = f.t;
         light = daylight.at(f.now);
