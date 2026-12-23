@@ -207,7 +207,8 @@ The `E2E_CLOCK` runs, a loaded run and runs that began after 23:00 found four mo
 `gh workflow run ci.yml --ref <branch>`) runs two jobs side by side: `check` (typecheck → unit →
 build → server build) and `e2e`, three shards on their own runners (`--shard=i/3`; install Chromium → e2e,
 `CI=true`: retries 1, 2 workers); shard 3 then runs the account specs (`npm run e2e:accounts`, Account specs above). One runner needed about 25 min for the whole suite, past the
-20 min job timeout (devlog 59). Each shard uploads its HTML report (`playwright-report-<i>`) on
+20 min job timeout of the time (devlog 59). The e2e jobs now have 30 min: shard 3 with the account specs
+reached 20. Each shard uploads its HTML report (`playwright-report-<i>`) on
 every run that was not cancelled, and `test-results/` (`playwright-traces-<i>`) on failure.
 `.github/workflows/pages.yml` deploys to GitHub Pages **only after CI succeeded** for a push to
 `main` (`workflow_run`), building exactly that commit. It can also be run by hand
