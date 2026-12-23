@@ -1,6 +1,6 @@
 # ADR 0400: User gardens: a silent device account, named later
 
-- Status: accepted
+- Status: accepted; amended by 0425 (the tip's words and anchor; the silent account is shown as a backup)
 - Date: 2026-12-08
 - Replaces: phase 11's guest-first plan (local gardens, an account only after sign-up)
 - Builds on: ADR 0406, ADR 0408, ADR 0409
