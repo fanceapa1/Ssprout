@@ -69,8 +69,8 @@ interface Trace {
   forced: Array<{ what: string; ms: number; n: number; at: string }>;
   paintMs: number;
   rasterMs: number;
-  /** the longest work off the page's main thread (the GPU process, the compositor), over 30 ms */
-  elsewhere: Array<{ what: string; ms: number; at: number }>;
+  /** the longest single pieces of work on any thread (the GPU process, the compositor, workers), over 20 ms */
+  longest: Array<{ what: string; ms: number; at: number }>;
 }
 
 /** Opens the page at `HH:MM` local time of today: the light's phase is the same in every run. */
@@ -233,10 +233,10 @@ async function readTrace(events: TraceEvent[]): Promise<Trace> {
     forced: [...forced.values()].sort((a, b) => b.ms - a.ms).slice(0, 6).map((f) => ({ ...f, ms: round(f.ms) })),
     paintMs: round(sum('Paint') + sum('PrePaint') + sum('Layerize') + sum('Commit')),
     rasterMs: round(sum('RasterTask')),
-    elsewhere: events
-      .filter((e) => e.ph === 'X' && (e.dur ?? 0) > 30_000 && threads.get(`${e.pid}:${e.tid}`) !== 'CrRendererMain')
+    longest: events
+      .filter((e) => e.ph === 'X' && (e.dur ?? 0) > 20_000 && !/RunTask|FunctionCall|HandlePostMessage/.test(e.name))
       .sort((a, b) => b.dur! - a.dur!)
-      .slice(0, 6)
+      .slice(0, 8)
       .map((e) => ({ what: `${threads.get(`${e.pid}:${e.tid}`) ?? e.tid} ${e.name}`, ms: round(e.dur! / 1000), at: round((e.ts - t0) / 1000) })),
   };
 }
@@ -583,7 +583,7 @@ for (const p of values.profile!.split(',')) {
     for (const s of r.scripts.filter((x) => x.ms >= 12)) console.log(`      ${s.ms} ms (forced ${s.forced}) ${s.invoker} ${s.fn} ${s.at ?? ''}`);
     if (r.trace) {
       console.log(`      paint ${r.trace.paintMs} ms, raster ${r.trace.rasterMs} ms`);
-      for (const w of r.trace.elsewhere) console.log(`      ${w.what} ${w.ms} ms at ${w.at}`);
+      for (const w of r.trace.longest) console.log(`      ${w.what} ${w.ms} ms at ${w.at}`);
       for (const f of r.trace.forced) console.log(`      forced ${f.what} ×${f.n} ${f.ms} ms  ${f.at}`);
     }
   }
