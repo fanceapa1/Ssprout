@@ -341,6 +341,9 @@ signatures are in `docs/research/accounts-ux.md` §10. What they leave to know:
 - `createForm` takes fields and plain nodes in `fields`, in order. Validate in `onSubmit` with
   `field.setError`: the first wrong field gets the focus when it settles. Typing clears both kinds of
   error.
+- `checkOnLeave(field, problem)` checks a field when it is left with something in it. Use it instead of a
+  `blur` listener: an error line that appears while a button is being pressed moves the button, and the
+  click is lost. The check waits for the click.
 - `createMenu` re-reads `items()` each time it opens and on `render()`; the panel is placed beside its
   trigger, so it works inside a dialog. `run` is called with the menu closed.
 - `confirmRow` returns the group: put it in the row. It leaves by itself once answered.

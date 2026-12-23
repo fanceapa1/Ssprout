@@ -83,6 +83,26 @@ export function createField(opts: FieldOptions): Field {
   };
 }
 
+let pressed = false;
+if (typeof document !== 'undefined') {
+  document.addEventListener('pointerdown', () => (pressed = true), true);
+  for (const end of ['pointerup', 'pointercancel']) document.addEventListener(end, () => setTimeout(() => (pressed = false)), true);
+}
+
+/**
+ * Checks a field when it is left with something in it. While a button is being pressed the check
+ * waits for the click: an error line appearing in between would move the button away from it.
+ */
+export function checkOnLeave(field: Field, problem: () => string | null): void {
+  const check = (): void => {
+    if (field.value !== '' && field.input.isConnected && document.activeElement !== field.input) field.setError(problem());
+  };
+  field.input.addEventListener('blur', () => {
+    if (!pressed) return check();
+    document.addEventListener('pointerup', () => setTimeout(check), { capture: true, once: true });
+  });
+}
+
 export interface FormAction {
   label: string;
   run(): void;
