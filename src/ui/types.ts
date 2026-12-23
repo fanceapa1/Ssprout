@@ -3,6 +3,7 @@ import type { SoundSceneryId } from '../core/soundscape';
 import type { SessionController } from '../core/controller';
 import type { EventBus } from '../core/events';
 import type { OccurrenceRef } from '../core/schedule';
+import type { OpeningSource } from '../scenery/opening';
 import type { Scheduler } from '../core/schedule-controller';
 import type { CalendarState } from './calendar';
 import type { CalendarView } from './calendar-model';
@@ -111,6 +112,8 @@ export interface UIDeps {
   sceneries?: readonly GardenChoice[];
   /** how much of the last garden still covers the stage while switching, 0–1 (stills skip it) */
   sceneryFade?(): number;
+  /** the garden being opened (the scenery host's, ADR 0429); without it nothing is shown */
+  opening?: OpeningSource;
   /** draw the garden on view at the overview framing for a Gardens thumbnail (`renderer.drawOverview`, ADR 0285) */
   drawOverview?(target: HTMLCanvasElement): boolean;
   /**

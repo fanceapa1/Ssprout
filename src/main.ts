@@ -177,6 +177,7 @@ async function boot(): Promise<void> {
     habitatWords: () => pickScenery(store.get().scenery).habitatWords,
     sceneries: available.map(({ id, name, blurb, still }) => ({ id, name, blurb, still })),
     sceneryFade: () => renderer.sceneryFade(),
+    opening: sceneryHost.opening,
     // a phone's first painting is a strip: wait until the scene has extended it to the world;
     // the Gardens cards keep what they draw, so never a visited garden (ADR 0418)
     drawOverview: (target) => !view.visit.isVisiting() && sceneSystem.detailStats().world && renderer.drawOverview(target),
