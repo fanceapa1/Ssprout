@@ -83,6 +83,8 @@ export interface Renderer {
    * `visit` (default 0, home) is whose garden it is: a new one switches in the same scenery too (ADR 0418).
    */
   setScenery(scenery: Scenery, visit?: number): Promise<void>;
+  /** a `required` system failed its last init: a switch to such a garden keeps the old frame over it */
+  sceneryFailed(): boolean;
   /** 0..1 how much of the previous garden's last frame still shows (0: no switch under way) */
   sceneryFade(): number;
   /**
@@ -129,6 +131,7 @@ const r2 = (x: number) => Math.round(x * 100) / 100;
 interface Entry {
   system: System;
   ready: boolean;
+  failed?: boolean;
 }
 
 export function createRenderer(opts: RendererOptions): Renderer {
@@ -179,6 +182,7 @@ export function createRenderer(opts: RendererOptions): Renderer {
   let viewCacheDirty = true;
   let sized = false;
   let generation = 0;
+  let switches = 0;
   let readyPromise: Promise<void> = Promise.resolve();
   let rafId: number | null = null;
   let running = false;
@@ -216,10 +220,12 @@ export function createRenderer(opts: RendererOptions): Renderer {
   };
 
   const initEntry = async (entry: Entry, gen: number): Promise<void> => {
+    entry.failed = false;
     try {
       await entry.system.init?.(systemContext());
       if (gen === generation) entry.ready = true;
     } catch (err) {
+      if (gen === generation) entry.failed = true;
       onSystemError(entry.system.id, 'init', err);
     }
   };
@@ -455,6 +461,14 @@ export function createRenderer(opts: RendererOptions): Renderer {
     return readyPromise;
   };
 
+  /** every init under way, including those a resize started meanwhile */
+  const settled = async (): Promise<void> => {
+    let p;
+    do await (p = readyPromise);
+    while (p !== readyPromise);
+  };
+  const failed = () => entries.some((e) => e.failed && e.system.required);
+
   const onWindowResize = () => {
     if (resizeTimer !== null) clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
@@ -583,6 +597,7 @@ export function createRenderer(opts: RendererOptions): Renderer {
       return scenery;
     },
     sceneryFade: () => snapshotAlpha,
+    sceneryFailed: failed,
     drawOverview(target) {
       if (!sized || disposed || snapshot || entries.some((e) => !e.ready)) return false;
       const g = target.getContext('2d');
@@ -629,11 +644,12 @@ export function createRenderer(opts: RendererOptions): Renderer {
       scenery = next;
       visit = whose;
       focus = opts.focus ?? next.view.focus;
-      const ready = resize();
+      void resize();
       camera.overview({ animate: false });
-      const gen = generation;
+      const mine = ++switches;
+      const ready = settled();
       void ready.then(() => {
-        if (gen !== generation || disposed || !snapshot) return;
+        if (mine !== switches || disposed || !snapshot || failed()) return;
         // a cut under reduced motion, or when no frame loop would carry the fade
         if (reducedMotion || frozen || !running || !visible) {
           endSnapshot();

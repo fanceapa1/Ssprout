@@ -173,6 +173,16 @@ seedling framing, labels and the dev `slots()` hooks follow a switch.
 Dev API: `sprout.scenery()` → `{ viewed, available, fade }`; `sprout.showScenery(id)` resolves
 once the garden is ready (rejects an unavailable id). All four gardens are offered without a flag.
 
+### Opening (ADR 0429)
+`sceneryHost.opening` (`src/scenery/opening.ts`: `get()`, `subscribe(fn)`) is
+`{ id, phase }` while a switch is under way, else null. Only the latest switch is reported.
+When the scene cannot be painted (its chunk did not load: offline, say), `renderer.sceneryFailed()`
+is true and the old frame stays; the host dispatches `scenery/view` back to the last garden that
+painted (or leaves the visit) and the state becomes `offline` or `failed` until the next switch.
+Choosing it again online loads it (Chromium retries the import; a browser that keeps the failure
+fires `vite:preloadError` again and the page reloads once, ADR 0230).
+The service worker precaches the painters, so this is mostly a first visit's case.
+
 ### Visits (ADR 0418)
 `createGardenView(home, bus)` (`src/render/view-store.ts`) is what the renderer and the host read.
 At home it is the home store. `visit.enter(state, label)` puts any `GardenState` in its place, in

@@ -1,9 +1,11 @@
 import type { SceneryId } from '../scenery/ids';
+import type { Opening } from '../scenery/opening';
 import { cacheStore, createThumbnails, type ThumbSource } from '../scenery/thumbnail';
 import { paintCache } from '../paint/persist';
 import type { AnyCanvas } from '../paint';
 import type { UIContext } from './context';
 import { h, setText } from './dom';
+import { ICONS } from './icons';
 import type { GardenChoice } from './types';
 
 /**
@@ -16,6 +18,8 @@ export interface GardensSection {
   readonly el: HTMLElement;
   /** mark the garden on view (called on every UI refresh) */
   refresh(): void;
+  /** the chosen card says it is opening, or that it could not (ADR 0429); `shown` after a short wait */
+  setOpening(pending: Opening | null, shown: boolean): void;
   /** take the garden on view's thumbnail soon (once it has settled), then fill the others */
   start(): void;
   /** where each garden's thumbnail comes from (dev and tests) */
@@ -85,7 +89,8 @@ export function createGardensSection(ctx: UIContext, choices: readonly GardenCho
   const dpr = Math.min(2, Math.max(1, typeof devicePixelRatio === 'number' ? devicePixelRatio : 1));
   const W = Math.round(THUMB_W * dpr);
   const H = Math.round(THUMB_H * dpr);
-  const cards = new Map<SceneryId, { button: HTMLButtonElement; thumb: HTMLCanvasElement; mark: HTMLElement }>();
+  const cards = new Map<SceneryId, { button: HTMLButtonElement; thumb: HTMLCanvasElement; ring: HTMLElement; mark: HTMLElement }>();
+  let opening: { pending: Opening | null; shown: boolean } = { pending: null, shown: false };
   const list = h('ul.gardens', { role: 'list' });
 
   const fresh = () => {
@@ -145,7 +150,9 @@ export function createGardensSection(ctx: UIContext, choices: readonly GardenCho
 
   for (const c of choices) {
     const thumb = h('canvas.garden-thumb', { width: W, height: H, 'aria-hidden': 'true', 'data-still': 'waiting' });
-    const mark = h('span.garden-mark');
+    const mark = h('span.garden-mark-text');
+    const ring = h('span.opening-ring', { 'aria-hidden': 'true', hidden: true });
+    ring.innerHTML = ICONS.opening;
     const button = h(
       'button.garden-card',
       {
@@ -158,9 +165,9 @@ export function createGardensSection(ctx: UIContext, choices: readonly GardenCho
       thumb,
       h('span.garden-name', {}, c.name),
       h('span.garden-blurb', { id: `garden-blurb-${c.id}` }, c.blurb),
-      mark,
+      h('span.garden-mark', {}, ring, mark),
     );
-    cards.set(c.id, { button, thumb, mark });
+    cards.set(c.id, { button, thumb, ring, mark });
     list.append(h('li', {}, button));
   }
 
@@ -261,7 +268,14 @@ export function createGardensSection(ctx: UIContext, choices: readonly GardenCho
       const on = id === viewed;
       c.button.setAttribute('aria-pressed', String(on));
       c.button.dataset.viewed = String(on);
-      setText(c.mark, on ? 'On view' : 'Go here');
+      const pending = opening.pending?.id === id ? opening.pending.phase : null;
+      const busy = pending === 'opening';
+      if (busy) c.button.setAttribute('aria-busy', 'true');
+      else c.button.removeAttribute('aria-busy');
+      c.ring.hidden = !(busy && opening.shown);
+      // until the wait is worth showing the card keeps its words, so a painted garden flashes nothing
+      if (busy && !opening.shown) continue;
+      setText(c.mark, busy ? 'Opening…' : pending ? 'Couldn’t open. Try again' : on ? 'On view' : 'Go here');
     }
   }
 
@@ -269,6 +283,10 @@ export function createGardensSection(ctx: UIContext, choices: readonly GardenCho
   return {
     el: list,
     refresh,
+    setOpening(pending, shown) {
+      opening = { pending, shown };
+      refresh();
+    },
     start,
     settle,
     prepaint: () => ({ ...pre }),

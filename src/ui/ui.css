@@ -2821,6 +2821,51 @@ dialog.book::after {
 .garden-card[aria-pressed='true'] .garden-mark {
   color: inherit;
 }
+.garden-mark {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ── opening another garden (ADR 0429) ──────────────────────────────────── */
+.opening-ring {
+  display: block;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  animation: opening-turn 1.4s linear infinite;
+}
+.opening-ring .ink-icon {
+  width: 100%;
+  height: 100%;
+}
+@keyframes opening-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.stage-ui > .stage-opening {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 12px 22px;
+  text-align: center;
+  pointer-events: none;
+  background-image: var(--grain), var(--slip-0);
+  background-size: auto, 100% 100%;
+  background-repeat: repeat, no-repeat;
+  filter: brightness(var(--ui-dim));
+}
+.stage-opening .opening-ring {
+  width: 22px;
+  height: 22px;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .ui-root *,

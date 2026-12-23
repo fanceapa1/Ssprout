@@ -572,7 +572,8 @@ export function createAmbience(opts: AmbienceOptions): Ambience {
         const p = miss.find((q) => !c.looking(q)) ?? (clock() - t0 >= PREPARE_LOOKUP_WAIT_MS ? miss[0] : undefined);
         if (p) {
           await new Promise<void>((r) => idleSoon(r));
-          c.paintPart(p);
+          // painters that will not load: the garden gets the grade wash alone
+          if ((await c.paintPart(p)) === false) break;
         } else await new Promise<void>((r) => setTimeout(r, 16));
       }
       for (const g of warm) {

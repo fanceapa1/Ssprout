@@ -52,6 +52,81 @@ describe('scenery host (ADR 0243)', () => {
   });
 });
 
+describe('scenery host › opening (ADR 0429)', () => {
+  function slow() {
+    const store = createStore(createDefaultState(T0), reducer);
+    const switches: Array<{ id: string; finish: (ok?: boolean) => Promise<void> }> = [];
+    let broken = false;
+    const renderer = {
+      setScenery(s: Scenery) {
+        broken = false;
+        let done!: () => void;
+        const ready = new Promise<void>((r) => (done = r));
+        switches.push({ id: s.id, finish: async (ok = true) => void ((broken = !ok), done(), await new Promise((r) => setTimeout(r))) });
+        return ready;
+      },
+      whenReady: () => Promise.resolve(),
+      sceneryFailed: () => broken,
+    };
+    const host = createSceneryHost({ store, renderer, getScenery });
+    const choose = (id: Scenery['id']) => store.dispatch({ type: 'scenery/view', id });
+    return { store, host, switches, choose };
+  }
+
+  it('is pending from the choice until the garden has painted', async () => {
+    const { host, switches, choose } = slow();
+    let told = 0;
+    host.opening.subscribe(() => told++);
+    expect(host.opening.get()).toBeNull();
+    choose('coast');
+    expect(host.opening.get()).toEqual({ id: 'coast', phase: 'opening' });
+    await switches[0]!.finish();
+    expect(host.opening.get()).toBeNull();
+    expect(told).toBe(2);
+  });
+
+  it('follows the second choice: the first one finishing says nothing', async () => {
+    const { host, switches, choose } = slow();
+    choose('coast');
+    choose('oasis');
+    await switches[0]!.finish();
+    expect(host.opening.get()).toEqual({ id: 'oasis', phase: 'opening' });
+    await switches[1]!.finish();
+    expect(host.opening.get()).toBeNull();
+  });
+
+  it('goes back to the last painted garden when one cannot be painted, and keeps saying so', async () => {
+    const { store, host, switches, choose } = slow();
+    choose('waterfall');
+    await switches[0]!.finish();
+    choose('coast');
+    choose('oasis');
+    await switches[2]!.finish(false);
+    expect(store.get().scenery).toBe('waterfall');
+    expect(switches.map((s) => s.id)).toEqual(['waterfall', 'coast', 'oasis', 'waterfall']);
+    expect(host.opening.get()).toEqual({ id: 'oasis', phase: 'failed' });
+    await switches[3]!.finish();
+    expect(host.opening.get()).toEqual({ id: 'oasis', phase: 'failed' });
+  });
+
+  it('leaves a visit that cannot be painted', async () => {
+    const { store } = setup();
+    const view = createGardenView(store, createEventBus());
+    let broken = false;
+    const renderer = {
+      setScenery: (_: Scenery, visit = 0) => ((broken = visit !== 0), Promise.resolve()),
+      whenReady: () => Promise.resolve(),
+      sceneryFailed: () => broken,
+    };
+    const host = createSceneryHost({ store, view, renderer, getScenery });
+    view.visit.enter(createDefaultState(T0), 'Mika');
+    await host.whenReady();
+    await new Promise((r) => setTimeout(r));
+    expect(view.visit.isVisiting()).toBe(false);
+    expect(host.opening.get()?.phase).toBe('failed');
+  });
+});
+
 describe('scenery host during a visit (ADR 0418)', () => {
   function visiting(pose: CameraPose | null = null) {
     const { store } = setup();

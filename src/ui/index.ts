@@ -6,6 +6,7 @@ import type { TipId } from '../core/tips';
 import { accountsOn } from '../account/flags';
 import { reserveAccountRoom } from './account/room';
 import type { UIContext } from './context';
+import type { SceneryId } from '../scenery/ids';
 import { createCalendar, type Calendar } from './calendar';
 import { createDock } from './dock';
 import { guideLines } from './dock-guide';
@@ -15,6 +16,7 @@ import { accountTipFacts, createGardenData, offerAccountHost } from './garden-da
 import { createHerbarium } from './herbarium';
 import { createHints } from './hints';
 import { createNearView } from './near-view';
+import { createOpeningNotice } from './opening';
 import { installPagePaper } from './page-paper';
 import { installPaper } from './paper';
 import { createPill } from './pill';
@@ -260,6 +262,11 @@ export function createUI(deps: UIDeps): UI {
     if (gardenReady) void gardenReady.then(() => !disposed && gardens.start());
     else gardens.start();
   }
+  // what a switch to another garden shows while it is painted, on the stage and its card (ADR 0429)
+  const nameOf = (id: SceneryId) => deps.sceneries?.find((s) => s.id === id)?.name ?? 'garden';
+  const opening = deps.opening
+    ? createOpeningNotice(deps.opening, { nameOf, announce: ctx.announce, delay: ctx.delay, onChange: (p, shown) => gardens?.setOpening(p, shown) })
+    : null;
   dock.addSection({ id: 'tools', title: 'Garden tools', order: 90, span: 'full', mount: (body) => void body.append(tools.dock) });
 
   // ── scheduled sessions: the calendar, its editor, the waiting card (ADRs 0173–0177) ─────────
@@ -387,6 +394,7 @@ export function createUI(deps: UIDeps): UI {
   });
 
   stage.layer.append(line.el, labels.el, placement.layer, pill.el, tools.corner, placement.bar);
+  if (opening) stage.layer.append(opening.el);
   if (dueCards) stage.layer.append(dueCards.slip);
   if (stageCamera && plantCard) stage.layer.append(stageCamera.controls, plantCard.el);
   stageEl.after(dock.el);
