@@ -3,6 +3,7 @@ import { EVERYWHERE } from './biomes';
 import { pinnedSource } from '../ambience/daylight-source';
 import { createManualClock } from '../core/clock';
 import { createEventBus } from '../core/events';
+import { createGardenView } from '../render/view-store';
 import type { StudyPlan } from '../core/plans';
 import { createDefaultState, createStore, reducer, type GardenState, type PlantInstance } from '../core/state';
 import type { FrameInfo, SystemContext } from '../render/types';
@@ -595,6 +596,35 @@ describe('several sessions in progress (ADRs 0150, 0155)', () => {
     const by = Object.fromEntries(sys.debugState().seedlings.map((x) => [x.id, x.shown]));
     expect(by.a).toBeCloseTo(10 / 50, 6);
     expect(by.b).toBeCloseTo(5 / 50, 6);
+  });
+});
+
+describe('a visit (ADR 0418)', () => {
+  it('shows only their plants, at once; your seedling has grown on, unwatered and unwithered, when you are back', async () => {
+    const env = setup({ plants: [plant('mine', 'path-2')] });
+    const view = createGardenView(env.store, env.bus);
+    const init = () => env.system.init!({ ...env.ctx, store: view.store, bus: view.bus, visit: view.visit.id() });
+    await init();
+    env.start('meadow-1');
+    env.frame(0);
+    view.visit.enter({ ...createDefaultState(0), plants: [plant('theirs', 'meadow-1', 'tree')] }, 'Mika');
+    await init();
+    env.frame();
+    const during = env.system.debugState();
+    expect(during.finished.map((p) => [p.id, p.shown])).toEqual([['theirs', 1]]);
+    expect(during.seedlings).toEqual([]);
+    expect(during.withering).toEqual([]);
+    env.bus.emit('session:water', { blockIndex: 0, sessionId: 'session-1', auto: true });
+    env.clock.advance(20 * MIN);
+    env.frame();
+    view.visit.leave();
+    await init();
+    env.frame();
+    const after = env.system.debugState();
+    expect(after.finished.map((p) => [p.id, p.shown])).toEqual([['mine', 1]]);
+    expect(after.seedlings.map((x) => x.id)).toEqual(['session-1']);
+    expect(after.seedlings[0]!.shown).toBeCloseTo(20 / 50, 6);
+    expect(after.watering).toBeNull();
   });
 });
 

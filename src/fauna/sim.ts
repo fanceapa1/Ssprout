@@ -182,6 +182,8 @@ export class FaunaSim {
   resetResidents(): void {
     this.creatures = [];
     this.ripples = [];
+    // these fish are painted one by one, by seed: new ones never use the old ones' parts
+    this.world.art.drop(/^(koi|iwana):/);
   }
 
   setView(view: Rect): void {

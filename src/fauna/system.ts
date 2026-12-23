@@ -129,6 +129,9 @@ export function createFaunaSystem(opts: FaunaSystemOptions): FaunaSystem {
 
   /** the garden on view (the store's until a scenery comes in the context) */
   let sceneryId: SceneryId | null = null;
+  /** whose garden it is (SystemContext.visit), and whose residents the sim holds */
+  let visit = 0;
+  let residentsOf = 0;
   const viewed = (state: GardenState): SceneryId => sceneryId ?? state.scenery;
   const follow = (state: GardenState) => {
     const id = viewed(state);
@@ -141,7 +144,7 @@ export function createFaunaSystem(opts: FaunaSystemOptions): FaunaSystem {
    * (`fauna:arrived`) the first time it is actually in view, not when it unlocks (ADR 0120).
    */
   const lookForArrivals = () => {
-    if (!sim || !store || !bus || !viewport) return;
+    if (!sim || !store || !bus || !viewport || visit !== 0) return;
     const state = store.get();
     const sc = viewed(state);
     const waiting = unlocked.filter((r) => r.announce && creatureDef(r.kind) && !emitted.has(faunaSeenKey(sc, r.id)) && !faunaSeenIn(state, sc, r.id));
@@ -158,7 +161,8 @@ export function createFaunaSystem(opts: FaunaSystemOptions): FaunaSystem {
   let inits = 0;
   /** (re-)initialise with the garden in `ctx` once its creatures are loaded */
   const apply = (ctx: SystemContext): void => {
-    const switched = !!ctx.scenery && ctx.scenery.id !== sceneryId;
+    const switched = (!!ctx.scenery && ctx.scenery.id !== sceneryId) || residentsOf !== visit;
+    residentsOf = visit;
     if (ctx.scenery) {
       sceneryId = ctx.scenery.id;
       habitat = ctx.scenery.fauna;
@@ -206,6 +210,7 @@ export function createFaunaSystem(opts: FaunaSystemOptions): FaunaSystem {
       // each garden's creatures are a lazy chunk (ADR 0346): nothing of that garden runs before they are here
       const garden = ctx.scenery?.id ?? DEFAULT_SCENERY;
       const token = ++inits;
+      visit = ctx.visit ?? 0; // at once: a guest's creatures are never announced, even while these load
       if (creaturesLoaded(garden)) return apply(ctx);
       return loadCreatures(garden).then(() => {
         if (token === inits) apply(ctx);

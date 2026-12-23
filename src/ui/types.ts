@@ -82,6 +82,8 @@ export interface CameraIntegration {
   camera: Camera;
   /** front-most plant painted at a world point, with `tolerance` world units of slack */
   hitTest(world: Pt, tolerance: number): PlantHitInfo | null;
+  /** false while someone else's garden is on view: a session at home does not move the camera (ADR 0418) */
+  follows?(): boolean;
 }
 
 export interface UIDeps {

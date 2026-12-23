@@ -238,6 +238,18 @@ export class ArtCache {
     return this.maps.get(this._res)?.has(key) ?? false;
   }
 
+  /** parts held, at every resolution */
+  get size(): number {
+    return [...this.maps.values()].reduce((n, m) => n + m.size, 0);
+  }
+
+  /** Let go of the parts whose key matches, at every resolution, queued or painted. */
+  drop(match: RegExp): void {
+    for (const m of [...this.maps.values(), this.queue]) for (const k of [...m.keys()]) if (match.test(k)) m.delete(k);
+    for (const k of [...this.known]) if (match.test(k)) this.known.delete(k);
+    if (this.piece && match.test(this.piece.key)) this.piece = null;
+  }
+
   clear(): void {
     this.maps.clear();
     this.queue.clear();

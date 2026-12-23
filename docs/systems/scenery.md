@@ -14,7 +14,7 @@ wildlife progress belong to a scenery; the timeline, the weather and the dayligh
 | `fauna.ts` | `faunaTable(id)`: every scenery's unlock table without loading its painting (the quiet line's arrival lines) |
 | `japanese-garden/fauna.ts` | `JAPANESE_FAUNA`: the garden's unlock table (SPEC §4, ADR 0248) |
 | `registry.ts` | `getScenery(id)` (the default for an id not registered yet), `hasScenery(id)`, `sceneries(flags?)` (available ones, in `order`: the garden, the waterfall and the oasis without any flag (the oasis was behind `?dev&scenery=oasis` until O8, devlog 140); the coast only with `?dev&scenery=coast` (phase 15)) |
-| `host.ts` | `createSceneryHost({ store, renderer, getScenery })`: follows `state.scenery` and calls `renderer.setScenery` (see Switching) |
+| `host.ts` | `createSceneryHost({ store, view?, renderer, getScenery })`: follows `state.scenery` and calls `renderer.setScenery` (see Switching, Visits) |
 | `host.test.ts` | the host follows the store; a session from another garden brings its garden into view first |
 | `japanese-garden/fauna.test.ts` | the garden's table is SPEC §4's plus the silent leaf |
 | `japanese-garden/index.ts` | `JAPANESE_GARDEN`: gathers the garden's geometry, painting, sky, light art, ambience numbers and view |
@@ -171,6 +171,28 @@ seedling framing, labels and the dev `slots()` hooks follow a switch.
 
 Dev API: `sprout.scenery()` → `{ viewed, available, fade }`; `sprout.showScenery(id)` resolves
 once the garden is ready (rejects an unavailable id). The Japanese garden, the waterfall and the oasis are offered without a flag; the coast only with `?dev&scenery=coast`.
+
+### Visits (ADR 0418)
+`createGardenView(home, bus)` (`src/render/view-store.ts`) is what the renderer and the host read.
+At home it is the home store. `visit.enter(state, label)` puts any `GardenState` in its place, in
+memory; `visit.leave()` returns. Enter again to go straight to another garden.
+
+| Who | During a visit |
+|---|---|
+| plants, fauna, ambience (through `SystemContext`) | the visited garden: its plants at once, its creatures by the same unlock tables, none announced; your daylight; no session, so no rain |
+| scenery host | the visit's `scenery`; `scenery/view` on `view.store` switches among its gardens |
+| controller, timer, widget, audio, saver, sync, UI | your garden: a session keeps ticking, chiming and completing |
+| Gardens cards | take no picture (`drawOverview` refuses) |
+| stage camera | plants cannot be picked; a session at home does not move it |
+
+The change is the scenery switch above, in the same scenery too: the last frame covers the stage, the
+systems start over with a new `SystemContext.visit`, then it fades. On return the host cuts the
+camera to where it was when the visit began, or stays at the overview when your garden on view
+changed meanwhile (a session became active in another garden). Leaving never changes your document.
+
+`main.ts` holds it as `view`; await `sceneryHost.whenReady()` after `enter` or `leave`. Dev API:
+`sprout.visit.enter(state, label?)`, `.view(sceneryId)`, `.leave()` (each resolves when ready) and
+`.current()`. `sprout.state()` stays your garden; `sprout.plants` and `sprout.fauna` report what is shown.
 
 ### Switch times (S17, devlog 95)
 Measured on the production build (`vite preview`) in headless Chromium on the owner's laptop while

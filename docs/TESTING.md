@@ -1081,6 +1081,18 @@ Legend: unit tests as `folder/file › test`, under `src/` (`.test.ts` omitted).
 | FR6.1 | An unplaced session's completion: the line, the notification and the tab title say the plant went into the herbarium | ui/format (completionLine); widget/notifications; widget/title; widget/tab | — | ✔ (the widget card still says "bloomed") |
 | FR7.1 | Shots: the tip on the garden, the meeting with its numbers, the note after combining, at 390×844 and 1470×752 (`U11_SHOTS=<dir>`) | — | accounts-flows | ✔ by eye, devlog 255 |
 
+### Visits: the view store (phase 16, U16, `tests/e2e/visit.spec.ts`, ADR 0418)
+| ID | Behaviour | Unit | E2E | Status |
+|---|---|---|---|---|
+| VW1.1 | At home the view is the home store; during a visit it shows the visited garden, only `scenery/view` works, and that garden's document is not changed | render/view-store | — | ✔ |
+| VW1.2 | A session that completes at home during a visit leaves the same saved document, byte for byte, as without the visit; entering, switching inside and leaving save nothing and reach no home listener (what the sync engine is) | render/view-store | visit › their plants and wildlife… | ✔ |
+| VW1.3 | The bus is silent for the garden systems during a visit, not for the timer; a visited creature is not announced and yours still is later | render/view-store; fauna/arrivals | — | ✔ |
+| VW2.1 | Their plants at once and their wildlife; no seedling of yours; on return your seedling at its own growth, unwatered and unwithered | plants/system (a visit); fauna/arrivals | visit › their plants and wildlife… | ✔ |
+| VW2.2 | The same scenery switches too when it is someone else's, with the cross-fade | render/renderer; scenery/host | visit | ✔ |
+| VW2.3 | The camera returns to where it was, also after two visits in a row; the overview when a session brought another garden meanwhile; coming home never moves you to your session's garden | scenery/host | visit › the camera returns… | ✔ |
+| VW3.1 | The Gardens cards and their stored pictures never show the visited garden | — | visit › the Gardens cards… | ✔ |
+| VW3.2 | Seven visits keep no listener, node, sprite or paint-cache entry, and no canvas but a creature variant's first painting; a garden's fish go with it | render/view-store (listeners); fauna/arrivals (painted fish); fauna/art-cache (dropping parts) | visit › entering and leaving again and again… | ✔ |
+
 ### Beyond the SPEC (covered, listed for completeness)
 Rendering contracts (render/renderer), paint engine (paint/*), species growth continuity
 (plants/lib/*), sprite workers and LRU (plants/sprites), reflections (plants/reflection),

@@ -25,6 +25,7 @@ import { createPlantSystem } from './plants/system';
 import { setPlantViewSpecies } from './plants/view';
 import { createFauna, installFaunaDebug, prefetchCreatures } from './fauna';
 import { createRenderer } from './render/renderer';
+import { createGardenView } from './render/view-store';
 import { getScenery, hasScenery, sceneries } from './scenery/registry';
 import { createSceneryHost } from './scenery/host';
 import { installSceneryDebug } from './dev/scenery-debug';
@@ -123,8 +124,10 @@ async function boot(): Promise<void> {
   const initialScenery = pickScenery(store.get().scenery);
   // the UI and the dev hooks read the garden on view at each use (ADR 0244)
   const viewedSlots = () => pickScenery(store.get().scenery).geometry.slots;
-  const renderer = createRenderer({ canvas, store, bus, clock, scene, scenery: initialScenery, reducedMotion });
-  const sceneryHost = createSceneryHost({ store, renderer, getScenery: pickScenery });
+  // the garden systems read this: your garden, or someone else's during a visit (ADR 0418)
+  const view = createGardenView(store, bus);
+  const renderer = createRenderer({ canvas, store: view.store, bus: view.bus, clock, scene, scenery: initialScenery, reducedMotion });
+  const sceneryHost = createSceneryHost({ store, view, renderer, getScenery: pickScenery });
   // one daylight for every system that paints or behaves with it (docs/systems/daylight.md)
   const daylight = createDaylightSource();
   const sceneSystem = createSceneSystem({ art: initialScenery.art, invalidate: (layer) => renderer.invalidate(layer), showSlots: dev && params.has('slots'), daylight });
@@ -174,8 +177,9 @@ async function boot(): Promise<void> {
     habitatWords: () => pickScenery(store.get().scenery).habitatWords,
     sceneries: available.map(({ id, name, blurb }) => ({ id, name, blurb })),
     sceneryFade: () => renderer.sceneryFade(),
-    // a phone's first painting is a strip: wait until the scene has extended it to the world
-    drawOverview: (target) => sceneSystem.detailStats().world && renderer.drawOverview(target),
+    // a phone's first painting is a strip: wait until the scene has extended it to the world;
+    // the Gardens cards keep what they draw, so never a visited garden (ADR 0418)
+    drawOverview: (target) => !view.visit.isVisiting() && sceneSystem.detailStats().world && renderer.drawOverview(target),
     paintOverview: (id, w, h, yieldTo, thumb) => {
       prefetchCreatures(id); // that garden's creatures come with its pre-paint (ADR 0346)
       return prepaintThumbnail(sceneSystem, pickScenery(id), w, h, yieldTo, thumb);
@@ -188,7 +192,11 @@ async function boot(): Promise<void> {
     timeScale: dev && Number.isFinite(uiTime) && params.has('uitime') ? uiTime : 1,
     schedules: scheduler,
     // the camera over the garden: gestures, focus on the growing plant, plant cards (docs/systems/camera.md)
-    camera: { camera: renderer.camera, hitTest: (p, tolerance) => plants.hitTest(p, tolerance) },
+    camera: {
+      camera: renderer.camera,
+      hitTest: (p, tolerance) => (view.visit.isVisiting() ? null : plants.hitTest(p, tolerance)),
+      follows: () => !view.visit.isVisiting(),
+    },
     whenGardenReady: gardenReady,
   });
   plants.connectPlacement(ui.placement);
@@ -216,7 +224,7 @@ async function boot(): Promise<void> {
     installWidgetDebug({ surfaces, controller, store, bus });
     installServiceWorkerDebug(sw);
     installSceneDebug(sceneSystem, { ...scene, get slots() { return viewedSlots(); } });
-    installSceneryDebug({ store, host: sceneryHost, available, fade: () => renderer.sceneryFade() });
+    installSceneryDebug({ store, view, host: sceneryHost, available, fade: () => renderer.sceneryFade() });
     installPlantsDebug(plants);
     installFaunaDebug(fauna);
     installPaintCacheDebug();

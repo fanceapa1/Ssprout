@@ -166,7 +166,7 @@ export function createStageCamera(ctx: UIContext, deps: StageCameraDeps): StageC
   }
 
   function focusSession(id: string, reason: CameraReason): void {
-    if (!autoFocus) return;
+    if (!autoFocus || integration.follows?.() === false) return;
     const box = boxOf(id);
     if (!box) return;
     if (card.isOpen() && card.current()?.id !== id) card.close({ restoreFocus: false });
