@@ -421,6 +421,6 @@ Phase 16, second round (owner request 2026-12-23): "the system seems good functi
 | P1 | Startup speed | optimisation pass | in progress |
 | P2 | Running speed | optimisation pass | in progress |
 | P3 | UI speed | optimisation pass | in progress |
-| R1 | Public release of the coast garden | the coast's release gate, its tests and docs | in progress |
+| R1 | Public release of the coast garden | the coast's release gate, its tests and docs | done 2026-12-23 (devlog 265, ADR 0399): the Gardens section offers the Greek coast to every visitor as the fourth garden; its card picture is shipped and nothing of it loads until it is opened; on a phone, placing a plant glides to the nearest spot when the view holds none. Left: the phone opening view is mostly sky (composition, not framing); hoopoe and gecko have no modules; the first switch paints for some seconds with nothing to say so; during a session the Gardens cards after a paused pre-paint stay blank; its sound has not been listened to |
 
 **Open owner decision, needed before visits go public:** plants grown before the seed change (ADR 0417) keep seeds derived from the time the page was opened, which a determined friend could read from the snapshot. Either accept it, or give those plants new seeds in the snapshot, so friends see slightly different plants.
