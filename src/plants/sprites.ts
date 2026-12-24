@@ -1,5 +1,6 @@
 import { createRng } from '../core/rng';
 import { createPainter, makeCanvas } from '../paint';
+import { sealed } from '../paint/seal';
 import { loadPainter, painterReady } from './painter';
 import type { SpeciesDef } from './types';
 
@@ -259,7 +260,7 @@ function layBodyTwice(canvas: HTMLCanvasElement | OffscreenCanvas): void {
 
 export const renderSpriteSync = (def: SpeciesDef, spec: SpriteSpec): RenderResult | null => {
   const r = paintSprite(def, spec);
-  return r ? { image: r.canvas, bounds: r.bounds } : null;
+  return r ? { image: sealed(r.canvas), bounds: r.bounds } : null;
 };
 
 // ---------------------------------------------------------------------------------------------

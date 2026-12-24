@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-23
+- Amended: 2026-12-24 (devlog 286): paintings are painted in main memory
 - Amends: ADR 0227 and 0251 (what the paint version hashes), 0228 (the scene's paint cache), 0232 (boot order), 0236 (daylight plates), 0337 and 0339 (a switch's light, the pre-paint), 0341 (lazy painters), 0396 (the scene's share of a frame)
 
 ## Context
@@ -40,6 +41,17 @@ painting was done. Two things made it much worse for a person than in the measur
   to the saved state or a creature's behaviour made every visitor's next visit a first visit: 40 of the
   merges since 20 November did, 22 with the new rule.
 - The camera's detail painting and the pre-paint of the other gardens use the workers too.
+
+### Amended 2026-12-24: painted in main memory
+On an Android phone the waterfall had no sky and a flat cliff. Leaving out every `drawImage` with
+`multiply` under a clip gives the phone's picture down to its faint strokes; leaving out every clipped
+draw, or the big layers, does not. All clipped washes were laid on GPU canvases, on either thread, so the
+phone's GPU is the likely cause and the workers are not (not yet confirmed on the phone).
+- **`createPainter` paints on a canvas in main memory** (`PAINTED_ON`: `willReadFrequently`): the wet layers
+  already were. The browser's own rasteriser paints, the same on every device.
+- What is drawn from it afterwards is a GPU copy or a bitmap, laid without a clip.
+- Left on the GPU: the coast's moving swell is multiplied under the sea's outline on the stage itself. Where
+  the fault exists, only that faint moving shade is missing.
 
 ### Rejected
 - **Splitting one landscape between workers.** Marks and blurs cross any seam, and the marks are

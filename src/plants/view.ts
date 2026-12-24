@@ -1,5 +1,6 @@
 import { createRng } from '../core/rng';
 import { createPainter, makeCanvas, mix, PIGMENTS } from '../paint';
+import { sealed, type Picture } from '../paint/seal';
 import { crossFade, drawPlant, morphBetween, partCrop, scratch, visiblePart, type PicturePart, type Scratch } from './draw';
 import { getSpecies } from './registry';
 import { createSpriteCache, PRIORITY, stagePair, type Sprite, type SpriteCache, type SpriteCacheOptions, type SpriteCacheStats, type SpriteSpec } from './sprites';
@@ -144,13 +145,13 @@ function viewImages(cache: SpriteCache, base: Omit<SpriteSpec, 'step'>, growth: 
   return { a, b, weight: a && b ? weight : 0 };
 }
 
-const groundCache = new Map<number, AnyCanvas | null>();
+const groundCache = new Map<number, Picture | null>();
 
 /** A soft wash of earth and grass under the plant (200 × 48 units), cached per pixel width. */
-function groundWash(px: number): AnyCanvas | null {
+function groundWash(px: number): Picture | null {
   const b = Math.max(24, Math.min(720, 2 ** (Math.round(Math.log2(Math.max(1, px)) * 3) / 3)));
   if (groundCache.has(b)) return groundCache.get(b)!;
-  let out: AnyCanvas | null = null;
+  let out: Picture | null = null;
   try {
     const scale = b / 200;
     const c = makeCanvas(Math.ceil(200 * scale), Math.ceil(48 * scale));
@@ -169,7 +170,7 @@ function groundWash(px: number): AnyCanvas | null {
     });
     p.wash({ cx: 96, cy: 28, rx: 42, ry: 6 }, mix(PIGMENTS.sap, PIGMENTS.stoneWarm, 0.4), { rng, opacity: 0.3, edge: 0.3, sharpness: 0.3, deform: 0.5 });
     p.ctx.setTransform(1, 0, 0, 1, 0, 0);
-    out = c;
+    out = sealed(c);
   } catch {
     out = null;
   }
@@ -177,7 +178,7 @@ function groundWash(px: number): AnyCanvas | null {
   return out;
 }
 
-const bedCache = new Map<number, AnyCanvas | null>();
+const bedCache = new Map<number, Picture | null>();
 /** the seed bed's box (units) and the height of its crest, where the seed sits */
 const BED_BOX = { w: 200, h: 84, crest: 30 };
 /** how far (share of the frame) a seed is raised onto its bed */
@@ -188,10 +189,10 @@ const BED_RAISE = 0.2;
  * furrow on its crest, where the seed sits, so a seed reads as something planted, not an empty
  * frame. Drawn only where the species' own seed is too flat to read.
  */
-function seedBed(px: number): AnyCanvas | null {
+function seedBed(px: number): Picture | null {
   const b = Math.max(24, Math.min(720, 2 ** (Math.round(Math.log2(Math.max(1, px)) * 3) / 3)));
   if (bedCache.has(b)) return bedCache.get(b)!;
-  let out: AnyCanvas | null = null;
+  let out: Picture | null = null;
   try {
     const scale = b / BED_BOX.w;
     const c = makeCanvas(Math.ceil(BED_BOX.w * scale), Math.ceil(BED_BOX.h * scale));
@@ -205,7 +206,7 @@ function seedBed(px: number): AnyCanvas | null {
     p.wash({ cx: 98, cy: 38, rx: 38, ry: 8 }, mix(earth, PIGMENTS.washi, 0.45), { rng, opacity: 0.3, edge: 0.2, sharpness: 0.25, deform: 0.5 });
     p.wash({ cx: 100, cy: BED_BOX.crest + 1, rx: 22, ry: 3.6 }, mix(PIGMENTS.wood, PIGMENTS.sumi, 0.45), { rng, opacity: 0.42, edge: 0.5, sharpness: 0.45, deform: 0.35 });
     p.ctx.setTransform(1, 0, 0, 1, 0, 0);
-    out = c;
+    out = sealed(c);
   } catch {
     out = null;
   }

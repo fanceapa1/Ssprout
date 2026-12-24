@@ -6,7 +6,7 @@
  * left unpainted, not added). cast.ts paints shadows and rims over it. ADRs 0082, 0147.
  */
 import { createRng } from '../core/rng';
-import { makeCanvas, type AnyCanvas } from '../paint/canvas';
+import { makeCanvas, PAINTED_ON, type AnyCanvas } from '../paint/canvas';
 import { noiseGridParts, createSimplex2D, type NoiseGrid } from '../paint/noise';
 import { pointInPolygon } from '../paint/geometry';
 import { WORLD_H, WORLD_W, type Pt } from '../render/viewport';
@@ -355,7 +355,7 @@ export function* gradePlateParts(g: Grade, field: WashField): Generator<void, An
   }
   wctx.putImageData(img, 0, 0);
   const plate = makeCanvas(w, h);
-  const ctx = plate.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+  const ctx = plate.getContext('2d', PAINTED_ON) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, w, h);
   ctx.drawImage(wash as CanvasImageSource, 0, 0);

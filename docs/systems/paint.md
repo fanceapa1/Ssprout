@@ -50,6 +50,9 @@ p.ctx.setTransform(2, 0, 0, 2, 0, 0);          // draw in your own units; any tr
 p.wash({ cx: 150, cy: 200, rx: 80, ry: 50 }, PIGMENTS.sap);
 ```
 - `createPainter(canvas, opts?)` / `painterFor(ctx, opts?)` (e.g. a renderer layer context).
+- A canvas is painted in main memory: `createPainter` asks for its context with `PAINTED_ON`
+  (`willReadFrequently`, ADR 0426). Its first `getContext` decides, so code that touches a canvas before
+  its painter passes `PAINTED_ON` too. What a frame blits afterwards goes through `sealed` or `canvasOf`.
 - `Painter` keeps the original contract (`ctx`, `w`, `h`) and adds `rng`, `quality`, `paper`,
   `env` and the methods below. Species code receives a painter in `SpeciesDef.draw(p, rng, …)`.
 - `PainterOptions`: `seed` (fallback rng + flow noise, default 1), `paperSeed` (default 1 —

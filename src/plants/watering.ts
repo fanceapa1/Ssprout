@@ -1,5 +1,6 @@
 import { createRng } from '../core/rng';
 import { createPainter, makeCanvas, mix, PIGMENTS, lighten, shade, type Painter, type Pt } from '../paint';
+import { sealed, type Picture } from '../paint/seal';
 
 /**
  * The watering moment (SPEC §2 "Breaks = watering", docs/systems/plants.md › Watering, ADR 0114).
@@ -428,7 +429,7 @@ export function paintCan(p: Painter): void {
 }
 
 interface CanSprite {
-  canvas: AnyCanvas;
+  canvas: Picture;
   /** px per can unit */
   scale: number;
 }
@@ -448,7 +449,7 @@ export function canSprite(px: number): CanSprite | null {
       p.ctx.setTransform(scale, 0, 0, scale, -CAN_BOX.x * scale, -CAN_BOX.y * scale);
       paintCan(p);
       p.ctx.setTransform(1, 0, 0, 1, 0, 0);
-      sprite = { canvas: c, scale };
+      sprite = { canvas: sealed(c), scale };
     } catch {
       sprite = null;
     }
@@ -459,7 +460,7 @@ export function canSprite(px: number): CanSprite | null {
 
 const DROP_CELL = 40;
 interface DropSprites {
-  canvas: AnyCanvas;
+  canvas: Picture;
   /** px per drop unit (cell is 40 units) */
   scale: number;
 }
@@ -500,7 +501,7 @@ export function dropSprites(px: number): DropSprites | null {
         }
       }
       p.ctx.setTransform(1, 0, 0, 1, 0, 0);
-      s = { canvas: c, scale };
+      s = { canvas: sealed(c), scale };
     } catch {
       s = null;
     }
@@ -510,15 +511,15 @@ export function dropSprites(px: number): DropSprites | null {
 }
 
 const WET_BOX = { w: 200, h: 64 };
-const wetCache = new Map<number, AnyCanvas | null>();
+const wetCache = new Map<number, Picture | null>();
 
 /** A darker, granulating wash of damp earth (200 × 64 units). */
-export function wetSoilSprite(px: number): AnyCanvas | null {
+export function wetSoilSprite(px: number): Picture | null {
   const b = bucket(px, 24, 480);
   if (wetCache.has(b)) return wetCache.get(b)!;
   const scale = b / WET_BOX.w;
   const c = tryCanvas(Math.ceil(WET_BOX.w * scale), Math.ceil(WET_BOX.h * scale));
-  let out: AnyCanvas | null = null;
+  let out: Picture | null = null;
   if (c) {
     try {
       const p = createPainter(c, { seed: 'wet-soil' });
@@ -527,7 +528,7 @@ export function wetSoilSprite(px: number): AnyCanvas | null {
       p.wash({ cx: 100, cy: 34, rx: 84, ry: 17 }, WET_SOIL, { rng, opacity: 0.45, edge: 0.4, edgeWidth: 4, sharpness: 0.35, granulation: 0.55, deform: 0.4, centreLift: 0.1, flow: 0.5 });
       p.wash({ cx: 96, cy: 36, rx: 46, ry: 9 }, shade(WET_SOIL, 0.15), { rng, opacity: 0.4, edge: 0.4, granulation: 0.4, deform: 0.45 });
       p.ctx.setTransform(1, 0, 0, 1, 0, 0);
-      out = c;
+      out = sealed(c);
     } catch {
       out = null;
     }

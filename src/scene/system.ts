@@ -16,6 +16,7 @@
 import { freeImage, paperGrain, paperTexture, type AnyCanvas, type PaintImage, type PaperOptions, type Quality } from '../paint';
 import { sharpenShare, type FrameShare } from '../paint/frame-budget';
 import { paintCache, paintCacheOff, type PaintCache } from '../paint/persist';
+import { sealed } from '../paint/seal';
 import { nextTask } from '../paint/task';
 import type { Drawable, LayerId, System, SystemContext } from '../render/types';
 import { WORLD_H, WORLD_W, type Rect, type Viewport } from '../render/viewport';
@@ -388,6 +389,16 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
   };
 
   /**
+   * A painting made on this thread, ready to be drawn: copies the GPU can keep, since what is painted
+   * lives in main memory (`PAINTED_ON`). The painted canvas itself goes once the cache has stored it.
+   */
+  const lift = (res: PaintResult, stored?: Promise<unknown>): Painting => {
+    const canvas = canvasOf(res.canvas as OffscreenCanvas);
+    void (stored ?? Promise.resolve()).then(() => freeImage(res.canvas));
+    return { ...res, canvas, sprites: res.sprites.map((s) => ({ ...s, canvas: sealed(s.canvas) })), stored };
+  };
+
+  /**
    * Paint `view` in a worker (ADR 0426), and store what the lookup did not find. Null when no worker
    * can (the caller paints here); throws PaintCancelled when `cancelled` says so.
    */
@@ -469,7 +480,7 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
       const res = await paintScene(art, view, { quality, yieldTo, now, cancelled: superseded, share });
       counts.cacheMisses++;
       if (soften) softenCutEdges(res);
-      return { ...res, stored: store(kind, res, answer) };
+      return lift(res, store(kind, res, answer));
     } catch (err) {
       if (err instanceof PaintCancelled && lateHit && !cancelled()) {
         counts.cacheHits++;
@@ -575,7 +586,7 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
     const cancelled = () => id !== detailJobId;
     const made: Promise<Painting> = cacheDetail
       ? produce(SCENE_CACHE.detail, view, cancelled, false, detailCounts)
-      : paintScene(art, view, { quality, yieldTo, now, cancelled, share: detailShare });
+      : paintScene(art, view, { quality, yieldTo, now, cancelled, share: detailShare }).then((res) => lift(res));
     detailJob = made
       .then((res) => {
         if (cancelled()) return retire(res);

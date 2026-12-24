@@ -1,5 +1,6 @@
 import { createRng } from '../core/rng';
 import { createPainter, lighten, makeCanvas, mix, PIGMENTS } from '../paint';
+import { sealed, type Picture } from '../paint/seal';
 
 /**
  * In-canvas placement highlight (docs/systems/plants.md › Placement highlight, ADR 0117): while
@@ -38,15 +39,14 @@ export function dabAlpha(t: number, phase: number, state: 'idle' | 'focused' | '
 /** Ghost preview opacity. */
 export const GHOST_ALPHA = 0.34;
 
-type AnyCanvas = HTMLCanvasElement | OffscreenCanvas;
-const dabCache = new Map<number, AnyCanvas | null>();
+const dabCache = new Map<number, Picture | null>();
 export const DAB_BOX = { w: 120, h: 48 };
 
 /** A pale, soft-edged wash of warm sage-gold (120 × 48 units), cached per pixel width. */
-export function highlightDab(px: number): AnyCanvas | null {
+export function highlightDab(px: number): Picture | null {
   const b = Math.max(16, Math.min(320, 2 ** (Math.round(Math.log2(Math.max(1, px)) * 3) / 3)));
   if (dabCache.has(b)) return dabCache.get(b)!;
-  let out: AnyCanvas | null = null;
+  let out: Picture | null = null;
   try {
     const scale = b / DAB_BOX.w;
     const c = makeCanvas(Math.ceil(DAB_BOX.w * scale), Math.ceil(DAB_BOX.h * scale));
@@ -57,7 +57,7 @@ export function highlightDab(px: number): AnyCanvas | null {
     p.wash({ cx: 60, cy: 26, rx: 50, ry: 15 }, tone, { rng, opacity: 0.6, edge: 0.3, sharpness: 0.25, centreLift: 0.35, deform: 0.4, granulation: 0.15 });
     p.wash({ cx: 58, cy: 27, rx: 24, ry: 7 }, mix(tone, PIGMENTS.sap, 0.4), { rng, opacity: 0.35, edge: 0.25, sharpness: 0.2, deform: 0.5 });
     p.ctx.setTransform(1, 0, 0, 1, 0, 0);
-    out = c;
+    out = sealed(c);
   } catch {
     out = null;
   }

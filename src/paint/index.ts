@@ -6,7 +6,7 @@
  * painter's own stream is used) and composite subtractively (multiply) by default.
  */
 import { createRng, type Rng } from '../core/rng';
-import type { AnyCanvas, Ctx2D } from './canvas';
+import { PAINTED_ON, type AnyCanvas, type Ctx2D } from './canvas';
 import type { Pt, Rect, Shape } from './geometry';
 import { createSimplex2D } from './noise';
 import { paperGrain, type PaperGrain } from './paper';
@@ -102,7 +102,7 @@ export function createEnv(opts: PainterOptions = {}): PaintEnv {
  * context, which supports the same drawing API.
  */
 export function createPainter(canvas: AnyCanvas, opts: PainterOptions = {}): Painter {
-  const raw = canvas.getContext('2d') as Ctx2D | null;
+  const raw = canvas.getContext('2d', PAINTED_ON) as Ctx2D | null;
   if (!raw) throw new Error('2D canvas context unavailable');
   return painterFor(raw, opts);
 }
@@ -151,7 +151,7 @@ export function painterFor(ctx: Ctx2D, opts: PainterOptions = {}): Painter {
 }
 
 export type { AnyCanvas, Ctx2D, PaintImage } from './canvas';
-export { makeCanvas, context2d, freeImage } from './canvas';
+export { makeCanvas, context2d, freeImage, PAINTED_ON } from './canvas';
 export * from './geometry';
 export * from './noise';
 export * from './pigments';

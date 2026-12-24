@@ -330,6 +330,7 @@ describe('plant view: the worker paints what the main thread paints', () => {
     const id = 'violet';
     expect(getSpecies(id)).toBeDefined();
     const opts = { speciesId: id, seed: 11, growth: 1, watering: null };
+    const w = await inProcessWorker();
     // main thread, synchronously
     const sprites: FakeCanvas[] = [];
     setPlantViewCacheOptions({ createWorker: null, scheduleIdle: () => {}, renderSync: (d, s) => {
@@ -342,7 +343,6 @@ describe('plant view: the worker paints what the main thread paints', () => {
     expect(sprites).toHaveLength(1);
 
     // the worker, prewarmed
-    const w = await inProcessWorker();
     setPlantViewCacheOptions({ createWorker: w.factory });
     const b = target(96, 96);
     const ready = prewarmPlantView(b, opts);

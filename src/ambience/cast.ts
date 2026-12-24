@@ -11,7 +11,7 @@
  * paint cache before it is painted, and stored once painted (ADR 0236).
  */
 import { createRng, type Rng } from '../core/rng';
-import { PIGMENTS, createPainter, drain, makeCanvas, mix, type AnyCanvas, type PaintImage, type PaintParts, type Painter, type Pt } from '../paint';
+import { PAINTED_ON, PIGMENTS, createPainter, drain, makeCanvas, mix, type AnyCanvas, type PaintImage, type PaintParts, type Painter, type Pt } from '../paint';
 import { pointInPolygon } from '../paint/geometry';
 import { WORLD_H, WORLD_W } from '../render/viewport';
 import type { SceneGeometry } from '../scene/geometry';
@@ -547,7 +547,7 @@ export function createCastLight(scene: SceneGeometry, art: LightArt, seed = 'cas
     const dw = Math.max(1, Math.ceil(d.rect.w * d.scale));
     const dh = Math.max(1, Math.ceil(d.rect.h * d.scale));
     const c = makeCanvas(dw, dh);
-    const cx = c.getContext('2d') as Ctx;
+    const cx = c.getContext('2d', PAINTED_ON) as Ctx;
     cx.imageSmoothingEnabled = true;
     cx.drawImage(grade as CanvasImageSource, d.rect.x * CAST_SCALE, d.rect.y * CAST_SCALE, d.rect.w * CAST_SCALE, d.rect.h * CAST_SCALE, 0, 0, dw, dh);
     const p = createPainter(c, { seed: `${seed}:${phase}` });

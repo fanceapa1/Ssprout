@@ -37,6 +37,12 @@ export function makeCanvas(w: number, h: number): AnyCanvas {
   throw new Error('makeCanvas: no OffscreenCanvas or document available');
 }
 
+/**
+ * The context of a canvas that is painted on: in main memory, not on the GPU, where a phone seems to have
+ * drawn nothing for `multiply` under a clip (ADR 0426). What a frame blits is sealed (`seal.ts`).
+ */
+export const PAINTED_ON: CanvasRenderingContext2DSettings = { willReadFrequently: true };
+
 /** 2D context of a canvas made by `makeCanvas` (or any canvas). Throws if unavailable. */
 export function context2d(canvas: AnyCanvas, opts?: CanvasRenderingContext2DSettings): Ctx2D {
   const ctx = canvas.getContext('2d', opts) as Ctx2D | null;
@@ -107,5 +113,5 @@ export function workPixels(): number {
 
 function createWork(): PooledCanvas {
   const canvas = makeCanvas(1, 1);
-  return { canvas, ctx: context2d(canvas, { willReadFrequently: true }) };
+  return { canvas, ctx: context2d(canvas, {}) };
 }
