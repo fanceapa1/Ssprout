@@ -166,9 +166,10 @@ checks their order:
 
 | Mark | Task | What |
 |---|---|---|
-| `start` → `scene` | the first | opens the paint cache's store (`paintCache()`, ADR 0228); state, store, controller, renderer; registers `paper` and `scene`; `renderer.start()`, so the scene looks the landscape up or starts painting it |
+| `start` → `scene` | the first (after the modules' own) | opens the paint cache's store (`paintCache()`, ADR 0228); starts the paint workers (ADR 0426); state, store, controller, renderer; registers `paper` and `scene`; `renderer.start()`, so the scene looks the landscape up or asks the workers for it |
 | `ui` | after a frame | creates the plant system (not registered yet); timer surfaces, service worker, scheduler, audio, `createUI` |
-| `landscape` | when the landscape is ready | the `renderer.whenReady()` taken after the first stage (paper and scene) has resolved |
+| `landscape` | when a landscape shows | `sceneSystem.whenShown()`: the painting from the cache, or a first visit's draft (ADR 0426) |
+| `painted` | later, on its own | the first stage's `renderer.whenReady()`: the painting itself and the paper |
 | `plants`, `fauna` | a frame and a task each | `renderer.add(plants)`, then `createFauna` + add |
 | `ambience`, `done` | the last | `window.sprout` with every extension (`?dev`), `addAmbience`, the light reveal |
 
@@ -176,8 +177,8 @@ The renderer is made with the scenery on view (`scenery`, from `state.scenery` a
 and the scenery host right after it, in the first task (ADR 0243).
 
 Rules:
-- The waits are `afterPaint()`: a frame and then a task, or a 100 ms timer when frames stall (in a
-  background tab).
+- The waits are `afterPaint()`: a frame and then a task; only a task in a hidden tab, which gets no
+  frames; a 100 ms timer when frames stall.
 - `window.sprout` is assigned once, in the last task, after every system is registered. Specs that
   wait for it see the whole API, and `sprout.ready()` covers every system.
 - What waited for `renderer.whenReady()` before (the dock's `whenGardenReady`, ADR 0225, and the
@@ -204,7 +205,7 @@ export interface System {
   calm?(): boolean;
   dispose?(): void;
 }
-export interface SystemContext { viewport: Viewport /* the overview */; camera?: CameraView /* live */; store: Store; bus: EventBus; clock: Clock; scene: SceneGeometry /* = scenery.geometry */; scenery?: Scenery /* on view */; visit?: number /* 0: yours */; reducedMotion: boolean; }
+export interface SystemContext { viewport: Viewport /* the overview */; camera?: CameraView /* live */; store: Store; bus: EventBus; clock: Clock; scene: SceneGeometry /* = scenery.geometry */; scenery?: Scenery /* on view */; visit?: number /* 0: yours */; reducedMotion: boolean; drawable?(): void /* draw me from now on, though init is still under way (ADR 0426) */; }
 ```
 The renderer sets `ctx` to world units before calling `draw`. Systems never touch the DOM.
 `init` runs again after `renderer.setScenery(s)` with the new `scenery` (ADR 0243): a system
@@ -787,12 +788,11 @@ beds (optionally gliding to another) returning RMS, peak and dB per 250 ms (ADR 
 ### Persistent paint cache (`src/paint/persist.ts`, ADR 0227; docs/systems/paint.md › Persistence)
 `paintCache()` returns the app's `PaintCache`, created on first use, with this API:
 `get(kind, key): Promise<ImageBitmap | null>`, `has?(kind, key): Promise<boolean>` (stored or queued, from the index; ADR 0339), `put(kind, key, canvas, { copy? }): Promise<boolean>`,
-`clear()`, `stats()`, `settle()` and `version`. None of them throws or rejects. Entries are lossless PNG
+`putBlob?(kind, key, png)` (encoded in a paint worker, ADR 0426), `clear()`, `stats()`, `settle()` and `version`. None of them throws or rejects. Entries are lossless PNG
 Blobs in IndexedDB `studysprout-paint`, stored under `version:kind:key`. The version is
 `__PAINT_VERSION__` plus a user-agent hash. `__PAINT_VERSION__` is a build-time `define`
-(`vite.config.ts`): a hash of the import closure of `src/paint`, `scene`, `scenery`, `ambience`, `plants`,
-`fauna`, `render` and `core`, without tests and studio entries, and without `src/plants/species`, `lib`,
-`notes` and `src/fauna/creatures` unless a cached painter imports them (`src/paint/paint-version.ts`, ADR 0251). It is
+(`vite.config.ts`): a hash of the modules that paint what the cache keeps and all they import
+(`src/paint/paint-version.ts`, ADR 0426). It is
 `'dev'` on the dev server and in Vitest. Opening the store drops entries of other versions.
 `put` copies the canvas synchronously (unless `{ copy: false }`) and encodes it in idle time, one put
 at a time. Entries are evicted under a 48 MB cap by tier, then least recently used (ADR 0351):

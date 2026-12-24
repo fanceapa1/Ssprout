@@ -208,7 +208,8 @@ ADR 0227; docs/systems/paint.md › Persistence):
   (`canvasOf`) before it is drawn. Drawn scaled, the unpremultiplied bitmap itself would filter
   translucent pixels differently. With the copy, the frame is identical to a fresh paint (e2e).
   The fade, `whenPainted`/`scenePainted()` and `ready()` work as before.
-- **A miss** paints as before, then stores the painting (`{ copy: false }`) and the atlas in idle time.
+- **A miss** paints in a paint worker (below), which also encodes the painting and the atlas for the
+  store (`putBlob`). On the main thread it paints as before, then stores both in idle time.
 - **Bounded wait:** the paint job waits for the lookup for at most `cacheWaitMs` (300 ms). A hit
   that arrives later stops the paint job and replaces it. A painting the cache's index lists (or
   whose index has not answered yet) is only reading and decoding, so it is waited for up to
@@ -223,6 +224,19 @@ ADR 0227; docs/systems/paint.md › Persistence):
   20 ms. A repeat rest on the same close view takes 115 ms instead of 740 ms.
 - `createSceneSystem({ cache?, cacheWaitMs?, cacheHitWaitMs?, cacheDetail? })`. `sceneStats()` has `cacheHits`,
   `cacheMisses` and `lastLookupMs`, and `sceneDetail()` has `cacheHits` and `cacheMisses`.
+
+## Painted in workers, a draft first (ADR 0426)
+- Every painting of a registered garden (the overview, its extension, the camera's detail, the
+  pre-paint of the gardens not on view) is a `scene` job for the paint workers
+  (docs/systems/paint.md › Paint workers): the main thread only draws the bitmaps that come back.
+  Without workers, or once one failed, the cooperative job below paints on the main thread.
+- **A first visit** (the index does not list the overview) also asks for a **draft**: the same view at
+  0.4 of the scale, draft quality. It shows when it and the hour's sky plate are there
+  (`ctx.drawable()`: drawn before `init` is over), and the painting cross-fades in over it.
+  `whenShown()` resolves at the first of the two; the boot goes on from there. `init`, `ready()` and
+  `scenePainted()` still wait for the painting itself. The first landscape fades in over bare paper in
+  0.35 s.
+- The moving water's sprites paint after the first look and never hold it back.
 
 ## Caching, repaint and fade (ADR 0041)
 - The painting covers `paintViewFor(viewport)`: the visible world rect + 60 units margin, at
