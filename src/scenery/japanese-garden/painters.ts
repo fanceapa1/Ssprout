@@ -7,8 +7,8 @@ import type { Painter } from '../../paint';
 import type { ElementId, PaintStep, SceneArt } from '../../scene/background';
 import { paintBoulder } from '../../scene/paint-boulder';
 import { pavilionOf } from '../../scene/geometry';
-import { PATH_GROUND, paintBanks, paintHills, paintMargins, paintPath, paintSky, paintStones, paintTufts } from '../../scene/paint-land';
-import { paintMeadow, paintMeadowGrass } from '../../scene/paint-ground';
+import { paintBanks, paintMoss, paintPath, paintSprigs, paintStones, paintTufts } from '../../scene/paint-garden-ground';
+import { paintHills, paintMargins, paintSky } from '../../scene/paint-land';
 import { paintPavilion } from '../../scene/paint-pavilion';
 import { paintReflections, paintWater, paintWaterDetail } from '../../scene/paint-pond';
 import { paintShore, reservePond } from '../../scene/paint-shore-garden';
@@ -18,23 +18,19 @@ import { paintTuftSprite } from '../../scene/sprites';
 import type { GardenPainters } from '../types';
 import { ENGAWA_LIGHT } from './light';
 
-/** No structure: nothing is kept off its ground. */
-const NO_STRUCTURE = { x: Infinity, y: 0, w: 0, h: 0 };
-
 /** The Japanese garden's paint steps (its painters are in `src/scene/`). */
 export function gardenSteps(art: SceneArt, only?: readonly string[]): PaintStep[] {
   const root = createRng(art.seed);
   const r = (label: string) => root.fork(label);
   const { scene } = art;
   const pavilion = pavilionOf(scene);
-  const ground = { pond: scene.pond, path: PATH_GROUND, pavilion: scene.structure ?? NO_STRUCTURE };
   const steps: (PaintStep & { el: ElementId })[] = [
     { el: 'sky', name: 'sky', soft: true, run: (p) => paintSky(p, r('sky')) },
     { el: 'hills', name: 'hills', soft: true, run: (p) => paintHills(p, r('hills')) },
     { el: 'banks', name: 'banks', soft: true, run: (p) => paintBanks(p, r('banks')) },
-    // the grass's close-up texture: only the cells near the painted rect (ADR 0186)
-    { el: 'banks', name: 'meadow', run: (p) => paintMeadow(p, r('meadow'), ground) },
-    { el: 'banks', name: 'grass', run: (p) => paintMeadowGrass(p, r('meadow'), ground) },
+    // the moss close up: only the cells near the painted rect (ADR 0186)
+    { el: 'banks', name: 'meadow', run: (p) => paintMoss(p, r('meadow'), scene) },
+    { el: 'banks', name: 'grass', run: (p) => paintSprigs(p, r('grass'), scene) },
     ...art.trees
       .filter((t) => t.distance >= 0.4)
       .map((t) => ({ el: 'trees' as const, name: t.id, run: (p: Painter) => paintTree(p, r(t.id), t) })),
