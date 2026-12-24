@@ -260,7 +260,7 @@ export function woodOf(tree: TreeSpec, tiers: readonly Tier[], rng: Rng): { root
     const back = from.w.path[Math.max(0, from.i - Math.max(1, Math.round(w / 4)))]!;
     const on = { x: l[0]!.x + (l[1]!.x - l[0]!.x) * 0.3, y: l[0]!.y + (l[1]!.y - l[0]!.y) * 0.3 };
     const path = grown([back, on, ...l.slice(1)], rng.fork(`limb-${k}`), w * 0.16);
-    const h0 = Math.min(from.w.hw[from.i]! * 0.84, w * 0.5);
+    const h0 = Math.max(w * 0.27, Math.min(from.w.hw[from.i]! * 0.84, w * 0.5));
     const n = path.length - 1;
     limbs.push({ path, hw: path.map((_, i) => 0.7 + (h0 - 0.7) * Math.pow(1 - i / n, 0.75) - h0 * 0.3 * Math.max(0, 1 - i / 3)) });
   }
@@ -291,7 +291,7 @@ export function woodOf(tree: TreeSpec, tiers: readonly Tier[], rng: Rng): { root
   for (const [dx, dy, k] of [[-4.6, 0.55, 0.5], [-2.6, 1.05, 0.42], [2.4, 1.1, 0.44], [4.4, 0.45, 0.5], [6.1, 0.8, 0.3]] as const) {
     const r = rng.fork(`root-${dx}`);
     const b = tree.base;
-    const reach = w * r.range(0.85, 1.15);
+    const reach = w * r.range(0.85, 1.15) * (1 - tree.distance * 0.3);
     const path = grown([{ x: b.x + dx * w * 0.12, y: b.y - w * 0.9 }, { x: b.x + dx * reach * 0.42, y: b.y - w * 0.05 + dy * w * 0.3 }, { x: b.x + dx * reach, y: b.y + dy * w }], r, w * 0.12);
     const n = path.length - 1;
     roots.push({ path, hw: path.map((_, i) => w * k * (1 - 0.85 * (i / n))) });
