@@ -316,7 +316,8 @@ the detail repaint from 49–52 ms (water) to 11–14 ms. At 4× CPU throttle: 3
   does more than 130 k canvas calls or 0.4 Mpx of pixel passes. Before the split the meadow was
   1.3 M calls in one part and the big tree 5.1 Mpx; before ADR 0238 the water was 310 k calls and a
   boulder 0.82 Mpx. The heavy steps, the water, the pond reserve, the boulders and the trees come
-  in parts, no part dries more than one wet layer (bar grass tufts and ripple lines), and
+  in parts, no part dries more than one wet layer (bar grass tufts and ripple lines), no part of the
+  big tree does over 15 % of its work (AJ1: its leaves share a few layers), and
   `paintScene` yields between the parts of a step.
 - `margins.test.ts`: the paper margins' field — most at the edge, none in the middle, deeper at the
   bottom corners, a continuous ramp (no step between neighbouring units over 0.03), a wandering front.
