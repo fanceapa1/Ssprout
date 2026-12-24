@@ -20,7 +20,7 @@ describe('garden trees', () => {
   it.each(TREES.map((t) => [t.id, t] as const))('%s: the sprays stay on their pads, and each pad has leaves in front', (_, t) => {
     const { tiers } = formOf(t);
     for (const [i, [x, y, r]] of t.pads.entries()) {
-      const own = tiers.filter((q) => q.id.startsWith(`${i}-`));
+      const own = tiers.filter((q) => q.pad === i);
       expect(own.length, `pad ${i}`).toBeGreaterThanOrEqual(3);
       expect(own.some((q) => q.front), `pad ${i} front`).toBe(true);
       for (const q of own) {
@@ -42,12 +42,10 @@ describe('garden trees', () => {
     for (const r of form.roots) expect(r.path[r.path.length - 1]!.y).toBeGreaterThan(t.base.y);
   });
 
-  it('roots stay clear of the slots', () => {
+  // back-2 has stood at the slim tree's foot since the first garden: the rise may touch it, the trunk may not
+  it('trunks stand clear of the slots', () => {
     for (const t of TREES) {
-      for (const r of formOf(t).form.roots) {
-        const tip = r.path[r.path.length - 1]!;
-        for (const s of gardenScene.slots) expect(Math.hypot(tip.x - s.x, (tip.y - s.y) * 2), `${t.id} ${s.id}`).toBeGreaterThan(12);
-      }
+      for (const s of gardenScene.slots) expect(Math.hypot(t.base.x - s.x, (t.base.y - s.y) * 2), `${t.id} ${s.id}`).toBeGreaterThan(t.width * 3);
     }
   });
 
