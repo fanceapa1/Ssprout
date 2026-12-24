@@ -1,9 +1,11 @@
 import type { Rng } from '../../core/rng';
-import { PIGMENTS, jitter, lighten, mix, type Painter, type Pigment } from '../../paint';
+import { PIGMENTS, jitter, mix, saturate, shade, type Pigment, type WetLayer } from '../../paint';
 import { ease, easeOut, lerp, smooth, stagger, visible } from '../lib/small-growth';
-import { groundShadow, paintPetal, paintStem, petalFlower, plantFrame, seedMound } from '../lib/small-paint';
+import { plantFrame, seedMound } from '../lib/small-paint';
 import { SMALL_DESIGN, SMALL_SIZE } from '../lib/small-size';
 import { UP, arc, makeStem, pointAt, stemPoints, type PetalPlan, type StemPlan } from '../lib/small-structure';
+import { cloverHead, cloverLeaf } from '../lib/white-clover-paint';
+import { GREENS, PETALS, foot, leafTones, paintStalk, settle } from '../lib/wildflower-paint';
 import type { SpeciesDef } from '../types';
 
 /**
@@ -44,9 +46,6 @@ export interface CloverPlan {
   heads: CloverHead[];
   spread: number;
 }
-
-const FLORET = '#fcf8ee';
-const OLD = mix(PIGMENTS.sakuraLight, PIGMENTS.woodLight, 0.55);
 
 export function planWhiteClover(rng: Rng): CloverPlan {
   const lean = rng.range(-0.15, 0.15);
@@ -99,83 +98,46 @@ export function planWhiteClover(rng: Rng): CloverPlan {
   return { leaves, heads, spread: 18 + n * 1.2 };
 }
 
-function drawLeaf(p: Painter, rng: Rng, l: CloverLeaf, g: number) {
+function drawLeaf(L: WetLayer, rng: Rng, l: CloverLeaf, back: number, g: number) {
   const k = ease(g, l.window[0], l.window[1]);
   if (!visible(k)) return;
-  // a creeping runner along the ground to leaves that root away from the crown
-  if (Math.abs(l.stem.base.x) > 3) {
-    const run = smooth(k * 2.5);
-    paintStem(p, rng.fork('runner'), arc({ x: 0, y: 0 }, { x: l.stem.base.x * run, y: l.stem.base.y * run }, 0.06 * Math.sign(l.stem.base.x), 5), {
-      width: 0.45,
-      opacity: 0.45,
-      pigment: mix(PIGMENTS.sap, PIGMENTS.woodLight, 0.3),
-    });
+  const t = leafTones(mix(saturate(l.tone, 1.12), '#3f6547', 0.36 * back));
+  const base = l.stem.base;
+  // leaves that root away from the crown sit on a runner creeping over the ground
+  const run = Math.abs(base.x) > 3 ? smooth(k * 2.5) : 1;
+  if (Math.abs(base.x) > 3) {
+    const creep = arc({ x: 0, y: 0 }, { x: base.x * run, y: base.y * run }, 0.06 * Math.sign(base.x), 5);
+    paintStalk(L, creep, 0.7, { lit: mix(t.lit, '#d9a08c', 0.4), body: mix(t.body, PIGMENTS.wood, 0.4), deep: t.deep }, { alpha: smooth(run * 3) });
   }
-  const pts = stemPoints(l.stem, lerp(0.12, 1, k) * smooth(k * 3), lerp(0.4, 1, k));
-  paintStem(p, rng.fork('stalk'), pts, { width: 0.5, opacity: 0.6, pigment: mix(PIGMENTS.sap, PIGMENTS.sage, 0.5) });
-  const tip = pointAt(pts, 1);
-  const unfold = ease(g, lerp(l.window[0], l.window[1], 0.35), l.window[1] + 0.05);
-  // leaflets open like a small flower (clover folds them at night, too)
-  petalFlower(p, rng.fork('leaflets'), tip, {
-    petals: l.leaflets,
+  const pts = stemPoints({ ...l.stem, base: { x: base.x * run, y: base.y * run } }, lerp(0.12, 1, k) * smooth(k * 3), lerp(0.4, 1, k));
+  paintStalk(L, pts, 0.62, { lit: t.lit, body: mix(t.body, PIGMENTS.sap, 0.35), deep: t.deep }, { alpha: smooth(k * 4), tip: 0.75 });
+  cloverLeaf(L, rng.fork('leaflets'), pointAt(pts, 1), {
+    leaflets: l.leaflets,
     view: { tilt: l.tilt, roll: l.roll },
-    open: unfold,
+    open: ease(g, lerp(l.window[0], l.window[1], 0.35), l.window[1] + 0.05),
     size: l.size * easeOut(k),
-    width: 0.78,
-    closedLen: 0.7,
-    tone: 0.03,
-    style: { pigment: l.tone, inner: lighten(l.tone, 0.38), innerReach: 0.55, opacity: 0.78, edge: 0.5 },
+    tone: t.body,
+    alpha: smooth(k * 5),
   });
 }
 
-function drawHead(p: Painter, rng: Rng, h: CloverHead, g: number) {
+function drawHead(L: WetLayer, rng: Rng, h: CloverHead, g: number) {
   const grow = ease(g, h.bud[0] - 0.16, h.open[0]);
   if (!visible(grow)) return;
   const budK = ease(g, h.bud[0], h.bud[1]);
   const openK = ease(g, h.open[0], h.open[1]);
   const pts = stemPoints(h.stem, grow, lerp(0.3, 1, budK));
-  paintStem(p, rng.fork('stalk'), pts, { width: 0.6, opacity: 0.7, ink: 0.3 * budK, inkReach: 0.6 });
-  if (!visible(budK)) return;
+  const green = mix(PIGMENTS.sage, PIGMENTS.olive, 0.25);
+  paintStalk(L, pts, 0.85, { lit: mix(green, '#d5d69a', 0.6), body: green, deep: shade(green, 0.4) }, { alpha: smooth(grow * 4), tip: 0.8 });
   const tip = pointAt(pts, 1);
-  const r = h.radius * 0.72 * easeOut(budK) * lerp(1, 1.38, openK);
-  const c = { x: tip.x, y: tip.y - r * 0.7 };
-  // the ball's core: a pale cream-green wash, cool on its shaded side
-  p.wash({ cx: c.x, cy: c.y, rx: r * 0.72, ry: r * 0.68 }, mix(PIGMENTS.sageLight, FLORET, 0.45 + 0.5 * openK), {
-    rng: rng.fork('core'),
-    opacity: 0.7,
-    edge: 0.14,
-    darken: 0.14,
-    blend: 'source-over',
+  const r = h.radius * 0.72 * easeOut(budK) * lerp(1, 1.42, openK);
+  cloverHead(L, rng.fork('head'), {
+    c: { x: tip.x, y: tip.y - r * 0.7 },
+    r,
+    open: openK,
+    white: ease(g, h.bud[0] + 0.12, h.open[0] + 0.06),
+    alpha: smooth(budK * 5),
   });
-  if (visible(openK)) {
-    p.glaze({ cx: c.x + r * 0.22, cy: c.y + r * 0.28, rx: r * 0.62, ry: r * 0.55 }, PIGMENTS.petalShade, { rng: rng.fork('shade'), opacity: 0.34 * openK });
-  }
-  // florets sit on the ball and point outward; back ones first; they open from the bottom up
-  const order = h.florets.map((f, i) => ({ f, i, z: Math.sin(f.a) })).sort((a, b) => a.z - b.z);
-  for (const { f, i } of order) {
-    const o = smooth(ease(openK, (1 - f.h) * 0.3, (1 - f.h) * 0.3 + 0.7));
-    const colour = smooth(ease(g, h.bud[0] + 0.1, h.bud[1]) * 0.6 + o * 0.4);
-    const ring = Math.sqrt(Math.max(0, 1 - f.h * f.h));
-    const sx = Math.cos(f.a) * ring;
-    // older (lower) florets fold down against the stalk
-    const droop = f.h < -0.15 ? (-f.h - 0.15) * 1.3 * o : 0;
-    const dx = sx;
-    const dy = -f.h + droop;
-    const ang = Math.atan2(dy, dx * 1.05);
-    // foreshortened when pointing at or away from the viewer
-    const reach = lerp(0.72, 1, Math.min(1, Math.hypot(dx, -f.h)));
-    const len = r * f.len * lerp(0.45, 0.62, o) * reach;
-    const base = { x: c.x + sx * r * 0.45, y: c.y - f.h * r * 0.42 };
-    const old = f.h < -0.4 ? smooth((-f.h - 0.4) * 2.2) * o : 0;
-    const pigment = mix(mix(PIGMENTS.sageLight, FLORET, colour), OLD, old * 0.85);
-    paintPetal(
-      p,
-      rng.fork(`fl-${i}`),
-      base,
-      { angle: ang, length: len, width: len * 0.42, curve: (f.tone - 0.5) * 0.25 },
-      { pigment: jitter(pigment, rng.fork(`ft-${i}`), 0.02), inner: mix(pigment, PIGMENTS.sage, 0.3 * (1 - o * 0.6)), innerReach: 0.4, white: true, opacity: 0.9, edge: 0.45 },
-    );
-  }
 }
 
 const whiteClover: SpeciesDef = {
@@ -199,11 +161,22 @@ const whiteClover: SpeciesDef = {
     const end = plantFrame(p, this, opts, SMALL_DESIGN);
     try {
       const r = rng.fork('paint');
-      groundShadow(p, r, { rx: plan.spread * 0.8, k: ease(g, 0.08, 0.6) });
+      foot(p, r, { rx: plan.spread * 0.72, k: ease(g, 0.08, 0.6) });
       seedMound(p, r, g, { rx: 6 });
-      plan.leaves.forEach((l, i) => !l.front && drawLeaf(p, r.fork(`leaf-${i}`), l, g));
-      plan.heads.forEach((h, i) => drawHead(p, r.fork(`head-${i}`), h, g));
-      plan.leaves.forEach((l, i) => l.front && drawLeaf(p, r.fork(`leaf-${i}`), l, g));
+      const box = { x: -35, y: -61, w: 70, h: 69 };
+      // tall leaves stand at the back
+      const order = plan.leaves.map((l, i) => ({ l, i })).sort((a, b) => b.l.stem.length - a.l.stem.length);
+      const greens = p.layer(box);
+      order.forEach(({ l, i }, d) => !l.front && drawLeaf(greens, r.fork(`leaf-${i}`), l, 1 - d / order.length, g));
+      greens.dry(GREENS.dry);
+      settle(p, box);
+      const heads = p.layer(box);
+      plan.heads.forEach((h, i) => drawHead(heads, r.fork(`head-${i}`), h, g));
+      heads.dry(PETALS.dry);
+      const front = p.layer(box);
+      order.forEach(({ l, i }) => l.front && drawLeaf(front, r.fork(`leaf-${i}`), l, 0, g));
+      front.dry(GREENS.dry);
+      settle(p, box, { amount: 0.34 });
     } finally {
       end();
     }
