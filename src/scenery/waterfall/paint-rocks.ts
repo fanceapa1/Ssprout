@@ -253,6 +253,14 @@ function* paintFace(p: Painter, rng: Rng, f: Face): Strokes {
       }
     }
   }
+  // the stone's own variety, across the blocks: iron-stained and weathered blue-grey passages
+  const [xa, xb] = [f.joints[0]!.x, f.joints.at(-1)!.x];
+  for (let i = (xb - xa) / 42; i > 0; i--) {
+    const x = rng.range(xa, xb);
+    const y = rng.range(rimAt(x) + 20, footAt(x) - 20);
+    const dry = 1 - wetAt(x, y);
+    add(tones, blob(x, y, rng.range(24, 70), rng.range(16, 44), rng, { irregularity: 0.5, points: 24 }), rng.chance(0.55) ? mix(STONE.rust, STONE.dry, 0.35) : STONE.shade, rng.range(0.1, 0.22) * dry);
+  }
   yield;
   yield* mixBatch(p, tones, { edge: 0.12, edgeWidth: 2, sharpness: 0.45, granulation: 0.55, granules: 0.2, flow: 0.55, flowScale: 50 });
   yield* liftBatch(p, lit, STONE.lit, { edge: 0.05, sharpness: 0.45 });
@@ -423,12 +431,12 @@ function* paintTalus(p: Painter, rng: Rng, stones: readonly Block[]): Strokes {
     const brow = [l1, at(-0.14, 0.7), at(0.16, 0.6), r1];
     const tone = mix(STONE.cool, STONE.body, rng.next());
     cast.push({ poly: blob(x - w * 0.1, y + 1, w * 0.7, Math.max(1.6, h * 0.2), rng, { irregularity: 0.25, points: 16 }), pigment: mix(MOSS.dark, STONE.shade, 0.5), alpha: 0.42 });
-    bodies.push([[foot0, l0, l1, t0, t1, r1, foot1], mix(STONE.under, STONE.body, 0.25)]);
+    bodies.push([[foot0, l0, l1, t0, t1, r1, foot1], mix(STONE.under, STONE.body, 0.6)]);
     marks.push({ poly: [foot0, l0, ...brow, foot1], pigment: tone, alpha: 0.6 });
     marks.push({ poly: [foot0, l0, l1, brow[1]!, at(-0.1, 0.36), at(-0.18, 0)], pigment: STONE.shade, alpha: 0.42 });
     marks.push({ poly: [foot0, foot1, at(0.5, 0.2), at(0, 0.3), at(-0.5, 0.26)], pigment: STONE.recess, alpha: 0.3 });
     marks.push({ poly: ribbon([brow[1]!, at(-0.1, 0.36), at(-0.16, 0.1)], (v) => 0.6 * (1 - v)), pigment: STONE.recess, alpha: 0.5 });
-    if (w > 21 && rng.chance(0.7)) mossRun(rng, marks, tops, t0.x, t1.x, (q) => t0.y + ((t1.y - t0.y) * (q - t0.x)) / (t1.x - t0.x) + 1.4, 0.42);
+    if (w > 21 && rng.chance(0.7)) mossRun(rng, marks, tops, t0.x, t1.x, (q) => t0.y + ((t1.y - t0.y) * (q - t0.x)) / (t1.x - t0.x) + 2.2, 0.36);
     marks.push({ poly: rough(band(foot0.x - 1, foot1.x + 1, (q) => y - 0.8 - 2.6 * noise01(q / 3, x), () => y + 1.4, 1.5), 0.3, 2), pigment: MOSS.shadow, alpha: 0.55 });
   }
   yield* mixBatch(p, cast, { edge: 0.05, sharpness: 0.3 });
