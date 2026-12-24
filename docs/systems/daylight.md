@@ -15,7 +15,7 @@ part belongs with what it paints:
 | `src/ambience/lighting.ts` | the per-pixel grade wash (`paintGradeWash`, `gradePlate`, lantern reserve) |
 | `src/ambience/cast.ts` | the light plates: painted per phase, blended, moving lights lifted out (`createCastLight`) |
 | `src/ambience/night-edge.ts` | where a dark light stops at the stage's edge (`createNightEdge`, `edgeStrength`; ADR 0184) |
-| `src/scene/paint-sky.ts` | the four painted skies and their mirrored water plates |
+| `src/scene/paint-sky.ts` | the four painted skies, kept off the engawa (`pavilionSolids`), and their mirrored water plates |
 | `src/scene/sky-light.ts` | `createSkyLight`: sky + water composites, the sun and moon punched out; `skyPlateKey` |
 | `src/ambience/plate-cache.ts` | the sky and light plates from the persistent paint cache (`createPlateCache`, `cutImage`, `fingerprint`; ADR 0236) |
 | `src/paint/rim.ts` | rim-light masks for sprites (plants, boulders) |

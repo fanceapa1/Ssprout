@@ -3,7 +3,7 @@
  *
  * A sky plate is a watercolour painted on white over the sky band of the world and multiplied
  * over the landscape in the `background` layer, as if the sky had been laid in first and the
- * garden painted over it: the trees and the pavilion that stand against the sky take its glaze,
+ * garden painted over it: the trees that stand against the sky take its glaze, the engawa is cut out,
  * the sun and the moon are paper left unpainted (punched out per frame, so they can move and the
  * hills still hide the sun as it sets). A water plate is the same sky mirrored into the pond,
  * laid over the water with a little opacity on the `waterSurface` layer.
@@ -13,6 +13,8 @@ import { PIGMENTS, blob, createSimplex2D, lighten, mix, ribbon, type Painter, ty
 import type { DayPhase } from '../ambience/daylight';
 import { WORLD_W, type Pt, type Rect } from '../render/viewport';
 import { reserveStar, stars } from '../ambience/sky-layout';
+import { PAVILION } from './geometry';
+import { pavilionSolids } from './paint-pavilion';
 import { GARDEN_SKY_LAYOUT, SKY_RECT, SKY_SCALE, farRidge, skyShape } from '../scenery/japanese-garden/sky';
 
 export { SKY_RECT, SKY_SCALE, farRidge, skyShape };
@@ -140,8 +142,27 @@ function liftedDrift(p: Painter, rng: Rng, cx: number, cy: number, w: number, h:
   }
 }
 
+/** Keep what follows off the engawa: it stands in front of the sky (one cut per part, they overlap). */
+function clipHouse(p: Painter): void {
+  const ctx = p.ctx;
+  for (const part of pavilionSolids(PAVILION)) {
+    ctx.beginPath();
+    ctx.rect(-1e4, -1e4, 2e4, 2e4);
+    part.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
+    ctx.closePath();
+    ctx.clip('evenodd');
+  }
+}
+
 /** Paint one phase's sky into a painter whose transform maps world units onto the plate. */
 export function paintSkyPlate(p: Painter, rng: Rng, phase: DayPhase): void {
+  p.ctx.save();
+  clipHouse(p);
+  paintPhaseSky(p, rng, phase);
+  p.ctx.restore();
+}
+
+function paintPhaseSky(p: Painter, rng: Rng, phase: DayPhase): void {
   const sky = skyShape(40);
   switch (phase) {
     case 'midday': {

@@ -18,7 +18,16 @@ export const GARDEN_SKY_LAYOUT: SkyLayout = {
     { x: 806, y: 182 },
     { x: 708, y: 252 },
   ],
-  stars: { top: 30, depth: 270, gap: { x: 806, halfW: 130, y0: 140, y1: 300 } },
+  // none on the engawa: its roof and its wall
+  stars: {
+    top: 30,
+    depth: 270,
+    gap: { x: 806, halfW: 130, y0: 140, y1: 300 },
+    behind: [
+      { x: 1290, y: 150, w: 330, h: 125 },
+      { x: 1478, y: 150, w: 142, h: 430 },
+    ],
+  },
   // shadows fall left at sunrise and right at sunset; rims face the other way (ADR 0284)
   sunSide: { sunrise: 1, sunset: -1 },
 };

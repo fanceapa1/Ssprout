@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { gardenScene } from '../scene/geometry';
+import { gardenScene, PAVILION } from '../scene/geometry';
+import { pavilionFrame } from '../scene/paint-pavilion';
 import { blendWeights, only, pinnedState } from './daylight';
 import { GARDEN_SKY_LAYOUT } from '../scenery/japanese-garden/sky';
 import { castShadow, moonDisc, rimLight, stars, sunDisc, sunSide } from './sky-layout';
@@ -159,6 +160,8 @@ describe('stars', () => {
       expect(st.y).toBeLessThan(300);
       expect(st.y).toBeGreaterThan(20);
       expect(Math.abs(st.x - 806) < 130 && st.y > 140 && st.y < 300).toBe(false);
+      // none shines through the engawa's roof
+      expect(st.x > 1300 && st.y > pavilionFrame(PAVILION).eaveAt(st.x) - 45 && st.y < pavilionFrame(PAVILION).eaveAt(st.x) + 31, `${st.x},${st.y}`).toBe(false);
     }
   });
 });

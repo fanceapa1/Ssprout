@@ -1190,6 +1190,13 @@ daylight › plantsReady waits for plants added just before it…).
     it in a browser yet.
 11. **Switch times** are measured by a script (S17.2), not held by a budget test.
 
+### Art refresh of the older gardens (ADR 0430, docs/research/art-refresh.md)
+| ID | Behaviour | Unit | E2E | Status |
+|---|---|---|---|---|
+| AR2.1 | The engawa is solid: no phase's sky is painted over its roof, posts, wall or lantern, the bay between the posts stays open, and no night star shines on it | scene/paint-pavilion › the engawa against the sky (all); ambience/sky-layout › are a few, seeded… | — | ✔ (looked at in each light, devlog 277) |
+| AR2.2 | The shoji panes are taller than wide, in the wall above the deck; the lamp light uses the same panes | scene/paint-pavilion › the shoji | — | ✔ |
+| AR2.3 | The engawa paints in parts within the work limits | scene/paint-slices (all) | scene › paints in parts… | ✔ |
+
 ### Friends dialogs (phase 16, A2, `tests/e2e/accounts-friends.spec.ts`, docs/systems/friends.md › The dialogs)
 | ID | Behaviour | Unit | E2E | Status |
 |---|---|---|---|---|
