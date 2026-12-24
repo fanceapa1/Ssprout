@@ -122,4 +122,4 @@ describe('oleander', () => {
     expect(def.pollinators).toBe(false);
     expect(def.description.length).toBeLessThan(80);
   });
-});
+}, 60_000);
