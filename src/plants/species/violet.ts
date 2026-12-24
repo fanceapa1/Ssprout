@@ -1,9 +1,11 @@
 import type { Rng } from '../../core/rng';
-import { PIGMENTS, jitter, lighten, mix, shade, type Painter, type Pigment, type Pt } from '../../paint';
-import { ease, lerp, smooth, stagger, visible } from '../lib/small-growth';
-import { bloom, groundShadow, paintLeaf, paintStem, plantFrame, seedMound } from '../lib/small-paint';
+import { PIGMENTS, jitter, mix, ribbon, saturate, shade, type Pigment, type WetLayer } from '../../paint';
+import { ease, easeOut, lerp, smooth, stagger, visible } from '../lib/small-growth';
+import { plantFrame, seedMound } from '../lib/small-paint';
 import { SMALL_DESIGN, SMALL_SIZE } from '../lib/small-size';
 import { UP, lerpAngle, makeStem, pointAt, stemPoints, type PetalPlan, type StemPlan } from '../lib/small-structure';
+import { VIOLET_LEAF, violetBud, violetFront, violetSide } from '../lib/violet-paint';
+import { GREENS, PETALS, foot, leafTones, paintBlade, paintStalk, settle } from '../lib/wildflower-paint';
 import type { SpeciesDef } from '../types';
 
 /**
@@ -100,69 +102,81 @@ export function planViolet(rng: Rng): VioletPlan {
   return { leaves, flowers, spread: 20 + nLeaves };
 }
 
-function drawLeaf(p: Painter, rng: Rng, l: VioletLeaf, g: number) {
+/** `back` 0..1: how far behind the others a leaf stands (cooler and darker). */
+function drawLeaf(L: WetLayer, rng: Rng, l: VioletLeaf, back: number, g: number) {
   const k = ease(g, l.window[0], l.window[1]);
   if (!visible(k)) return;
   const pts = stemPoints(l.stem, lerp(0.15, 1, k) * smooth(k * 3), lerp(0.3, 1, k));
-  paintStem(p, rng.fork('stalk'), pts, { width: 0.55, opacity: 0.6, pigment: mix(PIGMENTS.sap, PIGMENTS.sage, 0.5) });
+  const t = leafTones(mix(saturate(l.tone, 1.12), '#3f6547', 0.34 * back));
+  paintStalk(L, pts, 0.75, { lit: t.lit, body: mix(t.body, PIGMENTS.sap, 0.4), deep: t.deep }, { alpha: smooth(k * 4) });
   const end = pointAt(pts, 1);
-  // the blade's lobes reach back past the stalk (heart-shaped base)
-  const tip = { x: end.x - Math.cos(end.angle) * l.length * 0.14 * k, y: end.y - Math.sin(end.angle) * l.length * 0.14 * k, angle: end.angle };
-  paintLeaf(
-    p,
+  // how the blade is held: some face us, some are turned, folded or nod at the tip
+  const held = rng.fork('held');
+  const turned = held.range(0.5, 1);
+  const open = ease(g, lerp(l.window[0], l.window[1], 0.25), l.window[1] + 0.06);
+  if (!visible(open)) return;
+  const e = easeOut(open);
+  const near = held.chance(0.5);
+  paintBlade(
+    L,
     rng.fork('blade'),
-    tip,
-    { angle: tip.angle + l.turn, length: l.length, width: l.length * l.width, curve: l.curve, k: ease(g, lerp(l.window[0], l.window[1], 0.25), l.window[1] + 0.06), fold: tip.angle },
-    { pigment: l.tone, vein: 0.22 },
+    VIOLET_LEAF,
+    {
+      at: end,
+      angle: lerpAngle(end.angle, end.angle + l.turn, smooth(open)),
+      length: l.length * 0.92 * e,
+      width: l.length * l.width * 1.06 * e * lerp(0.3, 1, smooth(open)),
+      curve: (l.curve + held.range(-0.16, 0.16)) * open,
+      lit: near ? 1 : turned,
+      dark: near ? turned : 1,
+    },
+    t,
+    { alpha: smooth(open * 6), veins: 4, sweep: 0.3, veinSpan: [0.01, 0.6], curl: held.chance(0.4) ? held.range(0.16, 0.3) * smooth(open) : 0 },
   );
 }
 
-function drawFlower(p: Painter, rng: Rng, f: VioletFlower, g: number) {
+function drawFlower(L: WetLayer, rng: Rng, f: VioletFlower, i: number, g: number) {
   const grow = ease(g, f.bud[0] - 0.14, f.open[0]);
   if (!visible(grow)) return;
   const budK = ease(g, f.bud[0], f.bud[1]);
   const openK = smooth(ease(g, f.open[0], f.open[1]));
   const pts = stemPoints(f.stem, grow, lerp(0.15, 1, budK));
-  paintStem(p, rng.fork('stem'), pts, { width: 0.6, ink: 0.4 * budK, inkReach: 0.7, pigment: mix(PIGMENTS.sage, PIGMENTS.iris, 0.12) });
   const tip = pointAt(pts, 1);
-  if (!visible(budK)) return;
   const size = f.size;
-  // the bud hangs along the hook; opening, the face turns to the viewer
-  const roll = lerpAngle(tip.angle, f.roll, openK);
-  const c: Pt = { x: tip.x, y: tip.y };
-  const throat = lighten(f.colour, 0.72);
-  bloom(p, rng.fork('flower'), c, {
-    petals: f.petals,
-    view: { tilt: lerp(0.35, f.tilt, openK), roll },
-    budK,
-    openK,
-    budAngle: tip.angle,
-    budLen: size * 0.62,
-    budWidth: size * 0.36,
-    colourK: ease(g, f.bud[0] + 0.1, f.bud[1] + 0.04),
-    size,
-    width: 0.62,
-    closedLen: 0.6,
-    style: { pigment: shade(f.colour, 0.08), inner: shade(f.colour, 0.36), innerReach: 0.38, opacity: 0.92 },
-    // the broad lower lip has a pale throat
-    styleFor: (i) => (i === 4 ? { inner: throat, innerReach: 0.5 } : undefined),
-  });
-  if (!visible(openK)) return;
-  // fine dark veins on the lip, and the little gold eye
-  const along = roll + Math.PI;
-  for (let i = 0; i < 3; i++) {
-    const a = along + (i - 1) * 0.3 * f.tilt;
-    const r0 = size * 0.14;
-    const r1 = size * (0.5 + (i === 1 ? 0.12 : 0)) * openK;
-    p.inkLine(
-      [
-        { x: c.x + Math.cos(a) * r0, y: c.y + Math.sin(a) * r0 },
-        { x: c.x + Math.cos(a) * r1, y: c.y + Math.sin(a) * r1 },
-      ],
-      { rng: rng.fork(`vein-${i}`), width: 0.26, pigment: mix(DEEP, PIGMENTS.sumi, 0.4), opacity: 0.5 * openK, breaks: 0, taper: [0.1, 0.7], wobble: 0.1 },
-    );
+  // the stalk crooks over just behind the flower, so the head hangs from it
+  const side = Math.sign(f.roll - UP) || 1;
+  const profile = i > 0 && rng.fork('held').chance(0.42);
+  const neck = pointAt(pts, 0.9);
+  const crook = size * (profile ? 0.42 : 0.3) * budK;
+  const path = [...pts.slice(0, -1), { x: neck.x + (tip.x - neck.x) * 0.55, y: Math.min(neck.y, tip.y) - crook }, tip];
+  const green = mix(PIGMENTS.sage, PIGMENTS.olive, 0.3);
+  paintStalk(L, path, 0.85, { lit: mix(green, '#cfc9a0', 0.5), body: mix(green, PIGMENTS.iris, 0.12), deep: mix(shade(green, 0.35), '#4b3a5c', 0.3) }, { alpha: smooth(grow * 4), tip: 0.62 });
+  // two small bracts halfway up
+  const node = pointAt(path, 0.56);
+  for (const s of [-1, 1]) {
+    const a = node.angle + s * 0.5;
+    const end = { x: node.x + Math.cos(a) * 2 * grow, y: node.y + Math.sin(a) * 2 * grow };
+    L.fill(ribbon([node, { x: (node.x + end.x) / 2, y: (node.y + end.y) / 2 }, end], (q) => 0.24 * (1 - q) + 0.02), s > 0 ? shade(green, 0.25) : green, smooth(budK * 2));
   }
-  p.dab(c, PIGMENTS.gold, { rng: rng.fork('eye'), variant: 'round', angle: along, length: size * 0.2, width: size * 0.16, opacity: 0.9 * openK, blend: 'source-over', edge: 0.3 });
+  if (!visible(budK)) return;
+  const hang = lerpAngle(tip.angle, Math.PI / 2 - side * 0.5, 0.6 * budK);
+  const fade = 1 - smooth(openK / 0.4);
+  const e = easeOut(budK);
+  if (visible(fade)) {
+    violetBud(L, rng.fork('bud'), {
+      at: tip,
+      angle: hang,
+      length: size * 0.68 * e * lerp(1, 1.15, openK),
+      width: size * 0.36 * e * lerp(1, 1.2, openK),
+      colour: f.colour,
+      ripe: ease(g, f.bud[0] + 0.1, f.bud[1] + 0.04),
+      alpha: smooth(budK * 5) * fade,
+    });
+  }
+  if (!visible(openK)) return;
+  const look = { c: { x: tip.x, y: tip.y }, petals: f.petals, tilt: lerp(0.35, f.tilt, openK), roll: lerpAngle(hang, f.roll, openK), size: size * lerp(0.55, 1, smooth(openK / 0.6)), colour: saturate(f.colour, 1.1), open: openK, alpha: smooth(openK / 0.2) };
+  if (profile) violetSide(L, rng.fork('petals'), { ...look, side });
+  else violetFront(L, rng.fork('petals'), look);
 }
 
 const violet: SpeciesDef = {
@@ -186,11 +200,19 @@ const violet: SpeciesDef = {
     const end = plantFrame(p, this, opts, SMALL_DESIGN);
     try {
       const r = rng.fork('paint');
-      groundShadow(p, r, { rx: plan.spread * 0.75, k: ease(g, 0.08, 0.6) });
+      foot(p, r, { rx: plan.spread * 0.8, k: ease(g, 0.08, 0.6) });
       seedMound(p, r, g, { rx: 7 });
-      plan.leaves.forEach((l, i) => !l.front && drawLeaf(p, r.fork(`leaf-${i}`), l, g));
-      plan.flowers.forEach((f, i) => drawFlower(p, r.fork(`flower-${i}`), f, g));
-      plan.leaves.forEach((l, i) => l.front && drawLeaf(p, r.fork(`leaf-${i}`), l, g));
+      const box = { x: -35, y: -62, w: 70, h: 68 };
+      const back = p.layer(box);
+      plan.leaves.forEach((l, i) => !l.front && drawLeaf(back, r.fork(`leaf-${i}`), l, 1 - i / plan.leaves.length, g));
+      back.dry(GREENS.dry);
+      const heads = p.layer(box);
+      plan.flowers.forEach((f, i) => drawFlower(heads, r.fork(`flower-${i}`), f, i, g));
+      heads.dry(PETALS.dry);
+      const front = p.layer(box);
+      plan.leaves.forEach((l, i) => l.front && drawLeaf(front, r.fork(`leaf-${i}`), l, 0, g));
+      front.dry(GREENS.dry);
+      settle(p, box);
     } finally {
       end();
     }
