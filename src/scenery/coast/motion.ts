@@ -9,7 +9,8 @@
 import type { DaylightState } from '../../ambience/daylight';
 import { moonDisc, sunDisc } from '../../ambience/sky-layout';
 import { createRng, type Rng } from '../../core/rng';
-import { PAPER_WHITE, blob, bounds, createPainter, makeCanvas, mix, pointInPolygon, ribbon, rgba, type AnyCanvas, type Painter } from '../../paint';
+import { gpuEpoch } from '../../paint/gpu-loss';
+import { PAPER_WHITE, blob, bounds, createPainter, makeCanvas, mix, PAINTED_ON, pointInPolygon, ribbon, rgba, type AnyCanvas, type Painter } from '../../paint';
 import type { Pt, Rect } from '../../render/viewport';
 import { applyView } from '../../scene/background';
 import type { Strokes } from '../../scene/paint-land';
@@ -501,7 +502,7 @@ export function createCoastMotion(opts: CoastMotionOptions = {}): CoastMotion {
     const r = rng.fork('net');
     const pts = Array.from({ length: 11 }, () => ({ x: r.next() * NET, y: r.next() * NET, w: r.range(0.7, 1.3) }));
     const canvas = makeCanvas(NET, NET);
-    const c = canvas.getContext('2d') as CanvasRenderingContext2D;
+    const c = canvas.getContext('2d', PAINTED_ON) as CanvasRenderingContext2D;
     const img = c.getImageData(0, 0, NET, NET);
     const d = img.data;
     for (let y = 0; y < NET; y++) {
@@ -1157,7 +1158,15 @@ export function createCoastMotion(opts: CoastMotionOptions = {}): CoastMotion {
   };
 
   /** the light netting the sandy shallows: two tiles of lines sliding apart, slowly breathing */
-  const patterns = new WeakMap<CanvasRenderingContext2D, CanvasPattern | null>();
+  /** a copy on the GPU: a pattern of a picture in main memory made every frame four times as long */
+  const onGpu = (image: CanvasImageSource): CanvasImageSource => {
+    if (typeof OffscreenCanvas === 'undefined') return image;
+    const tile = makeCanvas(NET, NET);
+    (tile.getContext('2d') as CanvasRenderingContext2D | null)?.drawImage(image, 0, 0);
+    return tile as CanvasImageSource;
+  };
+  let patterns = new WeakMap<CanvasRenderingContext2D, CanvasPattern | null>();
+  let epoch = gpuEpoch();
   const netMatrix = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
   const CAUSTIC_AT: Pt = { x: 300, y: 720 };
   const drawCaustics = (ctx: CanvasRenderingContext2D | null, t: number, outer: number, marks: Mark[] | null, light: DaylightState | null) => {
@@ -1167,9 +1176,13 @@ export function createCoastMotion(opts: CoastMotionOptions = {}): CoastMotion {
     const w = light?.weights;
     const sun = w ? w.midday + 0.55 * (w.sunrise + w.sunset) : 1;
     if (!ctx || !net || sun < 0.02 || typeof ctx.createPattern !== 'function') return;
+    if (epoch !== gpuEpoch()) {
+      epoch = gpuEpoch();
+      patterns = new WeakMap();
+    }
     let pat = patterns.get(ctx);
     if (pat === undefined) {
-      pat = ctx.createPattern(net.image, 'repeat');
+      pat = ctx.createPattern(onGpu(net.image), 'repeat');
       patterns.set(ctx, pat);
     }
     if (!pat) return;

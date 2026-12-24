@@ -3,8 +3,9 @@
  * transparent canvas (a `Sprite`) and composed per frame with plain `drawImage` transforms.
  */
 import { createRng, type Rng } from '../core/rng';
+import { gpuEpoch } from '../paint/gpu-loss';
 import { sealed, type Picture } from '../paint/seal';
-import { createPainter, drain, makeCanvas, PIGMENTS, type AnyCanvas, type Painter, type PaintParts, type Pigment } from '../paint';
+import { createPainter, drain, makeCanvas, PAINTED_ON, PIGMENTS, type AnyCanvas, type Painter, type PaintParts, type Pigment } from '../paint';
 
 export interface Sprite {
   img: Picture;
@@ -49,11 +50,11 @@ export function deepCopy(s: Sprite, res: number, tint: Pigment = PIGMENTS.celado
   const W = Math.max(1, Math.ceil(s.w * res));
   const H = Math.max(1, Math.ceil(s.h * res));
   const small = makeCanvas(Math.max(1, W / blur), Math.max(1, H / blur));
-  const sctx = small.getContext('2d') as CanvasRenderingContext2D;
+  const sctx = small.getContext('2d', PAINTED_ON) as CanvasRenderingContext2D;
   sctx.imageSmoothingQuality = 'high';
   sctx.drawImage(s.img as CanvasImageSource, 0, 0, small.width, small.height);
   const out = makeCanvas(W, H);
-  const o = out.getContext('2d') as CanvasRenderingContext2D;
+  const o = out.getContext('2d', PAINTED_ON) as CanvasRenderingContext2D;
   o.imageSmoothingQuality = 'high';
   o.globalAlpha = 0.55;
   o.drawImage(s.img as CanvasImageSource, 0, 0, W, H);
@@ -261,6 +262,7 @@ export class ArtCache {
 
   /** the frame's work canvas and the cells handed out on it, row by row */
   private sheet: { canvas: AnyCanvas; x: number; y: number; row: number } | null = null;
+  private epoch = 0;
   private cells = new Map<object, SheetCell[]>();
   private sheetOpen = false;
 
@@ -324,6 +326,10 @@ export class ArtCache {
 
   private clearSheet(): void {
     this.cells.clear();
+    if (this.epoch !== gpuEpoch()) {
+      this.epoch = gpuEpoch();
+      this.sheet = null;
+    }
     const s = this.sheet;
     if (!s) return;
     const used = s.y + s.row;

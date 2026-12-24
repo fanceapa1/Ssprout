@@ -5,6 +5,7 @@
  * clip bands are snapped to device rows, with a piecewise-linear skew per slice, so the image
  * stays continuous and no seams appear between slices.
  */
+import { gpuEpoch } from '../paint/gpu-loss';
 
 export interface Box {
   x: number;
@@ -137,9 +138,14 @@ export interface Scratch {
 }
 
 const scratches = new Map<string, Scratch | null>();
+let epoch = gpuEpoch();
 
 /** A reusable offscreen buffer of w×h (exact size, cleared). Null without canvas support. */
 export function scratch(id: string, w: number, h: number): Scratch | null {
+  if (epoch !== gpuEpoch()) {
+    epoch = gpuEpoch();
+    scratches.clear();
+  }
   let s = scratches.get(id);
   if (s === undefined) {
     let canvas: AnyCanvas | null = null;

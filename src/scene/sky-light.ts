@@ -11,7 +11,8 @@ import { createRng } from '../core/rng';
 import { PHASES, whenIdle, type DayPhase, type DaylightState, type PhaseWeights } from '../ambience/daylight';
 import { moonDisc, reserveStar, stars, sunDisc, type Disc } from '../ambience/sky-layout';
 import { createPlateCache, cutImage, defaultPlateCache } from '../ambience/plate-cache';
-import { bounds, createPainter, createSimplex2D, insetPolygon, makeCanvas, type AnyCanvas, type PaintImage } from '../paint';
+import { bounds, createPainter, createSimplex2D, insetPolygon, makeCanvas, PAINTED_ON, type AnyCanvas, type PaintImage } from '../paint';
+import { gpuEpoch } from '../paint/gpu-loss';
 import type { PaintCache } from '../paint/persist';
 import type { Pt, Rect } from '../render/viewport';
 import { DEFAULT_SCENERY, type SceneryId } from '../scenery/ids';
@@ -155,7 +156,7 @@ export function skyPlate(spec: ScenerySky, sizes: SkyPlateSizes, seed: number, p
 /** The paint cache's copy of a plate: the sky on top, the water plate below it, in one image. */
 export function packSkyPlate(plate: Plate, { sw, sh, ww, wh }: SkyPlateSizes): AnyCanvas {
   const c = makeCanvas(Math.max(sw, ww), sh + wh);
-  const x = c.getContext('2d') as Ctx;
+  const x = c.getContext('2d', PAINTED_ON) as Ctx;
   x.imageSmoothingEnabled = false;
   x.drawImage(plate.sky as CanvasImageSource, 0, 0);
   x.drawImage(plate.water as CanvasImageSource, 0, sh);
@@ -204,10 +205,11 @@ export function createSkyLight(opts: SkyLightOptions): SkyLight {
   const scenery = opts.scenery ?? DEFAULT_SCENERY;
   const sizes = skyPlateSizes(spec, opts.pond);
   const { sw, sh, ww, wh, waterRect } = sizes;
-  const composite = makeCanvas(sw, sh);
-  const cctx = composite.getContext('2d') as Ctx;
-  const waterComposite = makeCanvas(ww, wh);
-  const wctx = waterComposite.getContext('2d') as Ctx;
+  let composite = makeCanvas(sw, sh);
+  let cctx = composite.getContext('2d') as Ctx;
+  let waterComposite = makeCanvas(ww, wh);
+  let wctx = waterComposite.getContext('2d') as Ctx;
+  let epoch = gpuEpoch();
   let waterMask: AnyCanvas | null | undefined;
   let waterAlpha = 0;
   let key = '';
@@ -325,8 +327,18 @@ export function createSkyLight(opts: SkyLightOptions): SkyLight {
     return plate;
   };
 
-  /** compose a deferred light change now (its missing plates painted) */
+  /** compose a deferred light change now (its missing plates painted), or again what went with the GPU */
   const flush = () => {
+    if (epoch !== gpuEpoch()) {
+      epoch = gpuEpoch();
+      composite = makeCanvas(sw, sh);
+      cctx = composite.getContext('2d') as Ctx;
+      waterComposite = makeCanvas(ww, wh);
+      wctx = waterComposite.getContext('2d') as Ctx;
+      waterMask = undefined;
+      dropDetail();
+      deferred = last !== null;
+    }
     if (!deferred || !last) return;
     deferred = false;
     compose(last.state, last.sun, last.moon);

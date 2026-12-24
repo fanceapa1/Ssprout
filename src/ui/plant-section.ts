@@ -1,7 +1,8 @@
 import { WATERING_SECONDS } from '../plants/watering';
 import type { PlantInstance } from '../core/state';
 import { createRng } from '../core/rng';
-import { createPainter, mix, PIGMENTS } from '../paint';
+import { createPainter, mix, PAINTED_ON, PIGMENTS } from '../paint';
+import { watchGpu } from '../paint/gpu-loss';
 import type { SceneryId } from '../core/sceneries';
 import { speciesWords, type SpeciesDef } from '../plants/types';
 import { drawPlantView, renderPlantView } from '../plants/view';
@@ -91,7 +92,7 @@ export function paintEmptyBed(canvas: HTMLCanvasElement, seed = 1): void {
  * as a lumpy blob, with an off-centre inner wash making a second, lumpier ring.)
  */
 export function paintRoundWindow(canvas: HTMLCanvasElement, seed = 1): void {
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', PAINTED_ON);
   if (!ctx) return;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   const W = canvas.width;
@@ -385,10 +386,19 @@ export function createPlantSection(ctx: UIContext, opts: PlantSectionOptions = {
       mounted = true;
       const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => requestPaint());
       ro?.observe(canvas);
+      // the GPU came back with a blank canvas (ADR 0431)
+      const unwatch = watchGpu({
+        canvas,
+        redraw: () => {
+          lastPaintKey = '';
+          requestPaint(true);
+        },
+      });
       render();
       return () => {
         mounted = false;
         ro?.disconnect();
+        unwatch();
         offWater();
         offCancel();
         if (raf !== null) cancelAnimationFrame(raf);

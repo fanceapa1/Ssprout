@@ -10,6 +10,7 @@
  * the same on a GPU). Any change of the plate, the view or the canvas size draws directly again.
  */
 import { makeCanvas, type AnyCanvas } from '../paint';
+import { gpuEpoch } from '../paint/gpu-loss';
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
@@ -32,6 +33,7 @@ export function createDevicePlate(): DevicePlate {
   let direct = 0;
   let builds = 0;
   let blits = 0;
+  let epoch = gpuEpoch();
 
   const buffer = (w: number, h: number) => {
     if (!buf) {
@@ -54,6 +56,11 @@ export function createDevicePlate(): DevicePlate {
 
   return {
     draw(ctx, key, paint) {
+      if (epoch !== gpuEpoch()) {
+        epoch = gpuEpoch();
+        buf = null;
+        held = seen = '';
+      }
       const m = ctx.getTransform();
       const target = ctx.canvas as { width: number; height: number } | undefined;
       const w = target?.width ?? 0;

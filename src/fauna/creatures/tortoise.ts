@@ -2,6 +2,7 @@
  * docs/devlog/193-hermanns-tortoise.md; docs/systems/fauna.md › Creatures and behaviour. */
 import type { Rng } from '../../core/rng';
 import { drain, makeCanvas, mix, smoothPolygon, PIGMENTS, type AnyCanvas, type Painter, type PaintParts } from '../../paint';
+import { gpuEpoch } from '../../paint/gpu-loss';
 import type { LayerId } from '../../render/types';
 import type { Pt, Rect } from '../../render/viewport';
 import { clamp, dist, easeInOut, lerp, pointInPolygon, rangeOf, TAU } from '../math';
@@ -1140,16 +1141,18 @@ export class Tortoise extends BaseCreature {
   }
 
   private comp: { canvas: AnyCanvas; key: string } | null = null;
+  private epoch = 0;
 
   /** The pose composed once into its own canvas: it changes only every few frames, even plodding. */
   private composed(parts: TortoiseParts, res: number): AnyCanvas {
     const q = this.q;
-    const key = `${this.facing},${res},${[q.neck, q.neckAngle, q.head, q.legs, q.drop, q.gait, q.walk % 1].map((v) => Math.round(v * 40)).join(',')},${q.sleep}`;
+    const key = `${this.facing},${res},${[q.neck, q.neckAngle, q.head, q.legs, q.drop, q.gait, q.walk % 1].map((v) => Math.round(v * 40)).join(',')},${q.sleep},${gpuEpoch()}`;
     if (this.comp?.key === key) return this.comp.canvas;
     const pw = Math.ceil(COMPOSITE.w * res);
     const ph = Math.ceil(COMPOSITE.h * res);
     let canvas = this.comp?.canvas;
-    if (!canvas || canvas.width !== pw || canvas.height !== ph) canvas = makeCanvas(pw, ph);
+    if (!canvas || canvas.width !== pw || canvas.height !== ph || this.epoch !== gpuEpoch()) canvas = makeCanvas(pw, ph);
+    this.epoch = gpuEpoch();
     const c = canvas.getContext('2d') as CanvasRenderingContext2D;
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.clearRect(0, 0, pw, ph);

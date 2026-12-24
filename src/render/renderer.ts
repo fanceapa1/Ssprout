@@ -3,7 +3,9 @@ import type { EventBus } from '../core/events';
 import type { Store } from '../core/state';
 import type { SceneGeometry } from '../scene/geometry';
 import type { Scenery } from '../scenery/types';
+import { PAINTED_ON } from '../paint/canvas';
 import { unionRect } from '../paint/geometry';
+import { gpuEpoch, watchGpu } from '../paint/gpu-loss';
 import { createCamera, MAX_ZOOM, type Camera } from './camera';
 import { CACHED_LAYERS, LAYERS, type Drawable, type FrameInfo, type LayerId, type System, type SystemContext } from './types';
 import { createViewport, DEFAULT_FOCUS, type Pt, type Rect, type Viewport } from './viewport';
@@ -284,6 +286,33 @@ export function createRenderer(opts: RendererOptions): Renderer {
     return c;
   };
 
+  let epoch = gpuEpoch();
+  /** what was composed went with the GPU (ADR 0431): new caches, the whole stage, and no cover from a lost frame */
+  const regain = () => {
+    if (epoch === gpuEpoch()) return;
+    epoch = gpuEpoch();
+    caches.clear();
+    for (const l of CACHED_LAYERS) dirty.add(l);
+    viewCacheFor = whole = null;
+    viewCacheDirty = true;
+    endSnapshot();
+  };
+  /** the paper covers the whole stage: a clear pixel of it means the caches are gone */
+  const blank = (): boolean => {
+    const paper = caches.get('paper');
+    if (!paper || dirty.has('paper') || paper.canvas.width < 1) return false;
+    const one = createCanvas();
+    one.width = one.height = 1;
+    const c = one.getContext('2d', PAINTED_ON);
+    if (!c) return false;
+    c.drawImage(paper.canvas, paper.canvas.width >> 1, paper.canvas.height >> 1, 1, 1, 0, 0, 1, 1);
+    return c.getImageData(0, 0, 1, 1).data[3] === 0;
+  };
+  const redraw = () => {
+    if (sized && !disposed && (frozen || !running)) frame(0);
+  };
+  const unwatch = typeof canvas.addEventListener === 'function' ? watchGpu({ canvas, blank, redraw, doc: win?.document, win }) : () => {};
+
   const frameInfo = (dt: number): FrameInfo => ({ t, dt, now: opts.clock.now(), view: camera.view() });
 
   /** the paper (and the overview background) — both drawn at the overview */
@@ -444,6 +473,7 @@ export function createRenderer(opts: RendererOptions): Renderer {
   const perfNow = () => (typeof performance !== 'undefined' ? performance.now() : 0);
   const frame = (dt: number) => {
     if (!sized) return;
+    regain();
     const t0 = perfNow();
     camera.update(dt);
     if (snapshotFading) {
@@ -516,6 +546,7 @@ export function createRenderer(opts: RendererOptions): Renderer {
     rafId = null;
     if (!running || frozen || disposed || !visible) return;
     rafId = requestFrame(loop);
+    regain();
     const dt = lastTs === null ? 0 : Math.min(maxDt, Math.max(0, (ts - lastTs) / 1000));
     if (whole && whole.f.view === camera.view() && ts - whole.ts < CALM_FRAME_MS && atRest()) {
       const moved = new Set(entries.filter((e) => e.ready && e.system.calm?.() !== true));
@@ -780,6 +811,7 @@ export function createRenderer(opts: RendererOptions): Renderer {
     },
     dispose() {
       renderer.stop();
+      unwatch();
       visibilityObserver?.disconnect();
       visibilityObserver = null;
       disposed = true;

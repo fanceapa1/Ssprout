@@ -1,5 +1,6 @@
 import { createRng } from '../core/rng';
 import { createPainter, makeCanvas, mix, PIGMENTS } from '../paint';
+import { gpuEpoch } from '../paint/gpu-loss';
 import { sealed, type Picture } from '../paint/seal';
 import { crossFade, drawPlant, morphBetween, partCrop, scratch, visiblePart, type PicturePart, type Scratch } from './draw';
 import { getSpecies } from './registry';
@@ -338,15 +339,15 @@ function inkOf(...sprites: (Sprite | undefined)[]): { left: number; top: number;
 }
 
 /** the wilting plant's picture: it does not change while it wilts, so its dried twin is made once */
-let wilting: { key: readonly unknown[]; canvas: AnyCanvas } | null = null;
+let wilting: { key: readonly unknown[]; canvas: AnyCanvas; epoch: number } | null = null;
 
 function wiltingPicture(key: readonly unknown[], part: PicturePart, compose: (buf: Scratch) => void): AnyCanvas | null {
-  if (wilting && wilting.key.every((v, i) => v === key[i])) return wilting.canvas;
+  if (wilting && wilting.epoch === gpuEpoch() && wilting.key.every((v, i) => v === key[i])) return wilting.canvas;
   const canvas = makeCanvas(part.w, part.h);
   const ctx = canvas.getContext('2d') as Ctx2D | null;
   if (!ctx) return null;
   compose({ canvas, ctx });
-  wilting = { key, canvas };
+  wilting = { key, canvas, epoch: gpuEpoch() };
   return canvas;
 }
 

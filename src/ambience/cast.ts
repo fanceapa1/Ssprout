@@ -17,6 +17,7 @@ import { WORLD_H, WORLD_W } from '../render/viewport';
 import type { SceneGeometry } from '../scene/geometry';
 import type { ShrubSpec, TreeSpec } from '../scene/layout';
 import { URGENCY, paintWorkers, type PaintWorkers } from '../scene/paint-workers';
+import { gpuEpoch } from '../paint/gpu-loss';
 import type { PaintCache } from '../paint/persist';
 import { DEFAULT_SCENERY, type SceneryId } from '../scenery/ids';
 import { GARDEN_SKY_LAYOUT } from '../scenery/japanese-garden/sky';
@@ -174,7 +175,7 @@ export function* castPlateParts(p: Painter, rng: Rng, phase: DayPhase, scene: Sc
 export function castPlate(scene: SceneGeometry, art: LightArt, seed: string, phase: DayPhase, field: WashField = washField(scene, `${seed}-wash`, CAST_SCALE)): { plate: AnyCanvas; grade: AnyCanvas } {
   const plate = gradePlate(art.grades?.[phase] ?? PHASE_GRADES[phase], field);
   const grade = makeCanvas(plate.width, plate.height);
-  (grade.getContext('2d') as Ctx).drawImage(plate as CanvasImageSource, 0, 0);
+  (grade.getContext('2d', PAINTED_ON) as Ctx).drawImage(plate as CanvasImageSource, 0, 0);
   const p = createPainter(plate, { seed: `${seed}:${phase}` });
   p.ctx.setTransform(CAST_SCALE, 0, 0, CAST_SCALE, 0, 0);
   paintCastPlate(p, createRng(`${seed}:${phase}`), phase, scene, art);
@@ -377,13 +378,14 @@ export function createCastLight(scene: SceneGeometry, art: LightArt, seed = 'cas
   const plates = new Map<DayPhase, PaintImage>();
   /** each phase's grade wash before its marks (the detail plates start from it) */
   const grades = new Map<DayPhase, PaintImage>();
-  const canvas = makeCanvas(w, h);
+  let canvas = makeCanvas(w, h);
   let lastState: DaylightState | null = null;
   let want: { rect: Rect; scale: number; key: string } | null = null;
   const detailPlates = new Map<DayPhase, { key: string; canvas: AnyCanvas }>();
   let detailComp: { key: string; canvas: AnyCanvas; rect: Rect } | null = null;
   let detailMs = 0;
-  const ctx = canvas.getContext('2d') as Ctx;
+  let ctx = canvas.getContext('2d') as Ctx;
+  let epoch = gpuEpoch();
   let last = '';
   let composes = 0;
   let version = 0;
@@ -448,7 +450,7 @@ export function createCastLight(scene: SceneGeometry, art: LightArt, seed = 'cas
   const noLight = (): AnyCanvas => {
     if (blank) return blank;
     blank = makeCanvas(w, h);
-    const x = blank.getContext('2d') as Ctx;
+    const x = blank.getContext('2d', PAINTED_ON) as Ctx;
     x.fillStyle = '#ffffff';
     x.fillRect(0, 0, w, h);
     return blank;
@@ -604,13 +606,25 @@ export function createCastLight(scene: SceneGeometry, art: LightArt, seed = 'cas
     if (!remote && missing.some((p) => !plates.has(p)) && !ready()) await fetchPainters();
   };
 
+  /** what was composed went with the GPU (ADR 0431): on new canvases, at the next draw */
+  const regain = () => {
+    if (epoch === gpuEpoch()) return;
+    epoch = gpuEpoch();
+    canvas = makeCanvas(w, h);
+    ctx = canvas.getContext('2d') as Ctx;
+    detailComp = null;
+    if (lastState) deferred ??= { state: lastState, sun: sunDisc(lastState, sky), moon: moonDisc(lastState, sky) };
+  };
+
   /** compose a deferred light change now (its missing plates painted) */
   const flush = () => {
+    regain();
     if (deferred) compose(deferred.state, deferred.sun, deferred.moon);
   };
 
   /** the detail composite, if every phase in the blend has its detail plate */
   const composeDetail = () => {
+    regain();
     if (!want || !lastState) return null;
     const list = phasesOf(lastState);
     if (list.some((p) => detailPlates.get(p)?.key !== want!.key)) return null;

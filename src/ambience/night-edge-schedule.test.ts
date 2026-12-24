@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { FakeCanvas, installFakeOffscreenCanvas } from '../plants/test-canvas';
 import { BLEND_MS, dayBoundaries, daylightAt, only, pinnedState } from './daylight';
 import { sunTimes } from './solar';
@@ -82,6 +82,10 @@ describe('night edge: when it is wanted', () => {
 
 describe('night edge: freed by day, rebuilt on idle', () => {
   it('builds a part per idle callback, and draws what a build in one go draws', () => {
+    // the kept pictures are bitmaps: let the fake's be the canvas itself, with what was put on it
+    const bitmap = vi.spyOn(FakeCanvas.prototype, 'transferToImageBitmap').mockImplementation(function (this: FakeCanvas) {
+      return this;
+    });
     const q = idleQueue();
     const edge = createNightEdge('sched', { idle: q.idle });
     const c = target();
@@ -115,6 +119,7 @@ describe('night edge: freed by day, rebuilt on idle', () => {
     expect(puts(liftA!)).toEqual(puts(liftB!));
     expect(puts(rimA!)).toEqual(puts(rimB!));
     expect(puts(liftA!)[0]!.some((v, i) => i % 4 === 3 && v > 0)).toBe(true);
+    bitmap.mockRestore();
   });
 
   it('frees its canvases when not wanted, and a stale idle part does nothing', () => {

@@ -1,5 +1,5 @@
 import { createRng } from '../core/rng';
-import { createPainter, mix, PIGMENTS } from '../paint';
+import { createPainter, mix, PAINTED_ON, PIGMENTS } from '../paint';
 import { drawPlantView, prewarmPlantView, renderPlantView } from '../plants/view';
 import { loadPainter, painterReady } from '../plants/painter';
 import type { SpeciesDef } from '../plants/types';
@@ -112,6 +112,7 @@ const defaultCanvas: CanvasFactory = (w, h) => {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
+  c.getContext('2d', PAINTED_ON);
   return c;
 };
 
@@ -276,7 +277,7 @@ export function createPreviewCache(
   const blit = (target: HTMLCanvasElement, src: HTMLCanvasElement): boolean => {
     if (target.width !== src.width) target.width = src.width;
     if (target.height !== src.height) target.height = src.height;
-    const ctx = target.getContext('2d');
+    const ctx = target.getContext('2d', PAINTED_ON);
     if (!ctx) return false;
     ctx.clearRect(0, 0, target.width, target.height);
     ctx.drawImage(src, 0, 0);

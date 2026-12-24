@@ -77,6 +77,13 @@ function setup(over: Partial<RendererOptions> = {}) {
   return { renderer, main, offscreen, frames, tick, clock };
 }
 
+/** The stage as an event target, which `watchGpu` needs. */
+function listening() {
+  const events = new EventTarget();
+  const c = fakeCanvas('main');
+  return { events, canvas: Object.assign(c, { addEventListener: events.addEventListener.bind(events), removeEventListener: events.removeEventListener.bind(events) }) };
+}
+
 function recorder(id: string, out: string[]): System {
   return {
     id,
@@ -772,5 +779,48 @@ describe('calm frames (ADR 0427)', () => {
 
   it('keeps every frame of a slow display', async () => {
     expect((await drawn([], 10, CALM_FRAME_MS + 1)).frames).toBe(10);
+  });
+});
+
+describe('a lost GPU (ADR 0431)', () => {
+  const lose = (events: EventTarget) => events.dispatchEvent(new Event('contextrestored'));
+
+  it('a running stage makes its caches again, on new canvases, in the next whole frame, once', async () => {
+    const out: string[] = [];
+    const { events, canvas } = listening();
+    const { renderer, offscreen, tick } = setup({ canvas: canvas as unknown as HTMLCanvasElement });
+    await renderer.add(recorder('a', out));
+    renderer.start();
+    await renderer.whenReady();
+    tick(0);
+    tick(16);
+    const made = offscreen.length;
+    out.length = 0;
+    lose(events);
+    expect(out).toEqual([]);
+    tick(32);
+    expect(out.filter((l) => l === 'a:background' || l === 'a:paper')).toEqual(['a:background', 'a:paper']);
+    expect(offscreen.length).toBe(made + 2);
+    out.length = 0;
+    tick(48);
+    expect(out).not.toContain('a:background');
+    expect(offscreen.length).toBe(made + 2);
+    renderer.dispose();
+  });
+
+  it('a frozen stage is drawn at once; a disposed one is let go', async () => {
+    const out: string[] = [];
+    const { events, canvas } = listening();
+    const { renderer } = setup({ canvas: canvas as unknown as HTMLCanvasElement });
+    await renderer.add(recorder('a', out));
+    await renderer.resize();
+    renderer.freeze();
+    out.length = 0;
+    lose(events);
+    expect(out).toContain('a:background');
+    renderer.dispose();
+    out.length = 0;
+    lose(events);
+    expect(out).toEqual([]);
   });
 });

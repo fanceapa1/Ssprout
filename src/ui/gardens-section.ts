@@ -2,7 +2,7 @@ import type { SceneryId } from '../scenery/ids';
 import type { Opening } from '../scenery/opening';
 import { cacheStore, createThumbnails, type ThumbSource } from '../scenery/thumbnail';
 import { paintCache } from '../paint/persist';
-import type { AnyCanvas } from '../paint';
+import { PAINTED_ON, type AnyCanvas } from '../paint/canvas';
 import type { UIContext } from './context';
 import { h, setText } from './dom';
 import { ICONS } from './icons';
@@ -194,7 +194,7 @@ export function createGardensSection(ctx: UIContext, choices: readonly GardenCho
   const offChange = thumbs.onChange((id) => {
     const card = cards.get(id);
     const img = thumbs.image(id);
-    const g = card?.thumb.getContext('2d');
+    const g = card?.thumb.getContext('2d', PAINTED_ON);
     if (!card || !img || !g) return;
     g.clearRect(0, 0, W, H);
     g.drawImage(img, 0, 0, W, H);

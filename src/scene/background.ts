@@ -3,7 +3,7 @@
  * work in), plus a cooperative runner that paints a view of the world into a bitmap while
  * yielding to the browser between steps.
  */
-import { createPainter, makeCanvas, type AnyCanvas, type PaintImage, type Painter, type Quality } from '../paint';
+import { createPainter, makeCanvas, PAINTED_ON, type AnyCanvas, type PaintImage, type Painter, type Quality } from '../paint';
 import type { FrameShare } from '../paint/frame-budget';
 import { WORLD_W, type Rect } from '../render/viewport';
 import type { SceneryId } from '../scenery/ids';
@@ -362,7 +362,7 @@ export function packSprites(sprites: readonly Sprite[], layout: AtlasLayout): An
   if (sprites.length !== slots.length) return null;
   if (sprites.some((s, i) => s.id !== slots[i]!.id || s.canvas.width !== slots[i]!.w || s.canvas.height !== slots[i]!.h)) return null;
   const atlas = makeCanvas(layout.width, layout.height);
-  const ctx = atlas.getContext('2d') as Ctx | null;
+  const ctx = atlas.getContext('2d', PAINTED_ON) as Ctx | null;
   if (!ctx) return null;
   // source-over onto transparent pixels copies them exactly (`copy` would clear the others)
   for (const [i, s] of sprites.entries()) ctx.drawImage(s.canvas as CanvasImageSource, 0, slots[i]!.y);
@@ -374,7 +374,7 @@ type Image = CanvasImageSource & { width: number; height: number };
 /** A pixel-for-pixel canvas copy of part of an image (`copy`, no smoothing). Throws without a 2D context. */
 function cut(image: Image, y: number, w: number, h: number): AnyCanvas {
   const canvas = makeCanvas(w, h);
-  const ctx = canvas.getContext('2d') as Ctx | null;
+  const ctx = canvas.getContext('2d', PAINTED_ON) as Ctx | null;
   if (!ctx) throw new Error('2D canvas context unavailable');
   ctx.globalCompositeOperation = 'copy';
   ctx.imageSmoothingEnabled = false;

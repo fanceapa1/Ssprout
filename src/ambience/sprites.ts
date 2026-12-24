@@ -5,7 +5,7 @@
  * shapes. Browser only (canvas); the maths is in small pure helpers.
  */
 import { createRng, type Rng } from '../core/rng';
-import { makeCanvas } from '../paint/canvas';
+import { makeCanvas, PAINTED_ON } from '../paint/canvas';
 import { sealed, type Picture } from '../paint/seal';
 import { createSimplex2D, createValueNoise2D, fbm, type Noise2D } from '../paint/noise';
 import { WORLD_H, WORLD_W } from '../render/viewport';
@@ -42,7 +42,7 @@ const smoothstep = (a: number, b: number, v: number) => {
 /** Paint a canvas per pixel: `fn` returns alpha 0..1 and may set the colour via `rgb`. */
 function pixels(w: number, h: number, colour: Rgb, fn: (x: number, y: number, rgb: number[]) => number): Picture {
   const canvas = makeCanvas(w, h);
-  const ctx = canvas.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+  const ctx = canvas.getContext('2d', PAINTED_ON) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
   const img = ctx.createImageData(canvas.width, canvas.height);
   const d = img.data;
   const rgb = [0, 0, 0];

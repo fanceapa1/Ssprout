@@ -10,7 +10,7 @@
  * - With the cache off (`?nopaintcache`, the dev server, Vitest) nothing is looked up or stored,
  *   and the plates paint exactly as before.
  */
-import { makeCanvas, type AnyCanvas } from '../paint/canvas';
+import { makeCanvas, PAINTED_ON, type AnyCanvas } from '../paint/canvas';
 import { paintCache, paintCacheOff, type PaintCache } from '../paint/persist';
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -119,7 +119,7 @@ export function createPlateCache<P extends string>(opts: PlateCacheOptions<P>): 
  */
 export function cutImage(image: CanvasImageSource, x: number, y: number, w: number, h: number): AnyCanvas {
   const canvas = makeCanvas(w, h);
-  const ctx = canvas.getContext('2d') as Ctx | null;
+  const ctx = canvas.getContext('2d', PAINTED_ON) as Ctx | null;
   if (!ctx) throw new Error('2D canvas context unavailable');
   ctx.globalCompositeOperation = 'copy';
   ctx.imageSmoothingEnabled = false;

@@ -1,6 +1,7 @@
 import { createRng } from '../core/rng';
 import { createValueNoise2D } from '../paint/noise';
-import type { AnyCanvas } from '../paint';
+import { freeImage, PAINTED_ON, type AnyCanvas, type PaintImage } from '../paint/canvas';
+import { sealed } from '../paint/seal';
 import { BLEND_MS, dayBoundaries, type DaylightState } from './daylight';
 
 /**
@@ -253,7 +254,7 @@ export function edgeBands(a: Uint8ClampedArray, b: Uint8ClampedArray, w: number,
 interface Built {
   pw: number;
   ph: number;
-  canvases: { lift: AnyCanvas; rim: AnyCanvas } | null;
+  canvases: { lift: PaintImage; rim: PaintImage } | null;
   /** the four bands round the bare middle, as fractions of the canvas (null: draw it whole) */
   bands: Rect[] | null;
 }
@@ -314,8 +315,8 @@ export function createNightEdge(seed = 'night-edge', opts: NightEdgeOptions = {}
     const fh = Math.max(1, Math.round(ph / cssPerPx));
     const lc = make(fw, fh);
     const rc = make(fw, fh);
-    const lctx = lc?.getContext('2d') as CanvasRenderingContext2D | null;
-    const rctx = rc?.getContext('2d') as CanvasRenderingContext2D | null;
+    const lctx = lc?.getContext('2d', PAINTED_ON) as CanvasRenderingContext2D | null;
+    const rctx = rc?.getContext('2d', PAINTED_ON) as CanvasRenderingContext2D | null;
     if (!lc || !rc || !lctx || !rctx) {
       store(key, { pw, ph, canvases: null, bands: null });
       return null;
@@ -356,7 +357,7 @@ export function createNightEdge(seed = 'night-edge', opts: NightEdgeOptions = {}
     if (!done) return null;
     if (job === j) job = null;
     last = { parts: j.parts, longestMs: j.longestMs, totalMs: j.totalMs, sync };
-    const b: Built = { pw: j.pw, ph: j.ph, canvases: { lift: j.lc, rim: j.rc }, bands: edgeBands(li, ri, f.w, f.h) };
+    const b: Built = { pw: j.pw, ph: j.ph, canvases: { lift: sealed(j.lc), rim: sealed(j.rc) }, bands: edgeBands(li, ri, f.w, f.h) };
     store(j.key, b);
     return b;
   }
@@ -371,11 +372,6 @@ export function createNightEdge(seed = 'night-edge', opts: NightEdgeOptions = {}
       run(j, Math.max(1, Math.ceil(EDGE_PART_PX / j.f.w)), false);
       if (job === j) schedule();
     });
-  };
-
-  const release = (c: AnyCanvas) => {
-    c.width = 0;
-    c.height = 0;
   };
 
   return {
@@ -418,8 +414,8 @@ export function createNightEdge(seed = 'night-edge', opts: NightEdgeOptions = {}
     keep(wanted, target) {
       if (!wanted) {
         if (!builds.size && !job) return;
-        for (const b of builds.values()) if (b.canvases) (release(b.canvases.lift), release(b.canvases.rim));
-        if (job) (release(job.lc), release(job.rc));
+        for (const b of builds.values()) if (b.canvases) (freeImage(b.canvases.lift), freeImage(b.canvases.rim));
+        if (job) (freeImage(job.lc), freeImage(job.rc));
         builds.clear();
         job = null;
         frees++;

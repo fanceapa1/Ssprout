@@ -109,6 +109,17 @@ Back → front: `background`, `underwater`, `waterSurface`, `entities`, `air`, `
 `SystemContext` (passed to `init`): `{ viewport /* overview */, camera /* live CameraView */, store, bus, clock, scene, scenery?, visit?, reducedMotion }`.
 With a `scenery`, `scene` is its geometry and the default focus its `view.focus`.
 
+## A lost GPU (`src/paint/gpu-loss.ts`, ADR 0431)
+Every canvas on the GPU can come back blank. Pictures that are kept live in main memory; what is composed is
+composed again, on a new canvas, when `gpuEpoch()` has moved on:
+```ts
+let epoch = gpuEpoch();
+if (epoch !== gpuEpoch()) { epoch = gpuEpoch(); cache.clear(); }   // where the cache is read
+```
+The renderer calls `watchGpu` for the stage: it moves the epoch when the stage's context is restored, or when the page
+is shown again with a clear paper cache. A running stage draws whole in its next frame, a frozen one at once.
+`sprout.gpuEpoch()` counts; losses in a row are answered later and later (`recoveryWait`).
+
 ## Switching the scenery (ADR 0243)
 `setScenery(s, visit)` (a no-op for the scenery on view, unless `visit` changes: whose garden it is, ADR 0418):
 1. copies the canvas into an offscreen snapshot (kept if a switch is already covering the stage);

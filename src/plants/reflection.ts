@@ -1,3 +1,4 @@
+import { gpuEpoch } from '../paint/gpu-loss';
 import { createRng } from '../core/rng';
 import type { Pt } from '../render/viewport';
 import { drawSliced, type Box } from './draw';
@@ -77,6 +78,7 @@ type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
 const cache = new Map<string, AnyCanvas | null>();
 const CACHE_MAX = 48;
+let epoch = gpuEpoch();
 
 function canvasOf(w: number, h: number): AnyCanvas | null {
   try {
@@ -108,6 +110,10 @@ const filterSupported = (ctx: Ctx): boolean => {
  * horizontal lift strokes. Cached by `key` (the sprite key).
  */
 export function reflectionImage(key: string, img: CanvasImageSource, w: number, h: number, seed: number): AnyCanvas | null {
+  if (epoch !== gpuEpoch()) {
+    epoch = gpuEpoch();
+    cache.clear();
+  }
   if (cache.has(key)) {
     const hit = cache.get(key)!;
     cache.delete(key);

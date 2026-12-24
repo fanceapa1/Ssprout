@@ -1,4 +1,5 @@
 import { CARD_FONTS, CARD_INK, cardTextWidth, fitStateLine, LAYOUT, paintCardArt, stateLine, type PlantRenderer } from './card-art';
+import { watchGpu } from '../paint/gpu-loss';
 import { paintPaper } from './paper';
 import type { WidgetActionKind, WidgetView } from './view';
 
@@ -90,7 +91,7 @@ export function mountCard(win: Window, deps: CardDeps): CardHandle {
   root.append(canvas, task, time, state, actions);
   doc.body.append(root);
 
-  const plantLayer = doc.createElement('canvas');
+  let plantLayer = doc.createElement('canvas');
   let paper: { canvas: HTMLCanvasElement; key: string } | null = null;
   let view: WidgetView | null = null;
   let shownGrowth = deps.reducedMotion ? -1 : 0; // starts at 0 → the plant grows in on open
@@ -177,6 +178,14 @@ export function mountCard(win: Window, deps: CardDeps): CardHandle {
     paper = null;
     schedule();
   };
+  // the GPU came back with every canvas blank (ADR 0431)
+  const unwatch = watchGpu({
+    canvas,
+    redraw: () => {
+      plantLayer = doc.createElement('canvas');
+      onResize();
+    },
+  });
   win.addEventListener('resize', onResize);
 
   const measurer = doc.createElement('canvas').getContext('2d');
@@ -230,6 +239,7 @@ export function mountCard(win: Window, deps: CardDeps): CardHandle {
       destroyed = true;
       if (frame) win.cancelAnimationFrame(frame);
       win.removeEventListener('resize', onResize);
+      unwatch();
       root.remove();
       style.remove();
     },

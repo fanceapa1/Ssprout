@@ -13,7 +13,7 @@
  * decodes the landscape and its sprites instead of painting them. A miss paints as before and
  * stores the result in idle time.
  */
-import { freeImage, paperGrain, paperTexture, type AnyCanvas, type PaintImage, type PaperOptions, type Quality } from '../paint';
+import { freeImage, paperGrain, paperTexture, type PaintImage, type PaperOptions, type Quality } from '../paint';
 import { sharpenShare, type FrameShare } from '../paint/frame-budget';
 import { paintCache, paintCacheOff, type PaintCache } from '../paint/persist';
 import { sealed } from '../paint/seal';
@@ -360,18 +360,20 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
     const h = Math.max(1, Math.ceil(view.rect.h * view.scale));
     const background = !!bitmap && bitmap.width === w && bitmap.height === h;
     let sprites: Sprite[] | null = null;
-    let canvas: AnyCanvas | null = null;
+    let canvas: PaintImage | null = null;
+    let shown: Painted['sprites'] = [];
     try {
       sprites = atlas ? unpackSprites(atlas, layout) : null;
+      if (sprites) shown = sprites.map((s) => ({ ...s, canvas: sealed(s.canvas) }));
       // a canvas copy, not the bitmap: only the copy draws scaled exactly like the fresh painting
-      if (background && sprites) canvas = canvasOf(bitmap!);
+      if (background && sprites) canvas = sealed(canvasOf(bitmap!));
     } catch {
       canvas = null;
     }
     bitmap?.close();
     atlas?.close();
     if (!canvas || !sprites) return { painting: null, background, sprites: !!sprites };
-    const painting: Painting = { view, canvas, sprites, timings: [], longest: { name: '', ms: 0 }, totalMs: now() - t0, cpuMs: 0, cached: true };
+    const painting: Painting = { view, canvas, sprites: shown, timings: [], longest: { name: '', ms: 0 }, totalMs: now() - t0, cpuMs: 0, cached: true };
     return { painting, background, sprites: true };
   };
 
@@ -389,11 +391,11 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
   };
 
   /**
-   * A painting made on this thread, ready to be drawn: copies the GPU can keep, since what is painted
-   * lives in main memory (`PAINTED_ON`). The painted canvas itself goes once the cache has stored it.
+   * A painting made on this thread, ready to be drawn: bitmaps, which stay on the GPU between frames and
+   * outlive it (ADR 0431). The painted canvas itself goes once the cache has stored it.
    */
   const lift = (res: PaintResult, stored?: Promise<unknown>): Painting => {
-    const canvas = canvasOf(res.canvas as OffscreenCanvas);
+    const canvas = sealed(canvasOf(res.canvas as OffscreenCanvas));
     void (stored ?? Promise.resolve()).then(() => freeImage(res.canvas));
     return { ...res, canvas, sprites: res.sprites.map((s) => ({ ...s, canvas: sealed(s.canvas) })), stored };
   };

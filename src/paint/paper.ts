@@ -4,7 +4,7 @@
  * canvas for the renderer's `paper` layer.
  */
 import { createRng } from '../core/rng';
-import { makeCanvas, context2d, type AnyCanvas } from './canvas';
+import { makeCanvas, context2d, PAINTED_ON, type AnyCanvas } from './canvas';
 import { createSimplex2D, createValueNoise2D, noiseGrid } from './noise';
 import { PIGMENTS, hexToRgb, type Pigment } from './pigments';
 
@@ -107,7 +107,7 @@ export function paperTexture(w: number, h: number, seed = 1, opts: PaperOptions 
   const W = Math.max(1, Math.ceil(w));
   const H = Math.max(1, Math.ceil(h));
   const canvas = makeCanvas(W, H);
-  const ctx = context2d(canvas);
+  const ctx = context2d(canvas, PAINTED_ON);
   const img = ctx.createImageData(W, H);
   const out = img.data;
   const grain = paperGrain(seed);

@@ -4,6 +4,7 @@
  */
 import type { Rng } from '../../core/rng';
 import { blob, drain, makeCanvas, mix, PIGMENTS, type AnyCanvas, type Painter } from '../../paint';
+import { gpuEpoch } from '../../paint/gpu-loss';
 import type { LayerId } from '../../render/types';
 import type { Pt } from '../../render/viewport';
 import { angleDiff, approach, clamp, lerp, polygonBounds, rangeOf, smoothstep, TAU, turnToward } from '../math';
@@ -666,6 +667,7 @@ export class Octopus extends BaseCreature {
   private crackLen = 0;
   /** its last composed picture */
   private picture: { canvas: AnyCanvas; ctx: Ctx; k: number; t: number; box: PlanBox } | null = null;
+  private epoch = 0;
 
   constructor(
     w: FaunaWorld,
@@ -923,7 +925,8 @@ export class Octopus extends BaseCreature {
     const k = Math.min(w.art.res * sc, MAX_K);
     const px = Math.ceil(BOX * 2 * k);
     let c = this.picture;
-    if (!c || c.canvas.width < px || c.canvas.width > px * 1.3) {
+    if (!c || this.epoch !== gpuEpoch() || c.canvas.width < px || c.canvas.width > px * 1.3) {
+      this.epoch = gpuEpoch();
       const canvas = makeCanvas(px, px);
       c = this.picture = { canvas, ctx: canvas.getContext('2d') as Ctx, k: 0, t: 0, box: { x0: 0, y0: 0, x1: 0, y1: 0 } };
     }

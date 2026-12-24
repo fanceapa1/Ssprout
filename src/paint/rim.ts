@@ -6,6 +6,7 @@
  * over the sprite with `screen` at the phase's strength, so it costs one extra blit per sprite.
  */
 import { makeCanvas, type AnyCanvas, type Ctx2D } from './canvas';
+import { gpuEpoch } from './gpu-loss';
 
 export interface RimSpec {
   /** lit side: −1 left, +1 right */
@@ -67,10 +68,15 @@ export function rimMask(image: CanvasImageSource, side: -1 | 1, rgb: readonly [n
 }
 
 export function createRimCache(): RimCache {
-  const masks = new WeakMap<object, Map<string, AnyCanvas | null>>();
+  let masks = new WeakMap<object, Map<string, AnyCanvas | null>>();
+  let epoch = gpuEpoch();
   let built = 0;
   return {
     get(image, side, rgb, k = 1) {
+      if (epoch !== gpuEpoch()) {
+        epoch = gpuEpoch();
+        masks = new WeakMap();
+      }
       let byKey = masks.get(image as object);
       if (!byKey) masks.set(image as object, (byKey = new Map()));
       const kq = Math.round(k * 8) / 8 || 1;

@@ -39,7 +39,10 @@ import { plantScale } from '../scene/slots';
 import { pinnedSource, type DaylightSource } from '../ambience/daylight-source';
 import type { DaylightState } from '../ambience/daylight';
 import { castShadow, rimLight, type CastShadow, type RimLight, type SkyLayout } from '../ambience/sky-layout';
+import { PAINTED_ON } from '../paint/canvas';
+import { gpuEpoch } from '../paint/gpu-loss';
 import { createRimCache } from '../paint/rim';
+import { sealed } from '../paint/seal';
 import { drawPlantShadow, shadowReach } from './shadow';
 import { drawWithering, WITHER_SECONDS } from './wither';
 
@@ -263,7 +266,7 @@ export function createPlantSystem(opts: PlantSystemOptions): PlantSystem {
   const rims = createRimCache();
   /** the last cross-fade composited per scratch id (ids are unique to this system: `uid`) */
   const uid = ++systemCount;
-  const fades = new Map<string, { a: CanvasImageSource; b: CanvasImageSource; weight: number; w: number; h: number; image: CanvasImageSource }>();
+  const fades = new Map<string, { a: CanvasImageSource; b: CanvasImageSource; weight: number; w: number; h: number; image: CanvasImageSource; epoch: number }>();
   let fadeComposites = 0;
 
   // readiness (plantsReady): the first init, then "every plant that should show is fully shown"
@@ -379,13 +382,13 @@ export function createPlantSystem(opts: PlantSystemOptions): PlantSystem {
     // a cross-fade is composited again only when its images or its weight moved: a waiting seedling
     // never changes, a growing one moves a step in about two minutes, so about once a second (devlog 24)
     const last = fades.get(id);
-    if (last && last.a === imgs.a.image && last.b === imgs.b.image && last.w === spec.w && last.h === spec.h && Math.abs(last.weight - imgs.weight) < FADE_STEP) {
+    if (last && last.epoch === gpuEpoch() && last.a === imgs.a.image && last.b === imgs.b.image && last.w === spec.w && last.h === spec.h && Math.abs(last.weight - imgs.weight) < FADE_STEP) {
       return { image: last.image, w: spec.w, h: spec.h };
     }
     const buf = scratch(`grow:${uid}:${id}`, spec.w, spec.h);
     if (!buf) return { image: one.image, w: one.spec.w, h: one.spec.h, ink: one.bounds?.ink };
     crossFade(buf, imgs.a.image, imgs.b.image, imgs.weight, morphBetween(imgs.a.bounds, imgs.b.bounds, inst.def.anchor));
-    fades.set(id, { a: imgs.a.image, b: imgs.b.image, weight: imgs.weight, w: spec.w, h: spec.h, image: buf.canvas });
+    fades.set(id, { a: imgs.a.image, b: imgs.b.image, weight: imgs.weight, w: spec.w, h: spec.h, image: buf.canvas, epoch: gpuEpoch() });
     fadeComposites++;
     return { image: buf.canvas, w: spec.w, h: spec.h };
   }
@@ -433,9 +436,9 @@ export function createPlantSystem(opts: PlantSystemOptions): PlantSystem {
       const c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(src.w, src.h) : document.createElement('canvas');
       c.width = src.w;
       c.height = src.h;
-      const cx = c.getContext('2d') as CanvasRenderingContext2D | null;
+      const cx = c.getContext('2d', PAINTED_ON) as CanvasRenderingContext2D | null;
       cx?.drawImage(src.image, 0, 0, src.w, src.h);
-      image = c;
+      image = sealed(c);
     } catch {
       image = null;
     }
