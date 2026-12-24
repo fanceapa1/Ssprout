@@ -87,6 +87,9 @@ export function* mixBatch(p: Painter, marks: readonly Wash[], dry: DryOptions): 
   yield;
   yield* L.dryParts(dry);
   yield;
+  // pay for laying it on the painting now: the browser would save several up for one long part
+  p.ctx.getImageData(0, 0, 1, 1);
+  yield;
 }
 
 /** Lifts (paper put back) wet together and dried once, painted over what is there. */

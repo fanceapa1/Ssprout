@@ -199,5 +199,5 @@ export function wetAt(x: number, y: number): number {
   const t = Math.min(1, Math.max(0, (y - 296) / 310));
   const d = x < 612 ? 560 - 16 * t - x : x - (662 + 26 * t);
   if (d <= 0) return 1;
-  return Math.exp(-((d / (34 + 62 * t)) ** 1.3)) * (0.75 + 0.25 * noise01(x / 30, y / 60));
+  return Math.exp(-((d / (28 + 46 * t)) ** 1.3)) * (0.75 + 0.25 * noise01(x / 30, y / 60));
 }

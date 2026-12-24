@@ -367,7 +367,7 @@ buttress), in parts.
 - *Shading follows the depths* (`paintFace`): where a block stands out, its left side and the rock left of
   and under it are in shade, its right edge and its top are lit. A block that sits back is therefore a dark
   recess with no mark of its own. Finer cooling joints run part way through the wider blocks.
-- *Wet and dry* (`wetAt`): the spray reaches 34 units from the falls at the lip and 96 at the foot. In it
+- *Wet and dry* (`wetAt`): the spray reaches 28 units from the falls at the lip and 74 at the foot. In it
   the stone is dark and greenish, stains are wet runs and moss is thick; the outer ends are warm and dry,
   with rust and grey streaks. The dark either side is what makes the falls read as white.
 - *The exact edge* (S6b): a wash smooths its outline, so the rock is an opaque fill of a hand-cut outline
