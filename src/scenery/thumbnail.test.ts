@@ -149,9 +149,9 @@ describe('garden thumbnails: where each comes from (ADR 0285)', () => {
     const store = cacheStore(cache, 448, 280);
     await store.stored('waterfall');
     store.store('japanese-garden', {} as never);
-    expect(gets).toEqual([`${THUMB_KIND}:waterfall|448x280`]);
-    expect(puts).toEqual(['scenery-thumb:japanese-garden|448x280']);
-    expect(thumbKey('waterfall', 1, 2)).toBe('waterfall|1x2');
+    expect(gets).toEqual([`${THUMB_KIND}:waterfall|448x280|2`]);
+    expect(puts).toEqual(['scenery-thumb:japanese-garden|448x280|2']);
+    expect(thumbKey('waterfall', 1, 2)).toBe('waterfall|1x2|2');
   });
 });
 

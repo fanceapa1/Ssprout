@@ -259,4 +259,6 @@ export interface GardenChoice {
   blurb: string;
   /** `Scenery.still` */
   still?: string;
+  /** `Scenery.prepaint` */
+  prepaint?: boolean;
 }

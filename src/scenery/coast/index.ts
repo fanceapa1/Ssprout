@@ -64,6 +64,7 @@ export const COAST: Scenery = {
   blurb: 'Dry-stone terraces under an old olive, stepping down to a turquoise cove below a ruined temple.',
   order: 3,
   still: new URL('./thumb.webp', import.meta.url).href,
+  prepaint: false,
   available: () => true,
   geometry: coastScene,
   art: COAST_ART,

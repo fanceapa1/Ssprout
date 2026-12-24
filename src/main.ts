@@ -185,7 +185,7 @@ async function boot(): Promise<void> {
     getSpecies,
     slots: viewedSlots,
     habitatWords: () => pickScenery(store.get().scenery).habitatWords,
-    sceneries: available.map(({ id, name, blurb, still }) => ({ id, name, blurb, still })),
+    sceneries: available.map(({ id, name, blurb, still, prepaint }) => ({ id, name, blurb, still, prepaint })),
     sceneryFade: () => renderer.sceneryFade(),
     opening: sceneryHost.opening,
     // a phone's first painting is a strip: wait until the scene has extended it to the world;
