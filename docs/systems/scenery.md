@@ -343,9 +343,9 @@ Steps, back to front (`only` filters by element):
 | `meadow` | `banks` | S8 | the garden's meadow patches, off the cliff, the pool, the stream and the edges |
 | `grass` | `banks` | S8 | the garden's sparse grass strokes, same mask |
 | `gorge` | `gorge` | S6 | the upper gorge behind the lip |
-| `cliff` | `cliff` | S6 | the cliff mass and its detail |
-| `buttress` | `cliff` | S6 | the buttress right of the falls |
-| `ledges` | `ledges` | S6 | the six ledges and their moss |
+| `cliff` | `cliff` | S6, AW1 | the cliff left of the falls, the alcove behind them, the crown's lip |
+| `buttress` | `cliff` | S6, AW1 | the buttress right of the falls |
+| `ledges` | `ledges` | S6, AW1 | the six ledges and their moss |
 | `crown-woods` | `woods` | S8 | dark broken woods along the cliff top, with spires |
 | `overhang` | `woods` | S8 | two trees leaning out over the cliff edge |
 | `ferns` | `ferns` | S8 | moss at the ledges' ends, fern sprays there and at the cliff foot |
@@ -356,38 +356,36 @@ Steps, back to front (`only` filters by element):
 | `margins` | `near` | S8 | the garden's unpainted-paper margins (soft) |
 | `stones` | `path` | S6 | the trail's stepping stones (the garden's `paintStones`) |
 
-**The rock (S6, `paint-rocks.ts`).** Painted on white like the garden (ADR 0021), lit from the
-upper right (`ROCK_LIGHT`, −0.95: the sun sets and rises right of the buttress), in parts.
-- *The exact edge* (S6b): a wash smooths its outline at a spacing set by its size (perimeter / 24),
-  so a wash over the whole cliff turned its steps into a rounded blob and left a margin of
-  unreserved paper at the flank, where the ridge showed through. The rock is therefore reserved
-  with a full paper fill of a hand-cut outline (`roughOutline`: resampled every 4 units, nudged by
-  noise) and its body washes cover a rectangle clipped to that outline.
-- *Gorge*: the notch is cut out of the cliff's body down to the lip (`cliffBody`), so the gorge
-  shows through. Seen from below, the river above the lip is hidden: the gorge is three spurs
-  overlapping from either side (deep distance), the farthest a cool haze whose top is the notch's
-  skyline, then a shaded right spur and a lit left one, each clipped to its own hand-cut outline,
-  with mist at each spur's foot, a crease and a few beds on the near ones, and far trees.
-- *Cliff*: paper reserved to the exact edge, so it stands opaque over whatever S8 paints behind
-  it. One wet-in-wet mass, warm grey lit at the top to cool blue-grey at the foot. Strata are
-  broken blocks dipping gently left: a thin lift on top (the lit bed) over a shadow wash with a
-  crisp top that dies downward, and joints dropping under each bed, some with the block's shaded
-  side turning away from the light. Dry-brush scumbles follow the bedding, a few short cracks cross it. A cool
-  glaze darkens the alcove behind the falls and the cliff's foot, warm glazes light the faces
-  turned to the sun. Wet streaks run down from the lip either side of the falls (soft, wet
-  strokes in `WET_ROCK`), and dark-green seeps run under some ledges.
-- *Buttress*: its own wet-in-wet over the cliff, clipped to its hand-cut outline, lit warm on the
-  right, cool toward the falls. Its blocks (between the risers of the stepped skyline,
-  `buttressSteps`) alternate cool and warm planes dying downward; a dark rim under each tread
-  gives the lit tops a thickness; a broken sumi contour finds the flank's edge on the sky and is
-  lost at its foot; a joint drops from each riser's foot, cut by axe strokes on its shade side. A
-  fissure splits the crest from the flank.
-- *Ledges*: each the outcrop of a bed. The bed runs on into the face either side, thinning out; a
-  lit top (lift and a warm glaze), thickest in the middle; a shaded front face under a slightly
-  broken lip, cut into blocks by short joints; an undercut in two or three soft pools with no
-  edge, dark under the face and dying into the cliff; a broken lip line, heavier on the shaded
-  left; moss in clusters with gaps, a few strands spilling over the face. The lip stays on
-  `Ledge.edge`, so the slots and perches are unchanged.
+**The rock (S6, repainted in AW1: `cliff-form.ts`, `paint-rocks.ts`).** Painted on white like the garden
+(ADR 0021), lit from the upper right (`ROCK_LIGHT`, −0.95: the sun sets and rises right of the
+buttress), in parts.
+- *The form* (`cliff-form.ts`) is data, fixed by name; only the brushwork follows the art seed. The
+  rock is jointed volcanic stone: near-plumb joints at uneven spacing cut each face (`LEFT_FACE`,
+  `BUTTRESS_FACE`) into columns, beds cut the columns into blocks, and each block has a depth (how far
+  it stands out) and a tone. Three beds each side are the ledges, exact along `Ledge.edge` and wandering
+  only past its ends. The buttress's joints drop from the risers of its stepped skyline.
+- *Shading follows the depths* (`paintFace`): where a block stands out, its left side and the rock left of
+  and under it are in shade, its right edge and its top are lit. A block that sits back is therefore a dark
+  recess with no mark of its own. Finer cooling joints run part way through the wider blocks.
+- *Wet and dry* (`wetAt`): the spray reaches 34 units from the falls at the lip and 96 at the foot. In it
+  the stone is dark and greenish, stains are wet runs and moss is thick; the outer ends are warm and dry,
+  with rust and grey streaks. The dark either side is what makes the falls read as white.
+- *The exact edge* (S6b): a wash smooths its outline, so the rock is an opaque fill of a hand-cut outline
+  (`rough`) and every wash is clipped to it.
+- *Gorge*: the notch is cut out of the cliff's body down to the lip (`cliffBody`). Three spurs overlap from
+  either side, the farthest a cool haze, with mist at each foot, a crease and beds on the near ones, and
+  far trees. All of it is clipped under the notch's skyline: above it the sky plate darkened the haze into
+  a hard blue band.
+- *Crown lip*: earth and moss hang over the rock's top edge where the woods stand.
+- *Buttress*: its flank turns under toward its foot in three soft shades; the treads of the stepped flank
+  are lit.
+- *Ledges*: a hard slab broken into blocks of uneven height, some fallen away; a lit tread of uneven depth
+  with a thin shade where the wall meets it; an undercut deep in places and gone in others; moss in uneven
+  runs with tongues, thickest toward the falls. The lip stays on `Ledge.edge`: slots and perches are
+  unchanged.
+- *Cost*: marks of all pigments go wet into one layer per kind (`mixBatch`, `liftBatch` in
+  `rock-marks.ts`) and dry once. Those helpers copy the coast's `rock-kit.ts`: importing it would make
+  every visitor of this garden load the coast's chunk (`prepaint.spec.ts`).
 
 **Boulders (`sprites.ts`).** `SceneArt.rockSprites` replaces the garden's boulder for this
 scenery (same `rockBox`, so the atlas layout is unchanged in shape). A boulder within 24 units of
