@@ -32,7 +32,7 @@ type LineY = (x: number) => number;
 /** Cypress bark, weathered timber, clay plaster and shoji paper: under is opaque, the rest is washed over it. */
 const BARK = { under: '#bfb19d', warm: '#7f654c', grey: '#77716b', deep: '#463c37', moss: '#78864a' } satisfies Record<string, Pigment>;
 const TIMBER = { under: '#dccbb0', honey: '#b4926a', body: '#86705a', shade: '#6b636c', deep: '#40362f', lit: '#f7ecd4' } satisfies Record<string, Pigment>;
-const CLAY = { under: '#efe3c8', ochre: '#d3b27c', shade: '#8a7f92' } satisfies Record<string, Pigment>;
+const CLAY = { under: '#efe3c8', ochre: '#d2b88c', shade: '#8a7f92' } satisfies Record<string, Pigment>;
 const PAPER = { under: '#fbf6e9', warm: '#ecd9b0', shade: '#a9a4b4' } satisfies Record<string, Pigment>;
 const STONE = { under: '#d9d3c6', body: '#9d9787', shade: '#77748a', moss: '#7f8d4e' } satisfies Record<string, Pigment>;
 
@@ -85,7 +85,7 @@ export function pavilionSolids(pv: Pavilion): Pt[][] {
     insetPolygon(roofShape(f), 1.2),
     band(f.eaveL.x + 8, f.right, r.top, (x) => (x < f.post.x - 12 ? r.low(x) - 1 : r.beamLow(x) - 1.2), 4),
     box(f.post.x - 4.6, r.beamTop(f.post.x), f.post.x + 4.6, f.post.y),
-    box(f.inner.x - 3.4, r.beamTop(f.inner.x), f.right, f.deckY),
+    band(f.inner.x - 3.4, f.right, r.beamTop, () => f.deckY, 12),
     ellipse(L.x, L.y, 9, 13),
   ];
 }
@@ -145,8 +145,8 @@ function* paintFoot(p: Painter, rng: Rng, f: Frame): Strokes {
   const foot: LineY = (x) => front(x) + 31 + Math.sin(x / 17) * 1.2 + Math.sin(x / 6.3) * 0.7;
   // the house's shade on the grass, gone a step out from the deck
   yield* mixBatch(p, [
-    ...spot(f.x0 + 196, f.deckY + 45, 206, 19, 0.5, STONE.shade, rng, 12),
-    ...spot(f.x0 + 210, f.deckY + 42, 200, 11, 0.45, mix(STONE.shade, STONE.moss, 0.45), rng, 12),
+    ...spot(f.x0 + 196, f.deckY + 45, 206, 19, 0.34, STONE.shade, rng, 12),
+    ...spot(f.x0 + 210, f.deckY + 42, 200, 11, 0.38, mix(STONE.shade, STONE.moss, 0.45), rng, 12),
   ], SOFT);
   const dark = band(f.x0 + 13, f.right, (x) => front(x) + 10, foot, 5);
   dark[dark.length - 1] = { x: f.x0 + 19, y: foot(f.x0 + 19) };
@@ -212,7 +212,7 @@ function* paintWall(p: Painter, rng: Rng, f: Frame): Strokes {
   ];
   for (let k = 0; k < 6; k++) {
     const x = rng.range(x0 + 14, f.right - 10);
-    shades.push(...spot(x, rng.range(r.beamLow(x) + 40, plaster(x) - 6), rng.range(12, 30), rng.range(7, 14), rng.range(0.12, 0.25), k % 2 ? '#c59a5e' : CLAY.shade, rng));
+    shades.push(...spot(x, rng.range(r.beamLow(x) + 40, plaster(x) - 6), rng.range(12, 30), rng.range(7, 14), rng.range(0.1, 0.2), k % 2 ? '#c59d68' : '#a58d74', rng));
   }
   for (const q of panes) {
     const [a, b, , d] = q as [Pt, Pt, Pt, Pt];
@@ -368,16 +368,17 @@ function* paintPost(p: Painter, rng: Rng, x: number, w: number, y0: number, y1: 
   }
   const shape = rough(box(x - hw, y0, x + hw, y1), rng, 0.35, 9);
   fillUnder(p, shape, TIMBER.under);
-  clipTo(p, shape);
+  // every mark stays inside the post: a clip steps visibly along an upright edge
+  const foot = Array.from({ length: 10 }, (_, k): Wash => ({ poly: box(x - hw, y1 - 3 * (k + 1), x + hw, y1), alpha: 0.06, pigment: TIMBER.shade }));
   const marks: Wash[] = [
     { poly: shape, alpha: 0.5, pigment: TIMBER.honey },
-    { poly: rough(box(x + hw * 0.02, y0, x + hw + 0.5, y1), rng, 0.4, 10), alpha: 0.5, pigment: TIMBER.body },
-    { poly: rough(box(x + hw * 0.45, y0, x + hw + 0.5, y1), rng, 0.4, 10), alpha: 0.4, pigment: TIMBER.shade },
-    ...fall(x - hw - 1, x + hw + 1, () => y0, 40, 0.65, TIMBER.shade, rng, 6),
-    ...fall(x - hw - 1, x + hw + 1, () => y0, 9, 0.6, TIMBER.deep, rng, 3),
-    ...spot(x, y1, 14, 30, 0.45, TIMBER.shade, rng),
+    { poly: box(x + hw * 0.02, y0, x + hw, y1), alpha: 0.5, pigment: TIMBER.body },
+    { poly: rough(box(x + hw * 0.45, y0, x + hw - 0.3, y1), rng, 0.3, 10), alpha: 0.4, pigment: TIMBER.shade },
+    ...fall(x - hw, x + hw, () => y0, 44, 0.65, TIMBER.shade, rng, 12),
+    ...fall(x - hw, x + hw, () => y0, 10, 0.6, TIMBER.deep, rng, 4),
+    ...foot,
     { poly: hair(x + hw * 0.02, y0, y1, 0.8, rng), alpha: 0.5, pigment: TIMBER.deep },
-    { poly: hair(x + hw - 0.4, y0, y1, 1, rng), alpha: 0.75, pigment: TIMBER.deep },
+    { poly: hair(x + hw - 0.5, y0, y1, 0.9, rng), alpha: 0.75, pigment: TIMBER.deep },
   ];
   for (let y = y0 + 8; y < y1 - 20; y += rng.range(8, 24)) {
     marks.push({ poly: hair(x + rng.range(-hw + 1, hw - 1.4), y, y + rng.range(14, 50), rng.range(0.4, 0.8), rng, rng.range(-0.6, 0.6)), alpha: rng.range(0.3, 0.55), pigment: rng.chance(0.5) ? TIMBER.body : TIMBER.deep });
@@ -385,7 +386,6 @@ function* paintPost(p: Painter, rng: Rng, x: number, w: number, y0: number, y1: 
   }
   yield* mixBatch(p, marks, CRISP);
   arris(p, [hair(x - hw + 0.8, y0 + 24, y1 - 20, 1, rng), hair(x - hw * 0.35, y0 + 60, y0 + 190, 0.7, rng)], 0.45);
-  p.ctx.restore();
 }
 
 /** Under the eave: the rafters' ends in shadow and the beam the posts carry. */
@@ -609,8 +609,8 @@ function* paintLantern(p: Painter, rng: Rng, f: Frame): Strokes {
   for (const c of caps) fillUnder(p, c, '#8a7565');
   const marks: Wash[] = [
     { poly: body, alpha: 0.42, pigment: '#e9cd97' },
-    { poly: ellipse(L.x + 4.4, L.y + 1, 5.2, 12, 18), alpha: 0.34, pigment: '#c49a6c' },
-    { poly: ellipse(L.x + 7, L.y + 1, 2.8, 9, 14), alpha: 0.3, pigment: TIMBER.shade },
+    // turning away from the light in thin steps
+    ...Array.from({ length: 9 }, (_, k): Wash => ({ poly: ellipse(L.x + 1.2 + k * 0.9, L.y, 8.4 - k * 0.92, 12.6 - k * 0.7), alpha: 0.075, pigment: k < 5 ? '#b98d62' : TIMBER.shade })),
     ...caps.map((poly) => ({ poly, alpha: 0.85, pigment: TIMBER.deep })),
     { poly: hair(L.x, y0, L.y - 14, 1.1, rng, 0.2), alpha: 0.9, pigment: TIMBER.deep },
     { poly: hair(L.x, L.y + 14.5, L.y + 24, 1.5, rng, 0.5), alpha: 0.8, pigment: '#a2473c' },

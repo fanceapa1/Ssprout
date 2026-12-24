@@ -5,7 +5,7 @@
 import type { LightPainters } from '../../ambience/cast';
 import type { CastShadow } from '../../ambience/sky-layout';
 import type { Rng } from '../../core/rng';
-import type { Painter } from '../../paint';
+import { insetPolygon, type Painter } from '../../paint';
 import { pavilionOf, type SceneGeometry } from '../../scene/geometry';
 import { pavilionFrame, shojiPanes } from '../../scene/paint-pavilion';
 
@@ -44,8 +44,14 @@ function shojiLight(p: Painter, rng: Rng, scene: SceneGeometry, phase: string): 
   const panes = shojiPanes(f);
   const { x: sx, y: sy } = panes[0]![0]!;
   // the room's light through every screen's paper (its lattice stays dark against it)
-  for (const q of panes) p.lift(q, { rng, amount: 0.85 * k, paper: glow, deform: 0.02, layers: 6, sharpness: 0.6 });
-  p.lift({ cx: sx + 30, cy: sy + 54, rx: 70, ry: 90 }, { rng, amount: 0.3 * k, paper: '#ffe2b8', deform: 0.3, layers: 6, sharpness: 0.1 });
+  for (const q of panes) p.lift(insetPolygon(q, -2.5), { rng, amount: 0.85 * k, paper: glow, deform: 0.01, spread: 0.03, layers: 6, sharpness: 0.6 });
+  // its warmth on the wall round them, never past the post into the open bay
+  p.ctx.save();
+  p.ctx.beginPath();
+  p.ctx.rect(f.inner.x - 4, f.eaveAt(f.inner.x) - 20, f.right - f.inner.x + 4, f.deckY - f.eaveAt(f.inner.x) + 14);
+  p.ctx.clip();
+  p.lift({ cx: sx + 30, cy: sy + 54, rx: 74, ry: 96 }, { rng, amount: 0.26 * k, paper: '#ffe2b8', deform: 0.12, spread: 0.3, layers: 10, sharpness: 0.05 });
+  p.ctx.restore();
   // a warm patch on the deck boards in front of the panel
   p.lift({ cx: sx + 24, cy: f.deckY + 12, rx: 60, ry: 10 }, { rng, amount: 0.35 * k, paper: glow, deform: 0.3, layers: 5 });
 }
