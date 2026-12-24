@@ -163,8 +163,12 @@ test.describe('visiting a friend', () => {
     await expect(card(noor).getByRole('listitem')).toHaveText([/^Bloomed in [A-Z][a-z]+$/]);
     await expect(card(noor)).not.toContainText(/Secret|chemistry|planted|minutes|study|\d{4}/i, { useInnerText: true });
     await expect(card(noor).getByRole('button', { name: 'Rename' })).toBeHidden();
-    await noor.page.evaluate(() => window.sprout!.camera.settle());
-    await shoot(noor, 'card');
+    await shoot(noor, 'card', () =>
+      noor.page.evaluate(async (id) => {
+        window.sprout!.camera.openCard(id); // a card is placed for the window it is opened in
+        await window.sprout!.camera.settle();
+      }, clover),
+    );
     // Esc closes the card first, and only the card
     await noor.page.keyboard.press('Escape');
     await expect(card(noor)).toBeHidden();
@@ -178,6 +182,8 @@ test.describe('visiting a friend', () => {
     await expect(theirs.locator('.garden-card[data-scenery="waterfall"]')).toHaveAttribute('aria-pressed', 'true');
     expect(await onStage(noor)).toHaveLength(3);
     expect(await noor.page.evaluate(() => window.sprout!.scenery().viewed)).toBe('waterfall');
+    // a picture waits for the whole world to be painted, in idle time: half a minute on a busy machine
+    if (shots) await expect(theirs.locator('canvas[data-still="live"]')).toHaveCount(2, { timeout: 60_000 });
     await shoot(noor, 'gardens', () => theirs.scrollIntoViewIfNeeded());
 
     await home(noor).click();
