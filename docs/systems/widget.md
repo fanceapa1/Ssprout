@@ -1,9 +1,9 @@
 # Widget, tab surfaces & notifications
 
-`src/widget/` — everything that keeps the session visible outside the garden canvas (SPEC §2, §6):
-a Web Worker ticker, the tab-title countdown and painted favicon, notifications for breaks /
-focus / bloom, and the Document Picture-in-Picture floating card. `public/sw.js` is the
-notifications-only service worker. `src/plants/view.ts` (`renderPlantView`) draws the session's
+`src/widget/`: everything that keeps the session visible outside the page (SPEC §6): a Web Worker
+ticker, the tab's title and icon, notifications, and the floating timer in a Document
+Picture-in-Picture window. The look and the words are `docs/research/ui-revamp.md` §11.
+`public/sw.js` is the service worker. `src/plants/view.ts` (`renderPlantView`) draws the session's
 plant for the card.
 
 | File | What |
@@ -11,13 +11,12 @@ plant for the card.
 | `index.ts` | `createTimerSurfaces(...)`: the one integration call |
 | `contract.ts` | `WidgetController` / `WidgetStatus` / `WidgetBus`: the slice of core the widget uses (ADR 0003 API) |
 | `ticker.ts` | `createWorkerTicker()`: `Ticker` backed by an inline Blob worker, `setInterval` fallback (ADR 0090) |
-| `title.ts` | `titleFor()`: pure title text |
-| `favicon.ts` | `faviconModel()` / `faviconKey()` / `drawFavicon()` / `faviconDataUrl()`: quantised brush-ring icon; a bloom closes it around the sprout mark (`glyphPath` samples the `ui/icons.ts` sprout glyph) |
-| `tab.ts` | `createTabSurfaces()`: applies title + icon, remembers an unseen bloom, restores on dispose |
+| `title.ts` | `titleFor()`: the title in every state |
+| `favicon.ts` | `faviconModel()` / `faviconKey()` / `drawFavicon()` / `faviconDataUrl()`: one shape per state, quantised |
+| `tab.ts` | `createTabSurfaces()`: applies title and icon, remembers an unseen finish, watches a due session, restores on dispose |
 | `notifications.ts` | policy (`decideNotification`, `reconcileSetting`, `shouldAsk`), `createNotifier`, browser env (ADRs 0091, 0092) |
-| `view.ts` | `widgetView(status)`: pure card model (mode, task, times, state line, segments, buttons) |
-| `card-art.ts`, `paper.ts`, `sprout.ts`, `brush.ts` | canvas painting: washi paper, backdrop, soil, plant, plan progress line; studio preview |
-| `card.ts` | `mountCard(window)`: the card as DOM in any window; font-face copying |
+| `view.ts` | `widgetView(status)`: what the floating timer says: mode, icon, word, digits, note, plan segments, buttons |
+| `card.ts`, `card.css` | `mountCard(window)`: the floating timer as DOM in any window (`buildCard`, `fillCard`); font-face copying |
 | `pip.ts` | `createFloatingWidget()`: Document PiP plumbing, controller binding; `iframeHostOpener` for tests (ADR 0093) |
 | `dev.ts` | `installWidgetDebug()`: `window.sprout.widget` (?dev) |
 | `widget.studio.ts` | studio section **Widget** |
@@ -42,14 +41,13 @@ const surfaces = createTimerSurfaces({ controller, store, bus, clock });
 
 if (speedClock) installWidgetDebug({ surfaces, controller, store, bus }); // window.sprout.widget
 ```
-`createTimerSurfaces` also imports the app's web fonts (`src/ui/fonts.css`, ADR 0239: the card uses
-Cormorant Garamond 500, 500 italic and 600 and Shippori Mincho 500, Latin and Latin-ext only). `surfaces.dispose()` restores the interval ticker, title and icon.
+`createTimerSurfaces` also imports the app's web fonts (`src/ui/fonts.css`, ADR 0239). `surfaces.dispose()` restores the interval ticker, title and icon.
 
 **Controller requirements** (`contract.ts`, from ADR 0003): `status()` returning
 `{ phase: 'idle'|'focus'|'break'|'paused', timeline, session, sessions? }` (`session`/`phase`/`timeline`
 are the **active** session's; `sessions` lists every session in progress as `{ session: { id, taskName },
 active, lastLeft? }`, ADR 0150) with
-`timeline = { blockIndex, block, blockRemainingMs, totalRemainingMs, growth, progress, watered, complete }`
+`timeline = { blockIndex, block, blockRemainingMs, totalRemainingMs, growth, progress, complete }`
 and `session = { id, taskName, plan: { id, name, blocks }, speciesId, seed }`; `onTick`, `pause`, `resume`,
 `water`, `skipBreak`, `switchTo?(id)` (optional: without it the card offers no switch), `setTicker`,
 `updateSettings`. Bus events used: `session:start | break | focus | water | complete | cancel |
@@ -57,8 +55,8 @@ switch` and `schedule:due` (payloads read defensively; `sessionId` used when pre
 
 **Several sessions** (ADRs 0150, 0157): every surface follows the **active** session — the title and
 favicon, the notifications (only the active session has breaks, focus blocks and completions) and
-the card. With none active (after a bloom, others waiting) the title and icon rest (or say
-`Bloomed` until seen).
+the card. With none active (after one is done, others waiting) the title and icon rest (or say
+`Done` until seen).
 If core's `status()` names differ, adapt in `contract.ts` only.
 
 ## Surfaces
@@ -72,69 +70,66 @@ and completion fire on time and the notification is not late. Worker creation fa
 `main.ts` also hands this ticker (`surfaces.internals.ticker`) to the scheduler, which subscribes while
 any schedule exists, so a background tab notices a scheduled session on time (ADR 0174).
 
-### Tab title & favicon (always on, every browser)
-| Phase | Title | Favicon |
+### Tab title and icon (always on, every browser)
+| State | Title | Icon |
 |---|---|---|
-| focus | `24:13 · Study Sprout` (time left in the block) | ring = session progress, olive |
-| break | `Break 4:12 · Study Sprout` | ring, pond celadon |
-| paused | `Paused · Study Sprout` | ring, stone grey |
-| completed while away | `Bloomed · Study Sprout` until the tab is visible + focused | full ring around the sprout mark (ADR 0194) |
-| idle | original title | original icon |
+| focus | `24:13 · Study Sprout` (time left in the block) | green disc filling like a clock with the session's progress |
+| break | `Break 4:12 · Study Sprout` | blue disc, white drop |
+| paused | `Paused · Study Sprout` | grey disc, two white bars |
+| done, not seen yet | `Done · Study Sprout` until the tab is visible and focused | green disc, white sprout |
+| a planned session is due | `Time to study · Study Sprout` | green ring |
+| idle | the page's own title | green sprout |
 
-Updated on each controller tick and store change; written only when the text or the quantised
-icon (48 ring steps × tone) changes, icons cached by key — at most once per tick. The favicon is designed on a 32 px grid and
-rendered to a 64×64 canvas (`FAVICON_RENDER_PX`, the grid at 2×, so a 2× DPR tab stays sharp and the
-browser scales it down for 16 px) → PNG data URL on the existing `<link rel="icon">` (created if
+What runs wins, then *done*, then *due*. The **shape** differs in every state, because 16 px is small and
+colour alone fails some people; `favicon.test.ts` compares all of them in grey at 16 px on a light and a
+dark strip. Each has a white rim, two pixels of its 32, for dark strips. The colours are the theme's day
+colours: a tab strip does not follow the garden's light. The clock is never empty, so its first
+minute is not taken for a plain disc.
+
+Written only when the text or the quantised icon (48 clock steps) changes; icons are cached by key. The
+shapes are polygons on a 32 px grid, rendered to a 64 px PNG on the page's `<link rel="icon">` (made if
 missing); dispose restores title, href and type.
 
-**No round red dot** (ADR 0194, amended by Q16). The bloom used to close the ring with a vermilion
-dot. It now paints the house sprout mark inside the full olive ring: the `ICON_STROKES.sprout`
-glyph from `ui/icons.ts` (cropped to `MARK_BOX`, 14 px wide on the grid), its leaves washed in
-`MARK_LEAF` sap green with an olive rim and an ink outline, the stem a firm sumi stroke, the ground
-faint. The washi disc behind keeps it legible on light and dark tab strips. The bloom notification's
-icon is the same drawing at 96 px.
+**Due** is read from the store (`dueOccurrences`), so *Not this time*, a start and a removed plan end it at once.
+Its time running out changes nothing in the store, so the tab ticks while it shows a due session, and only then.
 
-### Floating card (Document Picture-in-Picture)
-`documentPictureInPicture.requestWindow({ width: 260, height: 340 })` — called synchronously in
-`open()`, so `open()` must be called from a click. The card:
-- top ~60 %: the session's plant at the live `timeline.growth` (`renderPlantView`, cached growth
-  steps), on washi paper with a faint wash and soil; the generic seeded sprout is the fallback
-  for unknown species;
-- task name (italic), time left in the block (Shippori Mincho numerals), a thin brush progress
-  line with plan segments (breaks are gaps holding a water drop), one state line
-  (`focus 1 of 2 · 52:10 in all`, `growing quietly` for a plan with one focus block,
-  `Break — your Japanese Iris is thirsty`, `Watered — your Japanese Iris is resting`, `paused`,
-  `Your Japanese Iris has bloomed — return to your garden`, `No session running`);
-- buttons: Pause / Resume, and **Switch** when another session is in progress (focus or paused;
-  not in breaks, where the row is full): it makes the next session in start order active
-  (`controller.switchTo`), cycling through all of them; with none active the idle card says who is
-  waiting ("“Essay” is waiting" / "2 sessions are waiting") and offers **Resume** on the one left
-  last — it never resumes on its own (ADR 0152), beside **Open garden**; in breaks **Water** (the
-  primary, a small tilted vermilion square before the word; `controller.water()` + a 2.5 s
-  watering animation, also played on every `session:water` — from the garden, and the automatic
-  focus watering every 4–10 focused minutes, ADR 0153 — with nothing to tap), **Skip break**, Pause;
-  after completion **Open garden** (focuses the opener — best effort — and closes the widget; on
-  the idle card it only focuses the opener).
+### Floating timer (Document Picture-in-Picture)
+`documentPictureInPicture.requestWindow({ width: 280, height: 150 })`, called synchronously in `open()`,
+so `open()` must be called from a click.
+- **Left, on the state's colour:** icon, word, digits, plan line. Focus is the surface colour, a break is solid blue,
+  paused is grey. Done: *Your Japanese Iris has bloomed* (or *was pressed and kept*) in place of the digits.
+- **Right, on paper:** the session's plant at its live growth (`drawPlantView`: painted in the worker, so opening or resizing
+  the window never paints on the page's thread). Grey when paused.
+- **A mouse over the window, or keyboard focus in it,** shows the task in place of the word, and the buttons over
+  the plant: *Pause* / *Resume*, *Skip break*, *Switch* (another session is in progress; not in a break) and
+  *Open garden*. At rest they are only transparent: they stay in the tab order and the accessibility tree.
+  A click leaves no keyboard focus behind that would hold them (`:focus-visible`).
+- **Nothing runs:** *No session running* and *Open garden*; or who waits, with *Resume* for the one left last. It never
+  resumes on its own (ADR 0152). There is no plant, so the buttons always show.
+- *Open garden* focuses the page (best effort); after a finished session it also closes the window.
+- The task is the window's title and accessible name.
 
-Updates every tick and on store changes; growth eases toward its target (0.6 s), and a freshly
-opened card grows the plant in from seed. Closing the PiP window (`pagehide`) tears down; `open()`
-again works. Fonts are copied as `@font-face` rules (URLs made absolute) from the app document.
-Reduced motion: no easing, no watering animation.
+**Size.** `card.css` sizes everything by the card's own box (container queries). Under 260 × 130 the plant goes, under
+92 px of height the plan line and *Open garden*, under 68 px the word. The digits stay, and grow with a larger window.
+Times of an hour and more are set 18 % smaller.
 
-**Type** (v2 polish, the app's "bigger, darker" rule of ADR 0136 brought to the card): task 17 px
-italic, time 38 px Shippori Mincho, state 15 px italic, buttons 15.5 px, all in solid inks from the
-app's palette (`CARD_INK`: `#3b352e` / `#5c5449`, `#6b6256` for a paused time; ≥ 4.5 : 1 on the
-paper) instead of faded opacities. The footer is 150 px of the 340 px card. The state line keeps the
-session total only when it fits (`fitStateLine`), so "Break — your Japanese Iris is thirsty" is never
-cut mid-word. The DOM card and the studio preview share `CARD_FONTS`, `CARD_INK` and `LAYOUT`.
+**Look.** The window gets the theme's `tokens.css` and the page's `@font-face` rules (URLs made absolute), and follows the
+page's day or night (`data-tone` on `#ui`). `card.css` names no typeface and no colour of its own, so a new typeface needs no
+change here.
+
+Updates every tick and on store changes. Only the parts that changed are written. Growth eases toward its target
+(0.6 s), a freshly opened card grows its plant in from seed, and a 2.5 s watering plays on every `session:water`. Reduced
+motion has none of these. After a lost GPU the card draws its plant again (`watchGpu`,
+ADR 0431): its canvas is painted in main memory, but one on screen is lost all the same.
+Closing the window (`pagehide`) tears down; `open()` works again.
 
 ### Notifications
 | Moment | Title | Body |
 |---|---|---|
-| break starts | `Time for a break — your <plant> is thirsty.` | `Tap the watering can when you are ready.` |
-| next focus | `Back to focus — <task>.` | `Your <plant> is growing again.` |
-| complete | `Your session is complete` | `Your <plant> has bloomed — return to your garden.` |
-| a scheduled session's time (`schedule:due`, ADR 0174) | `It’s time for “<name>”.` | `Whenever you are ready, a card in your garden will start it.` |
+| break starts | `Your break has started.` | `Focus resumes at 14:40.` (the browser's locale; true however late it is read) |
+| next focus | `Back to focus.` | `Biology ch. 4, 35 min.` |
+| done | `Biology ch. 4 is done.` | `Your Japanese Iris has bloomed.` (no spot in the garden: `… was pressed and kept.`) |
+| a planned session's time (`schedule:due`, ADR 0174) | `Time for Organic chemistry.` | `Open Study Sprout to start it.` |
 
 Policy (ADR 0091):
 - **Ask** once, at the first `session:start` with `settings.notifications === 'unasked'` and
@@ -241,18 +236,20 @@ Policy (ADR 0091):
 ## Tests
 - Unit (`src/plants/view.test.ts` for the plant view): `ticker.test.ts` (fake worker, fallback,
   errors, the worker script, driving the real controller), `title.test.ts`, `favicon.test.ts`
-  (model + drawing; pixels through `rasterContext`, a small software rasteriser in `test-helpers.ts`:
-  no red anywhere and the sprout where the dot was, at 16 / 32 / 64 / 96 px on light and dark strips), `tab.test.ts`, `notifications.test.ts` (policy, permission flow, per-moment
-  notifications), `view.test.ts` (view model), `card-art.test.ts` (card type sizes, line stacking,
-  `fitStateLine`), `pip.test.ts` (card DOM via `mountCard`, PiP
-  open/close/reopen/actions/bloom), `index.test.ts` (integration install/dispose).
+  (model, and pixels through `rasterContext`, a small software rasteriser in `test-helpers.ts`: every
+  pair of icons told apart in grey at 16 px, each one standing out from a light and a dark strip),
+  `tab.test.ts`, `notifications.test.ts` (policy, permission flow, words), `view.test.ts` (view model),
+  `card.test.ts` (contrast on each state's colour from the stylesheets, day and night), `pip.test.ts`
+  (card DOM, keyboard focus, PiP open/close/reopen/actions/done, day and night), `index.test.ts`
+  (integration install/dispose).
 - E2E (`tests/e2e/widget.spec.ts`): worker ticker, title countdown with `?speed=60`, favicon
-  changes, pause, `Bloomed` while away, background notification via the SW (stubbed
+  changes, pause, `Done` while away, a due session in the tab, background notification via the SW (stubbed
   `showNotification`), no notification when attended, denied respected, PiP support detection,
-  a faked PiP window (open / pause / resume / close), the iframe harness (plant painted, bloom), in
+  a faked PiP window (open / hover / pause / resume / close, and nothing cut at 280 × 150, 400 × 300,
+  240 × 100 and 240 × 80), the iframe harness (plant painted, done), in
   a break the card waters the plant and skips the break. `tests/e2e/marks.spec.ts` decodes the
-  bloomed favicon in the page and checks it at 16 / 32 / 64 px on light and dark strips (no red
-  pixel, sap-green leaves, ink contrast). They run against the wired app (`main.ts`
+  *done* icon in the page and checks it at 16 / 32 / 64 px on light and dark strips (no red pixel, the
+  sprout against its disc). They run against the wired app (`main.ts`
   installs `window.sprout.widget` under `?dev`). Headless Chromium reports `Notification.permission === 'denied'`
   even after `grantPermissions`, so the spec's init script owns the permission value.
 - Service worker caching: `src/build/sw.test.ts` runs `public/sw.js` in a fake worker scope (dev
@@ -272,7 +269,6 @@ Policy (ADR 0091):
   injection) and `tests/e2e/sw-manifest.spec.ts` (the served `sw.js` lists the served `index.html`'s
   entry script and links, the sprite worker, CSS and a latin woff2, nothing excluded, and every
   listed URL returns 200).
-- Studio: section **Widget** (`#widget`): card at focus growth 0 / 0.3 / 0.7, break, watering
-  mid-animation, paused, bloom, idle, another session waiting (Switch), two waiting (Resume), unknown-species fallback, favicons (enlarged + tab size on
-  light/dark strips), `favicon-sizes` (the tab's PNG at 16 / 32 / 64 px, 1× and 2× DPR, light and dark
-  strips, bloomed and running) and a 12 s loop of a whole session.
+- Studio: section **Widget** (`#widget`): the card in every state by day and by night, with a mouse over it, at its
+  sizes and watered (the real elements through an SVG, without web fonts), and `favicons`: every tab icon, large and
+  at 16 px, on light and dark strips, in colour and in grey.

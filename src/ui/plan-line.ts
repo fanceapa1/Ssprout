@@ -137,7 +137,8 @@ export function renderPlanLine(svg: SVGSVGElement, blocks: readonly PlanBlockLik
       drop.setAttribute('transform', `translate(${((s.x0 + s.x1) / 2).toFixed(1)} ${y + 0.5})`);
       drop.classList.add('plan-drop');
       if (state.current === s.index) drop.classList.add('is-current');
-      if (state.watered?.includes(s.index)) drop.classList.add('is-watered');
+      // a break already over looks the same whether its watering was seen, skipped or missed
+      if (state.watered?.includes(s.index) || s.index < (state.current ?? 0)) drop.classList.add('is-watered');
       svg.appendChild(drop);
     }
   }

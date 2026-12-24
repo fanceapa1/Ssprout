@@ -11,6 +11,7 @@ import type { CameraView } from '../render/camera';
 import type { SceneGeometry } from '../scene/geometry';
 import { createAmbience, type Ambience, type AmbienceDebug, type AmbienceScenery } from './ambience';
 import { moteEmitters, type Emitter } from './motes';
+import type { EdgeStyle } from './night-edge';
 import type { Grade } from './timeofday';
 import { atLocalHour, type TimeOverride } from './daylight';
 import { createDaylightSource, type DaylightSource } from './daylight-source';
@@ -62,6 +63,8 @@ export interface AmbienceSystemOptions {
   lightArt?: LightArt;
   /** the scenery's id, light art and ambience numbers (ADR 0241) */
   scenery?: AmbienceScenery;
+  /** `none`: no paper margin round a dark garden, for a stage that fills the window (default `paper`) */
+  edge?: EdgeStyle;
 }
 
 const NO_EMITTERS: readonly Emitter[] = [];
@@ -122,7 +125,7 @@ export function createAmbienceSystem(opts: AmbienceSystemOptions = {}): Ambience
       if (engine && switched) {
         // another garden: the old engine keeps drawing (under the renderer's cover) while the new
         // one gets its light ready in parts, then takes over (ADR 0337)
-        const next = createAmbience({ scene: ctx.scene, reducedMotion: ctx.reducedMotion, seed: opts.seed, area: ctx.viewport.visible, scenery });
+        const next = createAmbience({ scene: ctx.scene, reducedMotion: ctx.reducedMotion, seed: opts.seed, area: ctx.viewport.visible, scenery, edge: opts.edge });
         next.preview = preview;
         const scene = ctx.scene;
         const ready = next.prepare(daylight.at(lastNow), engine.sprites()).then(() => {
@@ -139,7 +142,7 @@ export function createAmbienceSystem(opts: AmbienceSystemOptions = {}): Ambience
       switching = null;
       if (!engine || engineScene !== ctx.scene || switched) {
         const lightArt = switched ? undefined : opts.lightArt;
-        engine = createAmbience({ scene: ctx.scene, reducedMotion: ctx.reducedMotion, seed: opts.seed, area: ctx.viewport.visible, lightArt, scenery });
+        engine = createAmbience({ scene: ctx.scene, reducedMotion: ctx.reducedMotion, seed: opts.seed, area: ctx.viewport.visible, lightArt, scenery, edge: opts.edge });
         engine.preview = preview;
         engineScene = ctx.scene;
       } else {

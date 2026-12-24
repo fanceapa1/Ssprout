@@ -1,100 +1,79 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { openUi } from './ui-helpers';
+import { act, openNav, openSessions, openUi, panel } from './ui-helpers';
 
 /**
- * Sheets over the page (ADR 0190): a leaf of washi behind every sheet (the page is only a ghost,
- * no dock text reads beside or below it), the page locked while a sheet is open — wheel, keys and
- * the custom smooth scroll move the sheet, never the page under it — and unlocked again on close.
+ * Panels over the garden (ADR 0440): the page never scrolls, the wheel and the keys over a panel move
+ * the panel's own content and never the garden behind it, and a control that has the keyboard focus is
+ * never under a panel's fixed head or foot.
  */
 
-const pageY = (page: Page) => page.evaluate(() => window.scrollY);
+const pose = (page: Page) => page.evaluate(() => window.sprout!.camera.state().pose);
+const pageY = (page: Page) => page.evaluate(() => [window.scrollY, document.documentElement.scrollTop, document.body.scrollTop]);
 
-async function lockedWhileOpen(page: Page, sheet: ReturnType<Page['locator']>): Promise<void> {
-  await expect(sheet).toBeVisible();
-  const y0 = await pageY(page);
-  // paper laid over paper: the backdrop is the page's washi, nearly opaque
-  const veil = await sheet.evaluate((d) => {
-    const cs = getComputedStyle(d, '::backdrop');
-    return { opacity: Number(cs.opacity), image: cs.backgroundImage };
-  });
-  expect(veil.opacity).toBeGreaterThanOrEqual(0.95);
-  expect(veil.image).toContain('url(');
-  expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflowY)).toBe('hidden');
-
-  // the wheel over the backdrop, beside the sheet
-  const box = (await sheet.boundingBox())!;
-  await page.mouse.move(Math.max(4, box.x / 2), 400);
+/** The wheel over the open panel and the keys that scroll a page leave the page and the garden alone. */
+async function movesNothingBehind(page: Page, id: string): Promise<void> {
+  const before = await pose(page);
+  const box = (await panel(page, id).boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   for (let i = 0; i < 4; i++) await page.mouse.wheel(0, 500);
-  // keys that scroll a page
-  await page.keyboard.press('PageDown');
-  await page.keyboard.press('End');
-  await page.keyboard.press('Space');
+  for (const key of ['PageDown', 'End', 'PageUp']) await page.keyboard.press(key);
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-  expect(await pageY(page)).toBe(y0);
-  expect((await page.evaluate(() => window.sprout!.ui.scroll())).animating).toBe(false);
+  expect(await pose(page), `${id}: the garden stays`).toEqual(before);
+  expect(await pageY(page), `${id}: the page stays`).toEqual([0, 0, 0]);
 }
 
-test.describe('sheets over the page', () => {
+test.describe('panels over the garden', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('the planting sheet: paper behind it, the page locked, the wheel scrolls the sheet itself', async ({ page }) => {
+  test('the start panel: the wheel scrolls its plants, never the garden or the page', async ({ page }) => {
     await openUi(page);
-    await page.evaluate(() => window.sprout!.ui.scrollTo(600, { instant: true }));
-    await page.locator('.panel').getByRole('button', { name: 'Start studying' }).click();
-    const sheet = page.locator('dialog[data-dialog="planting"]');
-    await lockedWhileOpen(page, sheet);
-    expect(await pageY(page)).toBe(600);
-
-    // the wheel over the sheet scrolls the sheet's own paper, still not the page
-    const inner = sheet.locator('.sheet-inner');
-    await inner.evaluate((el) => (el.scrollTop = 0)); // End (above) took the sheet to its foot
-    const before = 0;
-    const box = (await inner.boundingBox())!;
+    await act(page, 'start').click();
+    const plants = panel(page, 'start').locator('.start-plants');
+    await expect(plants.locator('[data-species-id]').first()).toBeVisible();
+    // it must really scroll, or this proves nothing
+    expect(await plants.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(100);
+    const before = await pose(page);
+    const box = (await plants.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     for (let i = 0; i < 3; i++) await page.mouse.wheel(0, 300);
-    await expect.poll(() => inner.evaluate((el) => el.scrollTop)).toBeGreaterThan(before);
-    expect(await pageY(page)).toBe(600);
-
-    // the torn edge is drawn over the content, so the sticky footer never hides the bottom edge
-    const edge = await sheet.evaluate(async (d) => (await fetch(getComputedStyle(d, '::after').backgroundImage.slice(5, -2))).text());
-    expect(edge).toContain('<svg');
-
-    // closed: the page scrolls again, from where it was
+    await expect.poll(() => plants.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    expect(await pose(page)).toEqual(before);
+    await movesNothingBehind(page, 'start');
     await page.keyboard.press('Escape');
-    await expect(sheet).toBeHidden();
-    expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflowY)).not.toBe('hidden');
-    expect(await pageY(page)).toBe(600);
+    await expect(panel(page, 'start')).toBeHidden();
+    // off the panel the wheel is the garden's again
     await page.mouse.move(700, 450);
-    await page.mouse.wheel(0, 300);
-    await expect.poll(() => pageY(page)).toBeGreaterThan(600);
+    await page.mouse.wheel(0, -300);
+    await expect.poll(async () => (await pose(page)).zoom).toBeGreaterThan(before.zoom);
   });
 
-  test('every other sheet locks the page too: the schedule editor, pressed flowers, garden data, hints', async ({ page }) => {
+  test('every other panel and view too: the plan editor, pressed flowers, garden data, tips, sessions', async ({ page }) => {
     await openUi(page);
-    const opens: Array<[string, () => Promise<void>]> = [
-      ['schedule', () => page.locator('.cal-add').click()],
-      ['herbarium', () => page.locator('.tool-list').getByRole('button', { name: /Pressed flowers/ }).click()],
-      ['data', () => page.locator('.tool-list').getByRole('button', { name: /Garden data/ }).click()],
-      ['hints', () => page.locator('.tool-list').getByRole('button', { name: /Hints/ }).click()],
-    ];
-    for (const [name, open] of opens) {
-      await page.evaluate(() => window.sprout!.ui.scrollTo('calendar', { instant: true }));
-      await open();
-      const sheet = page.locator('dialog.sheet[open]');
-      await expect(sheet, name).toHaveCount(1);
-      await lockedWhileOpen(page, sheet);
-      await page.keyboard.press('Escape');
-      await expect(page.locator('dialog.sheet[open]')).toHaveCount(0);
+    await (await openNav(page, 'calendar')).locator('.cal-add').click();
+    await expect(panel(page, 'calendar').locator('#sched-name')).toBeVisible();
+    await movesNothingBehind(page, 'calendar');
+    for (const view of ['pressed', 'data', 'tips']) {
+      await page.evaluate(() => window.sprout!.ui.openPanel('more'));
+      await panel(page, 'more').locator(`[data-more="${view}"]`).click();
+      expect((await page.evaluate(() => window.sprout!.ui.panels())).open?.views).toEqual([view]);
+      await movesNothingBehind(page, 'more');
     }
+    await page.evaluate(async () => {
+      const s = window.sprout!;
+      await s.ui.closePanel();
+      s.startSessions(2, 25);
+      s.ui.refresh();
+      await s.camera.settle();
+    });
+    await openSessions(page);
+    await movesNothingBehind(page, 'sessions');
   });
 });
 
 /**
- * Keyboard focus in a sheet (Q14): Tab never leaves a focused control under a sheet's sticky footer
- * or its torn edge. `.sheet-inner` keeps a `scroll-padding` sized to the footer (sheet.ts measures
- * it), so the browser scrolls a focused control fully clear. The reveal is instant (no smooth
- * scroll), so there is no motion to reduce.
+ * Keyboard focus in a panel (Q14): Tab never leaves a focused control under the panel's fixed foot or
+ * cut off by the edge of the part that scrolls.
  */
 interface FocusBox {
   top: number;
@@ -102,85 +81,96 @@ interface FocusBox {
   limitTop: number;
   limitBottom: number;
   label: string;
-  plantCard: boolean;
+  plant: boolean;
   last: boolean;
 }
 
-/** Where the focused control sits against its sheet's visible paper: below its top, above its footer. */
+/** Where the focused control sits against the part of its panel that shows it. */
 function focusBox(page: Page): Promise<FocusBox | null> {
   return page.evaluate(() => {
     const el = document.activeElement as HTMLElement | null;
-    const inner = el?.closest<HTMLElement>('dialog.sheet[open] .sheet-inner');
-    if (!el || !inner || el.matches('.title') || el.closest('.sheet-foot')) return null;
+    const shell = el?.closest<HTMLElement>('.shell-panel:not([hidden])');
+    if (!el || !shell || el.closest('.shell-head, .shell-foot')) return null;
     const r = el.getBoundingClientRect();
-    const box = inner.getBoundingClientRect();
-    const foot = inner.querySelector('.sheet-foot')?.getBoundingClientRect();
-    const cards = inner.querySelectorAll('.plant-card');
+    let limitTop = shell.getBoundingClientRect().top;
+    let limitBottom = shell.getBoundingClientRect().bottom;
+    for (let n = el.parentElement; n && n !== shell; n = n.parentElement) {
+      if (getComputedStyle(n).overflowY === 'visible') continue;
+      limitTop = Math.max(limitTop, n.getBoundingClientRect().top);
+      limitBottom = Math.min(limitBottom, n.getBoundingClientRect().bottom);
+    }
+    const foot = shell.querySelector<HTMLElement>('.shell-foot:not([hidden])');
+    if (foot) limitBottom = Math.min(limitBottom, foot.getBoundingClientRect().top);
+    const plants = shell.querySelectorAll('[data-species-id]');
     return {
       top: r.top,
       bottom: r.bottom,
-      limitTop: box.top,
-      limitBottom: foot ? foot.top : box.bottom,
+      limitTop,
+      limitBottom,
       label: `${el.tagName.toLowerCase()}.${el.className} “${(el.textContent ?? '').trim().slice(0, 24)}”`,
-      plantCard: el.matches('.plant-card'),
-      last: el === cards[cards.length - 1],
+      plant: el.matches('[data-species-id]'),
+      last: el === plants[plants.length - 1],
     };
   });
 }
 
 function expectClear(b: FocusBox): void {
-  expect(b.top, `${b.label} under the sheet's top edge`).toBeGreaterThanOrEqual(b.limitTop);
-  expect(b.bottom, `${b.label} under the footer`).toBeLessThanOrEqual(b.limitBottom);
+  expect(b.top, `${b.label} cut off at the top`).toBeGreaterThanOrEqual(b.limitTop);
+  expect(b.bottom, `${b.label} under the foot`).toBeLessThanOrEqual(b.limitBottom);
 }
 
-test.describe('keyboard focus clears a sheet’s sticky parts', () => {
+test.describe('keyboard focus clears a panel’s fixed parts', () => {
   for (const viewport of [
     { width: 1440, height: 900 },
+    { width: 844, height: 390 },
     { width: 390, height: 844 },
   ]) {
-    test(`the planting sheet: tabbing to the last plant card at ${viewport.width}×${viewport.height}`, async ({ page }) => {
+    test(`the start panel: tabbing to the last plant at ${viewport.width}×${viewport.height}`, async ({ page }) => {
       await page.setViewportSize(viewport);
       await openUi(page);
-      await page.locator('.panel').getByRole('button', { name: 'Start studying' }).click();
-      const sheet = page.locator('dialog[data-dialog="planting"]');
-      await expect(sheet.locator('.plant-card').last()).toBeVisible();
-      const inner = sheet.locator('.sheet-inner');
-      // the sheet must really scroll, or the checks below prove nothing
-      expect(await inner.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(100);
-      expect(await inner.evaluate((el) => getComputedStyle(el).scrollBehavior)).toBe('auto');
-
-      const cards = await sheet.locator('.plant-card').count();
+      await act(page, 'start').click();
+      const sheet = panel(page, 'start');
+      const plants = sheet.locator('[data-species-id]');
+      await expect(sheet.locator('input.duration')).toBeVisible();
+      await sheet.getByRole('heading', { name: 'New session' }).focus();
       let seen = 0;
       let last = false;
-      // the task, the time, the plans (one stop), then every plant card
-      for (let i = 0; i < 60 && !last; i++) {
+      const tab = async (): Promise<void> => {
         await page.keyboard.press('Tab');
         const b = await focusBox(page);
-        if (!b) continue;
+        if (!b) return;
         expectClear(b);
-        if (b.plantCard) seen++;
+        if (b.plant) seen++;
         last = b.last;
+      };
+      if (viewport.width < 720) {
+        // the first page: the task, the time, the breaks; the plants are the next one
+        for (let i = 0; i < 12; i++) await tab();
+        await sheet.getByRole('button', { name: 'Choose a plant' }).click();
       }
+      const count = await plants.count();
+      expect(count).toBeGreaterThan(5);
+      for (let i = 0; i < 80 && !last; i++) await tab();
       expect(last).toBe(true);
-      expect(seen).toBe(cards);
-      expect(await inner.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+      expect(seen).toBe(count);
+      // the plants must really have scrolled, or the checks above prove nothing
+      const scrolled = await plants.last().evaluate((el) => {
+        for (let n = el.parentElement; n; n = n.parentElement) if (n.scrollTop > 0) return true;
+        return false;
+      });
+      expect(scrolled).toBe(true);
     });
   }
 
-  test('the schedule sheet with its pickers open at 390×844: every focused control stays on the paper', async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
+  test('the plan editor on a phone with the keyboard up: every focused control stays in view', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 480 });
     await openUi(page);
-    await page.evaluate(() => window.sprout!.ui.scrollTo('calendar', { instant: true }));
-    await page.locator('.cal-add').click();
-    const sheet = page.locator('dialog[data-dialog="schedule"]');
-    await expect(sheet).toBeVisible();
-    // both pickers unfolded make the sheet scroll
-    for (const field of await sheet.locator('.pick-field').all()) {
-      if ((await field.getAttribute('aria-expanded')) !== 'true') await field.click();
-    }
-    await sheet.locator('.sheet-head .title').focus();
-    const inner = sheet.locator('.sheet-inner');
-    expect(await inner.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(100);
+    await (await openNav(page, 'calendar')).locator('.cal-add').click();
+    const editor = panel(page, 'calendar');
+    await expect(editor.locator('#sched-name')).toBeVisible();
+    // a length brings the breaks too: the longest form
+    await editor.locator('[data-length="50"]').click();
+    await editor.getByRole('heading').first().focus();
     let checked = 0;
     for (let i = 0; i < 40; i++) {
       await page.keyboard.press('Tab');

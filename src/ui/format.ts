@@ -117,12 +117,12 @@ export function faunaArrivalLine(sceneryId: SceneryId, id: string): string | nul
 
 /**
  * The quiet line when a session completes. A session with no spot in the garden (an unplaced
- * one, after two gardens met; ADR 0424) goes straight into the herbarium, and the line says so.
+ * one, after two gardens met; ADR 0424) is pressed at once, and the line says so.
  */
 export function completionLine(plant: string, task: string | undefined, pressed = false): string {
   const t = task?.trim();
   const whose = t ? `Your ${plant} for “${t}”` : `Your ${plant}`;
-  return pressed ? `${whose} went into your herbarium — the garden had no free spot for it.` : `${whose} has bloomed.`;
+  return pressed ? `${whose} was pressed and kept.` : `${whose} has bloomed.`;
 }
 
 /** Where on screen a tip's anchor lives; at most one tip per group is shown. */
@@ -131,7 +131,6 @@ export const TIP_GROUP: Readonly<Record<string, string>> = {
   duration: 'sheet',
   plan: 'sheet',
   notifications: 'panel',
-  water: 'panel',
   switch: 'panel',
   widget: 'menu',
   placement: 'garden',
@@ -146,7 +145,6 @@ export const TIP_GROUP: Readonly<Record<string, string>> = {
 export const TIP_PRIORITY: readonly string[] = [
   'placement',
   'swap',
-  'water',
   'name-garden',
   'task',
   'duration',
@@ -165,10 +163,9 @@ const TIP_SIDES: Readonly<Record<string, Side[]>> = {
   duration: ['right', 'left', 'above'],
   plan: ['right', 'above', 'below'],
   notifications: ['above', 'right'],
-  water: ['above', 'right', 'left'],
-  switch: ['above', 'left', 'right'],
-  widget: ['below', 'left', 'above'],
-  placement: ['below', 'above'],
+  switch: ['above', 'right', 'left'],
+  widget: ['above', 'below', 'left'],
+  placement: ['above', 'below'],
   swap: ['above', 'below', 'right', 'left'],
   pressed: ['below', 'left', 'above'],
   sound: ['below', 'left', 'above'],

@@ -8,7 +8,7 @@ import { msUntilLocalTime } from './local-time';
 /** UI additions to `window.sprout` (docs/systems/ui.md › Debug API). */
 declare module './debug' {
   interface SproutDebug {
-    /** the Gardens section's pre-paint of the gardens not on view (ADR 0339) */
+    /** the pre-paint of the gardens not on view (ADR 0339) */
     gardens: {
       prepaint(): { state: string; reason: string | null };
       /** resolves once every garden not on view is in the paint cache (or the pre-paint was skipped) */
@@ -31,36 +31,28 @@ declare module './debug' {
       showPlantLabel(world: Pt): string | null;
       /**
        * Where a slot is in the browser window (client CSS pixels, for real pointer hovers and taps
-       * in tests): the stage's offset and the page's scroll included.
+       * in tests): the stage's offset included.
        */
       slotScreen(slotId: string): Pt | null;
-      /** the page's scroll: position, furthest position, animation target, smoothing on/off */
-      scroll(): ReturnType<UI['scroll']['state']>;
-      /** glide (or `{ instant: true }` jump) to a scroll position or a dock section id; resolves on arrival */
-      scrollTo(target: number | string, opts?: { instant?: boolean }): Promise<void>;
-      /** the dock's sections in page order */
-      dock(): ReturnType<UI['dock']['sections']>;
+      /** the open panel with its views, and every panel */
+      panels(): { open: ReturnType<UI['panels']['current']>; list: ReturnType<UI['panels']['list']> };
+      /** open a panel as its button would; resolves once it is mounted and still */
+      openPanel(id: string): Promise<void>;
+      closePanel(): Promise<void>;
+      /** resolves once the garden has painted, the open panel is mounted and still, and the fonts are in */
+      panelReady(): Promise<void>;
       /**
-       * Resolves once every filled dock section is laid out (fonts loaded, a frame painted): after the
-       * garden's first paint, it draws the dock's deferred parts now (ADR 0225).
+       * The fade of the controls. `'shown'` holds them, `'faded'` fades them now, `'auto'` gives the fade
+       * back to the app. Returns what they are.
        */
-      dockReady(): Promise<void>;
+      quiet(state?: 'shown' | 'faded' | 'auto'): 'shown' | 'faded';
+      layout(): ReturnType<UI['layout']['mode']>;
       /**
        * Resolves once every card on the planting sheet shows its species preview (ADR 0222): the
        * sheet opens at once and its previews fill in as they land. Await it before reading them.
        */
       previewsReady(): Promise<void>;
-      /**
-       * The guiding path (ADR 0202), laid out now against the page as it is (unless `layout: false`):
-       * its stops in page order and its centre line, in client coordinates, which stop is being read,
-       * the draw-in state and how many layouts it has done.
-       */
-      wayfinding(opts?: { layout?: boolean }): ReturnType<UI['wayfinding']['state']>;
-      /** hide or show a dock section (as a feature does when it has nothing to show) */
-      setSectionHidden(id: string, hidden: boolean): boolean;
-      /** play the "Your plant" watering animation (as the automatic focus watering will); false if nothing to water */
-      waterPlantView(): boolean;
-      /** the stage's zoom hook (ctrl/⌘ + wheel, pinch over the garden), for the camera and tests */
+      /** the stage's zoom hook (wheel, pinch over the garden), for the camera and tests */
       onZoomGesture(fn: (e: WheelEvent) => void): () => void;
       /** the fake widget (only with `?widget=fake`) */
       widget: { readonly opened: number; isOpen(): boolean; close(): void } | null;
@@ -117,6 +109,12 @@ export interface UiDebugDeps {
 }
 
 export function installUiDebug({ ui, clock, widget, viewport, slots }: UiDebugDeps): void {
+  let hold: (() => void) | null = null;
+  const panelReady = async (): Promise<void> => {
+    await ui.panels.ready();
+    await document.fonts?.ready;
+    await new Promise<void>((r) => requestAnimationFrame(() => r()));
+  };
   extendDebug({
     gardens: {
       prepaint: () => ui.gardens?.prepaint() ?? { state: 'waiting', reason: null },
@@ -137,26 +135,27 @@ export function installUiDebug({ ui, clock, widget, viewport, slots }: UiDebugDe
         const r = ui.stage.el.querySelector('canvas')?.getBoundingClientRect() ?? ui.stage.el.getBoundingClientRect();
         return { x: p.x + r.left, y: p.y + r.top };
       },
-      scroll: () => ui.scroll.state(),
-      scrollTo: (target: number | string, opts?: { instant?: boolean }) => ui.scroll.to(target, opts),
-      dock: () => ui.dock.sections(),
-      async dockReady() {
-        // fonts are awaited inside, once the garden is painted (reading them costs a style pass)
-        await ui.dockReady();
-        await new Promise<void>((r) => requestAnimationFrame(() => r()));
+      panels: () => ({ open: ui.panels.current(), list: ui.panels.list() }),
+      async openPanel(id: string) {
+        ui.panels.open(id);
+        await panelReady();
       },
+      async closePanel() {
+        ui.panels.close();
+        await panelReady();
+      },
+      panelReady,
+      quiet(state?: 'shown' | 'faded' | 'auto') {
+        if (state === 'shown') hold ??= ui.quiet.hold('dev');
+        else if (state) {
+          hold?.();
+          hold = null;
+          if (state === 'faded') ui.quiet.settle();
+        }
+        return ui.quiet.state();
+      },
+      layout: () => ui.layout.mode(),
       previewsReady: () => ui.previewsReady(),
-      wayfinding(opts?: { layout?: boolean }) {
-        // `{ layout: false }` reads what the path last laid out on its own (tests of its triggers)
-        if (opts?.layout !== false) ui.wayfinding.layout();
-        return ui.wayfinding.state();
-      },
-      setSectionHidden(id: string, hidden: boolean) {
-        const section = ui.dock.get(id);
-        section?.setHidden(hidden);
-        return section !== null;
-      },
-      waterPlantView: () => ui.plantView.water(),
       onZoomGesture: (fn: (e: WheelEvent) => void) => ui.stage.onZoomGesture(fn),
       widget: widget
         ? {

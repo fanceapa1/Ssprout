@@ -7,13 +7,13 @@ import { createGardenView } from '../render/view-store';
 import type { StudyPlan } from '../core/plans';
 import { createDefaultState, createStore, reducer, type GardenState, type PlantInstance } from '../core/state';
 import type { FrameInfo, SystemContext } from '../render/types';
-import { createViewport } from '../render/viewport';
+import { createViewport, type Viewport } from '../render/viewport';
 import { createCamera } from '../render/camera';
 import type { SceneGeometry, Slot } from '../scene/geometry';
 import { plantWorldBounds } from './bounds';
 import { dabAlpha } from './highlight';
-import { spriteKey, type Sprite, type SpriteCache, type SpriteSpec } from './sprites';
-import { APPEAR_SECONDS, createPlantSystem, DISPLACE_IN_SECONDS, DISPLACE_OUT_SECONDS, type PlantSystem } from './system';
+import { createSpriteCache, spriteKey, type Sprite, type SpriteCache, type SpriteSpec, type WorkerReply, type WorkerRequest } from './sprites';
+import { APPEAR_SECONDS, createPlantSystem, DISPLACE_IN_SECONDS, DISPLACE_OUT_SECONDS, EMPHASIS_SECONDS, PALE, type PlantSystem } from './system';
 import { FakeCanvas, installFakeOffscreenCanvas } from './test-canvas';
 import type { SpeciesDef } from './types';
 import { GARDEN_PLANT_SCALE } from '../scene/slots';
@@ -123,7 +123,7 @@ const plant = (id: string, slotId: string, speciesId = 'small'): PlantInstance =
   completedAt: 1,
 });
 
-function setup(opts: { plants?: PlantInstance[]; scene?: SceneGeometry; reducedMotion?: boolean; cache?: ReturnType<typeof instantCache>; camera?: boolean; daylight?: ReturnType<typeof pinnedSource>; scenery?: Scenery } = {}) {
+function setup(opts: { plants?: PlantInstance[]; scene?: SceneGeometry; reducedMotion?: boolean; cache?: ReturnType<typeof instantCache>; camera?: boolean; daylight?: ReturnType<typeof pinnedSource>; scenery?: Scenery; viewport?: Viewport } = {}) {
   const clock = createManualClock(1_000_000);
   const state: GardenState = { ...createDefaultState(clock.now()), plants: opts.plants ?? [] };
   const store = createStore(state, reducer);
@@ -131,7 +131,7 @@ function setup(opts: { plants?: PlantInstance[]; scene?: SceneGeometry; reducedM
   const scene = opts.scene ?? placeholderScene;
   const cache = opts.cache ?? instantCache();
   const system = createPlantSystem({ getSpecies, cache, daylight: opts.daylight, wind: (t) => ({ sway: Math.sin(t), gust: 0 }) });
-  const viewport = createViewport(1600, 1000, 1);
+  const viewport = opts.viewport ?? createViewport(1600, 1000, 1);
   const camera = opts.camera ? createCamera({ base: viewport }) : undefined;
   const ctx: SystemContext = { viewport, camera, store, bus, clock, scene, reducedMotion: !!opts.reducedMotion, scenery: opts.scenery };
   let t = 0;
@@ -599,6 +599,99 @@ describe('several sessions in progress (ADRs 0150, 0155)', () => {
   });
 });
 
+describe('one plant set apart', () => {
+  const PLANTS = [plant('old', 'path-2'), plant('lily', 'water-1')];
+  /** the strongest opacity each plant is drawn with, by its slot's depth, and of what the pond mirrors */
+  function opacities(sys: PlantSystem, f: FrameInfo) {
+    const pen = () => {
+      const saved: number[] = [];
+      const seen: number[] = [];
+      const own: Record<string, unknown> = {
+        globalAlpha: 1,
+        save: () => saved.push(own.globalAlpha as number),
+        restore: () => (own.globalAlpha = saved.pop() ?? 1),
+        drawImage: () => seen.push(own.globalAlpha as number),
+        getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }),
+        createRadialGradient: () => ({ addColorStop() {} }),
+        createLinearGradient: () => ({ addColorStop() {} }),
+      };
+      const ctx = new Proxy(own, { get: (o, k: string) => (k in o ? o[k] : () => {}), set: (o, k: string, v) => ((o[k] = v), true) });
+      return { ctx: ctx as unknown as CanvasRenderingContext2D, most: () => Math.max(0, ...seen) };
+    };
+    const by = new Map<number, number>();
+    for (const d of sys.entities!(f)) {
+      const p = pen();
+      d.draw(p.ctx, f);
+      by.set(d.depth, p.most());
+    }
+    const water = pen();
+    sys.draw!('waterSurface', water.ctx, f);
+    return { growing: by.get(slot('meadow-1').y)!, old: by.get(slot('path-2').y)!, lily: by.get(slot('water-1').y)!, mirrored: water.most() };
+  }
+
+  it('draws every other plant and its reflection pale, easing there and back; the growing one keeps its colour', async () => {
+    const restore = installFakeOffscreenCanvas();
+    try {
+      const env = setup({ plants: PLANTS });
+      const sys = await ready(env);
+      env.start('meadow-1');
+      env.frame(0);
+      const full = opacities(sys, env.frame());
+      expect(full).toMatchObject({ growing: 1, old: 1, lily: 1 });
+      sys.setEmphasis('session-1');
+      env.run(EMPHASIS_SECONDS / 2);
+      const mid = opacities(sys, env.frame());
+      expect(mid.old).toBeGreaterThan(PALE + 0.05);
+      expect(mid.old).toBeLessThan(0.95);
+      env.run(EMPHASIS_SECONDS);
+      const pale = opacities(sys, env.frame());
+      expect(pale.growing).toBe(1);
+      expect(pale.old).toBeCloseTo(PALE, 6);
+      expect(pale.lily).toBeCloseTo(PALE, 6);
+      expect(pale.mirrored).toBeCloseTo(full.mirrored * PALE, 6);
+      sys.setEmphasis(null);
+      env.run(EMPHASIS_SECONDS + 0.2);
+      expect(opacities(sys, env.frame())).toEqual(full);
+    } finally {
+      restore();
+    }
+  });
+
+  it('is calm again only once the others have stepped back', async () => {
+    const env = setup({ plants: PLANTS });
+    const sys = await ready(env);
+    env.start('meadow-1');
+    env.run(1);
+    sys.entities!(env.frame());
+    expect(sys.calm!()).toBe(true);
+    sys.setEmphasis('session-1');
+    expect(sys.calm!()).toBe(false);
+    env.run(EMPHASIS_SECONDS + 0.3);
+    expect(sys.calm!()).toBe(true);
+  });
+
+  it('the bloom of the plant that was apart does not turn pale on the way out', async () => {
+    const env = setup({ plants: PLANTS });
+    const sys = await ready(env);
+    env.start('meadow-1');
+    sys.setEmphasis('session-1');
+    env.run(EMPHASIS_SECONDS + 0.2);
+    env.clock.advance(61 * MIN);
+    env.store.dispatch({ type: 'session/complete', now: env.clock.now() });
+    expect(env.store.get().plants.map((p) => p.id)).toContain('session-1');
+    expect(opacities(sys, env.frame()).growing).toBe(1);
+  });
+
+  it('cuts under reduced motion', async () => {
+    const env = setup({ plants: PLANTS, reducedMotion: true });
+    const sys = await ready(env);
+    env.start('meadow-1');
+    sys.setEmphasis('session-1');
+    env.frame();
+    expect(sys.debugState().emphasis).toEqual({ id: 'session-1', others: PALE });
+  });
+});
+
 describe('a visit (ADR 0418)', () => {
   it('shows only their plants, at once; your seedling has grown on, unwatered and unwithered, when you are back', async () => {
     const env = setup({ plants: [plant('mine', 'path-2')] });
@@ -747,3 +840,114 @@ describe('the camera (ADRs 0165, 0166)', () => {
   });
 });
 
+describe('the order sprites are painted in, opened during a session', () => {
+  /** 5 × 4 spots over the whole world; the session grows at the first of the middle rows */
+  const slots: Slot[] = Array.from({ length: 20 }, (_, i) => ({ id: `s-${i}`, x: 160 + (i % 5) * 320, y: 300 + Math.floor(i / 5) * 200, habitat: 'meadow', maxSize: 'large', scale: 1 }));
+  const spots = { ...placeholderScene, slots: [...slots, { ...slots[6]!, id: 'mine', x: 560, y: 560 }, { ...slots[6]!, id: 'waits', x: 420, y: 560 }] };
+  const ctx = new Proxy({ getTransform: () => ({ a: 1, b: 0 }) } as Record<string, unknown>, { get: (o, k: string) => o[k] ?? (() => ({ addColorStop() {} })), set: () => true }) as unknown as CanvasRenderingContext2D;
+
+  function open(budgetBytes?: number, viewport = createViewport(1600, 1000, 1)) {
+    const sent: WorkerRequest[] = [];
+    let reply: (e: { data: WorkerReply }) => void = () => {};
+    const worker = { postMessage: (m: unknown) => void sent.push(m as WorkerRequest), addEventListener: (type: string, fn: unknown) => void (type === 'message' && (reply = fn as typeof reply)), terminate() {} };
+    const cache = createSpriteCache({ getSpecies, createWorker: () => worker, workers: 1, budgetBytes });
+    const plants = slots.map((s, i) => ({ ...plant(`p${i}`, s.id), seed: i + 1 }));
+    const env = setup({ plants, scene: spots, camera: true, viewport, cache: cache as ReturnType<typeof instantCache> });
+    const session = (id: string, slotId: string, seed: number) =>
+      env.store.dispatch({ type: 'session/start', id, taskName: id, goalMinutes: 60, plan: PLAN, speciesId: 'small', slotId, seed, now: env.clock.now(), weather: 'sun' });
+    session('waiting', 'waits', 98);
+    env.clock.advance(1000);
+    session('active', 'mine', 99);
+    void env.system.init!(env.ctx);
+    const frame = (dt = 0.05) => {
+      env.camera!.update(dt);
+      const f = env.frame(dt);
+      for (const d of env.system.entities!(f)) d.draw(ctx, f);
+    };
+    /** the worker answers `n` times, a frame drawn after each */
+    const paint = (n: number) => {
+      for (let i = 0; i < n; i++) {
+        if (cache.stats().inFlight === 0) return;
+        const m = sent.at(-1)!;
+        const image = new FakeCanvas(m.w, m.h) as unknown as ImageBitmap;
+        reply({ data: { type: 'done', id: m.id, bitmap: image, bounds: null } });
+        frame();
+      }
+    };
+    const inView = (seed: number) => {
+      const s = slots[seed - 1]!;
+      const b = env.system.boundsFor('small', s.id)!;
+      const v = env.camera!.detailView().visible;
+      return b.x < v.x + v.w && b.x + b.w > v.x && b.y < v.y + v.h && b.y + b.h > v.y;
+    };
+    return { env, cache, sent, frame, paint, inView };
+  }
+  const near = { zoom: 2.4, x: 560, y: 560 };
+
+  it('the growing plant, then those in the view small and then sharp, then the rest', () => {
+    const { env, cache, sent, frame, paint, inView } = open();
+    frame(0);
+    expect(sent[0]!.seed).toBe(99);
+    paint(4);
+    const small = sent[0]!.w;
+    env.camera!.glideTo(near);
+    const from = sent.length;
+    while (cache.stats().queued + cache.stats().inFlight > 0) paint(1);
+    const after = sent.slice(from);
+    const seen = slots.map((_, i) => i + 1).filter(inView);
+    expect(seen.length).toBeGreaterThan(2);
+    expect(seen.length).toBeLessThan(12);
+    const last = (pick: (r: WorkerRequest) => boolean) => after.length - 1 - [...after].reverse().findIndex(pick);
+    const first = (pick: (r: WorkerRequest) => boolean) => after.findIndex(pick);
+    const others = (r: WorkerRequest) => r.seed !== 99;
+    const seedIn = (r: WorkerRequest) => seen.includes(r.seed);
+    // every plant in view is there, small or sharp, and the growing one was sharp before them all
+    for (const seed of seen) expect(sent.some((r) => r.seed === seed && r.w > small)).toBe(true);
+    expect(first((r) => r.seed === 99 && r.w > small)).toBeLessThan(first((r) => others(r) && r.w > small));
+    expect(last((r) => seedIn(r) && r.w === small)).toBeLessThan(first((r) => seedIn(r) && r.w > small));
+    expect(last(seedIn)).toBeLessThan(first((r) => others(r) && r.seed !== 98 && !seedIn(r)));
+    // nothing painted twice, and every plant of the garden in the end
+    expect(new Set(sent.map(({ seed, step, w }) => `${seed}|${step}|${w}`)).size).toBe(sent.length);
+    expect(new Set(sent.filter((r) => r.step === 24).map((r) => r.seed)).size).toBe(20);
+    cache.dispose();
+  });
+
+  it('on a phone, the plants beside the growing one come early though its whole garden crops them away', () => {
+    const phone = createViewport(390, 844, 1, { x: 1000, y: 500 });
+    const { env, cache, sent, frame, paint } = open(undefined, phone);
+    const box = env.system.boundsFor('small', 'mine')!;
+    expect(box.x + box.w).toBeLessThan(phone.visible.x);
+    frame(0);
+    paint(200);
+    // seed 7 stands 80 units from it, outside the phone's view; seed 9 in that view, 560 units away
+    const at = (seed: number) => sent.findIndex((r) => r.seed === seed);
+    expect(at(7)).toBeGreaterThan(0);
+    expect(at(7)).toBeLessThan(at(9));
+    cache.dispose();
+  });
+
+  it('a view that fills the budget does not paint the growing plant\'s next steps over and over', () => {
+    const { cache, env, sent, frame, paint } = open(300_000);
+    frame(0);
+    env.camera!.glideTo(near);
+    paint(200);
+    expect(cache.stats().bytes).toBeGreaterThan(300_000);
+    expect(cache.stats().inFlight).toBe(0);
+    expect(sent.length).toBeLessThan(60);
+    cache.dispose();
+  });
+
+  it('back at the whole garden, every plant is asked for again as one in view', () => {
+    const { env, cache, sent, frame, paint, inView } = open();
+    frame(0);
+    env.camera!.glideTo(near);
+    paint(6);
+    env.camera!.overview({ animate: false });
+    const from = sent.length;
+    const small = sent[0]!.w;
+    while (cache.stats().queued + cache.stats().inFlight > 0) paint(1);
+    expect(sent.slice(from).every((r) => r.w === small)).toBe(true);
+    expect(slots.every((_, i) => inView(i + 1) && sent.some((r) => r.seed === i + 1 && r.w === small))).toBe(true);
+    cache.dispose();
+  });
+});

@@ -3,7 +3,7 @@ import accountCss from '../account/account.css?inline';
 import { h } from '../dom';
 import hoverCss from '../hover.css?inline';
 import { installPaper } from '../paper';
-import uiCss from '../ui.css?inline';
+import uiCss from '../theme/index.css?inline';
 import { AVATAR_WASHES, createAvatar, createBadge } from './avatar';
 import { confirmRow } from './dialog';
 import { createField, createForm } from './form';

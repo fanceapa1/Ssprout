@@ -1,0 +1,309 @@
+/* The floating timer (docs/systems/widget.md). It sizes itself by its own box: 280 x 150 is the plan. */
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--surface);
+}
+.ss-card {
+  --fill: var(--leaf);
+  --rest: var(--water);
+  --track: color-mix(in srgb, var(--fill) 26%, var(--surface));
+  container: card / size;
+  position: fixed;
+  inset: 0;
+  display: flex;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-text);
+  font-weight: 500;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+:where(.ss-card) p {
+  margin: 0;
+}
+
+/* ── the timer, on its state's colour ── */
+.ss-timer {
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 14px 14px;
+  background: var(--surface);
+  transition:
+    background-color var(--m-state),
+    color var(--m-state);
+}
+[data-mode='break'] .ss-timer {
+  --fill: var(--on-break);
+  --rest: var(--on-break);
+  --track: color-mix(in srgb, var(--on-break) 34%, var(--break));
+  background: var(--break);
+  color: var(--on-break);
+}
+[data-mode='paused'] .ss-timer {
+  --fill: var(--stone);
+  --rest: var(--stone);
+  --track: color-mix(in srgb, var(--stone) 30%, var(--well));
+  background: color-mix(in srgb, var(--stone) 8%, var(--well));
+  color: var(--stone);
+}
+.ss-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 22px;
+  font-size: 16px;
+  line-height: 22px;
+}
+.ss-head svg {
+  display: block;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  stroke-width: 2;
+}
+.ss-state {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 400;
+}
+.ss-task {
+  display: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ss-time {
+  --long: 1;
+  margin: auto 0 0 -0.03em;
+  font-family: var(--font-digits);
+  font-size: calc(var(--long) * min(18.6cqw, 34.7cqh));
+  font-weight: 400;
+  font-feature-settings: 'tnum';
+  line-height: 1;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+.ss-time[data-long] {
+  --long: 0.82;
+}
+.ss-note {
+  margin-top: auto;
+  font-size: 15px;
+  line-height: 20px;
+  text-wrap: balance;
+}
+.ss-plan {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  height: 8px;
+  margin-top: 10px;
+}
+.ss-seg {
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--track);
+}
+.ss-seg[data-kind='break'] {
+  --fill: var(--rest);
+  min-width: 10px;
+}
+.ss-seg i {
+  display: block;
+  height: 100%;
+  background: var(--fill);
+}
+.ss-card :empty:is(.ss-time, .ss-note, .ss-plan, .ss-head) {
+  display: none;
+}
+
+/* ── the plant, on paper ── */
+.ss-plant {
+  flex: none;
+  position: relative;
+  width: 32.86cqw;
+  background: var(--tile);
+  transition: filter var(--m-state);
+}
+[data-mode='paused'] .ss-plant {
+  filter: grayscale(1) brightness(0.92);
+}
+.ss-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: bottom;
+}
+[data-mode='paused'] .ss-art {
+  opacity: 0.6;
+}
+
+/* ── the buttons: over the plant, for a mouse over the window or the keyboard ── */
+.ss-actions {
+  position: absolute;
+  inset: 6px 4px 6px auto;
+  width: max(92px, 32.86cqw - 8px);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 4px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--m-fast);
+}
+.ss-actions button {
+  appearance: none;
+  box-sizing: border-box;
+  flex: 0 1 44px;
+  min-height: 0;
+  margin: 0;
+  padding: 0 4px;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ss-actions button[data-primary] {
+  border-color: transparent;
+  background: var(--leaf);
+  color: var(--on-leaf);
+  font-weight: 700;
+}
+.ss-actions button:hover {
+  background: color-mix(in srgb, var(--ink) 6%, var(--surface));
+}
+.ss-actions button[data-primary]:hover {
+  background: color-mix(in srgb, var(--on-leaf) 10%, var(--leaf));
+}
+.ss-actions button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+.ss-card:hover .ss-actions,
+.ss-card:has(:focus-visible) .ss-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+.ss-card:hover .ss-task:not(:empty),
+.ss-card:has(:focus-visible) .ss-task:not(:empty) {
+  display: block;
+}
+.ss-card:hover .ss-state:has(+ .ss-task:not(:empty)),
+.ss-card:has(:focus-visible) .ss-state:has(+ .ss-task:not(:empty)) {
+  display: none;
+}
+
+/* ── nothing runs: a line and its buttons, no plant ── */
+.ss-card[data-mode='idle'] {
+  flex-direction: column;
+  justify-content: center;
+}
+[data-mode='idle'] .ss-plant {
+  display: none;
+}
+[data-mode='idle'] .ss-timer {
+  flex: none;
+  padding: 0 16px 12px;
+}
+[data-mode='idle'] .ss-note {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 27px;
+  /* a long task name: two lines at most */
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+[data-mode='idle'] .ss-actions {
+  position: static;
+  width: auto;
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 0 16px;
+  opacity: 1;
+  pointer-events: auto;
+}
+[data-mode='idle'] .ss-actions button {
+  flex: none;
+  height: 40px;
+  padding: 0 14px;
+}
+
+/* ── smaller: the plant goes first, then the plan line; the digits stay ── */
+@container card (max-width: 259px) or (max-height: 129px) {
+  .ss-plant {
+    display: none;
+  }
+  .ss-timer {
+    padding: 8px 14px 10px;
+  }
+  .ss-time {
+    font-size: calc(var(--long) * min(24cqw, 44cqh));
+    line-height: 0.95;
+  }
+  .ss-plan {
+    margin-top: 8px;
+  }
+  /* here the buttons lie over the timer: the task ends before them */
+  .ss-task {
+    max-width: calc(100cqw - 148px);
+  }
+  [data-mode='idle'] .ss-timer {
+    padding: 0 14px 8px;
+  }
+  [data-mode='idle'] .ss-note {
+    font-size: 17px;
+    line-height: 23px;
+  }
+  [data-mode='idle'] .ss-actions {
+    padding: 0 14px;
+  }
+  [data-mode='idle'] .ss-actions button {
+    height: 34px;
+  }
+}
+@container card (max-height: 91px) {
+  .ss-plan,
+  .ss-actions button[data-action='open']:not(:only-child) {
+    display: none;
+  }
+}
+@container card (max-height: 67px) {
+  .ss-timer {
+    justify-content: center;
+    padding-block: 0;
+  }
+  .ss-card:not([data-mode='complete']) .ss-head {
+    display: none;
+  }
+  .ss-time {
+    margin-block: auto;
+    font-size: calc(var(--long) * min(24cqw, 66cqh));
+  }
+}
+@media (forced-colors: active) {
+  .ss-seg {
+    border: 1px solid;
+  }
+  .ss-seg i {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}

@@ -27,8 +27,8 @@ export interface EventMap {
   /** a focus block after a break began */
   'session:focus': { blockIndex: number; sessionId: string };
   /**
-   * the active session's plant was watered: in a break by the gardener (`auto: false`), or by the
-   * automatic focus watering every 4–10 focused minutes (`auto: true`, ADR 0153)
+   * the active session's plant was watered: every 4–10 focused minutes (ADR 0153) and once in each
+   * break (ADR 0441). Always `auto: true` since ADR 0441: nobody taps for it
    */
   'session:water': { blockIndex: number; sessionId: string; auto: boolean };
   /**

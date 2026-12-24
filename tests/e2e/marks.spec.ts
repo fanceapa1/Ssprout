@@ -1,12 +1,11 @@
 import type { Page } from '@playwright/test';
 import { expect, openDev, test } from './fixtures';
-import { openUi } from './ui-helpers';
+import { openNav, openSessions, openUi, panel, timer } from './ui-helpers';
 
 /**
- * No "recording" dots (ADR 0194): what begins a planting and what is growing now carry the inked
- * sprout mark, and a chosen thing carries a brush mark under its words. Nowhere on the page, in the
- * dock, the calendar or a sheet, is there a small round red dot. Nor in the favicon: a session that
- * blooms while the tab is away closes the ring around the sprout mark.
+ * No "recording" dots (ADR 0194): what grows now is told by the sprout and in words, and a chosen
+ * thing by its fill. Nowhere on the page, in the calendar or a panel, is there a small round red dot.
+ * Nor in the favicon of a session that finished while the tab was away.
  */
 
 /** Small, round, vermilion-filled boxes (elements and their ::before / ::after) in view of the DOM. */
@@ -39,47 +38,43 @@ function roundRedDots(page: Page): Promise<string[]> {
 test.describe('marks, not dots', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('the sprout marks what begins a planting and what grows now; no round red dot anywhere', async ({ page }) => {
+  test('a sprout and words say what grows now; no round red dot anywhere', async ({ page }) => {
     await openUi(page);
-    // idle: the pill and the dock's Start studying, the calendar's Schedule a session
-    await expect(page.locator('.pill svg.sprout-mark')).toHaveCount(1);
-    await expect(page.locator('.panel .plant-session svg.sprout-mark')).toHaveCount(1);
-    await expect(page.locator('.cal-add svg.sprout-mark')).toHaveCount(1);
+    await expect(timer(page)).toHaveAttribute('data-state', 'first');
     expect(await roundRedDots(page)).toEqual([]);
 
-    // studying, with a plan due and a second session: growing now, Plant another, the due card, the blocks
+    // a plan due and two sessions: the timer block, the calendar's blocks, the Sessions panel
     await page.evaluate(async () => {
       const s = window.sprout!;
       s.schedule.demo();
       s.startSessions(2);
       s.calendar.setView('day');
       s.calendar.go(s.now());
-      await s.ui.scrollTo('calendar', { instant: true });
+      await s.ui.openPanel('calendar');
     });
-    await expect(page.locator('.session-row-now:visible svg.sprout-mark')).toHaveCount(1);
-    await expect(page.locator('.plant-another svg.sprout-mark')).toHaveCount(1);
-    await expect(page.locator('.due-when svg.sprout-mark').first()).toBeAttached();
-    expect(await page.locator('.cal-block svg.cal-block-mark').count()).toBeGreaterThan(0);
+    await expect(timer(page).locator('.timer-icon')).toHaveAttribute('data-icon', 'sprout');
+    await expect(timer(page).locator('.timer-label')).toHaveText('Focus');
+    const growing = panel(page, 'calendar').locator('.cal-block[data-status="growing"]');
+    await expect(growing.first()).toContainText('Growing now');
+    expect(await roundRedDots(page)).toEqual([]);
+    const sessions = await openSessions(page);
+    await expect(sessions.locator('.list-line', { hasText: 'Growing now' })).toHaveCount(1);
     expect(await roundRedDots(page)).toEqual([]);
 
-    // a sheet with chosen chips and a pressed tool: brush marks, not dots
-    await page.locator('.tool-list').getByRole('button', { name: /Garden sounds/ }).click();
-    await page.locator('.cal-add').click();
-    const sheet = page.locator('dialog[data-dialog="schedule"]');
-    await expect(sheet).toBeVisible();
-    const chosen = sheet.locator('.sched-chip[aria-checked="true"]').first();
-    // paper images reach CSS as blob URLs (ADR 0428): read what they hold
-    const marks = await chosen.evaluate((el) => {
-      const urls = [...getComputedStyle(el).backgroundImage.matchAll(/url\("([^"]+)"\)/g)].map((m) => m[1]!);
-      return Promise.all(urls.map(async (u) => (await fetch(u)).text()));
-    });
-    expect(marks.some((m) => m.includes('<svg'))).toBe(true);
+    // the plan editor: what is chosen differs in its fill, not by a dot
+    await (await openNav(page, 'calendar')).locator('.cal-add').click();
+    const repeats = panel(page, 'calendar').locator('[data-repeat]');
+    await expect(repeats.first()).toBeVisible();
+    const fills = await repeats.evaluateAll((els) => els.map((el) => [el.getAttribute('aria-checked'), getComputedStyle(el).backgroundColor]));
+    const chosen = fills.filter(([on]) => on === 'true').map(([, c]) => c);
+    expect(chosen).toHaveLength(1);
+    expect(fills.filter(([on]) => on !== 'true').map(([, c]) => c)).not.toContain(chosen[0]);
     expect(await roundRedDots(page)).toEqual([]);
   });
 });
 
 test.describe('marks, not dots: the favicon', () => {
-  test('a bloom while away closes the favicon ring around the sprout, with no red dot at any tab size', async ({ page }) => {
+  test('a session finished while away shows a sprout in the tab, with no red dot at any tab size', async ({ page }) => {
     // play "the tab is in the background" without real waiting
     await page.addInitScript(() => {
       const w = window as Window & { __away?: boolean };
@@ -95,7 +90,7 @@ test.describe('marks, not dots: the favicon', () => {
       (window as Window & { __away?: boolean }).__away = true;
       window.sprout!.completeSession();
     });
-    await expect(page).toHaveTitle('Bloomed · Study Sprout');
+    await expect(page).toHaveTitle('Done · Study Sprout');
     const href = await page.locator('link[rel~="icon"]').getAttribute('href');
     expect(href).toMatch(/^data:image\/png;base64,/);
     expect(await page.evaluate(() => window.sprout!.widget.favicon())).toBe(href);
@@ -128,7 +123,7 @@ test.describe('marks, not dots: the favicon', () => {
               const i = (y * size + x) * 4;
               const [r, g, b] = [data[i]!, data[i + 1]!, data[i + 2]!];
               if (r > 140 && r - g > 60 && r - b > 60) red++;
-              // inside the ring, where the dot used to be
+              // the middle, where the dot used to be
               if (Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) > size * 0.2) continue;
               if (g - b > 25 && g >= r) leaf++;
               const l = 0.299 * r + 0.587 * g + 0.114 * b;
@@ -145,8 +140,8 @@ test.describe('marks, not dots: the favicon', () => {
     for (const r of read.out) {
       const at = `${r.size} px, ${r.strip} strip`;
       expect(r.red, `${at}: red pixels`).toBe(0);
-      expect(r.leaf, `${at}: sap-green leaves`).toBeGreaterThan(0);
-      expect(r.contrast, `${at}: ink against the disc`).toBeGreaterThan(r.size <= 16 ? 40 : 70);
+      expect(r.leaf, `${at}: green disc`).toBeGreaterThan(0);
+      expect(r.contrast, `${at}: sprout against the disc`).toBeGreaterThan(r.size <= 16 ? 40 : 70);
     }
   });
 });

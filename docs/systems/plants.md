@@ -86,7 +86,7 @@ store (plants, session) ──sync──▶ records ──requests──▶ spri
 - **The camera** (ADR 0165): plants overlapping the camera's detail view (+12 %) use
   `resolutionBucket(detailView.pixelScale)`, every other plant the overview's. The detail view is a
   glide's destination, so close sprites paint in the workers while the camera travels. On a new
-  detail view, queued renders for the old one are dropped (`cache.dropQueued`); once the camera
+  detail view everything is asked for again in the order below, then sharp renders queued for the old one are dropped (`cache.dropQueued`); once the camera
   rests, high-resolution sprites of plants out of view are evicted (`cache.evictWhere`). Culling
   and `toDevice` use the camera's view. Details: docs/systems/camera.md.
 - **Ink** (ADR 0207): `paintSprite` also measures each sprite's ink (`bounds.ink`, `inkRect`: every
@@ -102,15 +102,22 @@ store (plants, session) ──sync──▶ records ──requests──▶ spri
   scratch buffer = per-pixel lerp, no double darkening) and **morphed**: the lower step is scaled
   toward the upper one's painted size (measured content bounds) and vice versa, so tips travel
   instead of dissolving. The next two steps are queued ahead (`next`, `ahead`).
-- Priorities: `now` (growing plant's current steps, bloom) < `next` < `visible` (finished plants,
-  ghost) < `rescale` < `ahead` < `idle` (the plant view's prewarms). Duplicate requests merge
-  (priority raised, and a raised held job is dispatched at once).
+- Priorities: `now` (growing plant's current steps, bloom) < `visible` (finished plants, waiting seedlings,
+  ghost) < `next` < `rescale` < `ahead` < `idle` (the plant view's prewarms). Duplicate requests merge
+  (priority raised, and a raised held job is dispatched at once; `request(…, exact)` lowers it too).
+- **The order while the view is close** (ADR 0443): the growing plant, sharp; the plants in the view the camera
+  goes to, at the overview's size, so each stands there soon; the same ones sharp (`rescale`); then the rest
+  (`ahead`). `askInTurn` sets it on every request and in every draw, so a plant that leaves the view loses its
+  turn. At the start plants are asked for from the growing plant outward, and drawing begins at once
+  (`SystemContext.drawable`): each shows as its sprite lands.
+- The growing plant's next two steps are marked as used each frame. Otherwise a view whose sprites fill the
+  budget evicted them, asked again and painted them for ever.
 - **The idle lane** (ADR 0221): every live cache is in a module-level set. A cache holds its `idle`
   jobs while another cache has work below `idle` queued or in flight, and wakes the others when
   it goes quiet or is disposed. So prewarmed previews wait for the garden's sprites.
 - **Readiness**: `cache.whenReady(spec)` resolves true when the sprite lands, false when it fails,
   is dropped (`dropQueued`, `clear`, `dispose`) or was never requested; `cache.pending(spec)`.
-- **Workers**: `min(2, cores − 1)` module workers (`lazyWorkers` spawns them on the first queued
+- **Workers**: 4 from 6 cores on, else `min(2, cores − 1)` module workers (`lazyWorkers` spawns them on the first queued
   sprite instead of at creation: the plant view's cache) paint with the same `paintSprite` and transfer
   `ImageBitmap`s. A species a worker doesn't know (runtime-injected) or a failure is retried on
   the main thread; a dead worker's jobs are requeued. Without Worker/OffscreenCanvas the queue is
@@ -159,8 +166,14 @@ lit from the viewed scenery's sun side (`SystemContext.scenery.sky.layout.sunSid
    `sprout.plants.state().sun` reads the shadow's `dx`, the rim's side and its strength now.
 Reflections are drawn over the mirrored sky the scene lays on the pond.
 
+## One plant set apart
+`setEmphasis(id | null)`: with a session's id, every other plant is drawn at `PALE` (0.38) with its shadow, rim light and
+reflection, waiting seedlings too. It eases over `EMPHASIS_SECONDS` (1.2; a cut under reduced motion), and on a switch the
+two plants trade places as smoothly. A finished plant keeps its session's id, so a bloom stays in full colour. It costs no
+extra draws. When it is on: docs/systems/camera.md › The view during a session. `plants.state().emphasis` tells.
+
 ## Watering (ADR 0114)
-`session:water` (from the panel, the widget, the automatic focus watering or the dev API) starts a
+`session:water` (the automatic waterings, in focus and in breaks, or the dev API) starts a
 2.5 s animation at the growing plant of the session the event names (`sessionId`; the active one
 by default — ADR 0153). `wateringTimeline(u)`: glide in 0–0.26 · tilt 0.2–0.37 · pour 0.29–0.74 · soil darkens
 0.36–0.6 · leaves lift 0.42–0.62 (+4 % height, a small nudge) · straighten 0.68–0.84 · lift away
@@ -340,7 +353,7 @@ at growths `k / 24` only. Keep each call under ~100 ms at 600 px.
   idle period (a single sprite can still exceed 8 ms there).
 - Memory: 96 MB garden + 24 MB view LRU (prewarmed previews included); reflections ≤ 48 cached
   images at half resolution.
-- Workers: the garden's `min(2, cores − 1)` plus the view's one, spawned on its first queued sprite.
+- Workers: the garden's (4 from 6 cores on, else `min(2, cores − 1)`) plus the view's one, spawned on its first queued sprite.
 
 ## Debug API (`?dev`, `window.sprout.plants`)
 `sprout.plantsReady()` resolves once the system has picked up the latest store change (even one made

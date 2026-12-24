@@ -66,15 +66,18 @@ describe('reconcileSetting / shouldAsk', () => {
 });
 
 describe('notificationText', () => {
-  it('names the plant and the task', () => {
-    expect(notificationText('break', 'Japanese Iris', 'Biology')).toMatchObject({ title: 'Time for a break — your Japanese Iris is thirsty.' });
-    expect(notificationText('focus', 'Japanese Iris', 'Biology ch. 4')).toMatchObject({ title: 'Back to focus — Biology ch. 4.' });
-    expect(notificationText('complete', 'Japanese Iris', 'Biology')).toEqual({
-      title: 'Your session is complete',
-      body: 'Your Japanese Iris has bloomed — return to your garden.',
+  it('says what starts and until when, in plain words', () => {
+    expect(notificationText('break', { task: 'Biology', resumesAt: '14:35' })).toEqual({ title: 'Your break has started.', body: 'Focus resumes at 14:35.' });
+    expect(notificationText('break', { task: 'Biology' }).body).toBe('Focus resumes by itself.');
+    expect(notificationText('focus', { task: 'Biology ch. 4', minutes: 35 })).toEqual({ title: 'Back to focus.', body: 'Biology ch. 4, 35 min.' });
+    expect(notificationText('focus', { task: 'Biology', minutes: 90 }).body).toBe('Biology, 1 h 30 min.');
+    expect(notificationText('complete', { task: 'Biology ch. 4', plant: 'Japanese Iris' })).toEqual({
+      title: 'Biology ch. 4 is done.',
+      body: 'Your Japanese Iris has bloomed.',
     });
-    // a session with no spot in the garden: its plant went straight into the herbarium (ADR 0424)
-    expect(notificationText('complete', 'Japanese Iris', 'Biology', true).body).toBe('Your Japanese Iris went into your herbarium — return to your garden.');
+    // a plant with no spot in the garden went straight to the pressed flowers (ADR 0424)
+    expect(notificationText('complete', { task: 'Biology', plant: 'Japanese Iris', pressed: true }).body).toBe('Your Japanese Iris was pressed and kept.');
+    expect(notificationText('scheduled', { task: 'Organic chemistry' })).toEqual({ title: 'Time for Organic chemistry.', body: 'Open Study Sprout to start it.' });
   });
 });
 
@@ -258,20 +261,23 @@ describe('createNotifier · session moments', () => {
     const env = fakeEnv('granted');
     const { controller, bus, notifier, clock, clickBegin } = setup(env);
     clickBegin();
-    controller.set(status('break', { blockIndex: 1, block: { kind: 'break', minutes: 10 } }, { speciesId: 'japanese-iris' }));
+    controller.set(status('break', { blockIndex: 1, block: { kind: 'break', minutes: 10 }, blockRemainingMs: 10 * 60_000 }, { speciesId: 'japanese-iris' }));
     bus.emit('session:break', { sessionId: 'session-test' });
     controller.set(status('focus', { blockIndex: 2 }, { speciesId: 'japanese-iris' }));
     bus.emit('session:focus', { sessionId: 'session-test' });
     controller.set(status()); // the session is gone by the time completion is announced
     bus.emit('session:complete', { sessionId: 'session-test' });
     expect(env.shown.map((n) => n.title)).toEqual([
-      'Time for a break — your Japanese Iris is thirsty.',
-      'Back to focus — Biology ch. 4.',
-      'Your session is complete',
+      'Your break has started.',
+      'Back to focus.',
+      'Biology ch. 4 is done.',
     ]);
+    const back = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(clock.now() + 10 * 60_000);
+    expect(env.shown[0]!.body).toBe(`Focus resumes at ${back}.`);
+    expect(env.shown[1]!.body).toBe('Biology ch. 4, 25 min.');
     expect(env.shown[2]).toEqual({
-      title: 'Your session is complete',
-      body: 'Your Japanese Iris has bloomed — return to your garden.',
+      title: 'Biology ch. 4 is done.',
+      body: 'Your Japanese Iris has bloomed.',
       tag: NOTIFICATION_TAG,
       icon: 'icon:complete',
       timestamp: clock.now(),
@@ -349,8 +355,8 @@ describe('createNotifier · scheduled sessions (ADR 0174)', () => {
     bus.emit('schedule:due', due('s@2026-10-23'));
     expect(env.shown).toEqual([
       {
-        title: 'It’s time for “Biology ch. 4”.',
-        body: 'Whenever you are ready, a card in your garden will start it.',
+        title: 'Time for Biology ch. 4.',
+        body: 'Open Study Sprout to start it.',
         tag: NOTIFICATION_TAG,
         icon: 'icon:scheduled',
         timestamp: clock.now(),
@@ -359,7 +365,7 @@ describe('createNotifier · scheduled sessions (ADR 0174)', () => {
     ]);
     expect(notifier.lastDecision()).toEqual({ kind: 'scheduled', decision: 'duplicate' });
     bus.emit('schedule:due', due('s@2026-10-24', 'Essay'));
-    expect(env.shown.map((n) => n.title)).toEqual(['It’s time for “Biology ch. 4”.', 'It’s time for “Essay”.']);
+    expect(env.shown.map((n) => n.title)).toEqual(['Time for Biology ch. 4.', 'Time for Essay.']);
   });
 
   it('stays quiet while the page is attended, and follows permission and opt-out', () => {

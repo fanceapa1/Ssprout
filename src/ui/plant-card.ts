@@ -2,24 +2,18 @@ import { sessionTimeline, MINUTE_MS, MAX_TASK_NAME, normalizeTaskName } from '..
 import { inProgressSessions, type GardenState } from '../core/state';
 import { speciesNote } from '../plants/notes';
 import { speciesWords, type SpeciesDef } from '../plants/types';
-import { CHEVRON, chevronSvg } from './calendar-art';
 import { viewedState, type UIContext } from './context';
-import { clear, fragment, h, setText, show } from './dom';
-import { formatDay, formatTimer, inSentence, spokenMinutes } from './format';
+import { fragment, h, setText, show } from './dom';
+import { formatDay, inSentence } from './format';
 import { ICONS } from './icons';
+import { durationText } from './session/timer-view';
 
 /**
- * The plant card (SPEC §3a, ADR 0167): click a plant in the garden and the camera glides onto it
- * while a washi slip opens beside it — the species (and its Japanese name), a short note on its
- * place in Japanese gardens, its poetic line, and the plant's own story: what it was planted for,
- * how long was studied, when; a seedling's progress and time to go; what it replaced. On wide
- * stages the slip stands on the side away from the plant (the camera frames the plant in the rest
- * of the stage); on phones it docks at the bottom of the stage. Esc, the close mark or a click
- * elsewhere on the garden closes it; focus moves into it and back.
- *
- * When the card is taller than its room (a long note on a small phone), the name stays and the
- * rest scrolls inside the card: the words thin into the paper at the cut and a small ink mark
- * shows there is more; the scrolling part takes keyboard focus only then (ADR 0190).
+ * The plant card (SPEC §3a, ADR 0167): press a plant and the camera glides onto it while its card
+ * opens beside it, on a phone as a sheet from the bottom: what it is, what it was grown for and
+ * when, and its line and note. Esc, the close button or a press elsewhere closes it; the focus moves
+ * into it and back. Taller than its room, it scrolls inside and takes keyboard focus for that
+ * (docs/systems/camera.md › Plant card).
  */
 
 export interface PlantStory {
@@ -83,7 +77,7 @@ export function plantStory(state: GardenState, id: string, now: number, getSpeci
     id,
     kind: 'growing',
     speciesId: session.speciesId,
-    name: def?.name ?? 'A seedling',
+    name: def?.name ?? 'A plant',
     nativeName: words?.nativeName ?? null,
     nativeLang: words?.nativeLang ?? 'ja-Latn',
     line: words?.description ?? '',
@@ -97,29 +91,21 @@ export function plantStory(state: GardenState, id: string, now: number, getSpeci
   };
 }
 
-/** The story lines, as the card shows them (also read by tests). */
-export function storyLines(s: PlantStory): { task: string; facts: string[]; replaced: string | null } {
-  const facts: string[] = [];
-  if (s.kind === 'finished') {
-    facts.push(`${spokenMinutes(s.minutes)} of study`);
-    facts.push(`planted ${formatDay(s.plantedAt)}`);
-  } else if (s.growing) {
-    const pct = `${Math.round(s.growing.growth * 100)}% grown`;
-    if (s.growing.waiting) facts.push(`${pct}, waiting while you study something else`);
-    else if (s.growing.paused) facts.push(`${pct}, resting while paused`);
-    else facts.push(`${pct}, ${formatTimer(s.growing.remainingMs)} to go`);
-    facts.push(`${spokenMinutes(s.minutes)} studied so far`);
-    facts.push(`planted ${formatDay(s.plantedAt)}`);
+/** The story, as the card shows it (also read by tests). */
+export function storyLines(s: PlantStory): { task: string; time: string; state: [string, string]; replaced: string | null } {
+  let time = durationText(s.minutes);
+  let state: [string, string] = ['Planted', formatDay(s.plantedAt)];
+  if (s.growing) {
+    const { growth, remainingMs, paused, waiting } = s.growing;
+    time = `${time} so far`;
+    state = [`${Math.round(growth * 100)}% grown`, waiting ? 'Waiting' : paused ? 'Paused' : `${durationText(Math.ceil(remainingMs / MINUTE_MS))} to go`];
   }
   let replaced: string | null = null;
   if (s.replaced) {
-    const what = `${inSentence(s.replaced.name)}${s.replaced.task ? ` (“${s.replaced.task}”)` : ''}`;
-    replaced =
-      s.kind === 'finished'
-        ? `It took the place of a ${what}, now pressed in your herbarium.`
-        : `A ${what} steps aside for it; if you end this session, it comes back.`;
+    const what = `${inSentence(s.replaced.name)}${s.replaced.task ? ` (${s.replaced.task})` : ''}`;
+    replaced = s.growing ? `It takes the place of your ${what}, which comes back if you end this session.` : `It replaced your ${what}, which was pressed and kept.`;
   }
-  return { task: s.task, facts, replaced };
+  return { task: s.task, time, state, replaced };
 }
 
 export type CardPlacement = 'left' | 'right' | 'docked';
@@ -151,72 +137,43 @@ export function createPlantCard(ctx: UIContext): PlantCard {
   const native = h('p.plant-story-native');
   const line = h('p.plant-story-line');
   const note = h('p.plant-story-note');
-  const storyTask = h('p.plant-story-task');
-  const renameBtn = h('button.quiet.plant-story-rename', { type: 'button', 'aria-expanded': 'false', 'aria-controls': `${uid}-rename`, onclick: () => beginRename() }, 'Rename');
-  const nameInput = h('input', { id: `${uid}-task`, type: 'text', autocomplete: 'off', maxlength: MAX_TASK_NAME });
+  const taskName = h('span.plant-story-taskname');
+  const time = h('span');
+  const stateName = h('span');
+  const stateValue = h('span');
+  const rows = h('div.plant-story-rows', {}, h('p', {}, taskName, time), h('p', {}, stateName, stateValue));
+  const renameBtn = h('button.btn.plant-story-rename', { type: 'button', 'aria-expanded': 'false', 'aria-controls': `${uid}-rename`, onclick: () => beginRename() }, 'Rename');
+  const nameInput = h('input.field-input', { id: `${uid}-task`, type: 'text', autocomplete: 'off', maxlength: MAX_TASK_NAME, 'aria-describedby': `${uid}-hint` });
   const renameForm = h(
-    'form.plant-story-edit',
+    'form.plant-story-edit.field',
     { id: `${uid}-rename`, hidden: true, onsubmit: (e: Event) => {
       e.preventDefault();
       if (!shown) return;
-      const taskName = normalizeTaskName(nameInput.value);
-      ctx.deps.controller.rename(shown.id, taskName);
+      ctx.deps.controller.rename(shown.id, normalizeTaskName(nameInput.value));
       endRename();
       render();
-      ctx.announce(`Renamed to ${taskName}.`);
+      ctx.announce('Renamed.');
     } },
-    h('label', { for: nameInput.id }, 'Study session name'),
+    h('label.field-label', { for: nameInput.id }, 'Session name'),
     nameInput,
-    h('span.plant-story-name-hint', { id: `${uid}-hint` }, 'Up to 40 characters. Leave blank for “Study session”.'),
-    h('div.plant-story-edit-actions', {},
-      h('button.quiet.ink', { type: 'submit' }, 'Save'),
-      h('button.quiet', { type: 'button', onclick: () => endRename() }, 'Cancel'),
-    ),
+    h('span.field-hint', { id: `${uid}-hint` }, 'Up to 40 letters.'),
+    h('div.plant-story-edit-actions', {}, h('button.btn', { type: 'submit' }, 'Save'), h('button.btn', { type: 'button', onclick: () => endRename() }, 'Cancel')),
   );
-  nameInput.setAttribute('aria-describedby', `${uid}-hint`);
+  /** what the owner of a visited garden shares of a plant */
   const facts = h('ul.plant-story-facts', { role: 'list' });
   const replaced = h('p.plant-story-replaced');
-  const heading = h('div.plant-story-history-heading', {}, h('h3.plant-story-history-head', {}, 'Its story'), renameBtn);
-  const closeBtn = h('button.icon-btn.plant-story-close', { type: 'button', 'aria-label': 'Close', onclick: () => api.close({ restoreFocus: true }) }, fragment(ICONS.close));
-  const body = h(
-    'div.plant-story-body',
-    { 'aria-labelledby': `${uid}-name` },
-    line,
-    note,
-    h('div.plant-story-history', {}, heading, storyTask, renameForm, facts, replaced),
-  );
-  // the mark at the cut: a pointer or a tap reads on (keyboard: the body itself scrolls)
-  const more = h(
-    'button.plant-story-more',
-    { type: 'button', tabindex: -1, 'aria-hidden': 'true', onclick: () => readOn() },
-    fragment(chevronSvg(CHEVRON.down)),
-  );
+  const closeBtn = h('button.btn.btn-bare.btn-icon.plant-story-close', { type: 'button', 'aria-label': 'Close', onclick: () => api.close({ restoreFocus: true }) }, fragment(ICONS.close));
+  const body = h('div.plant-story-body', { 'aria-labelledby': `${uid}-name` }, rows, facts, line, note, replaced, renameBtn, renameForm);
   const el = h(
-    'section.plant-story.slip',
+    'section.ui.plant-story',
     { role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': `${uid}-name`, 'data-ui': 'plant-card', hidden: true, tabindex: '-1' },
     h('header.plant-story-head', {}, h('div.plant-story-titles', {}, title, native), closeBtn),
     body,
-    more,
   );
-  const reduced = () => ctx.deps.reducedMotion ?? (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
-  function readOn(): void {
-    body.scrollBy({ top: Math.max(40, body.clientHeight * 0.7), behavior: reduced() ? 'auto' : 'smooth' });
-  }
-  /**
-   * Is there more than the card shows? Marks the cut (`data-more="above below"`) and lets the
-   * scrolling part take keyboard focus only while it scrolls (a region named after the plant).
-   */
+  /** The scrolling part takes keyboard focus only while it scrolls (a region named after the plant). */
   function fit(): void {
     if (el.hidden) return;
-    const over = body.scrollHeight - body.clientHeight > 1;
-    const above = over && body.scrollTop > 1;
-    const below = over && body.scrollTop + body.clientHeight < body.scrollHeight - 1;
-    const want = [above ? 'above' : '', below ? 'below' : ''].filter(Boolean).join(' ');
-    if ((el.dataset.more ?? '') !== want) {
-      if (want) el.dataset.more = want;
-      else delete el.dataset.more;
-    }
-    if (over) {
+    if (body.scrollHeight - body.clientHeight > 1) {
       body.tabIndex = 0;
       body.setAttribute('role', 'region');
     } else {
@@ -224,7 +181,6 @@ export function createPlantCard(ctx: UIContext): PlantCard {
       body.removeAttribute('role');
     }
   }
-  body.addEventListener('scroll', fit, { passive: true });
   const onResize = () => fit();
   const fitSoon = () => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(() => fit()) : fit());
   let shown: { id: string; kind: 'finished' | 'growing' } | null = null;
@@ -274,21 +230,23 @@ export function createPlantCard(ctx: UIContext): PlantCard {
     setText(note, plant.note ?? '');
     note.hidden = !plant.note;
     // a friend's plant says nothing of the study behind it (ADR 0419)
-    const lines = guest ? { task: '', facts: guest.facts(plant), replaced: null } : storyLines(plant);
-    show(heading, !guest);
-    show(storyTask, !guest);
-    clear(storyTask);
-    if (!guest) storyTask.append(plant.kind === 'growing' ? 'Growing for ' : 'Planted for ', h('span.plant-story-taskname', {}, `“${lines.task}”`));
-    clear(facts);
-    for (const f of lines.facts) facts.append(h('li', {}, f));
+    const lines = storyLines(plant);
+    show(rows, !guest);
+    show(facts, !!guest);
+    show(renameBtn, !guest && renameForm.hidden === true);
+    setText(taskName, lines.task);
+    setText(time, lines.time);
+    setText(stateName, lines.state[0]);
+    setText(stateValue, lines.state[1]);
+    facts.replaceChildren(...(guest?.facts(plant) ?? []).map((f) => h('li', {}, f)));
     setText(replaced, lines.replaced ?? '');
-    replaced.hidden = !lines.replaced;
+    show(replaced, !guest && lines.replaced !== null);
     fit();
     return true;
   }
 
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === 'Escape' && shown) {
+    if (e.key === 'Escape' && shown && !e.defaultPrevented) {
       e.preventDefault();
       if (!renameForm.hidden) {
         e.stopPropagation();
@@ -374,7 +332,6 @@ export function createPlantCard(ctx: UIContext): PlantCard {
       offStore();
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('resize', onResize);
-      body.removeEventListener('scroll', fit);
       closeListeners.clear();
     },
   };

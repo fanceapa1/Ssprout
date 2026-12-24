@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadState, saveState, STORAGE_KEY, type StorageLike } from './persistence';
+import { loadState, saveState, STORAGE_KEY, validateState, type StorageLike } from './persistence';
 import { createDefaultState, reducer, type Action, type GardenState } from './state';
 import { makePlant, makePressed, makeSession, MIN, plan, T0 } from './testing';
 import { activeTips, allTips, getTip, grownEnoughToName, isRetired, NAME_TIP_MINUTES, NAME_TIP_SESSIONS, TIP_IDS, TIPS, tipsRetiredBy } from './tips';
@@ -34,7 +34,6 @@ describe('tip registry', () => {
       'swap',
       'notifications',
       'widget',
-      'water',
       'switch',
       'pressed',
       'schedule',
@@ -46,8 +45,8 @@ describe('tip registry', () => {
       expect(t.copy.length).toBeLessThan(110);
       expect(t.copy).not.toMatch(/!/); // calm: no exclamation marks
     }
-    expect(getTip('duration')!.copy).toBe("Slide to choose how long you'll study. Longer sessions grow rarer plants.");
-    expect(getTip('plan')!.copy).toBe('Breaks are watering moments — your plant will be glad of them.');
+    expect(getTip('duration')!.copy).toBe('Longer sessions can grow more kinds of plants.');
+    expect(getTip('plan')!.copy).toBe('Breaks start and end by themselves. Your plant is watered for you.');
     expect(getTip('nope')).toBeUndefined();
   });
 });
@@ -68,13 +67,16 @@ describe('activeTips', () => {
   });
 
   it('during focus: widget (when supported) and sound', () => {
-    expect(ids(inSession(), { now: T0 + MIN })).toEqual(['widget', 'sound']);
-    expect(ids(inSession(), { now: T0 + MIN, widgetSupported: false })).toEqual(['sound']);
+    expect(ids(inSession())).toEqual(['widget', 'sound']);
+    expect(ids(inSession(), { widgetSupported: false })).toEqual(['sound']);
   });
 
-  it('during a break: water', () => {
-    expect(ids(inSession(), { now: T0 + 26 * MIN })).toEqual(['widget', 'water', 'sound']);
-    expect(ids(inSession())).not.toContain('water'); // no `now` → unknown
+  it('a garden that learnt the old watering tip still loads, and the tip is gone (ADR 0441)', () => {
+    const r = validateState({ ...idle(), tips: { water: 'seen', sound: 'seen' } });
+    if (!r.ok) throw new Error('did not load');
+    expect(r.value.state.tips).toEqual({ water: 'seen', sound: 'seen' });
+    expect(getTip('water')).toBeUndefined();
+    expect(allTips(r.value.state).map((t) => t.id)).not.toContain('water');
   });
 
   it('pressed appears once the herbarium has something in it', () => {
@@ -115,7 +117,7 @@ describe('the naming tip (accounts only, plan §2.4)', () => {
   });
 
   it('never while a session grows, and never once retired', () => {
-    expect(ids({ ...finished(5, 200), session: makeSession({ plan: POMODORO }) }, { ...on, now: T0 + MIN })).not.toContain('name-garden');
+    expect(ids({ ...finished(5, 200), session: makeSession({ plan: POMODORO }) }, on)).not.toContain('name-garden');
     expect(ids(run(finished(5, 200), { type: 'tip/retire', id: 'name-garden' }), on)).not.toContain('name-garden');
   });
 
@@ -141,8 +143,8 @@ describe('tipsRetiredBy', () => {
     expect(step({ ...idle(), plants: [makePlant({ id: 'old' })] }, startAction())).toContain('swap');
   });
 
-  it('watering retires water', () => {
-    expect(step(inSession(), { type: 'session/water', blockIndex: 1, now: T0 + 26 * MIN })).toEqual(['water']);
+  it('watering in a break retires nothing: it happens by itself', () => {
+    expect(step(inSession(), { type: 'session/water', blockIndex: 1, now: T0 + 26 * MIN })).toEqual([]);
   });
 
   it('toggling sound retires sound; answering permission retires notifications', () => {

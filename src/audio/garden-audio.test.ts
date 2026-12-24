@@ -303,7 +303,7 @@ describe('createGardenAudio soundscape', () => {
     expect(s.fake.played.filter((p) => p.bus === 'chime').map((p) => p.spec.name)).toEqual(['completion']);
   });
 
-  it('pours softly on every watering (automatic and tapped), only when unmuted, one at a time', () => {
+  it('pours softly on every watering (in focus and in breaks), only when unmuted, one at a time', () => {
     const muted = setup();
     muted.audio.unlock();
     muted.bus.emit('session:water', { blockIndex: 0, sessionId: 's1', auto: true });

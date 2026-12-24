@@ -157,7 +157,7 @@ cached painting, lays the mirrored sky on the pond and rims the boulders (ADRs 0
 
 Slot markers, the timer pill, the corner tools and all other controls are **DOM** (accessible,
 e2e-clickable: `[data-slot-id="..."]`): on the painting inside the stage overlay, the rest in the
-dock below the garden (see Page, stage and dock).
+panels over the garden (see Page and stage).
 
 ### Boot order (`src/main.ts`, ADR 0232)
 The landscape comes first, because everything else is drawn on it. `boot()` is async and runs in
@@ -499,7 +499,7 @@ export type Weather = 'sun' | 'rain' | 'mist';
 export interface ActiveSession { id: string; taskName: string; goalMs: number /* total incl. breaks */; plan: StudyPlan;
   speciesId: string; sceneryId: SceneryId; slotId: string; seed: number; displacedPlantId: string | null /* in its garden */;
   startedAt: number; pausedAt: number | null; pausedTotalMs: number; skippedMs: number; weather: Weather;
-  waterings: number[] /* watered break block indexes */; focusWaterings: number /* automatic ones done (ADR 0153) */;
+  waterings: number[] /* watered break block indexes (by itself, ADR 0441) */; focusWaterings: number /* automatic ones done (ADR 0153) */;
   activeSince: number /* last became active: start, switch to, resume (ADR 0402) */;
   unplaced?: true /* set only by a merge: holds no spot, completes into pressed (ADR 0402) */; }
 export interface SessionLogEntry { id: string; outcome: 'completed' | 'cancelled'; taskName: string; speciesId: string;
@@ -637,17 +637,19 @@ export function sessionTimeline(s: ActiveSession, now: number): SessionTimeline;
 ```
 Automatic focus watering (ADR 0153): `focusWateringTimes(seed, focusTotalMs)` (focused-time offsets,
 seeded 4–10 min apart, none in the last minute), `dueFocusWaterings(s, now)`, `nextFocusWateringIn(s, now)`.
+Automatic break watering (ADR 0441): `breakWateringDue(s, now)` (the current break, once, from
+`BREAK_WATER_DELAY_MS` = 3 s in, never while paused).
 Also: `sessionPhase(state, now)` (of the active session) → `'idle' | 'focus' | 'break' | 'paused'`, `remainingMs`, `progress`,
 `growth`, `pausedFor`, `isLongPause` (≥ 30 min), `completionTime`, `blockStartMs`, `clampGoalMinutes`
 (10–180, step 5), `normalizeTaskName` (≤ 40 chars, empty → "Study session"), `pickWeather(rng)`
 (sun .6 / rain .25 / mist .15), `formatClock(ms)`. Tiers: `tierForMinutes`, `selectableSpecies`
 (`core/rewards.ts`).
 
-### Session controller (`src/core/controller.ts`, ADRs 0032, 0036, 0150–0153, 0240)
+### Session controller (`src/core/controller.ts`, ADRs 0032, 0036, 0150–0153, 0240, 0441)
 `createSessionController({ store, clock, bus, species, speciesIn? /* sceneryId => its flora; default every species */, slots? /* sceneryId => Slot[], or the default scenery's list */, ticker?, seed? })` is the **single
 API the UI and widget use**: `start({ taskName, goalMinutes, planId?, speciesId, sceneryId?, slotId }) => boolean`
 (the new session becomes active; the active one waits), `pause()`, `resume()`, `rename(id, taskName)`, `switchTo(id)`,
-`water()`, `skipBreak()`, `cancel(id?)`, `check()`, `nextFocusWatering()`, `recommendPlans(min)`,
+`skipBreak()`, `cancel(id?)`, `check()`, `nextFocusWatering()`, `recommendPlans(min)`,
 `selectableSpecies(min, sceneryId?) => { species, locked, requiredMinutes, earned }[]` (that garden's flora, default the one on view; tiers stay global),
 `placementOptions(speciesId, sceneryId?) => { slot, occupiedBy? }[]` (that garden, default the one on view; held slots left out; `[]` for a species it does not grow),
 `showScenery(id)`, `retireTip(id, reason = 'used')`, `updateSettings(patch)`, `announceFauna(id, sceneryId?)`,
@@ -656,7 +658,7 @@ API the UI and widget use**: `start({ taskName, goalMinutes, planId?, speciesId,
 pausedForMs, lastLeft }`; `phase`/`session`/`timeline`/`longPause` are the active session's),
 `onTick(fn)`, `setTicker(t)`, `setSeed(s)`, `dispose()`. The action methods (`pause` … `announceFauna`)
 return `boolean` (false = nothing changed). It supplies time/ids/seeds/weather, emits the bus events
-(including block transitions of the active session and the automatic focus watering), completes due
+(including block transitions of the active session and the automatic waterings, in focus and in breaks), completes due
 sessions on every tick and once at creation (closed-app completion), and retires tips automatically.
 It ticks **only while an active session exists** (waiting ones are paused).
 `Ticker = { start(tick): stop }` (default `createIntervalTicker`, 1 s). Full table in
@@ -685,8 +687,8 @@ kept and flagged).
 `session:start | session:pause | session:resume | session:switch | session:cancel | session:break |
 session:focus | session:water | session:complete | plant:placed | plant:swapped | fauna:arrived |
 tip:retired | settings:changed | schedule:due`. Payloads are typed in `EventMap`: `'session:break' | 'session:focus':
-{ blockIndex, sessionId }`, `'session:water': { blockIndex, sessionId, auto }` (`auto`: the automatic
-focus watering, ADR 0153), `'session:start': { session, pausedId? }` (`pausedId`: the session that now
+{ blockIndex, sessionId }`, `'session:water': { blockIndex, sessionId, auto }` (every
+watering is automatic, so `auto` is always `true`: ADRs 0153, 0441), `'session:start': { session, pausedId? }` (`pausedId`: the session that now
 waits), `'session:pause': { sessionId, at, reason? }` (`'user'` or `'switch'`), `'session:resume' |
 'session:cancel': { sessionId, at }`, `'session:switch': { from, to, at }` (after the pause/resume it
 implies; `from` null when nothing was active), `'session:complete': { sessionId, plant, unplaced?, pressed? }` (an unplaced session, ADR 0402, has no plant: `plant` is `null`, `unplaced` is `true` and `pressed` is the flower that went straight to the herbarium; ADR 0424), `'plant:placed': { plant }`
@@ -716,7 +718,8 @@ for their skew; fauna could use both (not wired). Ambience/lighting dev hooks an
 `docs/systems/ambience.md` (`setTime`, `setWeather`, `settleAmbience()`, `ambience()`).
 
 ### Ambience system (`src/ambience/system.ts`, ADRs 0080–0084, 0121, 0147)
-`addAmbience(renderer, { dev, daylight, scenery? /* default: the Japanese garden */ })` registers the system and returns it;
+`addAmbience(renderer, { dev, daylight, scenery? /* default: the Japanese garden */, edge? /* 'paper' (default) | 'none' */ })` registers the system and returns it;
+`edge: 'none'` leaves out the paper margin round a dark garden, for a stage that fills the window (`?dev&edge=none`);
 the scenery gives the light art, the dew, mist and veil numbers and the light plates' cache keys. Besides the
 `System` hooks it has `setTime(v)` (sets the shared daylight's override), `setWeather(w)`,
 `settle()`, `debug()` (with `sprites`, the sprite groups built so far: each is painted on first use, ADR 0232), `daylight` (the source it paints with), `now()` (last frame's clock time), `sky()` (the viewed scenery's `SkyLayout`, ADR 0284),
@@ -847,8 +850,8 @@ speciesId?, sceneryId?, slotId? })` (`min` defaults to `settings.lastGoalMinutes
 with others in progress the new one becomes active, null at the limit), `startSessions(n, min?, gapMs?)`
 (ids), `sessions()` (every session in progress: id, task, species, scenery, slot, active, running, elapsedMs,
 totalRemainingMs, growth, pausedAt, focusWaterings), `switchTo(id)`, `log()`, `nextFocusWatering()`,
-`focusWater()` (jump to the next automatic watering and play it),
-`pause()`, `resume()`, `water()`, `skipBreak()`, `cancel(id?)`, `toBreak()`, `skipToBlock(i)`,
+`focusWater()` (jump to the next automatic focus watering and play it), `water()` (the same for the
+current break's own), `pause()`, `resume()`, `skipBreak()`, `cancel(id?)`, `toBreak()`, `skipToBlock(i)`,
 `completeSession()` (these jump the dev clock), `plans(min)`, `selectableSpecies(min, sceneryId?)`,
 `flora(sceneryId?)` (the ids a garden offers, ADR 0250), `placementOptions(speciesId?, sceneryId?)`,
 `addPlants(n, tier?, sceneryId?)` (finished plants with task names, of that garden's flora, in the
@@ -925,14 +928,10 @@ Widget (`src/widget/dev.ts`, `installWidgetDebug`): `window.sprout.widget` — `
 `window.sprout.sw` — `ready()` (resolves once the app has tried to register: `{ scope }` or null),
 `controlled()`.
 
-UI (`src/dev/ui-debug.ts`): `window.sprout.ui` — `state()` (`UIState`: mode, panel, pill, plantView,
-sessions, pillMore, pillAside, confirm, resting, dialogs, tips, markers, line, plantLabel, plantCard,
+UI (`src/dev/ui-debug.ts`): `window.sprout.ui` — `state()` (`UIState`: mode, panel, sessions, confirm, resting, dialogs, tips, markers, line, plantLabel, plantCard,
 draft, calendar, due, scheduleSheet), `refresh()`, `setTimeScale(n)`,
-`placement()`, `showPlantLabel(world)`, `slotScreen(id)` (client pixels: stage offset and scroll
-included), `scroll()`, `scrollTo(y | sectionId, { instant? })`, `dock()`, `dockReady()` (draws the dock's deferred parts, ADR 0225), `previewsReady()`,
-`wayfinding({ layout? })` (the guiding path's stops and centre line in client coordinates, the stop
-being read, draw state, layout count), `setSectionHidden(id, hidden)`,
-`waterPlantView()`, `onZoomGesture(fn)`, `widget` (fake only); `window.sprout.advance(ms)`,
+`placement()`, `showPlantLabel(world)`, `slotScreen(id)` (client pixels), `panels()`, `openPanel(id)`,
+`closePanel()`, `panelReady()`, `quiet('shown' | 'faded' | 'auto')`, `layout()`, `previewsReady()`, `onZoomGesture(fn)`, `widget` (fake only); `window.sprout.advance(ms)`,
 `window.sprout.advanceTo('HH:MM')` (forward to the next local time of day; `E2E_CLOCK=HH:MM` makes
 every e2e page do it on open, docs/TESTING.md).
 Accounts (`src/account/debug.ts`, only in a build with `VITE_API_URL` and `?dev&accounts`): `window.sprout.account` —
@@ -942,15 +941,16 @@ resolves to the client's result (`ok | error | outdated | unreachable`) with tok
 now and resolves with its status once done (U8's readiness signal); `syncStatus()` reads it (docs/systems/sync.md › Status).
 `friends` is the Friends store; `friends.whenIdle()` is its readiness signal (docs/systems/friends.md › Client).
 Query flags: `?fixtures` (dev `fx-*` species, ADR 0055), `?uitime=0.05` (UI delays),
+`?edge=paper` (the ragged paper margin round a dark garden; the app draws none),
 `?widget=fake`.
 
 ## UI (`src/ui/`, ADRs 0050–0055, 0121, 0124, 0130–0136, 0156, 0164–0168, 0175–0177, 0180–0181, 0190–0194, 0200–0205)
 `createUI({ root, stage?, controller, store, bus, clock, getSpecies, slots, habitatWords?, sceneries?, sceneryFade?, drawOverview?, paintOverview?, viewport, audio?, widget?,
-notifications?, isKnownSpecies?, reducedMotion?, timeScale?, schedules?, camera?, whenGardenReady? })` → `{ dock, gardens, stage, scroll, plantView, wayfinding,
-calendar, camera, placement: { current(), subscribe(fn) }, state(), refresh(), previewsReady(), dockReady(), setTimeScale(), showPlantLabel(),
+notifications?, isKnownSpecies?, reducedMotion?, timeScale?, schedules?, camera?, whenGardenReady? })` → `{ panels, layout, quiet, onCover(fn), gardens, stage,
+calendar, camera, placement: { current(), subscribe(fn) }, state(), refresh(), previewsReady(), setTimeScale(), showPlantLabel(),
 dispose() }`. `slots()` and `habitatWords?()` are getters for the garden on view (main: the viewed
 scenery's `geometry.slots` and habitat words), re-read at each use so a switch needs no rebuild;
-`sceneries?` (id, name, blurb, still?) adds the Gardens section when it lists two or more (ADR 0244).
+`sceneries?` (id, name, blurb, still?) adds the Gardens panel when it lists two or more (ADR 0244).
 Its thumbnails come from `drawOverview?(target)` (main: `renderer.drawOverview`) for the garden on view,
 the paint cache, or `paintOverview?(id, w, h, yieldTo, thumb)` (main: `prepaintThumbnail` → `sceneSystem.prepaint`), which
 pre-paints a garden not on view into the paint cache and, with `thumb`, makes its thumbnail from that painting (ADRs 0285, 0339).
@@ -958,13 +958,12 @@ pre-paints a garden not on view into the paint cache and, with `thumb`, makes it
 and `prepaintReady()`.
 `whenGardenReady` (main: `renderer.whenReady()`) starts the planting sheet's preview
 prewarm on the next idle moment; `previewsReady()` resolves once every card on the sheet shows its
-preview (the sheet opens at once and fills in, ADR 0222). The dock's sheets, its guiding path and
-"Your plant" draw nothing before `whenGardenReady` resolves, then draw as each nears the window, or
-on an idle moment (ADR 0225); `dockReady()` resolves once they are all drawn for the page as it is
-(after the garden's first paint it draws whatever still waits, and waits for the plant's sprites). With `camera` (`{ camera: renderer.camera, hitTest: plants.hitTest }`) it adds the zoom
+preview (the sheet opens at once and fills in, ADR 0222). Panels mount on their first
+opening, not before `whenGardenReady` resolves. `onCover(fn)` tells when a phone page covers the garden: `main.ts`
+stops the drawing meanwhile (`renderer.setVisible`). With `camera` (`{ camera: renderer.camera, hitTest: plants.hitTest }`) it adds the zoom
 gestures and chips, the focus on the growing plant and the plant card (`src/ui/stage-camera.ts`,
 `src/ui/plant-card.ts`; ADRs 0164, 0167, 0168); `ui.camera` is then `{ openCard(id), closeCard(),
-setAutoFocus(on), state() }`, else null. With `schedules` (the scheduler) it fills the Calendar section, mounts the waiting card
+setAutoFocus(on), state() }`, else null. With `schedules` (the scheduler) it adds the Calendar panel, mounts the waiting card
 and links a session started from a schedule (ADRs 0173–0177); `calendar` is then `{ state(),
 setView(view), go(date) }`, else null. DOM only, drives the app through the controller. `root` is the page (`#ui`), `stage`
 the element holding the canvas (default: `root`'s `.stage`). `viewport` is a function returning the
@@ -975,85 +974,41 @@ permission inside `session:start`.
 plant system (`plants.connectPlacement(ui.placement)`) for the in-canvas highlight (ADR 0117).
 Plant labels hit-test with `plantWorldBounds` (`src/plants/bounds.ts`). The DOM slips follow the
 garden's light: `main.ts` subscribes `applyUiLight` to `ambience.onLight` once the painting is ready
-(ADR 0121). Details: `docs/systems/ui.md`.
+(ADR 0121). It also sets `#ui[data-tone="day|night"]`, which picks the theme's colours (ADR 0440). Details: `docs/systems/ui.md`.
 
-## Page, stage and dock (`src/ui/`, ADRs 0130–0135, 0200–0203)
-The page scrolls as a document. `index.html`: `#ui` > `section#stage` > `canvas#garden`; `createUI`
-adds the stage overlay and puts the dock after the stage.
+## Shell and panels (`src/ui/shell/`, ADR 0440)
+The contracts are `LayoutMode`, `Layout`, `PanelDef`, `PanelView`, `Panel` and `PanelHost`, as written in
+docs/research/ui-revamp.md §13, with one addition: `PanelDef.onOpen?(view?: string)` receives the view that
+`open(id, { view })` asked for. `createPanels(opts)` takes `{ root, layout, painted?, garden?, bars?,
+onCover?, yieldEsc? }`. Behaviour and wiring: docs/systems/ui.md › The shell. `ui.panels` is the instance.
+The account chunk gets it as `AccountHost.panels`, with `topEnd` for its button.
 
-**Stage** — `ui.stage = { el, onZoomGesture(fn) => unsubscribe }`. Things on the painting live in
-`.stage-ui` (absolute, viewport CSS pixels). ctrl/⌘ + wheel over the stage (trackpad pinch arrives
-so) never scrolls the page; with a zoom handler registered it gets the event (default prevented),
-otherwise the browser zooms the page as usual (the camera registers one: ctrl/⌘ + wheel zooms the
-garden). One-finger touch scrolls the page natively at the overview (`touch-action: pan-x pan-y`
-on the canvas, so a two-finger pinch reaches the camera); zoomed in it is `none` and a finger pans
-the painting (ADR 0164).
-The canvas edge dissolves into the page's paper through a CSS mask (ADR 0132).
+## Page and stage (`src/ui/`, ADR 0440)
+Nothing scrolls. `index.html`: `#ui` > `section#stage` > `canvas#garden`; `createUI` adds the stage overlay, the
+garden's name, the top row, the timer and the panels as children of `#ui` (docs/systems/ui.md › Page layout).
 
-**Dock** — `ui.dock` (`src/ui/dock.ts`), the contract for features below the garden:
-```ts
-interface DockSectionDef { id: string /* kebab-case, unique */; title: string; helper?: string /* ADR 0201 */;
-  order?: number /* default 100 */; span?: 'half' | 'full' /* kept; every section takes the row since ADR 0200 */;
-  backdrop?: 'leaf' | 'firm' | 'none' /* the sheet behind the section, default 'leaf'; ADR 0208 */;
-  mount?(body: HTMLElement, section: DockSection): void | (() => void) }
-interface DockSection { id; el /* <section data-section=id> */; body; heading /* h2#dock-<id>, tabindex -1 */;
-  helper /* p.dock-helper#dock-<id>-helper, describes the section */; backdrop /* Backdrop | null */;
-  setTitle(t); setHelper(t | null); setHidden(b) }
-interface Dock { el; addSection(def): DockSection /* throws on duplicate/malformed id */; fill(id, mount): DockSection;
-  removeSection(id); get(id): DockSection | null; sections(): DockSectionInfo[]; onChange(fn): () => void; dispose() }
-interface DockSectionInfo { id; title; helper: string | null; order; span; filled: boolean; visible: boolean }
-```
-`createDock({ label?, near? })` builds it (`createUI` does, with its `NearView` from `src/ui/near-view.ts`:
-the sheets wait for the garden's first paint and draw as their section nears the window, ADR 0225;
-`ui.dock` is the instance).
-Markup: `section > div.backdrop[aria-hidden]` (the sheet, behind), `header.dock-head > (h2.dock-title,
-p.dock-helper)`, then `div.dock-body`. Each section lies on its own sheet of washi (ADR 0208): the
-section's padding is the sheet's margin, the heading sits on the sheet, and the path's lane stays
-outside its left edge. The sheet is drawn for the section's size and again only when that changes,
-never before the garden's first paint, and off-screen only when idle (ADR 0225). It sits behind
-the content (absolute), so drawing it late moves nothing.
-Order: by `order`, then registration (`orderSections(list)`, pure). A section without `mount` is a hidden placeholder until
-`fill`. Registered by the UI: `session` "Study" (10; the waiting cards of due scheduled sessions,
-the controls, then the sessions in progress, ADRs 0156, 0176), `plant` "Your plant" (20), `calendar`
-"Calendar" (30, full; a placeholder filled by the calendar when `createUI` has a scheduler, ADR 0175),
-`gardens` "Gardens" (25, full; only with two or more gardens, ADR 0244), `tools` "Garden tools" (90, full). The calendar's sheet is `firm`, the others `leaf`. One reading spine at every width (ADR 0200): each section
-takes the row, in order, on one left edge; wide screens may set two tracks inside a section
-(`--dock-main` / `--dock-aside`). The UI keeps the helper lines current from `ui/dock-guide.ts`: pure
-`guideLines(input) => { session, plant, calendar, tools }` over a `GuideInput` (panel, confirming, due,
-sessions, watered, plant, calendar view), the copy in `GUIDE` (ADR 0201).
+**Stage**: `ui.stage = { el, onZoomGesture(fn) => unsubscribe }`, a fixed layer of the large viewport's height.
+Things on the painting live in `.stage-ui` (viewport CSS pixels). The wheel and the trackpad pinch over the
+painting go to the zoom handlers. Panels, fades and a phone's address bar never resize the canvas: every new
+size initialises all systems again.
 
-**Guiding path** — `ui/wayfinding.ts` (`createWayfinding({ dock, stage, viewport, reducedMotion })`,
-ADR 0202), with pure geometry in `ui/wayfinding-path.ts` (`layoutPath`, `brushOutline`,
-`stonePath`, `centrePath`, `pointsInBoxes`, `CLEARANCE`). It hooks into the dock registry only: an `svg.wayfinding` as the dock's first child,
-one stop per **visible** `dock.sections()` entry, measured at its `heading`. It lays out again
-(once per frame) on `dock.onChange`, on ResizeObserver changes of the dock, the stage and every
-section and heading, and on window resize. A section added later gets its stop with no change
-here. The line starts where the stepping stones (`scene/geometry` `PATH`, through the renderer's
-viewport) leave the stage. Widths differ only in custom properties on `.dock`: `--lane`,
-`--stop-gap`, `--path-sway`, `--path-rise`, `--path-width`, `--stop-size`. `ui.wayfinding =
-{ state(), layout() }`.
-
-**Scroll** — `ui.scroll = { state(): { y, max, target, animating, smooth }, to(y | sectionId, { instant? }) }`
-(ADR 0131). Wheel and arrow keys ease, page keys/Home/End/jumps glide, touch is native, reduced
-motion lands at once; native scrolls are adopted. The custom scrollbar is `aria-hidden` decoration.
-
-**Calendar** — `ui/calendar.ts` in the `calendar` section (ADR 0175): Daily (default) / Weekly /
+**Calendar** — `ui/calendar.ts` in the `calendar` panel (ADR 0175): Daily (default) / Weekly /
 Monthly, remembered per viewer (`localStorage` `studysprout:calendar-view`); the pure range, item,
 overlap-layout and month-mark maths live in `ui/calendar-model.ts`. The schedule editor is the
 `schedule` sheet (`ui/schedule-sheet.ts`, ADR 0177); the waiting card and its slip by the pill (under it on wide screens, ADR 0203) are
 `ui/schedule-card.ts` (ADR 0176). Details: `docs/systems/calendar.md`.
 
 **Plant view** — `ui.plantView = { water(): boolean, state() }` (ADR 0134). It shows the active
-session's plant and plays on every `session:water` bus event for it — the tap in a break and the
-automatic focus watering (`auto: true`, ADR 0153).
+session's plant and plays on every `session:water` bus event for it, in
+focus (ADR 0153) and in breaks (ADR 0441).
 
 ## Timer surfaces (`src/widget/`, ADRs 0090–0094)
 `createTimerSurfaces({ controller, store, bus, clock, win?, notificationEnv?, openHost? })` →
 `{ widget: { supported, open(), isOpen(), close(), onChange(fn), dispose() },
 requestPermissionFromGesture(), dispose(), internals }` (`internals` = ticker, tab, notifier, widget
 for the dev hooks; `main.ts` also gives `internals.ticker` to the scheduler, ADR 0174). It installs a Web Worker
-`Ticker` on the controller (`setTicker`), keeps the tab title/favicon in sync, sends break / focus /
-bloom notifications (service worker `public/sw.js` → `${BASE_URL}sw.js`) and opens the Document
+`Ticker` on the controller (`setTicker`), keeps the tab title/favicon in sync (a due planned session included, read from the store and the clock),
+sends break / focus / done notifications (service worker `public/sw.js` → `${BASE_URL}sw.js`) and opens the Document
 Picture-in-Picture card.
 
 **Service worker build contract (ADR 0229).** `public/sw.js` starts with

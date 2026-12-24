@@ -1,11 +1,11 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { openUi, reloadUi } from './ui-helpers';
+import { act, openNav, openUi, panel, reloadUi } from './ui-helpers';
 
 /**
- * Dismissing a tip with its small inked × (SPEC §7, ADR 0211): by mouse, by keyboard (Tab to the ×
+ * Dismissing a tip with its small × (SPEC §7, ADR 0211): by mouse, by keyboard (Tab to the ×
  * and Enter, or Esc inside the note) and by touch. A dismissed tip retires for good (persisted, so
- * it stays gone after a reload), stays listed under ⓘ, and the next waiting tip takes its turn, still
+ * it stays gone after a reload), stays listed under More › Tips, and the next waiting tip takes its turn, still
  * one at a time (ADR 0124) and still waiting while the quiet line speaks.
  */
 
@@ -21,13 +21,13 @@ async function openFresh(page: Page): Promise<void> {
 }
 
 test.describe('tips · dismiss with the ×', () => {
-  test('a click retires the tip for good: the next one speaks, ⓘ lists it, a reload keeps it gone', async ({ page }) => {
+  test('a click retires the tip for good: the next one speaks, More › Tips lists it, a reload keeps it gone', async ({ page }) => {
     await openFresh(page);
     const note = page.locator('.tip[data-tip-id="notifications"]');
     const x = dismissX(page, 'notifications');
     await expect(note).toBeVisible();
-    // a real button named after its tip; visually small, but a touch-sized target
-    await expect(x).toHaveAttribute('aria-label', /^Dismiss tip: When you begin, we'll ask once/);
+    // a real button named after its tip, 44 px to press
+    await expect(x).toHaveAttribute('aria-label', /^Dismiss tip: We will ask once/);
     expect(await x.evaluate((el) => el.tagName)).toBe('BUTTON');
     const box = (await x.boundingBox())!;
     expect(box.width).toBeGreaterThanOrEqual(32);
@@ -50,12 +50,13 @@ test.describe('tips · dismiss with the ×', () => {
     // the mechanism itself was not used: notifications are still unasked
     expect(await page.evaluate(() => window.sprout!.state().settings.notifications)).toBe('unasked');
 
-    // ⓘ still lists it, marked as learned
-    await page.locator('.menu').getByRole('button', { name: 'Hints' }).click();
-    const hint = page.locator('dialog[data-dialog="hints"] .hint[data-tip-id="notifications"]');
+    // More › Tips still lists it, marked as learned
+    const more = await openNav(page, 'more');
+    await more.locator('[data-more="tips"]').click();
+    const hint = more.locator('.hint[data-tip-id="notifications"]');
     await expect(hint).toHaveAttribute('data-retired', 'true');
     await expect(hint).toContainText('learned');
-    await page.keyboard.press('Escape');
+    await page.evaluate(() => window.sprout!.ui.closePanel());
 
     // persisted: after a reload it does not come back
     await page.evaluate(() => window.sprout!.flush());
@@ -96,7 +97,7 @@ test.describe('tips · dismiss with the ×', () => {
     expect(await focusedAnchor()).toBe('start');
     await page.keyboard.press('Tab');
     expect(await isX()).toBe(true);
-    // the shared focus-visible state (ADR 0204): the ink ring and the deeper ink
+    // the shared focus ring
     await expect(x).toHaveCSS('outline-style', 'solid');
     await page.keyboard.press('Enter');
     await expect(page.locator('.tip[data-tip-id="notifications"]')).toBeHidden();
@@ -106,23 +107,22 @@ test.describe('tips · dismiss with the ×', () => {
     await expect.poll(() => shownTips(page)).toEqual(['sound']);
   });
 
-  test('Esc inside a note dismisses that tip, not the sheet around it', async ({ page }) => {
+  test('Esc inside a note dismisses that tip, not the panel it speaks about', async ({ page }) => {
     await openFresh(page);
-    await page.locator('.panel').getByRole('button', { name: 'Start studying' }).click();
-    const sheet = page.locator('dialog[data-dialog="planting"]');
+    await act(page, 'start').click();
+    const sheet = panel(page, 'start');
     await expect(sheet).toBeVisible();
     await expect.poll(() => shownTips(page)).toEqual(['task']);
-    const x = sheet.locator('.tip[data-tip-id="task"] .tip-x');
-    await x.focus();
+    await dismissX(page, 'task').focus();
     await page.keyboard.press('Escape');
-    // the sheet stays open; only the note went, and the sheet's next tip speaks
+    // the panel stays open; only the note went, and the panel's next tip speaks
     await expect(sheet).toBeVisible();
-    await expect(sheet.locator('.tip[data-tip-id="task"]')).toBeHidden();
+    await expect(page.locator('.tip[data-tip-id="task"]')).toBeHidden();
     expect(await retired(page, 'task')).toBe('seen');
     await expect.poll(() => shownTips(page)).toEqual(['duration']);
     // focus went back to the field the note was about
     await expect(sheet.getByLabel('What are you studying?')).toBeFocused();
-    // a second Esc, now outside any note, closes the sheet as before
+    // a second Esc, now outside any note, closes the panel
     await page.keyboard.press('Escape');
     await expect(sheet).toBeHidden();
   });
@@ -160,5 +160,67 @@ test.describe('tips · dismiss on a phone', () => {
     await dismissX(page, 'sound').tap();
     expect(await retired(page, 'sound')).toBe('seen');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+});
+
+test.describe('tips and messages during focus', () => {
+  /** in focus with the controls faded, a tree growing: the tightest case */
+  async function studying(page: Page): Promise<void> {
+    await openUi(page, 'widget=fake');
+    await page.evaluate(async () => {
+      const s = window.sprout!;
+      const spot = s.placementOptions('weeping-cherry')[0]!.id;
+      s.start(180, { speciesId: 'weeping-cherry', slotId: spot });
+      s.advance(100 * 60_000);
+      s.ui.refresh();
+      await s.camera.settle();
+      s.ui.quiet('faded');
+    });
+  }
+  /** whether an element is clear of the timer's words and of the growing plant */
+  const clear = (page: Page, selector: string) =>
+    page.evaluate((sel) => {
+      const s = window.sprout!;
+      const r = document.querySelector(sel)!.getBoundingClientRect();
+      const b = s.plants.bounds(s.state().session!.id)!;
+      const a = s.camera.toClient(b);
+      const z = s.camera.toClient({ x: b.x + b.w, y: b.y + b.h });
+      const t = (document.querySelector('.timer-block') ?? document.querySelector('[data-ui="timer"]')!).getBoundingClientRect();
+      const off = (q: { left: number; top: number; right: number; bottom: number }) => r.right <= q.left || r.left >= q.right || r.bottom <= q.top || r.top >= q.bottom;
+      return { plant: off({ left: a.x, top: a.y, right: z.x, bottom: z.y }), timer: off(t) };
+    }, selector);
+
+  test('a tip stays with its control, clear of the timer and the plant, and brings nothing else back', async ({ page }) => {
+    await studying(page);
+    // the floating timer's, beside the timer: its button stays, Pause does not
+    await expect.poll(() => shownTips(page)).toEqual(['widget']);
+    await expect(page.locator('.tip[data-tip-id="widget"]')).toBeVisible();
+    expect(await clear(page, '.tip[data-tip-id="widget"]')).toEqual({ plant: true, timer: true });
+    await expect(act(page, 'widget')).toHaveCSS('opacity', '1');
+    await expect(act(page, 'pause')).toHaveCSS('opacity', '0');
+
+    // the next one, in the navigation
+    await page.evaluate(() => window.sprout!.setState({ tips: { widget: 'seen' } }));
+    await expect.poll(() => shownTips(page)).toEqual(['sound']);
+    const note = page.locator('.tip[data-tip-id="sound"]');
+    await expect(note).toBeVisible();
+    expect(await clear(page, '.tip[data-tip-id="sound"]')).toEqual({ plant: true, timer: true });
+    await expect(page.locator('[data-ui="nav"] [data-panel="sound"]')).toHaveCSS('opacity', '1');
+    await expect(page.locator('[data-ui="nav"] [data-panel="more"]')).toHaveCSS('opacity', '0');
+    await expect(page.locator('[data-ui="garden-name"]')).toHaveCSS('opacity', '0');
+    expect(await page.evaluate(() => window.sprout!.ui.state().resting)).toBe(true);
+  });
+
+  test('a creature is announced, clear of the timer and the plant, with the controls still faded', async ({ page }) => {
+    await studying(page);
+    await page.evaluate(() => {
+      window.sprout!.ui.setTimeScale(1);
+      window.sprout!.addPlants(3);
+    });
+    const line = page.locator('.quiet-line');
+    await expect(line).toHaveClass(/is-in/);
+    expect(await clear(page, '.quiet-line')).toEqual({ plant: true, timer: true });
+    expect(await page.evaluate(() => window.sprout!.ui.state().resting)).toBe(true);
+    await expect(page.locator('[data-ui="garden-name"]')).toHaveCSS('opacity', '0');
   });
 });

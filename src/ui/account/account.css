@@ -1,19 +1,14 @@
-/* The account button in the stage's top right corner and its menu (docs/research/accounts-ux.md §3). */
+/* The account button at the end of the top row and its menu (docs/research/accounts-ux.md §3). */
 .account {
-  position: absolute;
-  top: 10px;
-  right: 10px;
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
   animation: ui-fade-in var(--ui-mid) var(--ui-breath) both;
   transition: opacity var(--ui-slow) var(--ui-breath);
 }
-.ui-root.is-resting .account:not(:hover):not(:focus-within) {
-  opacity: var(--rest-tools);
-}
-.ui-root.is-placing .account {
-  opacity: 0.22;
+#ui[data-quiet='faded'] .account {
+  opacity: 0;
   pointer-events: none;
 }
 .account-log-in,
@@ -127,11 +122,25 @@
   color: var(--ui-ink-soft);
 }
 
-@media (max-width: 600px) {
-  .account {
-    top: 6px;
-    right: 4px;
-  }
+/* on bars, like the rest of the top row */
+.account :is(.account-log-in, .account-sign-up, .account-slip, .account-round) {
+  height: var(--bar);
+  padding: 0;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--surface) 95%, transparent);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font: 500 var(--t-label) / 20px var(--font-text) !important;
+  filter: none;
+}
+.account .account-round {
+  width: var(--bar);
+}
+.account .account-round::before {
+  content: none;
+}
+.account .account-sign-up {
+  width: 88px;
 }
 @media (prefers-reduced-motion: reduce) {
   .account {

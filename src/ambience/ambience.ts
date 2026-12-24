@@ -10,10 +10,11 @@ import { sharpenShare } from '../paint/frame-budget';
 import { bounds, type Rect } from '../paint/geometry';
 import { WORLD_H, WORLD_W } from '../render/viewport';
 import type { SceneGeometry } from '../scene/geometry';
+import { onPixelRows, pastWorld, RUN_ON } from '../scene/run-on';
 import { createEnvelope, settleEnvelope, stepEnvelope, targetsFor, type Channel, type EnvelopeState, type Levels } from './envelope';
 import { createCastLight, type CastLight, type LightArt } from './cast';
 import { createDevicePlate } from './device-plate';
-import { edgeStrength, edgeWanted, nightEdgeFor, type NightEdgeStats } from './night-edge';
+import { edgeStrength, edgeWanted, nightEdgeFor, type EdgeStyle, type NightEdgeStats } from './night-edge';
 import { LIGHT } from './lighting';
 import { nextPhase, pinnedState, only, whenIdle, type DayPhase, type DaylightState } from './daylight';
 import { MOTE, type Emitter } from './motes';
@@ -22,7 +23,7 @@ import { GARDEN_AMBIENCE } from '../scenery/japanese-garden/ambience';
 import { GARDEN_PAINTERS } from '../scenery/japanese-garden/art';
 import type { SceneryAmbience } from '../scenery/types';
 import { createSim, lifeAlpha, setSimArea, SPRITE_VARIANTS, stepSim, warmSim, type Eave, type Sim } from './sim';
-import { buildSprites, builtSprites, type SpriteGroup, type Sprites } from './sprites';
+import { buildSprites, builtSprites, SUN_ABOVE, type SpriteGroup, type Sprites } from './sprites';
 import { gradeFor, type Grade } from './timeofday';
 import { wind as defaultWind, type WindFn } from './wind';
 
@@ -93,6 +94,8 @@ export interface AmbienceOptions {
   scenery?: AmbienceScenery;
   /** painting-only layout the light plates throw shadows from (default: the scenery's) */
   lightArt?: LightArt;
+  /** `none`: a dark light runs to the canvas's edge, for a stage that fills the window (default `paper`) */
+  edge?: EdgeStyle;
 }
 
 /** What the ambience needs of a scenery (ADR 0241). */
@@ -197,7 +200,7 @@ export function createAmbience(opts: AmbienceOptions): Ambience {
   let castLight: CastLight | null = null;
   const lightArt = opts.lightArt ?? scenery.light;
   const cast = (): CastLight => (castLight ??= castFor(scene, lightArt, `${seed}-cast`, scenery.id));
-  const nightEdge = nightEdgeFor(`${seed}-edge`);
+  const nightEdge = nightEdgeFor(`${seed}-edge`, opts.edge);
   const plate = createDevicePlate();
   const area0 = opts.area ?? { x: 0, y: 0, w: WORLD_W, h: WORLD_H };
   /** the visible area: on tall phones it reaches above and below the world (bare paper there) */
@@ -389,10 +392,14 @@ export function createAmbience(opts: AmbienceOptions): Ambience {
         ctx.globalCompositeOperation = 'multiply';
         const b = 0.5 * LOOK.sunBreath * Math.sin((sim.t / LOOK.sunBreathS) * Math.PI * 2);
         const a = LOOK.sunGlaze * lv.sun * daylight();
-        ctx.globalAlpha = a * (0.5 + b);
-        ctx.drawImage(sprites.sun[0] as CanvasImageSource, 0, 0, WORLD_W, WORLD_H);
-        ctx.globalAlpha = a * (0.5 - b);
-        ctx.drawImage(sprites.sun[1] as CanvasImageSource, 0, 0, WORLD_W, WORLD_H);
+        const past = pastWorld(view);
+        for (const [i, share] of [0.5 + b, 0.5 - b].entries()) {
+          ctx.globalAlpha = a * share;
+          ctx.drawImage(sprites.sun[i]! as CanvasImageSource, 0, 0, WORLD_W, WORLD_H);
+          // a tall screen shows the sky above the world and the paper below it: the glaze goes on there (ADR 0432)
+          if (past.above) ctx.drawImage(sprites.sunEnds.above as CanvasImageSource, 0, -SUN_ABOVE, WORLD_W, SUN_ABOVE);
+          if (past.below) ctx.drawImage(sprites.sunEnds.below[i]! as CanvasImageSource, 0, WORLD_H, WORLD_W, RUN_ON.below);
+        }
       }
       fill(LOOK.rainGrade.rgb, LOOK.rainGrade.alpha * lv.rain, 'multiply');
 
@@ -542,13 +549,16 @@ export function createAmbience(opts: AmbienceOptions): Ambience {
       // at rest the plate is resampled once and laid 1:1 (ADR 0207): same pixels, a third of the fill
       const key = `${cast().version()}|${d ? `${d.rect.x},${d.rect.y},${d.rect.w},${d.rect.h}` : 'world'}|${view.y},${view.h}`;
       plate.draw(ctx, key, (c) => {
-        if (d) c.drawImage(d.canvas as CanvasImageSource, d.rect.x, d.rect.y, d.rect.w, d.rect.h);
-        else c.drawImage(cast().canvas as CanvasImageSource, 0, 0, WORLD_W, WORLD_H);
+        const world: Rect = { x: 0, y: 0, w: WORLD_W, h: WORLD_H };
+        const past = pastWorld(view);
+        const on = (r: Rect) => (past.above || past.below ? onPixelRows(c, r) : r);
+        const r = on(d ? d.rect : world);
+        c.drawImage((d ?? cast()).canvas as CanvasImageSource, r.x, r.y, r.w, r.h);
         // paper shown beyond the world's top/bottom (tall phones) takes the light of the nearest edge
         const lc = cast().canvas as CanvasImageSource & { width: number; height: number };
-        if (view.y < 0) c.drawImage(lc, 0, 0, lc.width, 1, 0, view.y, WORLD_W, -view.y);
-        const below = view.y + view.h - WORLD_H;
-        if (below > 0) c.drawImage(lc, 0, lc.height - 1, lc.width, 1, 0, WORLD_H, WORLD_W, below);
+        const { y: top, h } = on(world);
+        if (past.above) c.drawImage(lc, 0, 0, lc.width, 1, 0, view.y, WORLD_W, top - view.y);
+        if (past.below) c.drawImage(lc, 0, lc.height - 1, lc.width, 1, 0, top + h, WORLD_W, view.y + view.h - top - h);
       });
       // in dark light the wash stops short of the stage's dissolve with a watercolour edge (ADR 0184)
       ctx.globalAlpha = 1;

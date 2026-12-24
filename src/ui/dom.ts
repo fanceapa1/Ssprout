@@ -63,3 +63,22 @@ export function show(el: HTMLElement, visible: boolean): void {
 export function setText(el: Element, text: string): void {
   if (el.textContent !== text) el.textContent = text;
 }
+
+/** Which way a scrolling key moves (1 down, -1 up, 0 not a vertical scrolling key). */
+export function keyDirection(key: string, shift = false): -1 | 0 | 1 {
+  switch (key) {
+    case 'ArrowDown':
+    case 'PageDown':
+    case 'End':
+      return 1;
+    case 'ArrowUp':
+    case 'PageUp':
+    case 'Home':
+      return -1;
+    case ' ':
+    case 'Spacebar':
+      return shift ? -1 : 1;
+    default:
+      return 0;
+  }
+}

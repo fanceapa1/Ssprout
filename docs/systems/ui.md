@@ -55,41 +55,42 @@ session discards its draft, so it cannot rename another session.
 | `hover.css` | the one hover language (ADR 0204): ink words, lifting slips, opening sprouts; focus and press; colour only with reduced motion |
 | `smooth-scroll.ts` · `scroll-math.ts` | custom smooth scrolling (notched wheel/keys/jumps, native adoption, reduced motion) and its pure maths (ADR 0131); trackpads scroll natively (`smoothWheel`, ADR 0428); a focused inner scroller keeps its scrolling keys (`keyDirection`, ADR 0190) |
 | `scrollbar.ts` · `brush-path.ts` | the brush-stroke scrollbar; seeded vertical brush strokes |
-| `timer-panel.ts` | session controls in the dock's "Study" section: idle "Start studying"; studying: task, block label, block + total remaining, plan line with progress, Pause/End, break Water/Skip, cancel confirm, long-pause prompt; `resting` drives the root's `is-resting` |
-| `pill.ts` | the timer pill on the garden: idle "Start studying"; block time, Pause/Resume, "Session controls" (glide down + focus) (ADR 0133); "+N" when other sessions are in progress (ADR 0156) |
-| `session-list.ts` | the sessions in progress under the controls (ADR 0156): rows with a live 64 px plant, task, plan line, time left and Switch / Resume ("growing now" on the active one); "Plant another"; the gentle limit note |
-| `plant-section.ts` | "Your plant": the **active** session's plant, live `drawPlantView` painted when due (ADR 0225; `settle()`, `data-paints`, `data-painted`), watering on `session:water` (tap or automatic, ADR 0153) / `water()`, wilt on cancel of that session, latest bloom or an empty bed when nothing is active; `paintRoundWindow`, `paintEmptyBed` (ADR 0134) |
-| `calendar.ts` · `calendar.css` | the Calendar section: Daily (default) / Weekly / Monthly, remembered per viewer; painted timeline and month (ADR 0175) — docs/systems/calendar.md |
+| `plant-section.ts` | "Your plant": the **active** session's plant, live `drawPlantView` painted when due (ADR 0225; `settle()`, `data-paints`, `data-painted`), watering on `session:water` (in focus and in breaks, ADRs 0153, 0441) / `water()`, wilt on cancel of that session, latest bloom or an empty bed when nothing is active; `paintRoundWindow`, `paintEmptyBed` (ADR 0134) |
+| `calendar-panel.ts` · `calendar.ts` · `calendar.css` | the Calendar panel: Day / Week / Month, hours on desk, lists on phones (ADRs 0175, 0440) — docs/systems/calendar.md |
 | `calendar-model.ts` | pure: view ranges, items, overlap layout (`layoutColumns`), month marks, opening window, week start |
-| `calendar-art.ts` | the calendar's painted shapes (washes, plan outlines, rings, underline), as SVG backgrounds and on canvas |
-| `schedule-sheet.ts` | the schedule editor sheet: name, day and time (painted pickers), open-by-default length and plan, repeat; only this one / this and following (ADR 0177) |
-| `pickers.ts` | painted day and time pickers in the calendar's `Intl` formats (ADR 0192): a field that unfolds a month grid or hour / minute / AM-PM chips inline; pure `pickerFormat`, `uses12h`, `dayLabel`, `timeLabel`, `splitTime`, `joinTime`, `stepDay` |
-| `schedule-card.ts` | the waiting card at the top of the Study section and its slip by the pill: under it on wide screens, above it on phones, stepping aside with it (ADRs 0176, 0203) |
-| `calendar.studio.ts` | studio section `calendar`: washes, day / week / month fixtures, the waiting card, the pickers |
-| `tools.ts` | garden tools, one implementation rendered twice: corner chips (`nav.menu`) and the dock list (`ul.tool-list`) (ADR 0135) |
-| `session-view.ts` | the one adapter from `controller.status()` to what the panel shows |
-| `planting-sheet.ts` | `<dialog>`: task name (≤ 40), total time, recommended plans, plant grid → "Choose a spot" (ADR 0053); `applyPrefill` / `clearPrefill` for a scheduled start (ADR 0173) |
+| `calendar-art.ts` | the old chevrons, for the plant card until R9 |
+| `schedule-editor.ts` | *Plan a session*, a view inside the Calendar panel; `pickerSurface` (popover on desk, view elsewhere). |
+| `pickers.ts` | day and time pickers in the calendar's `Intl` formats (ADR 0192), opened on a `PickerSurface`; pure `pickerFormat`, `uses12h`, `dayLabel`, `timeLabel`, `splitTime`, `joinTime`, `stepDay` |
+| `calendar.studio.ts` · `calendar-fixture.ts` | studio section `calendar`: the panel, the editor and the pickers in every layout, on a made-up week |
+| `session-view.ts` | the one adapter from `controller.status()` to what the timer shows, with the garden the plant grows in when it is another one; `timerPhase` names what the session is doing |
+| `session/timer.ts` · `sessions.ts` | the revamp's timer block and Sessions panel (below, › The timer block); with `plan-bar.ts`, `rename-form.ts`, `wash.ts`, `timer.css`, `sessions.css`. |
+| `session/timer-view.ts` · `quiet.ts` · `announce.ts` · `begin.ts` | behaviour without views: the timer block in words, the fade, the spoken lines, starting a session (below, › The timer's seams) |
 | `duration.ts` | numeral + slider 10–180/5 + chips 25/50/90 + tier words |
+| `session/timer-view.ts` · `quiet.ts` · `announce.ts` · `begin.ts` | behaviour without views: the revamp's timer block in words, the fade, the spoken lines, starting a session (below, › The timer's seams) |
+| `start-panel.ts` | starting a session: name, time, breaks, plants, a fixed footer (below, › Starting a session); `applyPrefill` / `clearPrefill` for a planned start (ADR 0173) |
+| `duration.ts` | the number, the shortcuts 25/50/90 and a slider 10–180 in steps of 5 |
+| `start.studio.ts` | studio section `ui-start`: the panel and the spots in every layout, day and night; `demoStart` mounts them by hand |
 | `plan-line.ts` | plan as a segmented brush line (focus strokes, water-drop breaks); pure geometry `planSegments`, `xAtMinutes`, `planSummary` |
-| `placement.ts` | markers `button[data-slot-id]` for `controller.placementOptions(speciesId)`, swap markers, Back/Begin bar, `highlight` observable |
-| `herbarium.ts` | Pressed Flowers book: each pressed plant's own sprite, desaturated and laid flat, with dates; one book for every garden, each specimen naming its garden once it holds more than one (ADR 0250) |
+| `placement.ts` | choosing a spot: markers `button[data-slot-id]` for `controller.placementOptions(speciesId)`, the bar with Back and Begin, `highlight` observable (below, › Choosing a spot) |
+| `progress/` | the Progress panel and the pressed flowers as a view — docs/systems/progress.md |
 | `visit/` | with accounts on (lazy): visiting a friend's garden (Visits below) |
 | `garden-data.ts` | export (`study-sprout-garden-YYYY-MM-DD.json`) / import (validated, errors inline, confirm before replacing) |
 | `kit/` | the account UI's shared controls (below, › The account kit); only in the account chunk |
 | `account/` | with accounts on: the account button at the top right, its menu and every account dialog (docs/systems/accounts.md › The account UI) |
 | `friends/index.ts` · `visit/index.ts` | `attachFriends(shell, deps)`, `attachVisit(shell, deps)`: the two features' entries |
 | `hints.ts` | ⓘ list of every tip incl. learned (retired) ones |
-| `tips.ts` | floating hint notes with leader lines, one at a time (ADR 0124), riding with the page (ADR 0181) |
-| `tip-place.ts` | pure note placement: on-screen control, preferred sides, room, leader line (ADR 0181) |
+| `tips.ts` | small notes beside their control, one at a time, during focus too (ADRs 0124, 0211) |
+| `tip-place.ts` | pure: where a tip and a message stand, clear of everything else |
 | `quiet-line.ts` | one sentence at the top: completion, fauna arrivals (ADR 0054, ADR 0120) |
 | `plant-labels.ts` | hover a finished plant → "task · minutes · date" (the plant system's painted-pixel hit-test with a camera, else `hitPlant` over sprite boxes and taps too); hidden while a plant card is open |
-| `stage-camera.ts` | the camera on the stage (ADRs 0164, 0168): ctrl/⌘ wheel and pinch zoom, double-click/tap, drag only when zoomed, touch-action switch, + / − / Whole garden chips, keys on the focused canvas, cursor hints, clicks → plant card; glides to the seedling on start/switch, to the whole garden on placement |
+| `stage-camera.ts` | the camera on the garden (docs/systems/camera.md): gestures, zoom, keys, presses → plant card; `follow` keeps the view and the pale plants with the session |
+| `focus-frame.ts` | pure: the growing plant in the middle of what the timer leaves free |
 | `plant-card.ts` | the plant card (ADR 0167): `plantStory()` / `storyLines()` (pure), a dialog `.plant-story` beside the plant or docked on phones (up to 62 % of the stage); Esc / close / click away; a seedling's card refreshes each tick; a taller card keeps its name and scrolls `.plant-story-body` with `data-more="above below"`, a fade at the cut and an ink mark, the body a focusable region only while it scrolls (ADR 0190) |
-| `previews.ts` | `renderPlantPreview(canvas, species, seed, growth?, createCanvas?)`, `createPreviewCache(getSpecies, createCanvas?)`: `get`/`paint` draw now (herbarium); `prewarm`/`paintReady`/`whenReady`/`paintPlot` never paint a sprite on the main thread (planting sheet, ADR 0222); `paintPlot`, `previewPixels`, `previewSeed`, pressed-flower pixels |
+| `previews.ts` | `renderPlantPreview(canvas, species, seed, growth?, createCanvas?)`, `createPreviewCache(getSpecies, createCanvas?)`: `get`/`paint` draw now (herbarium); `prewarm`/`paintReady`/`whenReady`/`paintPlot` never paint a sprite on the main thread (planting sheet, ADR 0222); `cardPreview` and `createPlantPicture`, the one painting of a plant for its card, the footer and the placement bar; `paintPlot`, `previewPixels`, `previewSeed`, pressed-flower pixels |
 | `paper.ts` | seeded deckled washi slips + grain as CSS custom properties (ADR 0052); `--brush-mark`, the vermilion stroke under a chosen chip, plan, tool or tier (ADR 0194) |
-| `icons.ts` | ink icons as stroke data: inline SVG (`ICONS`) and Path2D (`drawIcon`) (no emoji, no icon fonts); the sprout mark (`sproutMarkSvg`, `drawSproutMark`) that replaces every round red dot (ADR 0194) |
+| `icons.ts` | stroke data: the ink icons (`ICON_STROKES`) and the revamp's line icons (`LINE_STROKES`), as inline SVG (`ICONS`, `LINE_ICONS`) and Path2D (`drawIcon`) (no emoji, no icon fonts); `iconSet(lead)` says which drawing a shared name gets (Theme below); the sprout mark (`sproutMarkSvg`, `drawSproutMark`) that replaces every round red dot (ADR 0194) |
 | `format.ts` | pure copy helpers: tiers, habitats, spoken durations, milestones, tip priorities |
-| `ambient-light.ts` | `uiLight(grade)`, `applyUiLight(root, grade)`: `--ui-dab` / `--ui-dim` so the slips and paper dabs dim with the garden's light (ADR 0121) |
+| `ambient-light.ts` | `applyUiLight(root, grade)`: `data-tone` for the theme (`lightLuminance`, `toneFor`), and `--ui-dab` / `--ui-dim` (`uiLight(grade)`) so the old slips and paper dabs dim with the garden's light (ADR 0121) |
 | `context.ts` | `UIContext`: state shared by the components (internal) |
 | `dom.ts` | tiny DOM helpers (`h('button.primary', …)`, `setText`) |
 | `sheet.ts` | `createSheet`: the modal washi `<dialog>` shell for every sheet (planting, schedule, herbarium, garden data, hints); in CSS the backdrop is the page's paper at 0.965, the page is locked while one is open, and `::after` draws the torn edge over the content (ADR 0190) |
@@ -97,126 +98,269 @@ session discards its draft, so it cannot rename another session.
 | `notifications.ts` | `browserNotifications()`: the Notification API as a `NotificationIntegration` |
 | `ui.studio.ts` | studio section `ui`: plant previews at a few growth values, pressed-flower treatment |
 | `shell.studio.ts` | studio section `ui-shell`: icons, the sprout and brush marks, corner chips, scrollbar, pill states and "+N", session thumbnails and rows, plant-view states, the seed bed, the garden's edge, a tip note with its × (`tip-note`) |
-| `stage-camera.studio.ts` | studio section `ui-camera`: the zoom chips with "Whole garden", the plant card beside a plant, growing, docked on a phone, and a long docked card cut with its mark |
-| `ui.css` | all UI styles; tokens on `:root` (`--ui-ink`, `--ui-ink-soft`, `--ui-ink-mute`, `--ui-paper`, `--ui-vermilion`, fonts); base 21 px (ADR 0136, checked by `ink.test.ts`) |
-| `fonts.css` | the app's web fonts, the one place they are declared (ADR 0239; see Fonts below) |
+| `stage-camera.studio.ts` | studio section `ui-camera`: the zoom, the plant card in each layout, a message, a plant's name, tips |
+| `theme/` | the revamp's tokens, base rules and controls, and `index.css`, the one list of UI stylesheets in cascade order (Theme below) |
+| `theme/theme.studio.ts` | studio section `ui-theme`: colours, type scale, every control in every state, icons, in both tones |
+| `ui.css` | the old look's tokens on `:root` (`--ui-ink`, `--ui-ink-soft`, `--ui-ink-mute`, `--ui-paper`, `--ui-vermilion`, fonts), slips and buttons, the dock and the sheet shell; base 21 px (ADR 0136, checked by `ink.test.ts`) |
+| `start.css` · `placement.css` · `tips.css` · `plant-card.css` · `gardens.css` · `more.css` | one feature each: the start panel; choosing a spot; tips and the quiet line; the plant card, hover label and zoom controls; the garden cards and opening notice; garden tools, pressed flowers, garden data and hints |
+| `fonts.css` | the app's web fonts, the one place they are declared (see Fonts below) |
+
+## Theme (`src/ui/theme/`, ADR 0440)
+The full-window revamp's visual system (docs/research/ui-revamp.md §9). It is loaded, but nothing on the
+page uses it yet: the old look goes feature by feature.
+
+- **Stylesheets**: `theme/index.css` lists every UI stylesheet. Shared rules come first (`tokens`, `base`,
+  `controls`, `ui.css`), then one file per feature, so a feature's rule wins over a shared one of the same weight.
+- **Colours** are set on `#ui` by `data-tone="day|night"`, or on any element with that attribute: `--surface`,
+  `--well`, `--tile`, `--line`, `--edge`, `--ink`, `--ink-2`, `--leaf`, `--on-leaf`, `--leaf-soft`, `--water`, `--break`,
+  `--on-break`, `--stone`, `--danger` and `--shadow`. `--wash` is three numbers: `rgb(var(--wash) / 0.7)`. They are
+  registered with `@property`, so `#ui` alone cross-fades them. Do not put a CSS transition on a property that
+  uses one of them: it would lag behind the fade. Hover and press are a veil (`::before`) for that reason.
+- **Sizes** are on `:root`: `--t-*` type, `--space-1` to `--space-7` (4 to 36), `--r-*` corners, `--z-*` layers and `--m-*`
+  motion (time and easing together: `opacity var(--m-fade)`; all 0 under reduced motion). `data-layout="phone|rail"`
+  changes the type sizes. Beyond §9: `--t-title-big` (24 px titles), `--t-field` (16 px on phones) and `--t-nav`.
+- **Typeface**: `--font-text`, `--font-display` and `--font-digits`, named in `tokens.css` only (see Fonts).
+- **`.ui`** turns the new look on for an element and what is inside it. The controls work only in there
+  (table below). Disabled is `aria-disabled="true"` (still focusable) or `disabled`.
+- **Type classes**: `.t-digits`, `.t-word`, `.t-total`, `.t-title-big`, `.t-title`, `.t-state`, `.t-body`, `.t-label`, `.t-small`,
+  `.t-micro` set size, weight and line height together.
+- **Icons**: `ICONS` has every name of §9.4 now. Names that exist in both sets still draw the ink icon.
+  `ICONS = iconSet('line')` switches them all at once (task R3). `.icon` is 20 px, `.icon-state` 22 px with stroke 2.
+- **When the page switches to `.ui`**: remove `.ui-root button` and `.ui-root :focus-visible` from `ui.css`. They would square a
+  focused button's corners.
+
+| Control | Markup |
+|---|---|
+| Button | `button.btn`, with `.btn-main` (one per view), `.btn-danger`, `.btn-bare` (no outline), `.btn-icon` (44 × 44) |
+| Tooltip | `data-tooltip="Pause"` on a button that has the same `aria-label`; `data-tooltip-side="top"` or `"start"`. After 500 ms, mouse only. A scrolling parent clips it |
+| Bar | `.bar` |
+| Field | `label.field` > `.field-label`, `input.field-input` (`aria-invalid`), `.field-hint` or `.field-error` |
+| Segments | `.seg` > `button` with `aria-selected`, `aria-checked` or `aria-pressed` |
+| Shortcut | `button.shortcut` with `aria-pressed` or `aria-checked` |
+| Slider | `input[type=range].slider`; set `--fill` (0 to 1) with the value |
+| Card to choose | `button.choice` (`aria-pressed` or `aria-checked`), a `.picture` inside; `aria-disabled` greys the picture |
+| List | `ul.list` > `li` > `.list-row` (a `button` if it can be pressed) with `.list-text` and a `.list-line` inside it |
 
 ## Fonts
-`src/ui/fonts.css` declares every web font. The app (`index.ts`), the timer surfaces
-(`src/widget/index.ts`, which copies the rules into the PiP window) and the studio
-(`src/studio/main.ts`, `src/widget/widget.studio.ts`) import it. Nothing imports fontsource CSS.
+Zen Antique 400 (digits, titles, state words) and Zen Kaku Gothic New 500 and 700 (all small text), ADR 0442.
+`src/ui/fonts.css` declares them. The app (`index.ts`), the timer surfaces (`src/widget/index.ts`, which copies the
+rules into the PiP window) and the studio (`src/studio/main.ts`, `src/widget/widget.studio.ts`) import it.
+`theme/tokens.css` is the only stylesheet that names them. Studio section: `ui-type`.
 
-- **Faces**: Shippori Mincho 500 (`--ui-display`). Cormorant Garamond 500 and 500 italic
-  (`--ui-body`) and 600 (the calendar's chosen day and chip, the PiP card's buttons). Cormorant
-  Garamond 400 and 400 italic are for the studio only.
-- **Latin and Latin-ext only, woff2 only** (owner decision, ADR 0239). Cyrillic and Vietnamese text
-  falls back to the system serif. Each face is a latin-ext rule and a latin rule with fontsource's
-  `unicode-range`s, so the latin-ext file loads only when a character needs it. `font-display: swap`.
-- **First view**: 3 files (Shippori 500, Cormorant 500 and 500 italic, latin, about 76 kB).
+- **Files**: `src/ui/fonts/*.woff2`, one per face (15.8, 9.0 and 9.1 kB), with the licences beside them
+  (`OFL-*.txt`, no Reserved Font Name). They are built, not downloaded: `python3 scripts/fonts/build.py
+  <folder> src/ui/fonts`, where the folder holds `ZenAntique-Regular.ttf`, `ZenKakuGothicNew-Medium.ttf` and
+  `ZenKakuGothicNew-Bold.ttf` from `ofl/zenantique` and `ofl/zenkakugothicnew` of github.com/google/fonts.
+  It needs the Python packages fonttools and brotli.
+- **Letters**: Latin-1, common punctuation and arrows, plus ā ē ī ō ū with capitals, ḥ Ḥ, ʿ ʾ. Anything else falls
+  to the next name in the font list.
+- **Values** (`em` of the font size):
+
+  | | Zen Antique | Zen Kaku Gothic New |
+  |---|---|---|
+  | Tabular digit / colon | 0.585 / 0.292 | 0.5 / 0.251 (500), 0.258 (700) |
+  | Digits without `tnum` | 0.5–0.597 | 0.398–0.509 |
+  | Capital height / x-height | 0.726 / 0.473 | 0.7 / 0.48 |
+
+- **Digits that count**: `font-variant-numeric: tabular-nums` and no letter-spacing. The `font` shorthand resets it, so
+  set it after. `24:13` is 2.632 em wide (232 px at 88, 168 at 64, 147 at 56), `1:24:13` 3.509 em. The colon is
+  raised only with tabular figures. A canvas cannot ask for them: draw each digit centred in its slot.
+- **Weights and italics**: Zen Antique only at 400. On small text 400 gives the 500 file and 600 gives 700.
+  Neither face has an italic. `font-synthesis: none` on `:root` keeps the browser from making a false bold or slanting:
+  an old `font-style: italic` shows upright. It does not reach canvases: ask them for 400, 500 or 700, never italic.
+- **Stand-ins**: `'Zen Antique Fallback'` and `'Zen Kaku Gothic New Fallback'` follow the real name in a
+  font list. They are Times New Roman and Arial (or Liberation), scaled. Android has neither and shows
+  its own serif and sans-serif.
+- **Greek** (a few words in the coast's plant notes): Avenir Next on Apple devices, the closest in shape and weight;
+  the system's sans-serif elsewhere. The small stand-in's `unicode-range` leaves Greek out for that.
 - **Preloaded** (ADR 0231): the built `index.html` has `<link rel="preload" as="font"
-  type="font/woff2" crossorigin>` for exactly those 3 files, so they load with the HTML's own
-  requests and the text is in its own fonts at the first paint (no fallback flash, no reflow of tips
-  and the guiding path). A build-only plugin in `vite.config.ts` adds them, finding the hashed files
-  by their fontsource names (`FIRST_VIEW_FONTS` in `src/build/font-preload.ts`). A missing face
-  fails the build. `crossorigin` is required, or the file is fetched twice. The dev server and the
-  studio have no preloads. Cost: on slow 4G the 76 kB share the link with the JS, so the first paint
-  comes about 370 ms later in the lab. Preloading only some files keeps the reflow.
-- **Adding a weight or style**: add its two rules, copying the ranges. A file under 4 kB needs
-  `?no-inline`, or Vite inlines it into the render-blocking CSS. Then update the count in
-  `tests/e2e/fonts.spec.ts`. If the first view uses it, add it to `FIRST_VIEW_FONTS` and to
-  `tests/e2e/font-preload.spec.ts`. A weight with no rule is matched to the nearest declared face: canvas
-  strings without a weight (400) for Shippori draw with the 500 face.
+  type="font/woff2" crossorigin>` for the three files (33.9 kB), so they load with the HTML's own
+  requests and the text is in its own fonts at the first paint. A build-only plugin in `vite.config.ts` adds
+  them, finding the hashed files by their names (`FIRST_VIEW_FONTS` in `src/build/font-preload.ts`). A missing
+  face fails the build. `crossorigin` is required, or the file is fetched twice. The dev server and the
+  studio have no preloads.
+- **Adding a face**: add it to `FACES` in `build.py`, its rule in `fonts.css` and `FACES` in `tests/e2e/fonts.spec.ts`; if
+  the first view uses it, to `FIRST_VIEW_FONTS` too. Keep `-latin-<weight>-` in the name: the service
+  worker's list looks for it. A file under 4 kB needs `?no-inline`, or Vite puts it into the render-blocking CSS.
+
+## The shell (`shell/`, ADR 0440)
+Wired in `index.ts` (devlog 306).
+
+| File | What |
+|---|---|
+| `shell/layout.ts` | `layoutModeFor(w, h)` (pure) and `createLayout(root)`: `desk`, `phone` or `rail` from the window's size, kept on `#ui[data-layout]`. The only breakpoint; a change moves and closes nothing |
+| `shell/panels.ts` | `createPanels(opts)`: the `PanelHost`. One panel at a time; views stack inside it. `coverOf` (pure): what a panel lies over |
+| `shell/nav.ts` | `createNav({ items, panels, layout })`: one element, a bar, a bottom bar or a rail by CSS. An item names its panel, its icon markup and the layouts that show it; `GARDEN` closes the open panel |
+| `shell/garden-name.ts` | `createGardenName({ name, panels, panel, chevron })`; `setPanel(null)` leaves plain words, for a visit |
+| `shell/shell.css` | all of the above, plus `.shell-top`, `.shell-end` and `.shell-square` for the top right corner. The tokens come from `theme/tokens.css` |
+| `shell/shell.studio.ts` | studio section `ui-frame`: 19 windows at their real sizes |
+
+**Wiring.** `root` is `#ui`. Its direct children are the stage, the timer, the garden's name and
+`div.shell-top` (the navigation, then `div.shell-end`). `garden()` returns what a phone page makes inert
+(the stage, the timer, the garden's name, the corner), `bars()` the navigation. `onCover(covered)` is for
+`renderer.setVisible(!covered)`. `painted` is the garden's first paint; only `ready()` waits for it.
+
+**Opening.** The panel shows at once with its heading focused. Its content mounts on the first open, in the
+same task, also while the garden is still being painted: someone asked for it. Work nobody asked for (the
+start panel's previews, the garden cards' pictures) waits for the first paint; a card shows its pale
+placeholder until then. Then `onOpen(view?)` runs, on every opening; `view` is what `open(id, { view })`
+asked for, and the panel pushes it. `open` on the open panel goes back to its first view.
+`setHidden(true)` closes a panel and keeps it from opening. An unknown id throws.
+
+**Views.** `push` swaps the title, body and footer and shows *Back*. `pop` restores them with the scroll
+position and the focus. `onBack` runs whenever a view leaves: *Back*, *Esc*, or the panel closing, which
+drops all its views. `section[data-view]` names the top view, so a feature can size its panel for it.
+
+**Focus.** Closing returns it to the opener, unless it is somewhere else by then or `restoreFocus` is false.
+A panel opened from inside another one returns to that one's opener. The panels' layer moves behind the
+bar that holds the opener, so Tab reaches the panel after that bar.
+
+**Esc.** The host listens on the document and steps aside for an event already handled, an open dialog or
+`popover="auto"`, and `yieldEsc()` (a tip). Otherwise it pops a view or closes the panel, and stops the
+event. Listeners that come later in the order (plant card, placement, end question, visit) must be added
+after `createPanels`.
+
+**Cover** (`section[data-cover]`): `none` · `bars` (the start panel on desk) · `page` (phone, the
+navigation stays) · `full` (phone, and any view pushed in a phone page; the start panel on a rail) ·
+`sheet` (phone, with a scrim that closes it). The canvas never changes size.
+
+**CSS hooks**: `--timer-rise` (from the window's bottom to the top of the timer block, for panels with
+`side: 'timer'`), `--strip-h` (the session strip above the phone navigation), `--nav-h`, `--rail-w`,
+`--safe-t/r/b/l`. `#ui[data-quiet="faded"]` fades every `.shell-bar` by opacity only.
+
+Motion is CSS alone: `@starting-style` and a discrete `display` transition. One panel replacing another
+cuts (`.is-swapped`). `ready()` waits for the mount and for the motion to end.
+
+## Starting a session (`start-panel.ts`, ADR 0440)
+`createStartPanel(ctx, draft, layout, { chooseSpot, closed })` gives a `PanelDef` (`id: 'start'`) for the panel host. It works on the
+shared `PlantingDraft`, so *Back* from the garden finds every choice.
+- **desk, rail**: two columns that scroll on their own over the panel's own footer, which is always in view. On desk the footer is 68 px high with one line of text or two, so choosing a plant moves nothing.
+- **phone**: the first page has the name, the time and the breaks. *Choose a plant* pushes the view `plant` (`PLANT_VIEW`), which holds
+  the same plants element while it is open. Turning the phone pops the view, so rail shows both columns. `open('start', { view: PLANT_VIEW })` is for coming back from
+  the garden: it focuses the chosen plant.
+- **Focus** goes to the name on opening, unless the main pointer is a finger, where it would raise the keyboard.
+- **Plants** stand in groups by the time they need. A card never leaves its group: a change of time reorders the groups and renames
+  their headings (*50 min or more*, *Needs 90 min or more*).
+- **A greyed plant can be pressed** (`aria-disabled`, not `disabled`): the footer says why. One that needs longer turns the main button into *Make it 90 min*, which also
+  chooses it. Making the time too short for the chosen plant says the same, and long enough again it is chosen again.
+- The card shows the picture and the names. The line and the places are in the footer, and in the card's accessible description.
+
+Hooks for tests: `section[data-panel-id="start"]`, `[data-species-id]` (with `data-locked`, `data-full`), `[data-plan-id]`, `input.duration`, `button[data-minutes]`, `.shell-foot .btn-main`.
+
+## Choosing a spot (`placement.ts`)
+A circle for each free spot, a blue square for a taken one, larger and filled when chosen. The target is 44 px. The bar (`[data-ui="placement"]`, a sheet on phones)
+says where the plant goes or what it replaces. *Begin* is `aria-disabled` until a spot is chosen; pressing a spot twice begins.
+Esc and *Back* go one step back. While `#ui[data-mode="placement"]`, the bars and the timer are hidden.
+
+**Every spot can be pressed.** The foreground spots of three gardens lie where a bar at the bottom stands, and an upright window crops
+the painting's sides. So `spotFrame(base, spots, bar)` (pure) puts the bar at the top when it covers fewer spots there, and asks for a closer view when a spot is cropped or still covered.
+A phone always comes closer: `SPOT_ZOOM` 1.3 on the free spot nearest the middle, or on the chosen one, from where a drag reaches the whole painting.
+The sheet's height is the camera's inset, so the painting's lower edge can be pulled above it. Closing returns to the whole garden unless a session has
+taken the view to its plant. `placement.test.ts` checks every slot of every garden in ten window sizes.
 
 ## Page layout
 ```
-#ui (page, .ui-root) ─ section#stage ─ canvas#garden (masked edge)
-                     │                └ .stage-ui: quiet line · plant label · markers · pill · nav.menu · placement bar · planned slip · zoom chips · plant card
-                     ├ .dock: svg.wayfinding (behind) · Study (waiting cards + controls | sessions in progress) · Your plant · Calendar · Garden tools
-                     │        each: div.backdrop (the sheet, behind) · header.dock-head (h2 + helper line) · div.dock-body
-                     ├ absolute (document coordinates): .tips (ADR 0181)
-                     └ fixed: .scrollbar · live region · dialogs (top layer)
+#ui (.ui-root) ─ section#stage (fixed, 100lvh) ─ canvas#garden
+               │        ├ .stage-veil (paused: the paper colour at 0.7)
+               │        └ .stage-ui (100dvh): quiet line · plant label · markers · placement bar · opening notice · zoom · plant card
+               ├ button.shell-name
+               ├ .shell-top: nav.shell-nav · .shell-end (the speaker on a phone, the account)
+               ├ section.timer[data-ui=timer][data-state]
+               ├ .shell-panels: one section[data-panel-id] per panel
+               └ .tips · live region · dialogs (the account's, top layer)
 ```
-- One reading spine at every width (ADR 0200): Study → Your plant → Gardens → Calendar → Garden tools, one
-  under the other on one left edge, with the path's lane to its left (84 px wide, 64 px under 860 px,
-  a 38 px gutter on phones). Wide screens set two tracks inside Study (controls | sessions in
-  progress, `.session-list[data-rows='true']`) and Your plant (window | caption). Phones (≤ 600 px):
-  an 8 px margin and a 20 px base.
-- Each section on its own sheet (ADR 0208): a seeded, torn leaf of the page's paper tile, lifted
-  lighter (0.44; the calendar's `firm` 0.74), with a glazed violet wash pooled under its lower and
-  right edges. The section's padding is the sheet's margin (`--sheet-pad-top/x/bottom`: 30/38/44 px,
-  28 px sides under 860 px, 20/20/26 on phones); the heading and helper sit on the sheet, the lane
-  and its stones outside its left edge. The sheet is drawn for the section's size by a
-  ResizeObserver (one frame later) and again only when the size changes; never per frame. A
-  section opts out with `backdrop: 'none'`.
-- A sheet is cheap to draw (ADR 0223). Its noise is pure in the seed and read along a few fixed
-  lattice rows, so the 256-wide lattices are drawn lazily, a row at a time
-  (`createLazyValueNoise2D`), and each seed's tear and shadow noise is built once, in a 32-seed
-  cache shared by the outline, the fibres, the shadow and every later size. The SVG is byte for
-  byte what the full lattices drew (`backdrop-sheet.golden.test.ts`). A new section costs about
-  67 000 random draws (was 3.8 million), a resize about 400. All four sections at load: ~9 ms in
-  Node cold, ~4 ms warm (was ~86 ms). The dock is not dimmed by the garden's light, so the
-  sheets read the same in every phase.
-- **The garden first** (ADR 0225): the sheets, the guiding path and "Your plant" draw nothing before
-  the garden's first paint (`whenGardenReady`, plus one frame). Then each draws when it nears the
-  window (one window height of margin) or on an idle moment. A click or a tick that changes them
-  only marks them to be drawn. "Your plant" repaints for growth only once near, paints its sprites
-  in the view's worker (`drawPlantView`; the last painting stays until they land), and plays the
-  watering and the wilt only where it can be seen. Sheets and the plant fade in the first time
-  they are drawn; they are absolute or of fixed size, so nothing moves. Tests read the dock after
-  `sprout.ui.dockReady()`, which draws whatever still waits.
-- One rhythm and one heading: `--rhythm-section` between sections, `--rhythm-head` under the heading
-  block; `h2.dock-title` 27 px full ink (25 px on phones), `p.dock-helper` 20.5 px italic soft ink.
-- One primary action in Study (`data-primary`, ADR 0201): Start studying (idle), Pause as the calm
-  slip `.calm` (focus), Water then Skip break (a break), Resume (paused or the long pause), the first
-  due card's Start (a planned session due: the panel steps back). The look follows the mark: Start
-  studying and both Resumes are a seal only while they hold `data-primary`, an ink slip otherwise
-  (`markPrimary` in `timer-panel.ts`), so Study never shows two seals. Secondary words rest in the
-  soft ink.
-- The guiding path (ADR 0202): from where the stepping stones leave the painting, across the dock's
-  top margin to the lane, down the lane with a stepping stone beside each visible heading. It lays
-  out again on dock changes, resizes and content changes. The stone of the section being read is
-  darker. It draws in once on first view, never with reduced motion (the layer then has no
-  transitions at all). On phones the line is straight.
-- The pill (ADR 0203): top-left on wide screens, bottom centre on phones and narrow screens; `pill-aside` (fade, inert,
-  with the planned slip) while the Study body is on screen. An `IntersectionObserver` keeps it; Begin settles it at
-  once for where the page is gliding (the garden), so keyboard focus lands on the pill's Pause even before the
-  glide has moved a frame (devlog 41). It measures before Begin's DOM writes (`scroller.target()` reads no
-  layout), so the click forces no layout; focusing Pause still forces one style pass (devlog 99).
-- Session controls exist in the dock; the pill keeps time, pause/resume and the way down. While
-  focusing, the pill and the corner tools rest; the dock never fades. Resting is a small step back
-  (`--rest-tools: 0.88` for the corner tools and the zoom chips, `--rest-pill: 0.72`; ADR 0180): the
-  chips stay ≥ 3 : 1 in every light.
-- **Add a dock section:** `ui.dock.addSection({ id, title, helper, order, span, mount(body) { … } })` from
-  `src/ui` (or `main.ts`). The calendar fills the reserved `calendar` section when `createUI` gets a
-  scheduler (`schedules`); without one it stays a hidden placeholder. The guiding path gives a new
-  visible section its stone by itself; keep its helper line current with `section.setHelper(…)`.
-- **Scheduled sessions** (docs/systems/calendar.md): the waiting card's Start calls
-  `openPlanting(opener, startPrefill(o))`, which applies the prefill to the shared draft
-  (`applyPrefill`); Begin links the new session to the occurrence (`scheduler.link`). A normal Start
-  studying clears a leftover link (`clearPrefill`).
+- **Nothing scrolls** (`src/style.css`). The canvas has the large viewport's height, so a phone's address bar does
+  not resize it; the controls stand in the visible window (`100dvh`) and the safe areas.
+- **`index.ts` is the one place that puts the page together.** Each panel is one `panels.add` with its task's
+  number; the timer is one mount (`createTimer`).
+- **Panels**: `start`, `sessions`, `progress`, `calendar`, `gardens`, `sound`, `more`, and `visit` during a visit.
+  Add one with `ui.panels.add({ id, title, size, mount })`; give the navigation an item if it needs a button.
+- **A phone page over the garden** calls `ui.onCover`; `main.ts` stops the drawing with `renderer.setVisible`. The
+  session, the title and the sound run on (ADR 0224's rule, without its IntersectionObserver).
+- **The controls stay** while a panel, a dialog or a plant card is open (`hold` in `index.ts`). Tips and garden
+  messages show during focus and hold nothing.
+- **Gardens** not on view are painted ahead only once their cards are about to be seen. The panel closes by itself
+  once the chosen garden is there.
+- **The wheel** over the painting zooms, with or without ctrl/⌘; over a card or a bar it is that control's.
+- **Planned sessions** (docs/systems/calendar.md): the timer's *Start* for a due plan calls `openPlanting(opener,
+  startPrefill(o))`; Begin links the new session to the occurrence. A normal start clears a leftover link.
+
+## The timer block (`src/ui/session/timer.ts`, ADR 0440)
+Design: docs/research/ui-revamp.md §6, §7, §9.1.
+
+- **`createTimer(ctx, { layout, panels, start, sessions })`** gives three elements. `el` (`[data-ui="timer"][data-state]`) and
+  `strip` are children of `#ui`; `veil` lies right over the canvas. Create it after `createPanels`, so that a panel hears *Esc* first.
+  Call `render()` on every tick and refresh, and when the mode or the guest changes. It owns the fade: `timer.quiet`.
+- **`el`** holds the wash, the block and the buttons, in this order. `data-state` is `timerView`'s state, `data-kind` is `home` (buttons
+  under the text) or `session` (beside it, under it on a phone), `data-look` is `plain`, `break` or `paused` and picks the colours.
+  Every button has `data-act`. One element per action is kept, so a button that stays keeps the focus; if the focused one goes,
+  the main button gets it.
+- **The wash** (`wash.ts`, the only place with its shape): 96 % under all of the text, then a soft edge of a fixed reach (desk 170 × 140 px,
+  rail 84 × 64, phone 72 upwards; larger in a break). So a long name widens it by its own length and no more; on the rail the name ends in an ellipsis at the block's width. `timer.ts` hands the
+  reach and two crossed gradients to the stylesheet as a mask, with the text's width in `--text-w`; `focus-frame.ts` keeps the plant out of the same
+  shape. `wash.test.ts` holds the rule (0.82 under small text, 0.70 under digits), the mask and the contrast. The same
+  observer sets `--timer-rise`, on which the Sessions panel stands.
+- **On a phone** the buttons stand above the navigation. When they fade, block and wash sink into the room of both, by one
+  `transform`; `raisedRect()` is the block as if it had not. After a waking tap the buttons take presses 300 ms later.
+- **What it keeps**: the end question (*Esc*, 15 s), the name being edited, and *Done* until *Close* or the next session. The running
+  session's id is noted in `localStorage['studysprout:running']`; a page that opens and finds that session finished shows
+  *Done*. It is not part of the garden's data.
+- **The strip** is the timer on a phone's pages, 52 px above the navigation. It sets `--strip-h`.
+- **Sessions** (`createSessions(ctx, { panels, start })`): `panels.add(sessions.def)`, and `render()` with the timer's. It draws
+  only while it is open. A waiting row's ⋯ unfolds *Rename* and *End session* under the row.
+- **Studio**: section `ui-timer`, every state in every layout (`testing-page.ts` puts both on a real controller).
+
+## The timer's seams (`src/ui/session/`, ADR 0440)
+Behaviour pulled out of the pill, the Study panel and `index.ts`, so the full-window layout can replace
+the views without touching it. Contracts: `docs/research/ui-revamp.md` §13.
+
+- **`timerView(input)`** (pure): the ten states of the one timer block, with its words, digits, plan segments
+  and buttons. The timer block draws it. A session that runs comes first, then *Done*, a planned
+  session, the waiting ones, idle. Rows from the top: icon, `label` and `detail`; `digits`, or `total` in their place;
+  `segments` (each `filled` 0 to 1, `planLabel` says them in words); `note`. A button's `modes` are the only layouts that
+  have it, `iconOnly` those that show its icon alone. *Resume* without a session means `waiting[0]`, so pass the
+  one left last first. `durationText` is the interface's *1 h 40 min*.
+- **`createQuiet(deps)`**: the fade, as `#ui[data-quiet="shown|faded"]`. The caller says which block runs through
+  `session()` (null: the controls stay) and calls `wake()` whenever that changes. 4 s after the last input in focus, 6 s after
+  Begin, 8 s in a break. It holds by itself for a pointer resting on a control, a pressed pointer and visible keyboard focus
+  in a control; `hold(reason)` is for what the page opened. A mouse must travel 8 px within 300 ms, lone modifiers do
+  not count. A touch that wakes swallows its click, and its `pointerdown` arrives with `defaultPrevented`: the stage
+  must not treat that touch as a tap (it may still pan). `toggle` is Space with nothing focused.
+  Hints and garden messages show during focus too (the owner's decision, over the design's §7). `quiet` knows nothing of them:
+  one that appears neither holds the controls nor brings them back, so never call `wake()` or `hold()` for it.
+- **`createSessionAnnouncer(say)`**: `follow(view)` on every render speaks pause, resume, break, focus, the long pause and the
+  30/10/5/1 min left, once each. The words are in `SPOKEN`.
+- **`createStartFlow(deps, draft)`**: `prepare(prefill?)` readies the draft or refuses at three sessions, `overtaken()` tells
+  that another session took over, `begin()` wakes the sound, asks for notifications once (`askForNotifications`), starts,
+  links a planned session and clears the draft. The views around it stay in `index.ts`.
 
 ## Opening a garden (ADR 0429)
 `ui/opening.ts` follows `UIDeps.opening` (the scenery host's state):
 - the chosen card has `aria-busy="true"` at once;
-- after 150 ms the card reads "Opening…" beside a turning brush ring (the `opening` icon), the stage
-  shows `.stage-opening` "Opening the Greek coast…", and the live region says the same, then "The
-  Greek coast is open.";
-- a garden that could not be painted: the stage says so for 8 s (offline has its own words) and its
-  card reads "Couldn't open. Try again" until the next switch;
+- after 150 ms its button reads "Opening…" beside a turning ring, the message `.stage-opening` under the
+  bars says "Opening the Greek coast…", and the live region says the same;
+- once the garden is there: `onOpened` (however short the wait), which closes the Gardens panel, and, if the wait
+  was shown, "The Greek coast is open." for 6 s;
+- a garden that could not be painted: the message says so for 8 s (offline has its own words). Its card
+  says the same in place of its line, with "Try again", until the next switch, because on a phone the panel covers
+  the message. The panel stays open;
+- one message at a time: while it stands, tips and creature messages wait (`tips.ts`, `quiet-line.ts`), and one already showing steps back;
+  `onGone` lets the next one speak;
 - under reduced motion the ring stands still.
 
 ## Gardens (ADR 0244)
-With two or more available sceneries (`UIDeps.sceneries`) the dock shows **Gardens** (`gardens`,
-order 25, full span, helper "Each garden keeps its own plants."), from `ui/gardens-section.ts`.
-The waterfall (S17), the oasis (O8) and the coast (devlog 265) are offered to everyone, so every
-visitor has the section:
-- a card per garden (`button.garden-card[data-scenery]`, a toggle: `aria-pressed` marks the
-  garden on view) with a thumbnail, the scenery's name and blurb, and "On view" / "Go here";
+With two or more available sceneries (`UIDeps.sceneries`) the panel **Gardens** (`gardensPanel`) opens under the
+garden's name; on a phone More has the same cards as a view. `createGardensSection` makes them once, before any
+panel opens, and whichever shows them takes the element.
+- a card per garden (`button.garden-card[data-scenery]`, a toggle: `aria-pressed` marks the garden on view):
+  a thumbnail, the name, a line and "Open" or "Open now". The whole card is the button. The line (`gardenLine`) is
+  "16 plants, 21 h 40 min": the plants standing there and all time focused for it, ended early too; "No plants yet" without any.
+  The blurb is the card's accessible description;
 - choosing a card calls `controller.showScenery(id)`; the scenery host cross-fades the stage
   (what shows meanwhile: Opening a garden, below);
 - the thumbnail is a small overview of the garden (ADR 0285, `src/scenery/thumbnail.ts`): always
-  the whole world at the same framing, never the camera's view. The canvas holds 224×140 CSS px
-  at up to 2×, faded at its edge by an elliptical mask. Its `data-still` names where it came from,
+  the whole world at the same framing, never the camera's view. The canvas holds 320×200 CSS px
+  at up to 2×; the card shows a band of it, 96 px high. Its `data-still` names where it came from,
   best first:
   - `live`: the garden on view, drawn by `deps.drawOverview` (`renderer.drawOverview`): painting,
     sky of the hour, water, boulders, plants, creatures, paper. It is taken 1.5 s after the garden
@@ -238,7 +382,8 @@ visitor has the section:
 
   Dev: `sprout.ui.gardenThumbs()` → `[{ id, source }]`; `sprout.ui.gardenThumbsReady()` resolves
   once the garden on view has its live thumbnail and the others have one too (it starts the fill).
-- **Pre-paint** (ADR 0339): once the cards come within 400 px of the window, the section's fill
+- **Pre-paint** (ADR 0339): on an idle moment once the garden on view has settled and its own thumbnail
+  is taken, and only when the cards are about to be seen (their panel opens), the section's fill
   goes over every garden not on view and calls `deps.paintOverview(id, w, h, yieldTo, thumb)`
   (main: `prepaintThumbnail` → `sceneSystem.prepaint`). That paints the garden's overview and its
   sprites into the paint cache at the view a switch would paint, unless the cache holds them
@@ -335,33 +480,18 @@ bloom / End ──▶ nothing active: rows offer Resume (the one left last as a 
 - Placement makes the dock, pill and corner tools `inert` (dock faded, pill hidden), glides the page
   to the top so the whole garden is the map; markers follow the renderer's viewport.
 - After Begin, focus lands on the pill's Pause (the page stays on the garden). The pill's
-  "Session controls" glides to the Study section and focuses Water (dry break), Resume or Pause.
+  "Session controls" glides to the Study section and focuses Resume or Pause.
 
 ## States (`window.sprout.ui.state()`)
-`{ mode, panel: 'idle'|'focus'|'break'|'paused'|'longPause', pill (same values), plantView: { mode:
-'growing'|'bloom'|'empty', speciesId, growth, watering, wilting }, sessions: { visible, rows: [{ id,
+`{ mode, panel: 'idle'|'focus'|'break'|'paused'|'longPause'|'done', sessions: { visible, rows: [{ id,
 taskName, active, running, action: 'switch'|'resume'|null, suggested, totalRemainingMs, growth }],
-limit }, pillMore, pillAside, confirm, resting, dialogs, tips, markers, line, plantLabel, plantCard,
-draft, calendar, due, scheduleSheet }` (the last three are null without a scheduler).
+limit }, confirm, resting, dialogs, tips, markers, line, plantLabel, plantCard, draft, calendar, due,
+scheduleSheet }` (the last three are null without a scheduler). `resting`: the controls have faded.
 
-## Sheets over the page (ADR 0190)
-Every sheet is a `<dialog>` opened with `showModal()` through `ctx.openDialog`. Behind it the page
-goes under a leaf of its own washi (`::backdrop`: `--page-paper` at `--sheet-veil`, 0.965), never a
-grey scrim or a blur. `html.has-sheet` (set by `syncSheetLock` in `index.ts`) hides the page's overflow, so
-the wheel beside the sheet, PageDown/Space/End and touch do not move the page, and the smooth scroll
-already stands aside while a modal is open. The sheet's own paper scrolls (`overscroll-behavior:
-contain`). The torn edge is drawn by `dialog.sheet::after` from `--slip-dense-edge-*` over the
-content; the planting footer stops 8 px short of it (6 px on phones).
-
-Keyboard focus never leaves a control under a sheet's sticky parts (Q14). `.sheet-inner` has
-`scroll-padding-block` of the torn edge's clearance (`--sheet-edge-clear`, 14 px, room for the
-focus ring) plus `--sheet-foot-h` / `--sheet-head-h`. `createSheet` measures a sticky `.sheet-foot`
-(and a `.sheet-head-sticky`, if a sheet ever has one) with a `ResizeObserver` when the sheet
-opens, so the padding follows the footer as its summary wraps on phones. Today only the planting
-sheet has a sticky part. The schedule sheet, its pickers, the herbarium, garden data and hints get
-the edge clearance from the same rule, and a sticky `.sheet-foot` added to any of them is measured
-too. The reveal is the browser's instant scroll (`scroll-behavior: auto`), so nothing glides and
-reduced motion has nothing to turn off.
+## Dialogs (ADR 0190)
+Only the account's dialogs are `<dialog>`s, opened through `ctx.openDialog`: it closes other dialogs, never a
+panel. Behind one the page goes under a leaf of paper (`::backdrop`). `html.has-sheet` says that one is open;
+the toasts read it. `createSheet` measures a sticky `.sheet-foot`, so keyboard focus never hides under it.
 
 ## Accessibility
 Real buttons with labels; `role=radiogroup` for plans; locked plants, and plants whose every spot holds a growing seedling (`data-full`, ADR 0205), `aria-disabled`; ink focus
@@ -395,49 +525,31 @@ signatures are in `docs/research/accounts-ux.md` §10. What they leave to know:
 
 ## Tooltips
 Tips come from the core registry (`activeTips(state, ctx)`); the UI only decides placement.
-**One note at a time** (ADR 0124): `pickTips` (format.ts) takes the highest `TIP_PRIORITY`
-(placement, swap, water, task, duration, plan, notifications, switch, widget, pressed, schedule, sound) whose control
-is in view; the rest wait their turn. On first load that is the note by Start studying. A control
-that exists twice (Start studying on the pill and in the dock; the tools in the corner and the dock)
-is resolved to the dock's copy when it is in view, else the one on the garden, so notes follow the
-page as it scrolls (`resolveAnchor` returns candidates, `tips.ts` takes the first visible). Sheet notes
-retire when their control is used (task named, time committed, plan picked); a control in a sheet
-counts as in view only while scrolled into it, and notes follow on scroll. Notes wait while the
-quiet line speaks. `format.ts` also holds `TIP_GROUP` (sheet / panel / menu / garden / calendar) and
-`tipSides`. A tip's `anchor` is resolved as `[data-anchor="<anchor>"]` (except `garden`:
-placement bar, or the first swap marker for `swap`). The slips never take pointer events; they retire
-when the controller retires them (or the UI calls `controller.retireTip` for UI-only mechanisms:
-`widget` on opening the floating timer, `pressed` on opening the book).
+**One note at a time** (ADR 0124): `pickTips` (format.ts) takes the highest `TIP_PRIORITY` whose control is on
+screen; the rest wait. A tip's `anchor` is resolved as `[data-anchor="<anchor>"]` (except `garden`: the placement bar,
+or the first taken spot for `swap`); a control that exists twice takes the first with room. `format.ts` also holds
+`TIP_GROUP` and `tipSides`. Tips retire when the controller retires them, or the UI calls `controller.retireTip`.
 
-**Dismissing** (ADR 0211): every note is `p.tip > span.tip-copy + button.icon-btn.tip-x`. The × is
-the `close` icon at 14 px in the soft ink, with a 32 px target in the slip's right padding (34 px).
-Only the × of a showing note (`.tip.is-in`) takes the pointer, and not while the notes step aside
-(resting, quiet line). A click or tap on it, or Esc anywhere in the note (stopped there, so a sheet
-or the placement stays), calls `controller.retireTip(id, 'dismissed')`. Focus that was in the note
-goes back to the control (its first focusable part). No new note shows until the dismissed one has
-faded (`FADE_MS` × `?uitime`, at once with reduced motion). Notes sit at the end of the page (or
-sheet), so Tab is threaded by hand: Tab from a note's control (its last focusable part) goes to its
-×; Tab from the × moves on after the control. Backwards it is the same order: Shift+Tab from what
-follows the control stops at the × (a `focusin` check after a Shift+Tab), and Shift+Tab from the ×
-goes to the control. Inline phone notes in a
-sheet already follow their step and are left alone. Hover is the chip family (`hover.css`): the ink
-deepens on a lifted paper dab, with the same `:focus-visible` (the ink ring inside the target) and
-`:active` states.
+**Where** (`tip-place.ts › placeTip`, pure): on one of the tip's sides where it fits in the window and is clear of
+everything `tips.ts › standing` lists: every `[data-ui]`, an open panel, the timer's block and buttons, and the growing
+plant (`growingBox`). A panel counts at the place it slides to, from its first frame. Without room the tip waits. A tip for a control in a panel stands in the panel's flow, by its
+control (`seat`), so it never lies over the next one. Notes wait while a message shows and while a plant card is open.
 
-**On a scrolling page** (ADR 0181): page notes live in document coordinates (the `.tips` layer sits
-at the document's origin and scrolls with the page), so a note stays on its control through every
-scroll with no per-frame work; notes in a sheet use the sheet's fixed layer. Placement is pure
-(`tip-place.ts › placeTip`): only when the control is wholly on screen and the note fits on one of
-its sides without covering other slips (`[data-ui]`, the dock's tool list counts as one) or the dock's
-headings; otherwise the tip waits, or the other copy of the control takes it. A faded note stops
-painting (`visibility`), a new note removes one still fading, and notes wait while a plant card is
-open. Only notes on the painting (`data-on="stage"`) dim with the garden's light.
+**During focus** tips show too. The control of a showing note has `data-tipped` and stays while the others fade
+(`tips.css`); nothing else comes back. On a phone the timer sinks into its buttons' place, so a tip about one of them
+goes and comes with the buttons.
+
+**Dismissing** (ADR 0211): a note is `p.tip > span.tip-copy + button.tip-x`; only the ×, 44 px, takes the pointer. It, or
+Esc in the note (stopped there), calls `controller.retireTip(id, 'dismissed')`, and focus goes back to the control. No
+new note shows until the old one has faded. Notes stand in their own layer, so Tab is threaded by hand: control → × →
+what follows the control, and the same way back; the × of a floating note has `tabindex="-1"`, or it would come once more
+at the end of the page.
 
 **Tips of the account layer** (ADR 0400): a tip may exist only in some builds (`TipDef.exists`).
 The sign-up tip `name-garden` exists when `TipContext.accounts` is true and is relevant with
 `TipContext.naming`; both come from `accountTipFacts()` (`garden-data.ts`, filled by the account
 layer through `offerTipFacts`, empty without it), which `index.ts`'s `tipContext` and the ⓘ list
-(`hints.ts`) spread in. It points at *Sign up* or the person icon (`data-anchor="account"`), ranks after placement, swap and water, and the account layer retires it.
+(`hints.ts`) spread in. It points at *Sign up* or the person icon (`data-anchor="account"`), ranks after placement and swap, and the account layer retires it.
 
 **Add a tip**: add it to `src/core/tips.ts` (copy, anchor, relevance, retire rule), put
 `data-anchor="<anchor>"` on its control, and (optionally) give it a group/priority/sides in
@@ -448,9 +560,12 @@ Arrival copy lives in `src/core/fauna-unlocks.ts` (`arrival`). **Add a creature 
 its unlock there with `announce: true`. The fauna system emits `fauna:arrived {id}` the first time
 an unlocked creature is actually in view (ADR 0120); the quiet line queues it, shows it when the
 garden is calm and then records it with `controller.announceFauna(id)` (ignoring that echo). The
-UI no longer watches `newlyArrived`. Completion copy is `format.ts › completionLine`, said from
-`index.ts` (`session:complete`); a session with no spot (`unplaced`) says its plant went into the
-herbarium.
+UI no longer watches `newlyArrived`. Completion copy is `format.ts › completionLine`; a session with no spot (`unplaced`) says its plant was pressed.
+
+**Messages** (`quiet-line.ts`) show for 6 s, during focus too, and never bring faded controls back. `placeMessage`
+(tip-place.ts) stands them level with the bars, else under them, else above the timer; in the middle, left or right;
+clear of the same things as a tip. They wait while a dialog, a plant card, a spot being chosen, a visit or a phone's page
+is in the way.
 
 ## Widget integration
 `src/ui/types.ts`:
@@ -471,6 +586,10 @@ selected }` in world units. `main.ts` wires it: `plants.connectPlacement(ui.plac
 in-canvas highlight of the hovered/selected slot (ADR 0117).
 
 ## Ambient light
+`applyUiLight` also sets `data-tone` on `#ui` for the theme (ADR 0440). `lightLuminance` is the relative
+luminance of white under the light's wash: about 0.3 at night and above 0.7 in the other phases, in every garden.
+Below 0.45 the tone is `night`, above 0.55 `day`, and between them it stays, so dusk cannot flicker.
+
 `main.ts`: once the painting is ready, `ambience.onLight((grade) => applyUiLight(uiRoot, grade))`
 dims the DOM slips and paper dabs with the garden's light (ADR 0121): on the stage the pill,
 placement bar, plant label, the corner chips and their labels, the zoom chips, the plant card, the
@@ -478,37 +597,51 @@ planned slip, and the tips on the painting. The dock is not dimmed:
 it is read on the page, like a sheet.
 
 ## Audio
-`sound-mixer.ts` / `sound-mixer.css`: Your soundscape, opened by the Sound mixer tool in both
-the corner and dock. Standard sounds and Scenery sounds share playback and overall volume;
-their levels are independent, with each scenery's saved levels keyed by `SceneryId`. All writes
-use `controller.updateSettings({ soundscape })`. Editing is silent while muted; Listen calls
-the same mute/unlock integration as the existing Garden sounds shortcut. The current collection
-is `aria-pressed`, every layer has a labelled toggle and native range, and starting mixes use
-brush marks. Auto means Follow the garden; an edit switches to custom without changing visual
-weather. Clear is scoped to the selected collection/place. The compact sticky playback bar uses
-the shared sheet's measured `--sheet-foot-h` for keyboard focus clearance. The optional audio
-integration adds `getScenery()` / `onSceneryChange(fn)`; a future scenery selector supplies the
-actual context to `GardenAudio.setScenery`.
+`sound-mixer.ts` / `sound-mixer.css`: `createSoundView` is the mixer, `soundPanel` the panel around it; on a phone it is
+a view of More. From the top: *Turn sound on* / *off* (`toggleSound`, also for the phone's speaker button) and a status; *This
+garden* / *Everywhere* (scenery and standard sounds, `aria-pressed`); for this garden the starting mixes, *Follow the garden*
+first; the volume; a row per sound; *Clear this mix*. A row is the sound's name (a toggle: off, and on again at its level; its
+note is the tooltip), a native range and the level ("Off", or "Auto" while it follows the garden).
+Both collections share playback and volume; their levels are independent, with each scenery's saved levels keyed by its
+sound id. All writes use `controller.updateSettings({ soundscape })`. Editing never unmutes. Auto means Follow the garden; an
+edit switches to custom without changing the visual weather, and pressing it again brings your own mix back. Clear is scoped to the
+selected collection and place. The optional audio integration adds `getScenery()` / `onSceneryChange(fn)`.
 
 `createGardenAudio` is created in `main.ts` and passed as `audio`. The sound button toggles
 `settings.muted` via `controller.updateSettings` (audio follows `settings:changed`) and calls
 `audio.unlock()` inside the click; a persisted "sound on" unlocks on the first pointer/key gesture.
 
+## More (`more.ts`, ADR 0440)
+`createMore(ctx, parts)` gives the panel `more`: a list row per thing that is needed rarely, with its name and how it stands.
+Each opens as a view inside the panel (`panels.open('more', { view: 'data' })` goes straight to one); *Floating timer* opens
+its window at once, and is there only where the browser has one. *Gardens* and *Sound* show on a phone only
+(`.more-phone`), where the bar has no button for them: their views borrow the elements of the two panels.
+`render()` runs with every UI refresh; the rows also look again when the window gets the focus.
+- **Notifications** (`notifications-row.ts`): `notificationState(setting, browser)` is `on`, `off` (the person's own choice, kept as
+  `denied` under a browser that allows it, ADR 0091), `blocked`, `unasked` (also after a reset in the browser) or
+  `unsupported`. *Turn on* asks the browser when it has not answered; a dismissed question changes nothing.
+- **Garden data** (`garden-data.ts`): *Save a copy* and *Bring one back*. Before it replaces anything it says what is lost and what the file
+  holds. `GardenDataView.el` is the account host's `dataBody`; the account's Settings has a second copy of the rows.
+- **Tips** (`hints.ts`): every tip, the learned ones marked.
+- **Pressed flowers**: the book is `progress/pressed.ts`, through `parts.pressed()`.
+
+Studio: `ui-more` (the three panels by day and night, in all layouts).
+
 ## Debug API (`?dev`)
 `?fixtures` adds the `fx-*` species (ADR 0055); `?uitime=0.05` scales UI delays; `?widget=fake`.
 `window.sprout.ui`: `state()`, `refresh()`, `setTimeScale(n)`, `placement()`, `widget`
-(fake only), `showPlantLabel(world)`, `slotScreen(id)` (client pixels), `scroll()`,
-`scrollTo(y | sectionId, { instant? })`, `dock()`, `dockReady()` (after the garden's first paint,
-draws the dock's deferred parts now and settles "Your plant"), `waterPlantView()`,
-`onZoomGesture(fn)`, `wayfinding({ layout? })`, `setSectionHidden(id, hidden)`, `gardenStills()` (gardens whose card holds a still). `ui.state().plantCard` is the open card. The camera's hooks are
+(fake only), `showPlantLabel(world)`, `slotScreen(id)` (client pixels), `panels()`
+(`{ open: { id, views } | null, list }`), `openPanel(id)`, `closePanel()`, `panelReady()` (mounted, still, fonts in),
+`quiet('shown' | 'faded' | 'auto')` (hold the controls, fade them now, give the fade back), `layout()`,
+`onZoomGesture(fn)`, `gardenStills()` (gardens whose card holds a still). `ui.state().plantCard` is the open card. The camera's hooks are
 `window.sprout.camera` (docs/systems/camera.md). `window.sprout.advance(ms)` jumps the dev
 clock and refreshes the UI (e.g. into a break or a long pause); `window.sprout.advanceTo('HH:MM')`
 jumps it forward to the next local time of day (pins the hour for tests).
 
 ## Tests
-Unit: `near-view.test.ts`, `backdrop-sheet.test.ts`, `backdrop.test.ts`, `dock-guide.test.ts`, `wayfinding-path.test.ts`, `session-list.test.ts`, `format.test.ts`, `plan-line.test.ts`, `plant-labels.test.ts`, `previews.test.ts`, `planting-sheet.test.ts`,
-`ambient-light.test.ts`, `scroll-math.test.ts`, `smooth-scroll.test.ts`, `dock.test.ts`, `stage-edge.test.ts`, `ink.test.ts`,
-`tip-place.test.ts`, `plant-card.test.ts`, `pickers.test.ts`, `prefill.test.ts` (calendar: `calendar-model.test.ts`).
+Unit: `shell/*.test.ts`, `dom.test.ts`, `session-list.test.ts`, `format.test.ts`, `plan-line.test.ts`, `plant-labels.test.ts`, `previews.test.ts`, `planting-sheet.test.ts`,
+`ambient-light.test.ts`, `icons.test.ts`, `scroll-math.test.ts`, `smooth-scroll.test.ts`, `dock.test.ts`, `stage-edge.test.ts`, `ink.test.ts`,
+`tip-place.test.ts`, `plant-card.test.ts`, `pickers.test.ts`, `prefill.test.ts`, `session/{timer-view,quiet,announce,begin}.test.ts` (views from `session/testing.ts`; calendar: `calendar-model.test.ts`, `calendar.test.ts`).
 E2E: `tests/e2e/gardens.spec.ts` (the Gardens section: offered without `?dev` and the choice kept on reload, both gardens listed, choosing switches, planting in the waterfall through the real flow, keyboard, phone width), `tests/e2e/deferred-dock.spec.ts` (nothing drawn in the dock before the garden's first paint,
 every section drawn once scrolled to with no section moving, Begin's click under 100 ms with "Your
 plant" current once scrolled to), `tests/e2e/backdrops.spec.ts` (a sheet per section holding its content, the calendar's the

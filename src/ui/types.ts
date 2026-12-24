@@ -7,8 +7,7 @@ import type { OpeningSource } from '../scenery/opening';
 import type { Scheduler } from '../core/schedule-controller';
 import type { CalendarState } from './calendar';
 import type { CalendarView } from './calendar-model';
-import type { ScheduleSheetState } from './schedule-sheet';
-import type { DueCardsState } from './schedule-card';
+import type { ScheduleSheetState } from './schedule-editor';
 import type { Store } from '../core/state';
 import type { Habitat, SpeciesDef } from '../plants/types';
 import type { SceneryId } from '../scenery/ids';
@@ -17,11 +16,10 @@ import type { AnyCanvas } from '../paint';
 import type { Camera } from '../render/camera';
 import type { Pt, Rect, Viewport } from '../render/viewport';
 import type { Slot } from '../scene/geometry';
-import type { WayfindingState } from './wayfinding';
-import type { Dock } from './dock';
-import type { PlantViewState } from './plant-section';
-import type { SessionListState } from './session-list';
-import type { ScrollOptions, ScrollState } from './smooth-scroll';
+import type { SessionsState } from './session/sessions';
+import type { Quiet } from './session/quiet';
+import type { Layout } from './shell/layout';
+import type { PanelHost } from './shell/panels';
 
 /**
  * Contracts between the DOM UI (`src/ui`) and the rest of the app. See docs/systems/ui.md.
@@ -85,11 +83,13 @@ export interface CameraIntegration {
   hitTest(world: Pt, tolerance: number): PlantHitInfo | null;
   /** false while someone else's garden is on view: a session at home does not move the camera (ADR 0418) */
   follows?(): boolean;
+  /** draw every plant but this session's pale, or none (null): `PlantSystem.setEmphasis` */
+  emphasize?(id: string | null): void;
 }
 
 export interface UIDeps {
   /**
-   * The page (`#ui`): the garden stage, the dock below it, and the fixed layers (tips, scrollbar,
+   * The page (`#ui`): the garden stage, the bars, the timer, the panels and the fixed layers (tips,
    * dialogs). The UI root class and the garden-light custom properties live on it.
    */
   root: HTMLElement;
@@ -108,7 +108,7 @@ export interface UIDeps {
   slots(): readonly Slot[];
   /** the viewed garden's words for each habitat ("in the plunge pool"); default: the Japanese garden's */
   habitatWords?(): Readonly<Record<Habitat, string>>;
-  /** the gardens to choose from in the dock's Gardens section (without: no section) */
+  /** the gardens to choose from in the Gardens panel (without: no panel) */
   sceneries?: readonly GardenChoice[];
   /** how much of the last garden still covers the stage while switching, 0–1 (stills skip it) */
   sceneryFade?(): number;
@@ -131,8 +131,8 @@ export interface UIDeps {
   /** Multiplies every UI delay (idle fade, fauna line). Dev/tests only; default 1. */
   timeScale?: number;
   /**
-   * Scheduled sessions (src/core/schedule-controller.ts): with it the UI fills the dock's
-   * Calendar section, shows the waiting card and links a session started from it (ADRs 0173–0177).
+   * Scheduled sessions (src/core/schedule-controller.ts): with it the UI has a
+   * Calendar panel, shows the waiting card and links a session started from it (ADRs 0173–0177).
    */
   schedules?: Scheduler;
   /** zoom controls, gestures, focus on the growing plant and plant cards (without: none) */
@@ -140,9 +140,8 @@ export interface UIDeps {
   /**
    * Resolves once the garden's first frame is painted (`renderer.whenReady()`): the planting
    * sheet's previews are painted ahead after it, on an idle moment (ADR 0222). Without it they
-   * are painted ahead only when a Start control is pointed at or focused. The dock's sheets, its
-   * guiding path and "Your plant" wait for it too, then draw as they near the window (ADR 0225).
-   * Without it they draw at once.
+   * are painted ahead only when a Start control is pointed at or focused. Panels mount
+   * after it too (docs/systems/ui.md › The shell); without it, at once.
    */
   whenGardenReady?(): Promise<unknown>;
 }
@@ -174,23 +173,15 @@ export type UIMode = 'garden' | 'planting' | 'placement';
 /** Snapshot for tests (`window.sprout.ui.state()`). */
 export interface UIState {
   mode: UIMode;
-  /** session controls view (the dock's Study section) */
-  panel: 'idle' | 'focus' | 'break' | 'paused' | 'longPause';
-  /** the timer pill on the garden */
-  pill: 'idle' | 'focus' | 'break' | 'paused' | 'longPause';
-  /** the dock's "Your plant" view */
-  plantView: PlantViewState;
+  /** the timer block's state */
+  panel: 'idle' | 'focus' | 'break' | 'paused' | 'longPause' | 'done';
   /** the sessions in progress listed under the controls (ADR 0156) */
-  sessions: SessionListState;
-  /** the pill's "+N": how many other sessions are in progress (0: not shown) */
-  pillMore: number;
-  /** the pill (and the planned-session slip) stepped aside: the dock's Study controls are on screen (ADR 0203) */
-  pillAside: boolean;
-  /** inline confirmation currently shown in the panel */
+  sessions: SessionsState;
+  /** the timer's end question */
   confirm: 'cancel' | null;
-  /** the controls on the painting (pill, corner icons) rest while focusing */
+  /** the controls have faded (quiet.ts) */
   resting: boolean;
-  /** open dialogs by name */
+  /** open dialogs by name (the account's) */
   dialogs: string[];
   /** visible tooltip ids */
   tips: string[];
@@ -204,32 +195,28 @@ export interface UIState {
   plantCard: { id: string; kind: 'finished' | 'growing' } | null;
   /** the planting draft */
   draft: PlantingDraft;
-  /** the Calendar section (null without schedules) */
+  /** the calendar (null without schedules) */
   calendar: CalendarState | null;
-  /** scheduled sessions waiting for one-tap Start */
-  due: DueCardsState | null;
   /** the schedule editor */
   scheduleSheet: ScheduleSheetState | null;
-}
-
-/** The page's scrolling, as the UI exposes it (custom smooth scroll, ADR 0131). */
-export interface UIScroll {
-  state(): ScrollState;
-  /** glide to a scroll position, or to a dock section by id; resolves on arrival */
-  to(target: number | string, opts?: ScrollOptions): Promise<void>;
 }
 
 /** The garden stage, as later features (the camera) see it. */
 export interface UIStage {
   readonly el: HTMLElement;
-  /** reserve ctrl/⌘ + wheel and trackpad pinch over the garden (the page never scrolls on them) */
+  /** the wheel and the trackpad pinch over the garden */
   onZoomGesture(fn: (e: WheelEvent) => void): () => void;
 }
 
 export interface UI {
-  /** sections below the garden: `ui.dock.addSection({ id, title, order, span, mount })` */
-  readonly dock: Dock;
-  /** the Gardens section (null with one garden): where each thumbnail comes from, and its readiness */
+  /** the panels over the garden: `ui.panels.add({ id, title, size, mount })` */
+  readonly panels: PanelHost;
+  readonly layout: Layout;
+  /** the fade of the controls while studying */
+  readonly quiet: Quiet;
+  /** a phone page covers the whole garden (true), or no longer: nothing needs drawing meanwhile */
+  onCover(fn: (covered: boolean) => void): () => void;
+  /** the Gardens panel (null with one garden): where each thumbnail comes from, and its readiness */
   readonly gardens: {
     thumbs(): Array<{ id: SceneryId; source: ThumbSource }>;
     settle(): Promise<void>;
@@ -238,29 +225,18 @@ export interface UI {
     prepaintReady(): Promise<void>;
   } | null;
   readonly stage: UIStage;
-  readonly scroll: UIScroll;
-  /** the dock's live plant view: `water()` plays the watering animation (automatic watering hook) */
-  readonly plantView: { water(): boolean; state(): PlantViewState };
-  /** the Calendar section (null without a scheduler): what it shows, its view, its day */
+  /** the Calendar panel's view (null without a scheduler): what it shows, its view, its day */
   readonly calendar: { state(): CalendarState; setView(view: CalendarView): void; go(date: string | number): void } | null;
   readonly placement: {
     current(): PlacementHighlight;
     /** called whenever markers appear/disappear/move or focus changes */
     subscribe(fn: (h: PlacementHighlight) => void): () => void;
   };
-  /** the guiding path through the dock (ADR 0202): its stops and line, laid out again on demand */
-  readonly wayfinding: { state(): WayfindingState; layout(): void };
   state(): UIState;
   /** Re-read status/state and re-render (the controller ticks once a second anyway). */
   refresh(): void;
   /** Resolves once every card on the planting sheet shows its species preview (ADR 0222). */
   previewsReady(): Promise<void>;
-  /**
-   * Resolves once the dock is drawn for the page as it is (ADR 0225): after the garden's first
-   * paint, it runs the dock's deferred work at once (the sheets, the guiding path, "Your plant",
-   * near the window or not) and waits for the plant's sprites to land.
-   */
-  dockReady(): Promise<void>;
   setTimeScale(scale: number): void;
   /** show the finished-plant label for the plant at a world point (as a hover would); returns its text */
   showPlantLabel(world: { x: number; y: number }): string | null;
@@ -276,7 +252,7 @@ export interface UI {
   dispose(): void;
 }
 
-/** A garden the Gardens section offers (ADR 0244). */
+/** A garden the Gardens panel offers (ADR 0244). */
 export interface GardenChoice {
   id: SceneryId;
   name: string;

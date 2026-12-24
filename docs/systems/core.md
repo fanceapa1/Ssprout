@@ -5,7 +5,7 @@ time comes from a `Clock`, randomness from a seeded `Rng`, and both enter the st
 action payloads. Everything here is unit-tested (`src/core/*.test.ts`; fixtures in `testing.ts`).
 
 **Every session is one plant** (ADR 0003, ADR 0036): task name, total time, study plan, species and
-slot are chosen at start; the seedling grows live in its slot; breaks are optional watering moments.
+slot are chosen at start; the seedling grows live in its slot; breaks run by themselves and water the plant once each.
 **Up to three sessions are in progress** (ADRs 0150–0154): `state.session` is the active one,
 `state.waiting` the others (paused); ended sessions go into `state.log`.
 **Each scenery has its own garden** (ADR 0240): plants, pressed flowers and the sessions'
@@ -43,7 +43,7 @@ schedules, stats and settings are shared by every garden.
     │  │                                   block ends     │  │ skipBreak   │  → session:focus
     │  │                                   (tick)         ▼  │             │
     │  │                     session:break ◀────────── break ─────────────┘
-    │  │                                          water() (optional, once per break)
+    │  │                                          watered by itself 3 s in, once per break (tick)
     │  │  cancel (seedling withers, displaced plant stays; stats.cancelled++)
     │  └──────────────── focus / break / paused
     │
@@ -119,6 +119,16 @@ those done. The controller's tick records the due ones (`session/focusWater`) an
 `session:water { blockIndex, sessionId, auto: true }` if the current block is focus (a batch due after
 a gap collapses into one; one first seen in a break is recorded silently). Pauses and breaks never
 advance focused time.
+
+## Automatic break watering (ADR 0441)
+`breakWateringDue(s, now)`: the current block is a break, at least `BREAK_WATER_DELAY_MS` (3 s) of it
+has run, its index is not in `session.waterings` and the session is not paused. The controller's tick
+then dispatches `session/water` and emits one `session:water { blockIndex, sessionId, auto: true }`.
+- **Once per break, also after a reload**: the index is saved with the session.
+- **Paused**: it waits, and comes after the resume. **Waiting sessions** are paused, so only the active one drinks.
+- **Skipped or slept through**: only the current block is looked at, so breaks already over are let go.
+- **Opened in the middle of a break**: the check at creation records it before anything listens, so
+  the animation is not shown for that break.
 
 ## Session log (`session-log.ts`, ADR 0151)
 `state.log: SessionLogEntry[]` — `{ id, outcome: 'completed'|'cancelled', taskName, speciesId,
@@ -234,18 +244,19 @@ tested, but the UI no longer uses it: arrivals come from the fauna system on fir
 |---|---|---|---|
 | `task` | Name what you are studying… | idle (start sheet) | naming a task (UI) or `session/start` (auto) |
 | `duration` | Slide to choose how long you'll study… | idle | committing a time (UI) or `session/start` (auto) |
-| `plan` | Breaks are watering moments — your plant will be glad of them. | idle | picking a plan (UI) or a start with a plan that has breaks (auto) |
+| `plan` | Breaks run by themselves, and your plant is watered while you rest. | idle | picking a plan (UI) or a start with a plan that has breaks (auto) |
 | `placement` | Choose one of the softly glowing spots… | idle | `session/start` (auto) |
 | `swap` | A glowing spot already in bloom can be replanted… | idle and `ctx.swapAvailable` (default: garden has plants) | a start into an occupied slot (auto) |
 | `notifications` | …we'll ask once if we may chime softly… | idle and `notifications === 'unasked'` | `settings/update` answering it (auto) |
 | `widget` | Open the little floating window… | a session exists and `ctx.widgetSupported` | UI: `controller.retireTip('widget')` |
-| `water` | Tap the watering can… | a break is on (`ctx.now` required) | `session/water` (auto) |
 | `switch` | Several seedlings can grow at once. Switch to another… | a session is waiting | `session/switch` (auto) |
 | `pressed` | Plants you replace are pressed… | the herbarium has something | UI: `controller.retireTip('pressed')` |
 | `schedule` | Plan a study time ahead… | no schedules yet and at least one bloom in the log | `schedule/add` (auto) |
 | `sound` | Tap the speaker for quiet garden sounds… | always | `settings/update` toggling `muted` (auto) |
 
-`activeTips(state, { now?, swapAvailable?, widgetSupported? })` in registry order (the UI shows
+The `water` tip went with tap-to-water (ADR 0441); a saved `tips.water` still loads and is ignored.
+
+`activeTips(state, { swapAvailable?, widgetSupported? })` in registry order (the UI shows
 one at a time, by priority, next to its `anchor`; ADR 0124), `allTips(state)` for the ⓘ list, `tipsRetiredBy(action, prev, next)`.
 
 Any tip can also be **dismissed** with the small × on its note (ADR 0211): the UI calls
@@ -269,10 +280,9 @@ const controller = createSessionController({
 | `start({ taskName, goalMinutes, planId?, speciesId, sceneryId?, slotId })` (garden default: the one on view; total clamped; plan default `unbroken`, must be one of `recommendPlans(total)`; false at 3 in progress) | `boolean` | `session:pause {…, reason: 'switch'}` for the active one if it was running, then `session:start {session, pausedId}` |
 | `pause()` / `resume()` | `boolean` | `session:pause {sessionId, at, reason: 'user'}` / `session:resume {sessionId, at}` |
 | `switchTo(id)` (the active one's id = `resume()`) | `boolean` | `session:pause {…, reason: 'switch'}` (if one was running), `session:resume {sessionId: id}`, `session:switch {from, to, at}` |
-| `water()` | `boolean` | `session:water {blockIndex, sessionId, auto: false}` |
 | `skipBreak()` | `boolean` | then `session:focus {blockIndex}` (or completion) |
 | `cancel(id?)` | `boolean` | `session:cancel {sessionId, at}` |
-| `check()` — announce block changes, water when focus time reaches the next automatic watering, complete when due (every tick; once at creation) | `boolean` (completed) | `session:break` / `session:focus {blockIndex, sessionId}`; `session:water {…, auto: true}`; on completion `plant:swapped {plant, removed}` (per pressed plant) → `plant:placed {plant}` → `session:complete {sessionId, plant}`; an unplaced session emits only `session:complete {sessionId, plant: null, unplaced: true, pressed}` |
+| `check()` — announce block changes, water when focus time reaches the next automatic watering and once in each break, complete when due (every tick; once at creation) | `boolean` (completed) | `session:break` / `session:focus {blockIndex, sessionId}`; `session:water {…, auto: true}`; on completion `plant:swapped {plant, removed}` (per pressed plant) → `plant:placed {plant}` → `session:complete {sessionId, plant}`; an unplaced session emits only `session:complete {sessionId, plant: null, unplaced: true, pressed}` |
 | `recommendPlans(min)` | `StudyPlan[]` | — |
 | `selectableSpecies(min, sceneryId?)` (default: the garden on view; its flora only) | `{ species, locked, requiredMinutes, earned }[]` | — |
 | `placementOptions(speciesId, sceneryId?)` (default: the garden on view; its plants and held slots only; `[]` for a species it does not grow) | `{ slot, occupiedBy? }[]` | — |
@@ -281,7 +291,7 @@ const controller = createSessionController({
 | `updateSettings(patch)` | `boolean` | `settings:changed {settings}` |
 | `announceFauna(id, sceneryId?)` (default: the garden on view) | `boolean` (true the first time in that garden) | `fauna:arrived {id}` |
 | `status()` | `{ phase: 'idle'\|'focus'\|'break'\|'paused', session, timeline: SessionTimeline \| null, pausedForMs, longPause, sessions: { session, sceneryId, timeline, active, running, pausedForMs, lastLeft }[], canStart, maxSessions }` (phase…longPause: the active session) | — |
-| `nextFocusWatering()` | ms of focus until the next automatic watering, or null | — |
+| `nextFocusWatering()` | ms of focus until the next automatic focus watering, or null | — |
 | `onTick(fn)` | unsubscribe | `fn(status)` after every tick |
 | `setTicker(t)`, `setSeed(s)`, `dispose()` | — | — |
 
@@ -296,7 +306,7 @@ const controller = createSessionController({
   each block change is announced once, from the tick, for the *current* block only
   (blocks passed while the tab was throttled or closed are not replayed). Block 0 is covered by
   `session:start`; after a reload the current block is announced once if it is not block 0. Use
-  `session:break` for "Time for a break — your <plant> is thirsty." and `session:focus` for the
+  `session:break` for "Your break has started." and `session:focus` for the
   next-block notification.
 - **Completion time**: every completion stamps `completedAt = min(now, completionTime)`, the real
   moment; this matters for closed-app completion, where `check()` at creation completes a session
@@ -411,11 +421,12 @@ The stored `studysprout:v1` value is the bare `state` object.
 | `reset()` | fresh default garden (saved immediately) |
 | `seed(n)` | seeds the controller rng (ids, weather, plant seeds) and `addPlants` |
 | `start(min?, { taskName?, planId?, speciesId?, sceneryId?, slotId? })` | start with defaults: `min` = `settings.lastGoalMinutes`, task "Test task", plan `unbroken`, the garden on view, the first selectable (unlocked) species of its flora that fits one of its slots, its first free compatible slot (else first compatible); returns the session or null |
-| `pause()`, `resume()`, `water()`, `skipBreak()`, `cancel(id?)`, `switchTo(id)` | controller calls |
+| `pause()`, `resume()`, `skipBreak()`, `cancel(id?)`, `switchTo(id)` | controller calls |
 | `startSessions(n, min?, gapMs?)` | starts `n` sessions ("Task 1" …), `gapMs` of dev time apart; returns their ids |
 | `sessions()` | every session in progress: `{ id, taskName, speciesId, sceneryId, slotId, active, running, elapsedMs, totalRemainingMs, growth, pausedAt, focusWaterings }` |
 | `log()` | the session log |
-| `nextFocusWatering()` / `focusWater()` | focus ms to the next automatic watering / jump there and play it (false when paused, in a break or none left) |
+| `nextFocusWatering()` / `focusWater()` | focus ms to the next automatic focus watering / jump there and play it (false when paused, in a break or none left) |
+| `water()` | jumps to the current break's own watering and plays it (false outside a break, while paused, or once it is done) |
 | `toBreak()` | jumps the dev clock to the start of the next break; returns its block index or −1 |
 | `skipToBlock(i)` | jumps the dev clock forward to block `i`'s start (resuming if paused) |
 | `completeSession()` | resumes if paused, jumps the dev clock to the end, completes; returns the finished plant |

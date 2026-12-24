@@ -3,11 +3,10 @@ import { expect, test } from './fixtures';
 import { openUi } from './ui-helpers';
 
 /**
- * The plant card on phones (ADR 0190): docked at the bottom of the stage, the whole card can be
- * read. A card that fits shows everything; a taller one keeps its name, scrolls the rest inside the
- * card with a visible mark at the cut, and the scrolling part is a keyboard-focusable region.
- * Checked with the longest species note (the lotus) and the longest growing card (a spider lily
- * that replaced a plant: its note, three facts and the replaced line).
+ * The plant card on phones: a sheet from the bottom, at most 60 % high, in which the whole card can be
+ * read. A taller one keeps its name and scrolls the rest, and the scrolling part is then a
+ * keyboard-focusable region (ADR 0190). Checked with the longest species note (the lotus) and the
+ * longest growing card (a spider lily that takes a plant's place).
  */
 
 const card = (page: Page) => page.locator('[data-ui="plant-card"]');
@@ -55,32 +54,30 @@ async function readsWhole(page: Page, id: string): Promise<void> {
   const geo = await c.evaluate((el) => {
     const r = el.getBoundingClientRect();
     const stage = (el as HTMLElement).offsetParent!.getBoundingClientRect();
-    return { top: r.top, bottom: r.bottom, stageTop: stage.top, stageBottom: stage.bottom };
+    return { top: r.top, bottom: r.bottom, high: r.height / stage.height, stageBottom: stage.bottom };
   });
-  expect(geo.top).toBeGreaterThanOrEqual(geo.stageTop);
-  expect(geo.bottom).toBeLessThanOrEqual(geo.stageBottom + 0.5);
+  expect(geo.high).toBeLessThanOrEqual(0.601);
+  expect(geo.bottom).toBeCloseTo(geo.stageBottom, 0);
+  // in the place of the timer and the navigation
+  await expect(page.locator('[data-ui="timer"]')).toBeHidden();
+  await expect(page.locator('[data-ui="nav"]')).toBeHidden();
 
   const overflow = await body.evaluate((el) => el.scrollHeight - el.clientHeight);
   if (overflow > 1) {
-    // there is more: the cut is marked, and the scrolling part takes keyboard focus as a region
-    await expect(c).toHaveAttribute('data-more', /below/);
-    await expect(c.locator('.plant-story-more')).toBeVisible();
+    // there is more: the scrolling part takes keyboard focus as a region
     await expect(body).toHaveAttribute('tabindex', '0');
     await expect(body).toHaveAttribute('role', 'region');
     await body.focus();
     await page.keyboard.press('End');
     await expect.poll(() => body.evaluate((el) => Math.ceil(el.scrollTop + el.clientHeight) >= el.scrollHeight - 1)).toBe(true);
-    await expect(c).not.toHaveAttribute('data-more', /below/);
-    await expect(c.locator('.plant-story-more')).toBeHidden();
   } else {
-    await expect(c).not.toHaveAttribute('data-more', /.+/);
     await expect(body).not.toHaveAttribute('tabindex', /.*/);
   }
 
   // every line of the story is now wholly inside the card's visible part (none half cut)
   const cut = await body.evaluate((el) => {
     const box = el.getBoundingClientRect();
-    const lines = [...el.querySelectorAll<HTMLElement>('p:not([hidden]), li, h3')];
+    const lines = [...el.querySelectorAll<HTMLElement>('p:not([hidden]), button:not([hidden])')];
     return lines
       .map((n) => ({ text: n.textContent ?? '', r: n.getBoundingClientRect() }))
       .filter(({ r }) => r.height > 0)
@@ -107,24 +104,8 @@ for (const viewport of [
       await openUi(page);
       const id = await growingSpiderLily(page);
       await readsWhole(page, id);
-      await expect(card(page).locator('.plant-story-replaced')).toContainText('steps aside');
-      await expect(card(page).locator('.plant-story-facts li')).toHaveCount(3);
+      await expect(card(page).locator('.plant-story-replaced')).toContainText('comes back if you end this session');
+      await expect(card(page).locator('.plant-story-rows')).toContainText('% grown');
     });
   });
 }
-
-test.describe('plant card on a small phone, by touch', () => {
-  test.use({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
-
-  test('the mark at the cut reads on', async ({ page }) => {
-    await openUi(page);
-    const id = await growingSpiderLily(page);
-    await page.evaluate((pid) => window.sprout!.camera.openCard(pid), id);
-    await page.evaluate(() => window.sprout!.camera.settle());
-    const body = card(page).locator('.plant-story-body');
-    expect(await body.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(1);
-    await card(page).locator('.plant-story-more').tap();
-    await expect.poll(() => body.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-    await expect(card(page)).toHaveAttribute('data-more', /above/);
-  });
-});

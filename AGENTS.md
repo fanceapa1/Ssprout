@@ -81,7 +81,7 @@ agent) picks up the work next.
   all touch it. Keep your change to a few lines, rebase before you finish, and mention it in your
   devlog.
 - **`?speed` only works with `?dev`** (`?dev&speed=60`). Without `?dev` there is no `window.sprout`.
-- **The planting sheet opens at once and its previews fill in as they land** (ADR 0222): a card
+- **The Start panel opens at once and its previews fill in as they land** (ADR 0222): a card
   shows a pale waiting plot until its sprite comes from the plant view's worker. Await
   `sprout.ui.previewsReady()` before reading or shooting previews. Its 900 ms rise animation makes
   Playwright wait for cards to settle, so UI specs use `openUi`, which applies `calmUiMotion`
@@ -97,11 +97,11 @@ agent) picks up the work next.
   `state.scenery` is the garden on view. The storage key stays `studysprout:v1`; the document's
   `version` drives `MIGRATIONS`. A shape change means a new schema version: a migration step, the hand-written validation (ADR 0034), an ADR and the
   ARCHITECTURE contract in the same commit.
-- **New UI below the garden is a dock section** (`ui.dock.addSection`, docs/ARCHITECTURE.md › Dock),
-  never DOM added to the page by hand. The guiding path (ADR 0202) gets a stop for every visible
-  section by itself and lays out again on dock and size changes. Measure the dock after
-  `sprout.ui.dockReady()` (fonts plus a frame); `sprout.ui.wayfinding()` lays the path out and
-  returns its stops.
+- **New UI is a panel** (`ui.panels.add`, docs/systems/ui.md › The shell), never DOM added to the page by hand,
+  and never a second panel: nest with `panel.push`. Nothing scrolls but a panel's own body, and nothing may
+  resize the canvas. Await `sprout.ui.openPanel(id)` or `panelReady()` before measuring one.
+- **The controls fade while you focus.** `openUi` holds them on screen; a test that opens the page itself calls
+  `sprout.ui.quiet('shown')`.
 - **CPU budget on the owner's laptop.** Two agents run at once on 8 cores. Local e2e uses 2
   workers (`E2E_WORKERS`, default 2) and unit tests 3 (`VITEST_WORKERS`). While iterating, run only the specs you touch
   (`npx playwright test tests/e2e/<spec>`), and run the full suite once at the end, under

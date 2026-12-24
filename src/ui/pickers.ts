@@ -1,31 +1,26 @@
 import { addDays, parseDate, timeOfDay } from '../core/schedule';
 import { dayKey } from '../core/session-log';
-import { CHEVRON, chevronSvg } from './calendar-art';
 import { monthGrid, noonOf } from './calendar-model';
 import { clear, fragment, h, setText } from './dom';
+import { LINE_ICONS } from './icons';
 
 /**
- * Painted day and time pickers for the schedule editor (ADR 0192). Native `<input type=date|time>`
- * follow the operating system's locale (dd/mm/yyyy, a 24-hour clock) while the calendar follows the
- * browser's language (12 hours in en-US): here both speak the calendar's own `Intl` formats, so a
- * planned "4:30 PM" reads the same in the editor and in the calendar.
- *
- * Each picker is a field (a button showing the value) that unfolds a panel inline, under its row —
- * no floating popover to position or clip inside a scrolling sheet:
- * - the day: a month grid (`role=grid`); arrows move by day and week, Home / End to the week's ends,
- *   PageUp / PageDown by month (with Shift by year), Enter or Space chooses, Esc folds it back;
- * - the time: hour, minutes (in fives) and, on a 12-hour clock, AM / PM as radio groups of paper
- *   chips (arrows move and choose), "Done" or Esc folds it back.
- * Focus returns to the field; every control is a real button with a spoken name.
+ * The plan editor's day and time pickers, in the calendar's own `Intl` formats and not the system's
+ * (ADR 0192). A field opens its panel on a `PickerSurface`; docs/systems/calendar.md has the keys.
  */
 
 // ── pure ─────────────────────────────────────────────────────────────────────────────────────
 
 export interface PickerFormat {
-  /** "Friday, 24 October" */
+  /** "Fri 24 October" */
   day: Intl.DateTimeFormat;
-  /** "Friday, 24 October 2026" (another year, and spoken names) */
+  /** the same with the year, for another year's day */
   dayYear: Intl.DateTimeFormat;
+  /** where the field is narrow: "Fri 24 Oct", and "24 Oct 2027" for another year's day */
+  dayShort: Intl.DateTimeFormat;
+  dayYearShort: Intl.DateTimeFormat;
+  /** "Friday, 24 October 2026", for spoken names */
+  daySpoken: Intl.DateTimeFormat;
   /** the calendar's time: "4:30 PM" / "16:30" */
   time: Intl.DateTimeFormat;
   month: Intl.DateTimeFormat;
@@ -51,8 +46,11 @@ export function pickerFormat(locale?: string): PickerFormat {
   const hi = parts.findIndex((p) => p.type === 'hour');
   const sep = parts[hi + 1]?.type === 'literal' ? parts[hi + 1]!.value.trim() || ':' : ':';
   return {
-    day: f({ weekday: 'long', day: 'numeric', month: 'long' }),
-    dayYear: f({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+    day: f({ weekday: 'short', day: 'numeric', month: 'long' }),
+    dayYear: f({ weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' }),
+    dayShort: f({ weekday: 'short', day: 'numeric', month: 'short' }),
+    dayYearShort: f({ day: 'numeric', month: 'short', year: 'numeric' }),
+    daySpoken: f({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
     time,
     month: f({ month: 'long', year: 'numeric' }),
     weekday: f({ weekday: 'short' }),
@@ -71,11 +69,12 @@ export function uses12h(locale?: string): boolean {
   return f.formatToParts(new Date(2026, 0, 1, 15)).some((p) => p.type === 'dayPeriod');
 }
 
-/** "Friday, 24 October", with the year when it is not this year's. */
-export function dayLabel(date: string, today: string, f: PickerFormat): string {
+/** "Fri 24 October", with the year when it is not this year's. */
+export function dayLabel(date: string, today: string, f: PickerFormat, short = false): string {
   const t = noonOf(date);
   if (!Number.isFinite(t)) return date;
-  return (date.slice(0, 4) === today.slice(0, 4) ? f.day : f.dayYear).format(t);
+  const thisYear = date.slice(0, 4) === today.slice(0, 4);
+  return (short ? (thisYear ? f.dayShort : f.dayYearShort) : thisYear ? f.day : f.dayYear).format(t);
 }
 
 /** "HH:MM" in the calendar's words ("4:30 PM" or "16:30"). */
@@ -153,30 +152,18 @@ export function stepDay(date: string, key: string, weekStartsOn: number, shift =
 
 // ── DOM ──────────────────────────────────────────────────────────────────────────────────────
 
-interface FieldParts {
-  field: HTMLButtonElement;
-  text: HTMLElement;
-  panel: HTMLElement;
-}
-
-/** A field that unfolds a panel below it (a disclosure). */
-function fieldParts(id: string, label: string, panelLabel: string): FieldParts {
-  const text = h('span.pick-value', { id: `${id}-value` });
-  const field = h(
-    `button.pick-field`,
-    { id, type: 'button', 'aria-expanded': 'false', 'aria-controls': `${id}-panel`, 'aria-labelledby': `${id}-label ${id}-value` },
-    h('span.pick-label', { id: `${id}-label` }, label),
-    text,
-    fragment(chevronSvg(CHEVRON.down)),
-  );
-  const panel = h('div.pick-panel', { id: `${id}-panel`, role: 'group', 'aria-label': panelLabel, hidden: true });
-  return { field, text, panel };
+/** Where a picker's panel shows: a popover, a view of its own, or (without one) unfolded where it stands. */
+export interface PickerSurface {
+  open(p: { panel: HTMLElement; field: HTMLElement; title: string; focus(): HTMLElement | null; /** it went by itself */ closed(): void }): void;
+  close(): void;
 }
 
 export interface Picker {
+  /** the label and the field */
+  readonly el: HTMLElement;
   /** the field (a button) */
   readonly field: HTMLButtonElement;
-  /** the panel it unfolds (place it where it should open) */
+  /** what it opens (place it beside the field) */
   readonly panel: HTMLElement;
   get value(): string;
   set(value: string): void;
@@ -187,35 +174,96 @@ export interface Picker {
 
 export interface PickerOptions {
   id: string;
-  /** the field's visible label ("day", "time") */
+  /** the field's visible label ("Day", "Time") */
   label: string;
   onChange(value: string): void;
-  /** before the panel opens (fold another picker) */
-  onOpen?(): void;
+  surface?: PickerSurface;
   format?: PickerFormat;
 }
 
-function escapeCloses(panel: HTMLElement, close: () => void): void {
+interface Shell extends Pick<Picker, 'el' | 'field' | 'panel' | 'open' | 'close' | 'isOpen'> {
+  text: HTMLElement;
+}
+
+/** The field, its panel, and opening and closing it: what both pickers share. */
+function createShell(opts: PickerOptions, on: { render(): void; focus(): HTMLElement | null }): Shell {
+  const { id, label, surface } = opts;
+  const text = h('span.pick-value', { id: `${id}-value` });
+  const field = h(
+    'button.field-input.pick-open',
+    { id, type: 'button', 'aria-expanded': 'false', 'aria-controls': `${id}-panel`, 'aria-labelledby': `${id}-label ${id}-value` },
+    text,
+  );
+  const el = h('div.field', {}, h('span.field-label', { id: `${id}-label` }, label), field);
+  const panel = h('div.pick-panel.ui', { id: `${id}-panel`, role: 'group', 'aria-label': label, hidden: true });
+  let isOpen = false;
+  let openAtPress = false;
+
+  const closed = (): void => {
+    isOpen = false;
+    field.setAttribute('aria-expanded', 'false');
+  };
+  function open(): void {
+    if (isOpen) return;
+    on.render();
+    isOpen = true;
+    field.setAttribute('aria-expanded', 'true');
+    if (surface) return surface.open({ panel, field, title: label, focus: on.focus, closed });
+    panel.hidden = false;
+    on.focus()?.focus();
+  }
+  function close(focusField = false): void {
+    if (!isOpen) return;
+    if (surface) surface.close();
+    else panel.hidden = true;
+    closed();
+    if (focusField) field.focus({ preventScroll: true });
+  }
+
+  // a press outside a popover closes it before the click arrives: that click must not open it again
+  field.addEventListener('pointerdown', () => (openAtPress = isOpen));
+  field.addEventListener('click', () => {
+    if (isOpen || openAtPress) close();
+    else open();
+    openAtPress = false;
+  });
+  field.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowDown' || isOpen) return;
+    e.preventDefault();
+    open();
+  });
   panel.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    // fold the picker, not the sheet around it
+    // closes the picker, not the editor around it
     e.preventDefault();
     e.stopPropagation();
-    close();
+    close(true);
   });
+  return { el, field, panel, text, open, close, isOpen: () => isOpen };
 }
 
 /** The day: a field and a month grid. */
 export function createDayPicker(opts: PickerOptions & { today: () => string; weekStartsOn: number }): Picker {
   const f = opts.format ?? pickerFormat();
-  const { field, text, panel } = fieldParts(opts.id, opts.label, 'Choose a day');
+  const shell = createShell(opts, {
+    render: () => {
+      focusDay = value;
+      renderGrid();
+    },
+    focus: () => dayButton(focusDay),
+  });
+  const { field, text, panel } = shell;
+  // the field's width decides which one shows (calendar.css)
+  const long = h('span.pick-long');
+  const short = h('span.pick-short');
+  text.append(long, short);
   let value = opts.today();
   /** the day with keyboard focus in the grid (its month is the one shown) */
   let focusDay = value;
 
   const title = h('span.pick-month-title', { id: `${opts.id}-month`, 'aria-live': 'polite' });
-  const prev = h('button.pick-step', { type: 'button', 'aria-label': 'Previous month', onclick: () => moveTo(stepDay(focusDay, 'PageUp', opts.weekStartsOn)!, false) }, fragment(chevronSvg(CHEVRON.prev)));
-  const next = h('button.pick-step', { type: 'button', 'aria-label': 'Next month', onclick: () => moveTo(stepDay(focusDay, 'PageDown', opts.weekStartsOn)!, false) }, fragment(chevronSvg(CHEVRON.next)));
+  const prev = h('button.btn.btn-bare.btn-icon', { type: 'button', 'aria-label': 'Previous month', onclick: () => moveTo(stepDay(focusDay, 'PageUp', opts.weekStartsOn)!, false) }, fragment(LINE_ICONS.back));
+  const next = h('button.btn.btn-bare.btn-icon', { type: 'button', 'aria-label': 'Next month', onclick: () => moveTo(stepDay(focusDay, 'PageDown', opts.weekStartsOn)!, false) }, fragment(LINE_ICONS.forward));
   const grid = h('table.pick-grid', { role: 'grid', 'aria-labelledby': `${opts.id}-month` });
   panel.classList.add('pick-days');
   panel.append(h('div.pick-month', {}, prev, title, next), grid);
@@ -246,7 +294,7 @@ export function createDayPicker(opts: PickerOptions & { today: () => string; wee
             'data-date': d,
             'data-other': String(new Date(t).getMonth() !== month),
             'data-past': String(d < today),
-            'aria-label': f.dayYear.format(t),
+            'aria-label': f.daySpoken.format(t),
             'aria-current': d === today ? 'date' : undefined,
             onclick: () => choose(d),
           },
@@ -282,21 +330,12 @@ export function createDayPicker(opts: PickerOptions & { today: () => string; wee
     const to = stepDay(focusDay, e.key, opts.weekStartsOn, e.shiftKey);
     if (!to) return;
     e.preventDefault();
-    e.stopPropagation(); // the page's smooth scroll must not take the arrows
+    e.stopPropagation();
     moveTo(to);
-  });
-  escapeCloses(panel, () => api.close(true));
-  field.addEventListener('click', () => (api.isOpen() ? api.close(false) : api.open()));
-  field.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowDown' && !api.isOpen()) {
-      e.preventDefault();
-      api.open();
-    }
   });
 
   const api: Picker = {
-    field,
-    panel,
+    ...shell,
     get value() {
       return value;
     },
@@ -304,34 +343,21 @@ export function createDayPicker(opts: PickerOptions & { today: () => string; wee
       if (!parseDate(v)) return;
       value = v;
       field.dataset.value = v;
-      setText(text, dayLabel(v, opts.today(), f));
+      setText(long, dayLabel(v, opts.today(), f));
+      setText(short, dayLabel(v, opts.today(), f, true));
       if (api.isOpen()) renderGrid();
     },
-    open() {
-      opts.onOpen?.();
-      focusDay = value;
-      renderGrid();
-      panel.hidden = false;
-      field.setAttribute('aria-expanded', 'true');
-      dayButton(focusDay)?.focus({ preventScroll: false });
-    },
-    close(focusField = false) {
-      if (panel.hidden) return;
-      panel.hidden = true;
-      field.setAttribute('aria-expanded', 'false');
-      if (focusField) field.focus({ preventScroll: true });
-    },
-    isOpen: () => !panel.hidden,
   };
   api.set(value);
   return api;
 }
 
-/** The time: a field and chips for the hour, the minutes (in fives) and AM / PM. */
+/** The time: a field and shortcuts for the hour, the minutes (in fives) and AM / PM. */
 export function createTimePicker(opts: PickerOptions & { step?: number }): Picker {
   const f = opts.format ?? pickerFormat();
   const step = opts.step ?? 5;
-  const { field, text, panel } = fieldParts(opts.id, opts.label, 'Choose a time');
+  const shell = createShell(opts, { render: () => renderChips(), focus: () => hours.querySelector<HTMLElement>('[aria-checked="true"]') });
+  const { field, text, panel } = shell;
   let value = '09:00';
   panel.classList.add('pick-times');
   if (f.twelve) panel.classList.add('is-twelve');
@@ -339,16 +365,16 @@ export function createTimePicker(opts: PickerOptions & { step?: number }): Picke
   const hours = h('div.pick-chips.pick-hours', { role: 'radiogroup', 'aria-label': 'Hour' });
   const minutes = h('div.pick-chips.pick-minutes', { role: 'radiogroup', 'aria-label': 'Minutes' });
   const periods = h('div.pick-chips.pick-periods', { role: 'radiogroup', 'aria-label': `${f.periods[0]} or ${f.periods[1]}` });
-  const done = h('button.quiet.pick-done', { type: 'button', onclick: () => api.close(true) }, 'Done');
+  const done = h('button.btn.btn-main.pick-done', { type: 'button', onclick: () => api.close(true) }, 'Done');
   panel.append(
-    h('div.pick-group', {}, h('span.pick-group-label', { 'aria-hidden': 'true' }, 'hour'), hours),
-    h('div.pick-group', {}, h('span.pick-group-label', { 'aria-hidden': 'true' }, 'minutes'), minutes),
+    h('div.pick-group', {}, h('span.field-label', { 'aria-hidden': 'true' }, 'Hour'), hours),
+    h('div.pick-group', {}, h('span.field-label', { 'aria-hidden': 'true' }, 'Minutes'), minutes),
     ...(f.twelve ? [h('div.pick-group', {}, periods)] : []),
     h('div.pick-foot', {}, done),
   );
 
   function chip(label: string, checked: boolean, pick: () => void, attrs: Record<string, unknown> = {}): HTMLButtonElement {
-    return h('button.pick-chip', { type: 'button', role: 'radio', 'aria-checked': String(checked), tabindex: checked ? 0 : -1, onclick: pick, ...attrs }, label);
+    return h('button.shortcut.pick-chip', { type: 'button', role: 'radio', 'aria-checked': String(checked), tabindex: checked ? 0 : -1, onclick: pick, ...attrs }, label);
   }
 
   function update(p: Partial<TimeParts>): void {
@@ -390,18 +416,9 @@ export function createTimePicker(opts: PickerOptions & { step?: number }): Picke
       chips[n]!.click();
     });
   }
-  escapeCloses(panel, () => api.close(true));
-  field.addEventListener('click', () => (api.isOpen() ? api.close(false) : api.open()));
-  field.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowDown' && !api.isOpen()) {
-      e.preventDefault();
-      api.open();
-    }
-  });
 
   const api: Picker = {
-    field,
-    panel,
+    ...shell,
     get value() {
       return value;
     },
@@ -414,20 +431,6 @@ export function createTimePicker(opts: PickerOptions & { step?: number }): Picke
       renderChips();
       had?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
     },
-    open() {
-      opts.onOpen?.();
-      renderChips();
-      panel.hidden = false;
-      field.setAttribute('aria-expanded', 'true');
-      hours.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: false });
-    },
-    close(focusField = false) {
-      if (panel.hidden) return;
-      panel.hidden = true;
-      field.setAttribute('aria-expanded', 'false');
-      if (focusField) field.focus({ preventScroll: true });
-    },
-    isOpen: () => !panel.hidden,
   };
   api.set(value);
   return api;

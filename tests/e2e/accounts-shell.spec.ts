@@ -7,6 +7,7 @@ import { expect, ok, test } from './accounts-helpers';
  * offers a guest and a person, on a wide page and a phone, with the mouse and the keyboard.
  */
 const account = (page: Page) => page.locator('[data-ui="account"]');
+const nav = (page: Page) => page.locator('[data-ui="nav"]');
 const menu = (page: Page) => page.locator('[data-ui="account-menu"]');
 const phone = { width: 390, height: 844 };
 const laptop = { width: 1470, height: 752 };
@@ -28,7 +29,7 @@ test.describe('the account button', () => {
     await page.setViewportSize(laptop);
     await expect(account(page)).toHaveAttribute('data-state', 'guest');
     await expect(account(page).getByRole('button')).toHaveText(['Log in', 'Sign up']);
-    const tools = (await page.locator('.menu').boundingBox())!;
+    const tools = (await nav(page).boundingBox())!;
     const cluster = (await account(page).boundingBox())!;
     expect(tools.x + tools.width).toBeLessThanOrEqual(cluster.x);
     await shot(page, 'guest-laptop');
@@ -36,11 +37,15 @@ test.describe('the account button', () => {
     await page.setViewportSize(phone);
     const button = account(page).getByRole('button', { name: 'Account', exact: true });
     await expect(account(page).getByRole('button')).toHaveCount(1);
-    const row = (await page.locator('.menu').boundingBox())!;
+    // the top row: the garden's name, the speaker, the person, side by side and inside the window
+    const speaker = (await page.locator('.shell-end [data-anchor="sound"]').boundingBox())!;
+    const name = (await page.locator('[data-ui="garden-name"]').boundingBox())!;
     const at = (await button.boundingBox())!;
-    expect(row.x).toBeGreaterThanOrEqual(0);
+    expect(name.x).toBeGreaterThanOrEqual(0);
+    expect(name.x + name.width).toBeLessThanOrEqual(speaker.x);
+    expect(speaker.x + speaker.width).toBeLessThanOrEqual(at.x);
     expect(at.x + at.width).toBeLessThanOrEqual(phone.width);
-    expect([at.width, at.height]).toEqual([48, 48]);
+    expect([at.width, at.height]).toEqual([44, 44]);
     await button.click();
     await expect(menu(page).getByRole('menuitem')).toHaveText(['Sign up', 'Log in']);
     await expect(menu(page)).toContainText("You're not signed up");
@@ -89,16 +94,16 @@ test.describe('the account button', () => {
     await a.page.setViewportSize(laptop);
     ok(await a.create('Chrome on Mac'));
     ok(await a.claim(newUser()));
-    const settled = await a.page.locator('.menu').boundingBox();
+    const settled = await nav(a.page).boundingBox();
     let release = (): void => undefined;
     const held = new Promise<void>((r) => (release = r));
     await a.page.route(/\/assets\/attach-[^/]*\.js$/, async (route) => (await held, route.continue()));
     await a.page.reload();
-    await expect(a.page.locator('.menu')).toBeVisible();
-    expect(await a.page.locator('.menu').boundingBox()).toEqual(settled);
+    await expect(nav(a.page)).toBeVisible();
+    expect(await nav(a.page).boundingBox()).toEqual(settled);
     await expect(account(a.page)).toHaveCount(0);
     release();
     await expect(account(a.page)).toBeVisible();
-    expect(await a.page.locator('.menu').boundingBox()).toEqual(settled);
+    expect(await nav(a.page).boundingBox()).toEqual(settled);
   });
 });

@@ -83,7 +83,7 @@ Everything above `backend.ts` is unit-tested against a fake backend and fake tim
 | goat bells | the coast, by day, most in the morning and before dusk (≥45 s apart) | 2–3 dull clanks from the cliff on the right; on `birds` |
 | chapel bell | the coast, around sunset only, at most once an hour (≥3600 s apart) | three slow distant strokes, to the left; on `birds` |
 | Scops owl | the coast after dark (≥150 s apart) | a spell of one soft ~1.2 kHz note every 2.3–2.9 s, 8–15 times; on `crickets` |
-| watering pour | every `session:water` (automatic in focus, tapped in a break), `playPour()` | ~2 s trickle: band-passed water noise swelling in over ≥ 0.25 s, an airy top, 10–15 rising bubbles under the stream; one at a time (ADR 0182) |
+| watering pour | every `session:water` (in focus and in breaks), `playPour()` | ~2 s trickle: band-passed water noise swelling in over ≥ 0.25 s, an airy top, 10–15 rising bubbles under the stream; one at a time (ADR 0182) |
 
 ## API
 ```ts

@@ -5,7 +5,7 @@ import type { Slot } from '../scene/geometry';
 import { createManualClock } from './clock';
 import { createSessionController, type StartOptions, type Ticker } from './controller';
 import { createEventBus, EVENT_NAMES, type EventMap, type EventName } from './events';
-import { focusWateringTimes, sessionTimeline } from './session';
+import { BREAK_WATER_DELAY_MS, focusWateringTimes, sessionTimeline } from './session';
 import { createDefaultState, createReducer, createStore, type GardenState } from './state';
 import { makeSession, MIN, plan, T0 } from './testing';
 
@@ -292,21 +292,22 @@ describe('automatic focus watering', () => {
     expect(payload('session:water')).toHaveLength(1);
   });
 
-  it('never during a break (breaks keep tap-to-water) and never for a waiting session', () => {
+  it('a focus watering is never shown in a break (which has its own, ADR 0441), and a waiting session gets none', () => {
     const { controller, store, clock, ticker, payload } = setup();
     controller.start(POM);
     const times = schedule(store);
-    clock.set(T0 + 30 * MIN + 30_000); // in the break; waterings came due during the focus block
+    clock.set(T0 + 30 * MIN + 1000); // in the break; waterings came due during the focus block
     ticker.tick();
     expect(payload('session:water')).toEqual([]); // let go, not shown in the break
     expect(store.get().session!.focusWaterings).toBe(times.filter((t) => t <= 30 * MIN).length);
     const id = store.get().session!.id;
-    controller.water();
-    expect(payload('session:water')).toEqual([{ blockIndex: 1, sessionId: id, auto: false }]);
+    clock.advance(BREAK_WATER_DELAY_MS);
+    ticker.tick();
+    expect(payload('session:water')).toEqual([{ blockIndex: 1, sessionId: id, auto: true }]);
     // once it waits, it is never watered
     controller.start(opts({ slotId: 'meadow-2' }));
     clock.advance(200 * MIN);
     ticker.tick();
-    expect(payload('session:water').filter((p) => p.sessionId === id)).toHaveLength(1); // only the tap
+    expect(payload('session:water').filter((p) => p.sessionId === id)).toHaveLength(1); // only the break's own
   });
 });

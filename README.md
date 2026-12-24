@@ -25,13 +25,13 @@ There are no image assets beyond one small card picture of the coast, taken from
 5. **Spot**: compatible spots glow (water, shore, meadow, path, far bank, rock crevice). Choosing
    an occupied spot replaces that plant; the old one is pressed into your herbarium.
 6. **Grow**: the seedling grows live while you focus, and the garden glides in to look at it.
-   Every 4–10 minutes of focus the watering can visits it on its own. **Breaks are for
-   watering**: tap the can and it tilts, water falls in droplets, the soil darkens and the leaves
-   lift. Skipping the water has no penalty. When the plan ends, the plant blooms and a quiet line
+   Every 4–10 minutes of focus the watering can visits it on its own, and once in every
+   break: it tilts, water falls in droplets, the soil darkens and the leaves lift. **Breaks run by
+   themselves**, with nothing to tap; focus resumes on its own. When the plan ends, the plant blooms and a quiet line
    says so. Ending early lets the seedling wither gently, and any plant it was replacing comes
    back.
 
-![Studying in the evening rain, at a watering break](docs/images/studying.jpg)
+![Studying in the evening rain, during a break](docs/images/studying.jpg)
 
 ![Planting a session: task, time, plan and plant](docs/images/planting.jpg)
 

@@ -124,7 +124,7 @@ function sketch(canvas: HTMLCanvasElement, spec: SoundSpec, { pixelRatio, seed }
   }
   ctx.stroke();
   ctx.fillStyle = ink(0.6);
-  ctx.font = '10px "Cormorant Garamond", serif';
+  ctx.font = '10px "Zen Kaku Gothic New", sans-serif';
   ctx.textBaseline = 'top';
   ctx.fillText(`${dur.toFixed(2)} s · ticks ${tick} s · gain ${spec.gain}`, PAD.l, base + 7);
 
@@ -242,7 +242,7 @@ function drawCurves(canvas: HTMLCanvasElement, { pixelRatio }: StudioRenderConte
     { name: 'cicadas (coast)', curve: CHORUS_CURVE, w: 1, a: 0.45, dash: [5, 3], at: 14.5 },
     { name: 'owl (coast)', curve: SCOPS_CURVE, w: 1, a: 0.45, dash: [2, 2], at: 3 },
   ];
-  ctx.font = '10px "Cormorant Garamond", serif';
+  ctx.font = '10px "Zen Kaku Gothic New", sans-serif';
   ctx.textBaseline = 'bottom';
   for (const c of curves) {
     ctx.strokeStyle = ink(c.a);
@@ -299,7 +299,7 @@ const section: StudioSection = {
     soundEntry('completion', 'Session complete phrase', 'chime'),
     soundEntry('plip', 'Pond plip', 'events'),
     soundEntry('drip', 'Rain drip', 'events'),
-    soundEntry('pour', 'Watering pour (focus watering, the can in a break)', 'events'),
+    soundEntry('pour', 'Watering pour (in focus and in every break)', 'events'),
     soundEntry('chirp', 'Distant chirp', 'events'),
     soundEntry('warbler', 'Bush warbler hō-hokekyo', 'events'),
     soundEntry('swallow', 'Swallows twitter', 'events'),
@@ -372,7 +372,7 @@ function standardEntry(id: 'waves' | 'fire' | 'cafe' | 'lofi' | 'white' | 'brown
       ctx.strokeStyle = ink(0.7); ctx.lineWidth = 1;
       trace(ctx, samples, H / 2, 95);
       ctx.fillStyle = ink(0.65);
-      ctx.font = 'italic 15px "Cormorant Garamond", serif'; ctx.fillText(id, 12, H - 14);
+      ctx.font = '15px "Zen Kaku Gothic New", sans-serif'; ctx.fillText(id, 12, H - 14);
       clickable(canvas, () => toggleBed(id, () => {
         const s = defaultSoundscape(); s.collection = 'standard'; s.standard = levelsWith({ [id]: 80 });
         return mixParams({ hour: 12, weather: null, activity: idle, fauna: new Set(), soundscape: s });
@@ -395,7 +395,7 @@ function fallsEntry(): StudioEntry {
       ctx.strokeStyle = ink(0.4);
       trace(ctx, loops.spray[0], H * 0.76, 80 * 0.28);
       ctx.fillStyle = ink(0.65);
-      ctx.font = 'italic 13px "Cormorant Garamond", serif';
+      ctx.font = '13px "Zen Kaku Gothic New", sans-serif';
       ctx.fillText('plunge, 13 s loop', 12, H * 0.6);
       ctx.fillText('spray, 9 s loop (× 0.28)', 12, H - 6);
       clickable(canvas, () => toggleBed('falls', () =>
@@ -421,7 +421,7 @@ function oasisEntry(): StudioEntry {
       ctx.strokeStyle = ink(0.6);
       trace(ctx, palms.data[0], H * 0.75, 70);
       ctx.fillStyle = ink(0.65);
-      ctx.font = 'italic 13px "Cormorant Garamond", serif';
+      ctx.font = '13px "Zen Kaku Gothic New", sans-serif';
       ctx.fillText('trickle 9 s, murmur 14 s', 12, H * 0.6);
       ctx.fillText('palms, 17 s loop', 12, H - 6);
       clickable(canvas, () => toggleBed('oasis', () =>
@@ -445,7 +445,7 @@ function coastEntry(): StudioEntry {
       ctx.strokeStyle = ink(0.5);
       trace(ctx, cicadas.data[0], H * 0.75, 70);
       ctx.fillStyle = ink(0.65);
-      ctx.font = 'italic 13px "Cormorant Garamond", serif';
+      ctx.font = '13px "Zen Kaku Gothic New", sans-serif';
       ctx.fillText(`sea, ${SEA_S} s loop (${WAVES_PER_LOOP} waves)`, 12, H * 0.6);
       ctx.fillText(`cicadas, ${CICADAS_S} s loop`, 12, H - 6);
       clickable(canvas, () => toggleBed('coast', () =>

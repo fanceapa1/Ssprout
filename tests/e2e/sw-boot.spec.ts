@@ -58,6 +58,10 @@ test('a failed lazy chunk reloads the page once, then lets the error surface', a
 
 test('a lazy chunk that fails offline leaves the garden on screen', async ({ page, context }) => {
   await openDev(page);
+  // the start panel's plants are painted ahead on an idle moment after boot (ADR 0222): cut off then, each of
+  // them fails to load. Pointing at Start asks for them now; all are in before the line goes
+  await page.locator('[data-ui="timer"] [data-act="start"]').focus();
+  await page.evaluate(() => window.sprout!.ui.previewsReady());
   await context.setOffline(true);
   const prevented = await page.evaluate(() => {
     window.__stillHere = true;

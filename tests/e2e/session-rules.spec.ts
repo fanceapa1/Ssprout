@@ -1,10 +1,10 @@
 import type { ConsoleMessage } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { MIN, openUi, plantSession } from './ui-helpers';
+import { act, MIN, openUi, plantSession, timer } from './ui-helpers';
 
 /**
  * Session rules from SPEC §2 "During the session" not covered by the main UI flows: what the
- * timer shows, an unwatered break, ending from the long-pause prompt, completion while the app
+ * timer shows, a break missed while away, ending from the long-pause prompt, completion while the app
  * was closed, and a tapped plant label on a phone. Time moves with the dev clock, never sleeps.
  */
 test.describe('session rules', () => {
@@ -13,27 +13,29 @@ test.describe('session rules', () => {
     await plantSession(page, { task: 'Physics', minutes: 60, plan: 'pomodoro', species: 'fx-iris' });
     const blocks = await page.evaluate(() => window.sprout!.state().session!.plan.blocks);
     expect(blocks.length).toBeGreaterThan(1);
-    const panel = page.locator('.panel');
-    // block countdown (the first focus block) and the session total (formatTimer rounds up)
-    await expect(panel.locator('.time')).toHaveText(new RegExp(`^(${blocks[0]!.minutes}|${blocks[0]!.minutes - 1}):\\d\\d$`));
-    await expect(panel.locator('.total')).toHaveText(/^(60|59):\d\d left in all$/);
-    await expect(panel.locator('.plan-line .is-current').first()).toBeAttached();
-    const before = await panel.locator('.plan-line').innerHTML();
+    const block = timer(page);
+    const fill = (i: number) => block.locator('.plan-part i').nth(i).evaluate((el) => parseFloat((el as HTMLElement).style.width));
+    // block countdown (the first focus block) and, with the plan line, the session total
+    await expect(block.locator('.plan-part')).toHaveCount(blocks.length);
+    await expect(block.getByRole('timer')).toHaveText(new RegExp(`^(${blocks[0]!.minutes}|${blocks[0]!.minutes - 1}):\\d\\d$`));
+    await expect(block.locator('.plan-bar')).toHaveAttribute('aria-label', 'Block 1 of 2. 1 h left in all.');
+    expect(await fill(0)).toBeLessThan(5);
 
     await page.evaluate((ms) => window.sprout!.advance(ms), blocks[0]!.minutes * MIN + 1000);
-    await expect(panel).toHaveAttribute('data-view', 'break');
-    await expect(panel.locator('.time')).toHaveText(new RegExp(`^(${blocks[1]!.minutes}|${blocks[1]!.minutes - 1}):\\d\\d$`));
-    expect(await panel.locator('.plan-line').innerHTML(), 'the plan line moved on').not.toBe(before);
+    await expect(block).toHaveAttribute('data-state', 'break');
+    await expect(block.getByRole('timer')).toHaveText(new RegExp(`^(${blocks[1]!.minutes}|${blocks[1]!.minutes - 1}):\\d\\d$`));
+    await expect(block.locator('.plan-bar')).toHaveAttribute('aria-label', /^Break\. \d+ min left in all\.$/);
+    expect(await fill(0), 'the first block is over').toBe(100);
+    expect(await fill(2), 'the next one has not begun').toBe(0);
   });
 
-  test('an unwatered break simply ends: the next focus block starts on its own and the plant still blooms', async ({ page }) => {
+  test('a break missed while away is let go: the next focus block starts on its own and the plant still blooms', async ({ page }) => {
     await openUi(page);
     await plantSession(page, { task: 'Essay', minutes: 60, plan: 'pomodoro', species: 'fx-iris' });
     const blocks = await page.evaluate(() => window.sprout!.state().session!.plan.blocks);
-    const panel = page.locator('.panel');
     await page.evaluate((ms) => window.sprout!.advance(ms), (blocks[0]!.minutes + blocks[1]!.minutes) * MIN + 1000);
-    await expect(panel).toHaveAttribute('data-view', 'focus');
-    await expect(panel.locator('.block-label')).toContainText('Focus · 2 of 2');
+    await expect(timer(page)).toHaveAttribute('data-state', 'focus');
+    await expect(timer(page).locator('.plan-bar')).toHaveAttribute('aria-label', /^Block 2 of 2\. /);
     expect(await page.evaluate(() => window.sprout!.state().session!.waterings)).toEqual([]);
 
     const plant = await page.evaluate(() => window.sprout!.completeSession());
@@ -46,12 +48,11 @@ test.describe('session rules', () => {
   test('“Still with us?” can end the session too', async ({ page }) => {
     await openUi(page);
     await plantSession(page, { minutes: 25, species: 'fx-violet' });
-    const panel = page.locator('.panel');
-    await panel.getByRole('button', { name: 'Pause' }).click();
+    await act(page, 'pause').click();
     await page.evaluate((ms) => window.sprout!.advance(ms), 30 * MIN + 1000);
-    await expect(panel).toHaveAttribute('data-view', 'longPause');
-    await panel.locator('.long-pause').getByRole('button', { name: 'End session' }).click();
-    await expect(panel).toHaveAttribute('data-view', 'idle');
+    await expect(timer(page)).toHaveAttribute('data-state', 'still');
+    await timer(page).getByRole('button', { name: 'End session' }).click();
+    await expect(timer(page)).toHaveAttribute('data-state', 'idle');
     const st = await page.evaluate(() => window.sprout!.state());
     expect(st.session).toBeNull();
     expect(st.plants).toEqual([]);
@@ -90,7 +91,11 @@ test.describe('session rules', () => {
     // it bloomed when the plan ended, not when the app came back
     expect(st.plants[0]!.completedAt).toBe(session.startedAt - 26 * MIN + 25 * MIN);
     expect(st.stats.completed).toBe(1);
-    await expect(next.locator('.panel')).toHaveAttribute('data-view', 'idle');
+    // whoever comes back is told, and the news stays until it is closed
+    await expect(timer(next)).toHaveAttribute('data-state', 'done');
+    await expect(timer(next)).toContainText('Your Wood Violet has bloomed.');
+    await act(next, 'close').click();
+    await expect(timer(next)).toHaveAttribute('data-state', 'idle');
     expect(errors).toEqual([]);
   });
 });

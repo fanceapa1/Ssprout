@@ -3,6 +3,7 @@ import { createPainter, mix, PAINTED_ON, PIGMENTS } from '../paint';
 import { drawPlantView, prewarmPlantView, renderPlantView } from '../plants/view';
 import { loadPainter, painterReady } from '../plants/painter';
 import type { SpeciesDef } from '../plants/types';
+import { h } from './dom';
 
 /**
  * Species previews for the planting sheet's cards and the herbarium. Each preview is drawn once
@@ -101,6 +102,30 @@ export function paintPlot(canvas: HTMLCanvasElement, W: number, H: number): void
   p.wash({ cx: 100, cy: 38, rx: 54, ry: 13 }, earth, { rng, opacity: 0.26, edge: 0.45, sharpness: 0.3, centreLift: 0.15, deform: 0.4, granulation: 0.55 });
   p.wash({ cx: 98, cy: 32, rx: 30, ry: 5 }, mix(earth, PIGMENTS.washi, 0.5), { rng, opacity: 0.22, edge: 0.2, sharpness: 0.25, deform: 0.5 });
   p.ctx.setTransform(1, 0, 0, 1, 0, 0);
+}
+
+/** The size of a plant on a choice card. The panel's footer and the placement bar show the same painting, smaller. */
+export const PICTURE = { w: 96, h: 84, get dpr() { return Math.min(2, window.devicePixelRatio || 1); } };
+/** A card's preview: its pixel size (DPR included) and seed key the prewarm. */
+export const cardPreview = (speciesId: string): PreviewOptions => ({ w: PICTURE.w, h: PICTURE.h, dpr: PICTURE.dpr, seed: `preview:${speciesId}` });
+
+/** A small picture of a plant beside its name. It shows the plot until the painting is there. */
+export function createPlantPicture(previews: PreviewCache): { readonly el: HTMLElement; show(speciesId: string | null): void } {
+  const canvas = h('canvas.plant-preview', { 'aria-hidden': 'true' });
+  const el = h('span.picture.plant-picture', { hidden: true }, canvas);
+  let shown: string | null = null;
+  return {
+    el,
+    show(id) {
+      if (id === shown) return;
+      shown = id;
+      el.hidden = !id;
+      if (!id || previews.paintReady(canvas, id, cardPreview(id))) return;
+      previews.paintPlot(canvas, cardPreview(id));
+      const landed = (ok: boolean): void => void (ok && shown === id && previews.paintReady(canvas, id, cardPreview(id)));
+      previews.whenReady(id, cardPreview(id)).then(landed, () => undefined);
+    },
+  };
 }
 
 const previewKey = (speciesId: string, opts: PreviewOptions) =>

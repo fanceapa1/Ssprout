@@ -1,0 +1,103 @@
+/* More: its rows and views (docs/systems/ui.md › More). */
+#ui:not([data-layout='phone']) .more-phone {
+  display: none;
+}
+#ui:not([data-layout='phone']) .more-phone + li {
+  border-top: 0;
+}
+.more-list {
+  margin-top: -6px;
+}
+.list-name {
+  display: block;
+}
+
+/* notifications */
+.notifications-view {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+.notifications-view p {
+  margin: 0;
+}
+.notifications-state {
+  font-weight: 500;
+}
+.notifications-state:focus {
+  outline: none;
+}
+.notifications-about {
+  color: var(--ink-2);
+}
+.notifications-toggle {
+  margin-top: 8px;
+}
+
+/* garden data: also in the account's Settings */
+.data-row {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  padding: 12px 0 16px;
+}
+.data-row + .data-row {
+  border-top: 1px solid var(--line);
+}
+.data-view > .data-row:first-child {
+  padding-top: 0;
+}
+.data-row p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  line-height: 1.333;
+}
+.data-error,
+.data-status {
+  margin: 0 0 12px;
+}
+.data-error {
+  color: var(--danger);
+}
+.data-error:empty,
+.data-status:empty {
+  display: none;
+}
+.import-confirm {
+  margin-bottom: 12px;
+  padding: 14px 16px 16px;
+  border-radius: var(--r-card);
+  background: var(--well);
+}
+.confirm-text {
+  margin: 0 0 12px;
+}
+.import-confirm .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+[data-layout='phone'] .import-confirm .btn {
+  width: 100%;
+}
+
+/* tips */
+.hint {
+  justify-content: space-between;
+  gap: 16px;
+}
+.ui .hint {
+  padding-block: 11px;
+}
+.hint[data-retired='true'] .hint-copy,
+.hint-state {
+  color: var(--ink-2);
+}
+.hint-state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--t-small);
+}

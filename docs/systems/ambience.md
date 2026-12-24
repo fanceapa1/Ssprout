@@ -64,7 +64,8 @@ frames mute the `waterSurface` layers. The fauna (fireflies included) steps its 
   left) **lifted out** of it: the width wanders slowly, the lifted pigment pools a little darker at
   the edge, and the light comes in soft from the hills and dies away on the near bank. Two sprites,
   each favouring one group of bands, are cross-weighted by a 13 s breath, so the light shifts as
-  under drifting cloud while the glaze stays constant. Warm lifted glints on the far water, and
+  under drifting cloud while the glaze stays constant. On a tall phone it goes on past the world's top and
+  bottom (`sunEnds`, painted once a view needs them, ADR 0432). Warm lifted glints on the far water, and
   **leaf glints**: warm dabs on the sunlit (upper left) side of the plants' crowns, spawned from the
   mote emitters. All of it fades with the night weight. The old screen shafts read as pale columns
   over the sky and are gone.

@@ -70,7 +70,7 @@ export function createPlantLabels(ctx: UIContext, canvas: HTMLElement | null): P
     return byId;
   };
   const text = h('span.plant-label-text');
-  const el = h('p.plant-label', { 'aria-hidden': 'true' }, text);
+  const el = h('p.ui.plant-label', { 'aria-hidden': 'true' }, text);
   let shown: string | null = null;
   let shownId: string | null = null;
 

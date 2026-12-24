@@ -18,11 +18,11 @@ export interface Box {
 
 export interface TipSpot extends Box {
   side: Side;
-  /** the leader line, from the note's facing edge to just short of the control */
-  leader: { x1: number; y1: number; x2: number; y2: number };
+  /** where the note's small pointer stands: on its edge facing the control, level with it */
+  point: { x: number; y: number };
 }
 
-export const TIP_GAP = 22;
+export const TIP_GAP = 12;
 export const TIP_MARGIN = 12;
 
 export const intersects = (a: Box, b: Box): boolean => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
@@ -77,21 +77,18 @@ export function placeTip(
   const pick = options.find((o) => fits(o) && !avoid.some((r) => intersects(o, r)));
   if (!pick) return null;
 
-  // the line stops at the control's slip edge, never crossing the slip's text
-  let x1: number;
-  let y1: number;
-  let x2: number;
-  let y2: number;
-  if (pick.side === 'above' || pick.side === 'below') {
-    x1 = Math.min(Math.max(cx, pick.left + 16), pick.right - 16);
-    y1 = pick.side === 'above' ? pick.bottom + 2 : pick.top - 2;
-    x2 = cx;
-    y2 = pick.side === 'above' ? Math.min(a.top, container.top) - 4 : Math.max(a.bottom, container.bottom) + 4;
-  } else {
-    x1 = pick.side === 'left' ? pick.right + 2 : pick.left - 2;
-    y1 = Math.min(Math.max(cy, pick.top + 10), pick.bottom - 10);
-    x2 = pick.side === 'left' ? Math.min(a.left, container.left) - 5 : Math.max(a.right, container.right) + 5;
-    y2 = cy;
-  }
-  return { ...pick, leader: { x1, y1, x2, y2 } };
+  const level = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo + 18), hi - 18);
+  const beside = pick.side === 'left' || pick.side === 'right';
+  const x = beside ? (pick.side === 'left' ? pick.right : pick.left) : level(cx, pick.left, pick.right);
+  const y = beside ? level(cy, pick.top, pick.bottom) : pick.side === 'above' ? pick.bottom : pick.top;
+  return { ...pick, point: { x, y } };
+}
+
+/** The spots of a message: its row beside the bars, then under them, then above the timer; in the middle, left, right. */
+export function placeMessage(size: { w: number; h: number }, viewport: { w: number; h: number }, bars: { top: number; bottom: number }, timerTop: number, avoid: readonly Box[]): Box {
+  const middle = (viewport.w - size.w) / 2;
+  const rows = [(bars.top + bars.bottom - size.h) / 2, bars.bottom + TIP_MARGIN, timerTop - TIP_MARGIN - size.h];
+  const spots = rows.flatMap((top) => [middle, viewport.w * 0.25 - size.w / 2, viewport.w * 0.75 - size.w / 2].map((left) => ({ left, top, right: left + size.w, bottom: top + size.h })));
+  const fits = (b: Box) => b.left >= TIP_MARGIN && b.right <= viewport.w - TIP_MARGIN && b.top >= 0;
+  return spots.find((b) => fits(b) && !avoid.some((a) => intersects(a, b))) ?? spots[3]!;
 }

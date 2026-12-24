@@ -145,8 +145,6 @@ async function boot(): Promise<void> {
   void renderer.add(createPaperSystem());
   void renderer.add(sceneSystem);
   renderer.start();
-  // nothing is drawn while the garden stage is scrolled out of view (ADR 0224)
-  renderer.pauseWhenOffscreen(canvas.closest('#stage') ?? canvas);
   // resolves once a landscape shows: from the paint cache, or a first visit's draft
   const landscape = sceneSystem.whenShown();
   void renderer.whenReady().then(() => mark('painted'));
@@ -158,7 +156,7 @@ async function boot(): Promise<void> {
   await paintersShown;
   setPlantViewSpecies(getSpecies);
   const plants = createPlantSystem({ getSpecies, daylight });
-  /** every system registered and initialised: what the dock and the service worker wait for */
+  /** every system registered and initialised: what the panels and the service worker wait for */
   let contents!: () => void;
   const gardenAdded = new Promise<void>((done) => (contents = done));
   const gardenReady = () => gardenAdded.then(() => renderer.whenReady());
@@ -209,10 +207,13 @@ async function boot(): Promise<void> {
       camera: renderer.camera,
       hitTest: (p, tolerance) => plants.hitTest(p, tolerance),
       follows: () => !view.visit.isVisiting(),
+      emphasize: (id) => plants.setEmphasis(id),
     },
     whenGardenReady: gardenReady,
   });
   plants.connectPlacement(ui.placement);
+  // nothing is drawn while a phone page covers the garden (ADR 0224)
+  ui.onCover((covered) => renderer.setVisible(!covered));
   mark('ui');
 
   // what stacks on the landscape, a task each, once it is painted
@@ -261,7 +262,7 @@ async function boot(): Promise<void> {
     });
   }
   if (dev && params.has('paintinfo')) void import('./dev/paint-info').then((m) => m.showPaintInfo(window.sprout!, canvas));
-  const ambience = addAmbience(renderer, { dev: speedClock !== null, daylight, scenery: initialScenery });
+  const ambience = addAmbience(renderer, { dev: speedClock !== null, daylight, scenery: initialScenery, edge: dev && params.get('edge') === 'paper' ? 'paper' : 'none' });
   mark('ambience');
   contents();
   // the time-of-day wash eases in once the landscape is painted (never on bare paper), and the

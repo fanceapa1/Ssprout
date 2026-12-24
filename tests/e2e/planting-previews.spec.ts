@@ -3,7 +3,7 @@ import { expect, openDev, test } from './fixtures';
 import { calmUiMotion } from './ui-helpers';
 
 /**
- * The planting sheet opens at once (ADR 0222): "Start studying" paints no species preview in the
+ * The start panel opens at once (ADR 0222): "Start studying" paints no species preview in the
  * click. Each card shows a quiet plot until its sprite lands from the plant view's worker. The
  * click is timed twice: from a window capture listener to the bubble one (the handler work, always
  * there) and with Event Timing (its processing span, and the duration to the next paint, reported
@@ -53,19 +53,19 @@ async function clickTimes(page: Page) {
 
 /** Every card's preview state and how much of its canvas is inked. */
 async function cards(page: Page) {
-  return page.locator('dialog[data-dialog="planting"] .plant-art').evaluateAll((arts) =>
+  return page.locator('section[data-panel-id="start"] [data-preview]').evaluateAll((arts) =>
     arts.map((a) => {
       const c = a.querySelector('canvas')!;
       const { data } = c.getContext('2d')!.getImageData(0, 0, c.width, c.height);
       let n = 0;
       for (let i = 3; i < data.length; i += 4) if (data[i]! > 24) n++;
-      return { id: (a.closest('.plant-card') as HTMLElement).dataset.speciesId!, state: (a as HTMLElement).dataset.preview, ink: n / (data.length / 4) };
+      return { id: (a.closest('[data-species-id]') as HTMLElement).dataset.speciesId!, state: (a as HTMLElement).dataset.preview, ink: n / (data.length / 4) };
     }),
   );
 }
 
-test.describe('ui · planting sheet previews', () => {
-  test('the first Start studying click opens the sheet at once; every preview fills in from the worker', async ({ page }) => {
+test.describe('ui · start panel previews', () => {
+  test('the first Start studying click opens the panel at once; every preview fills in from the worker', async ({ page }) => {
     await calmUiMotion(page);
     await timeClicks(page);
     await openDev(page, 'uitime=0.02');
@@ -76,8 +76,8 @@ test.describe('ui · planting sheet previews', () => {
     });
     const before = await page.evaluate(() => window.sprout!.plants.view.stats().syncPaints);
 
-    await page.locator('.panel').getByRole('button', { name: 'Start studying' }).click();
-    const sheet = page.locator('dialog[data-dialog="planting"]');
+    await page.locator('[data-ui="timer"] [data-act="start"]').click();
+    const sheet = page.locator('section[data-panel-id="start"]');
     await expect(sheet).toBeVisible();
     const times = await clickTimes(page);
     const first = await cards(page);
@@ -89,7 +89,7 @@ test.describe('ui · planting sheet previews', () => {
     expect(times.handler.length).toBe(1);
     expect(times.handler[0]!, 'the click handlers').toBeLessThan(200);
     // Event Timing's processing span is the same handler work; its duration runs on to the next
-    // paint, which includes laying out and painting the sheet itself (logged, not asserted)
+    // paint, which includes laying out and painting the panel itself (logged, not asserted)
     for (const e of times.events) expect(e.processing, 'click processing (Event Timing)').toBeLessThan(200);
     // the cards still waiting show their plot, not a blank
     for (const c of first.filter((c) => c.state === 'pending')) expect(c.ink, `${c.id} plot`).toBeGreaterThan(0.003);
@@ -105,7 +105,7 @@ test.describe('ui · planting sheet previews', () => {
     // opened again: every card is drawn in the click, from the cache
     await page.keyboard.press('Escape');
     await expect(sheet).toBeHidden();
-    await page.locator('.panel').getByRole('button', { name: 'Start studying' }).click();
+    await page.locator('[data-ui="timer"] [data-act="start"]').click();
     await expect(sheet).toBeVisible();
     expect((await cards(page)).every((c) => c.state === 'painted')).toBe(true);
     const again = await clickTimes(page);
@@ -118,15 +118,14 @@ test.describe('ui · planting sheet previews', () => {
     await timeClicks(page);
     await openDev(page, 'uitime=0.02');
     const before = await page.evaluate(() => window.sprout!.plants.view.stats().syncPaints);
-    const start = page.locator('.panel').getByRole('button', { name: 'Start studying' });
-    await start.scrollIntoViewIfNeeded();
+    const start = page.locator('[data-ui="timer"] [data-act="start"]');
     // the hover queues the prewarm (pointerover); the view's worker paints it
     await start.hover();
     await page.evaluate(() => window.sprout!.plants.view.whenReady());
     expect((await page.evaluate(() => window.sprout!.plants.view.stats())).queued).toBe(0);
 
     await start.click();
-    await expect(page.locator('dialog[data-dialog="planting"]')).toBeVisible();
+    await expect(page.locator('section[data-panel-id="start"]')).toBeVisible();
     const times = await clickTimes(page);
     const shown = await cards(page);
     console.log(`prewarmed open: handler ${times.handler[0]?.toFixed(1)} ms; ${shown.filter((c) => c.state === 'painted').length}/${shown.length} drawn at once`);

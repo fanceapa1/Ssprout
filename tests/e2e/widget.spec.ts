@@ -101,7 +101,8 @@ test.describe('timer surfaces', () => {
     await stubPageAndNotifications(page);
     await openWidgetDev(page, 'speed=60');
     const icon = () => page.evaluate(() => document.querySelector<HTMLLinkElement>('link[rel~="icon"]')!.getAttribute('href'));
-    const original = await icon();
+    const idle = await icon();
+    expect(idle).toMatch(/^data:image\/png;base64,/);
     expect(await page.title()).toBe('Study Sprout');
 
     await start(page);
@@ -110,8 +111,8 @@ test.describe('timer surfaces', () => {
     await expect.poll(() => page.title()).not.toBe(first); // 1 s real = 1 min at speed 60
     const painted = await icon();
     expect(painted).toMatch(/^data:image\/png;base64,/);
-    expect(painted).not.toBe(original);
-    await expect.poll(icon).not.toBe(painted); // the ring fills
+    expect(painted).not.toBe(idle);
+    await expect.poll(icon).not.toBe(painted); // the clock fills
 
     await page.evaluate(() => window.sprout!.pause());
     await expect(page).toHaveTitle('Paused · Study Sprout');
@@ -119,11 +120,28 @@ test.describe('timer surfaces', () => {
 
     await away(page);
     await page.evaluate(() => window.sprout!.completeSession());
-    await expect(page).toHaveTitle('Bloomed · Study Sprout');
+    await expect(page).toHaveTitle('Done · Study Sprout');
     expect(await page.evaluate(() => window.sprout!.widget.bloomed())).toBe(true);
     await back(page);
     await expect(page).toHaveTitle('Study Sprout');
-    expect(await icon()).toBe(original);
+    expect(await icon()).toBe(idle);
+  });
+
+  test('a planned session whose time has come shows in the tab until its time has passed', async ({ page }) => {
+    await openWidgetDev(page);
+    const idle = await page.evaluate(() => window.sprout!.widget.favicon());
+    const key = await page.evaluate(() => {
+      const s = window.sprout!;
+      s.advanceTo('10:00');
+      const id = s.schedule.add({ name: 'Organic chemistry' })!.id;
+      return s.schedule.jumpToDue(id)!.key;
+    });
+    await expect(page).toHaveTitle('Time to study · Study Sprout');
+    expect(await page.evaluate(() => window.sprout!.widget.favicon())).not.toBe(idle);
+    // nobody starts it: its time passes without another event
+    await page.evaluate((k) => window.sprout!.schedule.jumpPast(k), key);
+    await expect(page).toHaveTitle('Study Sprout');
+    expect(await page.evaluate(() => window.sprout!.widget.favicon())).toBe(idle);
   });
 
   test('breaks show in the title and favicon', async ({ page }) => {
@@ -144,12 +162,14 @@ test.describe('timer surfaces', () => {
     await away(page);
     const i = await page.evaluate(() => window.sprout!.toBreak());
     await expect.poll(() => page.evaluate(() => window.__notes!.map((n) => n.title))).toEqual([
-      expect.stringMatching(/^Time for a break — your .+ is thirsty\.$/),
+      'Your break has started.',
     ]);
     await page.evaluate((next) => window.sprout!.skipToBlock(next), i + 1);
     await expect.poll(() => page.evaluate(() => window.__notes!.length)).toBe(2);
     const notes = await page.evaluate(() => window.__notes!);
-    expect(notes[1]!.title).toBe('Back to focus — Biology ch. 4.');
+    expect(notes[0]!.body).toMatch(/^Focus resumes at \d?\d:\d\d(\s[AP]M)?\.$/);
+    expect(notes[1]!.title).toBe('Back to focus.');
+    expect(notes[1]!.body).toMatch(/^Biology ch\. 4, \d+ min\.$/);
     expect(new Set(notes.map((n) => n.tag))).toEqual(new Set(['study-sprout-session']));
   });
 
@@ -163,8 +183,9 @@ test.describe('timer surfaces', () => {
     await page.evaluate(() => window.sprout!.completeSession());
     await expect.poll(() => page.evaluate(() => window.__notes!.length)).toBe(1);
     const [note] = await page.evaluate(() => window.__notes!);
-    expect(note).toMatchObject({ title: 'Your session is complete', tag: 'study-sprout-session' });
-    expect(note!.body).toMatch(/has bloomed — return to your garden\.$/);
+    expect(note).toMatchObject({ tag: 'study-sprout-session' });
+    expect(note!.title).toMatch(/ is done\.$/);
+    expect(note!.body).toMatch(/^Your .+ has bloomed\.$/);
     // delivered through the service worker registered at the app's base path
     const scope = await page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.scope ?? null);
     expect(scope).toMatch(/\/Ssprout\/$/);
@@ -224,35 +245,53 @@ test.describe('floating widget', () => {
     await expect(pip.locator('.ss-time')).toHaveText(/^\d+:\d\d(:\d\d)?$/);
     await expect(pip.locator('.ss-card')).toHaveAttribute('data-mode', 'focus');
 
+    // the buttons lie over the plant and take the mouse only while it is over the window
+    const actions = pip.locator('.ss-actions');
+    await page.mouse.move(5, 400);
+    await expect(actions).toHaveCSS('opacity', '0');
+    await expect(actions).toHaveCSS('pointer-events', 'none');
+    await pip.locator('.ss-time').hover();
+    await expect(actions).toHaveCSS('opacity', '1');
+    await expect(pip.locator('.ss-task')).toBeVisible();
+    await expect(pip.locator('.ss-state')).toBeHidden();
     await pip.locator('button[data-action="pause"]').click();
     await expect(pip.locator('.ss-card')).toHaveAttribute('data-mode', 'paused');
-    await expect(pip.locator('.ss-state')).toHaveText(/^paused/);
+    await expect(pip.locator('.ss-state')).toHaveText('Paused');
     expect(await page.evaluate(() => window.sprout!.state().session?.pausedAt)).not.toBeNull();
     await pip.locator('button[data-action="resume"]').click();
     await expect(pip.locator('.ss-card')).toHaveAttribute('data-mode', 'focus');
 
-    // the bigger, darker type fits the 260 × 340 window: no line cut, every button inside (v2 polish)
-    const fits = () =>
-      pip.locator('.ss-card').evaluate((card) => {
-        const out: string[] = [];
-        for (const p of card.querySelectorAll<HTMLElement>('p')) {
-          if (p.textContent && p.scrollWidth > p.clientWidth + 1) out.push(`${p.className} cut: "${p.textContent}"`);
+    // every size it can be made: nothing is cut, the plant goes first, then the plan line; the digits stay
+    const fits = (width: number, height: number) =>
+      page.evaluate(async ([w, h]) => {
+        const frame = document.querySelector<HTMLIFrameElement>('#fake-pip')!;
+        frame.style.width = `${w}px`;
+        frame.style.height = `${h}px`;
+        await new Promise((r) => frame.contentWindow!.requestAnimationFrame(() => r(null)));
+        const doc = frame.contentDocument!;
+        const problems: string[] = [];
+        const shown = (sel: string) => (doc.querySelector(sel)?.getBoundingClientRect().height ?? 0) > 0;
+        for (const el of doc.querySelectorAll<HTMLElement>('.ss-head, .ss-time, .ss-plan, .ss-actions button')) {
+          const r = el.getBoundingClientRect();
+          if (r.height === 0) continue;
+          const name = `${el.className || 'button'} "${el.textContent}"`;
+          if (r.left < 0 || r.top < 0 || r.right > w! || r.bottom > h!) problems.push(`${name} outside`);
+          if (el.scrollWidth > el.clientWidth + 1) problems.push(`${name} cut`);
         }
-        const w = card.ownerDocument.defaultView!.innerWidth;
-        for (const b of card.querySelectorAll<HTMLElement>('.ss-actions button')) {
-          const r = b.getBoundingClientRect();
-          if (r.left < 0 || r.right > w) out.push(`button ${b.textContent} outside`);
-        }
-        const time = parseFloat(getComputedStyle(card.querySelector('.ss-time')!).fontSize);
-        if (time < 38) out.push(`time at ${time}px`);
-        return out;
-      });
-    expect(await fits()).toEqual([]);
-    // a break: three buttons and the longest state line
+        return { problems, plant: shown('.ss-art'), plan: shown('.ss-plan'), digits: shown('.ss-time') };
+      }, [width, height]);
+    const sizes = async () => {
+      expect(await fits(280, 150)).toEqual({ problems: [], plant: true, plan: true, digits: true });
+      expect(await fits(400, 300)).toEqual({ problems: [], plant: true, plan: true, digits: true });
+      expect(await fits(240, 100)).toEqual({ problems: [], plant: false, plan: true, digits: true });
+      expect(await fits(240, 80)).toEqual({ problems: [], plant: false, plan: false, digits: true });
+    };
+    await sizes();
+    // a break: Skip break, Pause and Open garden
     await page.evaluate(() => window.sprout!.toBreak());
     await expect(pip.locator('.ss-card')).toHaveAttribute('data-mode', 'break');
-    await expect(pip.locator('.ss-actions button')).toHaveCount(3);
-    expect(await fits()).toEqual([]);
+    await expect(pip.locator('.ss-actions button')).toHaveText(['Skip break', 'Pause', 'Open garden']);
+    await sizes();
 
     await page.evaluate(() => window.sprout!.widget.close());
     expect(await page.evaluate(() => window.sprout!.widget.isOpen())).toBe(false);
@@ -262,50 +301,49 @@ test.describe('floating widget', () => {
     await openWidgetDev(page);
     await page.evaluate(() => window.sprout!.widget.mountHarness());
     const card = page.frameLocator('#sprout-widget-harness');
-    await expect(card.locator('.ss-state')).toHaveText('No session running');
+    await expect(card.locator('.ss-note')).toHaveText('No session running');
 
     await start(page);
     await expect(card.locator('.ss-card')).toHaveAttribute('data-mode', 'focus');
     await expect(card.locator('.ss-time')).toHaveText(/^\d+:\d\d(:\d\d)?$/);
-    // the canvas is painted (paper + plant)
-    const painted = await page.evaluate(() => {
-      const frame = document.querySelector<HTMLIFrameElement>('#sprout-widget-harness')!;
-      const c = frame.contentDocument!.querySelector<HTMLCanvasElement>('.ss-art')!;
-      const { data } = c.getContext('2d')!.getImageData(0, 0, c.width, c.height);
-      const seen = new Set<number>();
-      for (let i = 0; i < data.length; i += 4 * 53) seen.add((data[i]! << 16) | (data[i + 1]! << 8) | data[i + 2]!);
-      return { w: c.width, colours: seen.size };
-    });
-    expect(painted.w).toBeGreaterThan(0);
-    expect(painted.colours).toBeGreaterThan(20);
+    // the plant is painted in the worker, then drawn
+    const colours = () =>
+      page.evaluate(() => {
+        const frame = document.querySelector<HTMLIFrameElement>('#sprout-widget-harness')!;
+        const c = frame.contentDocument!.querySelector<HTMLCanvasElement>('.ss-art')!;
+        const { data } = c.getContext('2d')!.getImageData(0, 0, c.width, c.height);
+        const seen = new Set<number>();
+        for (let i = 0; i < data.length; i += 4 * 7) if (data[i + 3]) seen.add((data[i]! << 16) | (data[i + 1]! << 8) | data[i + 2]!);
+        return seen.size;
+      });
+    await expect.poll(colours).toBeGreaterThan(20);
 
     await page.evaluate(() => window.sprout!.completeSession());
     await expect(card.locator('.ss-card')).toHaveAttribute('data-mode', 'complete');
-    await expect(card.locator('.ss-state')).toHaveText(/has bloomed — return to your garden$/);
-    await expect(card.locator('button[data-action="open"]')).toBeVisible();
+    await expect(card.locator('.ss-state')).toHaveText('Done');
+    await expect(card.locator('.ss-note')).toHaveText(/^Your .+ has bloomed$/);
+    await expect(card.locator('button[data-action="open"]')).toHaveText('Open garden');
     await page.evaluate(() => window.sprout!.widget.closeHarness());
     await expect(page.locator('#sprout-widget-harness')).toHaveCount(0);
   });
-  test('in a break the card waters the plant and skips the break', async ({ page }) => {
+  test('in a break the card shows the plant watered by itself, and skips the break', async ({ page }) => {
     await openWidgetDev(page);
     await startWithBreak(page);
     await page.evaluate(() => window.sprout!.widget.mountHarness());
     const card = page.frameLocator('#sprout-widget-harness');
-    const i = await page.evaluate(() => window.sprout!.toBreak());
-    await expect(card.locator('.ss-card')).toHaveAttribute('data-mode', 'break');
-    await expect(card.locator('.ss-state')).toHaveText(/^Break — your .+ is thirsty/);
-    await expect(card.locator('button[data-action="water"]')).toBeVisible();
     // The watering animation is presentation-only and lasts 2.5 s of rAF time, so read it in the
-    // same task as the click: a separate round trip can land after it ended on a loaded machine.
-    const watering = await page.evaluate(() => {
-      const frame = document.querySelector<HTMLIFrameElement>('#sprout-widget-harness')!;
-      frame.contentDocument!.querySelector<HTMLButtonElement>('button[data-action="water"]')!.click();
-      return window.sprout!.widget.harnessWatering();
+    // same task as the jump to it: a separate round trip can land after it ended on a loaded machine.
+    const [i, watering] = await page.evaluate(() => {
+      const block = window.sprout!.toBreak();
+      window.sprout!.water();
+      return [block, window.sprout!.widget.harnessWatering()];
     });
     expect(watering).toBe(0);
     expect(await page.evaluate(() => window.sprout!.state().session?.waterings)).toEqual([i]);
-    await expect(card.locator('.ss-state')).toHaveText(/^Watered — your .+ is resting/);
-    await expect(card.locator('button[data-action="water"]')).toHaveCount(0);
+    await expect(card.locator('.ss-card')).toHaveAttribute('data-mode', 'break');
+    await expect(card.locator('.ss-state')).toHaveText('Break');
+    await expect(card.locator('.ss-actions button')).toHaveText(['Skip break', 'Pause', 'Open garden']);
+    await card.locator('.ss-time').hover(); // its buttons come with the pointer
     await card.locator('button[data-action="skip"]').click();
     await expect(card.locator('.ss-card')).toHaveAttribute('data-mode', 'focus');
   });

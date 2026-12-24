@@ -1,5 +1,4 @@
-import { CARD_H, CARD_W, type PlantRenderer } from './card-art';
-import { collectFontFaceCss, mountCard, type CardHandle } from './card';
+import { CARD_H, CARD_W, collectFontFaceCss, mountCard, type CardHandle, type PlantRenderer } from './card';
 import type { WidgetBus, WidgetController, WidgetSession } from './contract';
 import { widgetView, type WidgetActionKind, type WidgetView } from './view';
 
@@ -48,7 +47,7 @@ export function pipHostOpener(win: Window): HostOpener {
 }
 
 export interface FloatingWidgetDeps {
-  controller: Pick<WidgetController, 'status' | 'onTick' | 'pause' | 'resume' | 'water' | 'skipBreak' | 'switchTo'>;
+  controller: Pick<WidgetController, 'status' | 'onTick' | 'pause' | 'resume' | 'skipBreak' | 'switchTo'>;
   store: { subscribe(fn: () => void): () => void };
   bus: WidgetBus;
   /** the app window (opener) */
@@ -85,13 +84,14 @@ export function createFloatingWidget(deps: FloatingWidgetDeps): FloatingWidget &
   // remember the session: once it completes it is gone from the status, but the card blooms it
   let lastSession: WidgetSession | null = controller.status().session;
   let completed: WidgetSession | null = null;
+  let pressed = false;
   const remember = () => {
     const s = controller.status().session;
     if (s) lastSession = s;
   };
 
   const view = (): WidgetView =>
-    widgetView(controller.status(), { completed, speciesName: deps.speciesName, canSwitch: typeof controller.switchTo === 'function' });
+    widgetView(controller.status(), { completed, pressed, speciesName: deps.speciesName, canSwitch: typeof controller.switchTo === 'function' });
   const render = () => {
     remember();
     card?.update(view());
@@ -104,8 +104,9 @@ export function createFloatingWidget(deps: FloatingWidgetDeps): FloatingWidget &
       completed = null;
       render();
     }),
-    deps.bus.on('session:complete', () => {
+    deps.bus.on('session:complete', (payload) => {
       completed = lastSession;
+      pressed = (payload as { unplaced?: unknown } | null)?.unplaced === true;
       render();
     }),
     deps.bus.on('session:cancel', () => {
@@ -141,10 +142,6 @@ export function createFloatingWidget(deps: FloatingWidgetDeps): FloatingWidget &
       case 'resume':
         controller.resume();
         break;
-      case 'water':
-        controller.water();
-        card?.water(); // also when the controller does not announce it
-        break;
       case 'skip':
         controller.skipBreak();
         break;
@@ -176,7 +173,13 @@ export function createFloatingWidget(deps: FloatingWidgetDeps): FloatingWidget &
       /* fonts are a nicety */
     }
     card = mountCard(w, { onAction, renderPlant: deps.renderPlant, reducedMotion: deps.reducedMotion, fontCss });
-    unbind = [controller.onTick(render), deps.store.subscribe(render)];
+    // the window takes the page's day or night colours
+    const page = win.document.getElementById('ui');
+    const tone = () => card?.setTone(page?.dataset.tone === 'night' ? 'night' : 'day');
+    const toneWatch = new MutationObserver(tone);
+    if (page) toneWatch.observe(page, { attributes: true, attributeFilter: ['data-tone'] });
+    tone();
+    unbind = [controller.onTick(render), deps.store.subscribe(render), () => toneWatch.disconnect()];
     const onHide = () => teardown();
     w.addEventListener('pagehide', onHide, { once: true });
     unbind.push(() => w.removeEventListener('pagehide', onHide));

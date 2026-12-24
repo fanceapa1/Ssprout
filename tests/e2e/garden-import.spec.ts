@@ -7,26 +7,27 @@ import { openUi } from './ui-helpers';
 
 /**
  * Importing gardens through Garden data (S17): a real schema-v3 export (made with the last v3
- * build's Export button) lands in the Japanese garden, and a v4 export with plants in both
+ * build's export button) lands in the Japanese garden, and a v4 export with plants in both
  * gardens round-trips. docs/systems/scenery.md › Tests.
  */
 const V3_FILE = resolve('src/core/fixtures/garden-v3-export.json');
 const v3Export = JSON.parse(readFileSync(V3_FILE, 'utf8')) as { state: GardenState };
 
-const dataSheet = (page: Page) => page.locator('dialog[data-dialog="data"]');
+const dataSheet = (page: Page) => page.locator('section[data-panel-id="more"]');
 
 async function openData(page: Page) {
-  await page.locator('.menu').getByRole('button', { name: 'Garden data' }).click();
-  await expect(dataSheet(page)).toBeVisible();
+  await page.locator('[data-ui="nav"] [data-panel="more"]').click();
+  await dataSheet(page).locator('[data-more="data"]').click();
+  await expect(dataSheet(page).getByRole('heading', { name: 'Garden data' })).toBeVisible();
 }
 
 async function importFile(page: Page, file: string, confirm: RegExp) {
   const sheet = dataSheet(page);
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), sheet.getByRole('button', { name: 'Import a garden…' }).click()]);
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), sheet.getByRole('button', { name: 'Bring one back' }).click()]);
   await chooser.setFiles(file);
   await expect(sheet.locator('.import-confirm')).toContainText(confirm);
   await sheet.getByRole('button', { name: 'Replace' }).click();
-  await expect(sheet.locator('.data-status')).toContainText('restored');
+  await expect(sheet.locator('.data-status')).toContainText('Your garden is back.');
 }
 
 /** The finished plants the plant system shows for the garden on view, once painted. */
@@ -63,8 +64,7 @@ test.describe('garden import · sceneries (S17)', () => {
     expect(s.settings.soundscape!.standard.falls).toBe(0);
 
     // the garden on view is the Japanese garden, with the file's plants; the waterfall is empty
-    await page.keyboard.press('Escape');
-    await expect(page.locator('.dock-section[data-section="gardens"] button.garden-card[data-scenery="japanese-garden"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('[data-ui="garden-name"]')).toHaveText('Japanese garden');
     await show(page, 'japanese-garden');
     // the file's sessions can end during the test and add a plant, so compare with the state at that moment
     await expect
@@ -94,7 +94,7 @@ test.describe('garden import · sceneries (S17)', () => {
     expect(ids('waterfall')).toHaveLength(4);
 
     await openData(page);
-    const [download] = await Promise.all([page.waitForEvent('download'), dataSheet(page).getByRole('button', { name: 'Export garden' }).click()]);
+    const [download] = await Promise.all([page.waitForEvent('download'), dataSheet(page).getByRole('button', { name: 'Save a copy' }).click()]);
     const file = info.outputPath('two-gardens.json');
     await download.saveAs(file);
 
@@ -104,7 +104,6 @@ test.describe('garden import · sceneries (S17)', () => {
     const after = await page.evaluate(() => window.sprout!.state());
     expect(after.plants).toEqual(before.plants);
     expect(after.scenery).toBe('waterfall');
-    await page.keyboard.press('Escape');
 
     await show(page, 'waterfall');
     expect(await shownFinished(page)).toEqual(ids('waterfall'));

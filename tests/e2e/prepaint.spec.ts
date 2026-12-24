@@ -4,28 +4,36 @@ import { openUi } from './ui-helpers';
 import { storedOf } from './paint-store';
 
 /**
- * Pre-painting the gardens not on view (ADR 0339): once the Gardens section comes near the window,
- * the other gardens' overview paintings go into the paint cache in idle time, so a switch to one
- * paints no landscape. Skipped on save-data; paused while a session runs. The coast has a shipped
+ * Pre-painting the gardens not on view (ADR 0339): once the Gardens panel is opened, the other
+ * gardens' overview paintings go into the paint cache in idle time, so a switch to one paints no
+ * landscape; never on a visit that does not open it. Skipped on save-data; paused while a session runs. The coast has a shipped
  * still instead and is never pre-painted (ADR 0399).
  */
 
 const prepaint = (page: Page) => page.evaluate(() => window.sprout!.gardens.prepaint());
 const stats = (page: Page) => page.evaluate(() => window.sprout!.scenePrepaint());
+/** The panel's cards come into view: what starts the pre-paint. */
+const openGardens = (page: Page) => page.evaluate(() => window.sprout!.ui.openPanel('gardens'));
 const overviews = async (page: Page) => (await storedOf(page, 'scene')).map((e) => e.key.split('|')[0]).sort();
-const toGardens = (page: Page) => page.evaluate(() => window.sprout!.ui.scrollTo('gardens', { instant: true }));
 
 test.describe('gardens · pre-painting the gardens not on view (ADR 0339)', () => {
   // a small stage paints quickly; the pre-paint works the same at any size
   test.beforeEach(({ page }) => page.setViewportSize({ width: 960, height: 600 }));
 
-  test('scrolling to the Gardens pre-paints the other gardens; a switch afterwards paints no landscape', async ({ page }) => {
+  test('nothing is pre-painted while the Gardens panel stays closed', async ({ page }) => {
+    await openUi(page);
+    // the garden on view has settled and has its picture: what follows it is the pre-paint
+    await page.waitForFunction(() => window.sprout!.ui.gardenThumbs().find((t) => t.id === 'japanese-garden')?.source === 'live');
+    await waitBrowserFrames(page, 90);
+    expect(await prepaint(page)).toEqual({ state: 'waiting', reason: null });
+    expect(await stats(page)).toMatchObject({ painted: 0, cached: 0, painting: null });
+    expect(await overviews(page)).toEqual(['japanese-garden']);
+  });
+
+  test('opening the Gardens panel pre-paints the others; a switch afterwards paints no landscape', async ({ page }) => {
     test.setTimeout(180_000);
     await openUi(page);
-    await page.evaluate(() => window.sprout!.paintCache.settle());
-    expect(await overviews(page)).toEqual(['japanese-garden']);
-    expect((await prepaint(page)).state).toBe('waiting');
-    await toGardens(page);
+    await openGardens(page);
     await page.evaluate(() => window.sprout!.gardens.prepaintReady());
     expect(await prepaint(page)).toEqual({ state: 'done', reason: null });
     expect(await stats(page)).toMatchObject({ painted: 2, cancelled: 0, painting: null });
@@ -60,7 +68,7 @@ test.describe('gardens · pre-painting the gardens not on view (ADR 0339)', () =
       return found;
     };
     await openUi(page);
-    await toGardens(page);
+    await openGardens(page);
     await page.evaluate(() => window.sprout!.gardens.prepaintReady());
     expect(urls.some((u) => /\/thumb-[\w-]+\.webp$/.test(u))).toBe(true);
     expect(await coast()).toEqual([]);
@@ -69,20 +77,10 @@ test.describe('gardens · pre-painting the gardens not on view (ADR 0339)', () =
     expect((await coast()).length).toBeGreaterThan(0);
   });
 
-  test('the coast picture shows while painting is held back', async ({ page }) => {
-    await openUi(page);
-    // a session pauses the pre-paint: nothing is painted for any card
-    await page.evaluate(() => window.sprout!.start(25));
-    await toGardens(page);
-    await expect(page.locator('.garden-card[data-scenery="coast"] canvas')).toHaveAttribute('data-still', 'painted');
-    for (const id of ['waterfall', 'oasis']) await expect(page.locator(`.garden-card[data-scenery="${id}"] canvas`)).toHaveAttribute('data-still', 'waiting');
-    expect(await stats(page)).toMatchObject({ painted: 0, cached: 0 });
-  });
-
-  test('nothing is pre-painted on save-data', async ({ page }) => {
+  test('nothing is pre-painted on save-data; the coast still has its picture', async ({ page }) => {
     await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'connection', { get: () => ({ saveData: true }), configurable: true }));
     await openUi(page);
-    await toGardens(page);
+    await openGardens(page);
     await page.evaluate(() => window.sprout!.gardens.prepaintReady());
     await page.evaluate(() => window.sprout!.ui.gardenThumbsReady());
     expect(await prepaint(page)).toEqual({ state: 'skipped', reason: 'save-data' });
@@ -94,7 +92,7 @@ test.describe('gardens · pre-painting the gardens not on view (ADR 0339)', () =
   test('a session start pauses the pre-paint; it goes on once the session ends', async ({ page }) => {
     test.setTimeout(180_000);
     await openUi(page);
-    await toGardens(page);
+    await openGardens(page);
     await expect.poll(async () => (await stats(page)).painting, { timeout: 30_000 }).not.toBeNull();
     await page.evaluate(() => window.sprout!.start(25));
     await expect.poll(async () => (await prepaint(page)).state).toBe('paused');

@@ -29,7 +29,7 @@ describe('createTabSurfaces', () => {
   it('counts down the focus block in the title and paints the favicon on ticks', () => {
     const { controller, tab } = setup(status('focus', { blockRemainingMs: 25 * 60_000 }));
     expect(document.title).toBe('25:00 · Study Sprout');
-    expect(icon()).toBe('icon:{"kind":"progress","step":0,"tone":"focus"}');
+    expect(icon()).toBe('icon:{"kind":"focus","step":0}');
 
     controller.set(status('focus', { blockRemainingMs: (24 * 60 + 13) * 1000, progress: 0.5 }));
     controller.tick();
@@ -41,11 +41,11 @@ describe('createTabSurfaces', () => {
   it('shows breaks and pauses', () => {
     const { controller } = setup(status('break', { blockRemainingMs: (4 * 60 + 12) * 1000, progress: 0.4 }));
     expect(document.title).toBe('Break 4:12 · Study Sprout');
-    expect(icon()).toContain('"tone":"break"');
+    expect(icon()).toContain('"break"');
     controller.set(status('paused', { progress: 0.4 }));
     controller.tick();
     expect(document.title).toBe('Paused · Study Sprout');
-    expect(icon()).toContain('"tone":"paused"');
+    expect(icon()).toContain('"paused"');
   });
 
   it('redraws the icon only when its quantised model changes, and caches icons', () => {
@@ -61,27 +61,48 @@ describe('createTabSurfaces', () => {
     expect(render).toHaveBeenCalledTimes(2); // the focus icon came from the cache
   });
 
-  it('an unseen completion leaves "Bloomed" and the vermilion icon until the user returns', () => {
+  it('an unseen completion leaves "Done" and its icon until the user returns', () => {
     const { controller, bus, tab, setAttended } = setup(status('focus', { progress: 0.99 }));
     controller.set(status());
     bus.emit('session:complete', { sessionId: 'session-test' });
     expect(tab.bloomed()).toBe(true);
-    expect(document.title).toBe('Bloomed · Study Sprout');
-    expect(icon()).toBe('icon:{"kind":"complete"}');
+    expect(document.title).toBe('Done · Study Sprout');
+    expect(icon()).toBe('icon:{"kind":"done"}');
     setAttended(true);
     window.dispatchEvent(new Event('focus'));
     expect(tab.bloomed()).toBe(false);
     expect(document.title).toBe('Study Sprout');
-    expect(icon()).toBe(ORIGINAL_ICON);
+    expect(icon()).toBe('icon:{"kind":"idle"}');
   });
 
-  it('an unseen completion that went into the herbarium says "Pressed"', () => {
-    const { controller, bus } = setup(status('focus', { progress: 0.99 }));
-    controller.set(status());
-    bus.emit('session:complete', { sessionId: 'u', plant: null, unplaced: true });
-    expect(document.title).toBe('Pressed · Study Sprout');
-    bus.emit('session:complete', { sessionId: 'v', plant: null });
-    expect(document.title).toBe('Bloomed · Study Sprout');
+  it('a due session shows until it is started, let go or missed, and ticks only while it shows', () => {
+    let due = false;
+    let tick: (() => void) | null = null;
+    const ticker = {
+      start(fn: () => void) {
+        tick = fn;
+        return () => (tick = null);
+      },
+    };
+    const { controller, bus, store } = setup(status(), { due: () => due, ticker });
+    expect(document.title).toBe('Study Sprout');
+    expect(tick).toBeNull();
+    due = true;
+    bus.emit('schedule:due', {});
+    expect(document.title).toBe('Time to study · Study Sprout');
+    expect(icon()).toBe('icon:{"kind":"due"}');
+    // its time passes with nothing else happening
+    due = false;
+    tick!();
+    expect(document.title).toBe('Study Sprout');
+    expect(tick).toBeNull();
+    // a running session hides it
+    due = true;
+    store.emit();
+    controller.set(status('focus', { blockRemainingMs: 60_000 }));
+    store.emit();
+    expect(document.title).toBe('1:00 · Study Sprout');
+    expect(tick).toBeNull();
   });
 
   it('a completion seen in the page goes straight back to the plain title', () => {
@@ -107,7 +128,7 @@ describe('createTabSurfaces', () => {
     controller.set(status());
     store.emit();
     expect(document.title).toBe('Study Sprout');
-    expect(icon()).toBe(ORIGINAL_ICON);
+    expect(icon()).toBe('icon:{"kind":"idle"}');
   });
 
   it('dispose restores the title and icon and unsubscribes', () => {

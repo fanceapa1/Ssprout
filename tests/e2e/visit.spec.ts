@@ -137,10 +137,14 @@ test.describe('visiting a garden (ADR 0418)', () => {
     await page.evaluate(() => window.sprout!.addPlants(1));
     await plantIds(page);
     await pictured(page);
+    const openGardens = () => page.evaluate(() => window.sprout!.ui.openPanel('gardens'));
+    await openGardens();
     const card = () => page.locator('.garden-card[data-scenery="japanese-garden"] canvas').evaluate((c: HTMLCanvasElement) => c.toDataURL());
     const thumbs = async () => (await storedEntries(page)).filter((e) => e.kind === 'scenery-thumb' && e.key.startsWith('japanese-garden|'));
     const [still, stored] = [await card(), await thumbs()];
     await enter(page);
+    // the bars are gone on a visit, but the cards are still there to be asked
+    await openGardens();
     // leaving a garden from its card takes its picture first: at home it would be of what is on the stage
     await page.locator('.garden-card[data-scenery="waterfall"]').click();
     expect(await card()).toBe(still);
@@ -181,8 +185,15 @@ test.describe('visiting a garden (ADR 0418)', () => {
       await page.waitForFunction(() => window.sprout!.scenery().fade === 0);
       await page.evaluate(() => window.sprout!.camera.settle());
     };
+    // the tip by Sound stands again: it steps aside for a message (a garden is open, a creature came)
+    const noteBack = () =>
+      page.waitForFunction(() => {
+        const { tips, line } = window.sprout!.ui.state();
+        return tips.length === 1 && !line && !document.querySelector('.stage-opening:not([hidden])') && document.querySelectorAll('.tip').length === 1;
+      });
     const held = async () => {
       await page.evaluate(() => window.sprout!.paintCache.settle());
+      await noteBack();
       await cdp.send('HeapProfiler.collectGarbage');
       const { metrics } = await cdp.send('Performance.getMetrics');
       const metric = (name: string) => metrics.find((m) => m.name === name)!.value;
@@ -196,6 +207,9 @@ test.describe('visiting a garden (ADR 0418)', () => {
     };
     await page.evaluate(() => window.sprout!.setTime('noon'));
     await pictured(page);
+    // the start panel's pictures are painted ahead once and kept, a canvas a species: begun here, not on an idle moment
+    await page.locator('[data-ui="timer"] [data-act="start"]').dispatchEvent('pointerover');
+    await page.evaluate(() => window.sprout!.ui.previewsReady());
     for (let i = 0; i < 2; i++) await cycle();
     const early = await held();
     for (let i = 0; i < 5; i++) await cycle();

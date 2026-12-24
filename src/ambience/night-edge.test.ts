@@ -90,4 +90,16 @@ describe('night edge (ADR 0184)', () => {
     expect(nightEdgeFor('switch-edge')).toBe(nightEdgeFor('switch-edge'));
     expect(nightEdgeFor('other-edge')).not.toBe(nightEdgeFor('switch-edge'));
   });
+
+  it('`none` leaves a dark garden as it is, up to the canvas\'s edge, and builds nothing', () => {
+    const edge = nightEdgeFor('switch-edge', 'none');
+    const calls: PropertyKey[] = [];
+    const canvas = { width: 1440, height: 900 };
+    const ctx = new Proxy({ canvas }, { get: (t, k) => (k === 'canvas' ? t.canvas : (calls.push(k), () => {})) }) as unknown as CanvasRenderingContext2D;
+    edge.keep(true, canvas);
+    edge.draw(ctx, 1);
+    expect(calls).toEqual([]);
+    expect(edge.stats()).toMatchObject({ bytes: 0, sizes: [], building: false });
+    expect(nightEdgeFor('switch-edge')).not.toBe(edge);
+  });
 });

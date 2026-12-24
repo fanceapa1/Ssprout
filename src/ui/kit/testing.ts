@@ -1,12 +1,14 @@
 import type { UIContext } from '../context';
 import type { AccountHost } from '../garden-data';
+import { createLayout } from '../shell/layout';
+import { createPanels } from '../shell/panels';
 
 /** A page for unit tests of the account UI: dialogs open without `showModal`, words are collected. */
 export function fakeHost(deps: Partial<UIContext['deps']> = {}): AccountHost & { announced: string[]; imported(): void } {
   const root = document.createElement('div');
-  const stageLayer = document.createElement('div');
+  const topEnd = document.createElement('div');
   const dataBody = document.createElement('div');
-  root.append(stageLayer, dataBody);
+  root.append(topEnd, dataBody);
   document.body.replaceChildren(root);
   document.documentElement.classList.remove('has-sheet');
   const announced: string[] = [];
@@ -38,8 +40,8 @@ export function fakeHost(deps: Partial<UIContext['deps']> = {}): AccountHost & {
   return {
     ctx,
     root,
-    stageLayer,
-    dock: {} as AccountHost['dock'],
+    topEnd,
+    panels: createPanels({ root, layout: createLayout(root) }),
     dataBody,
     addDialog(el) {
       root.append(el);

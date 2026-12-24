@@ -1,5 +1,5 @@
 import { extendDebug } from '../dev/debug';
-import { renderPlantView } from '../plants/view';
+import { drawPlantView } from '../plants/view';
 import { looseBus, type WidgetController } from './contract';
 import type { createTimerSurfaces } from './index';
 import { speciesName } from './index';
@@ -92,7 +92,7 @@ export function installWidgetDebug(deps: {
         win: window,
         openHost: iframeHostOpener(document),
         speciesName,
-        renderPlant: (canvas, o) => renderPlantView(canvas, o),
+        renderPlant: (canvas, o) => drawPlantView(canvas, o),
         focusApp: () => window.focus(),
       });
       harness = h;

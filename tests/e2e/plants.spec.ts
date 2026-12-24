@@ -45,17 +45,61 @@ async function regionInk(page: Page, rect: { x: number; y: number; w: number; h:
 const settle = (page: Page) => page.evaluate(() => window.sprout!.plants.settle());
 
 test.describe('plants · garden', () => {
-  test('break → water plays the watering animation, then the soil dries', async ({ page }) => {
+  test('a garden opened during a session: the plants in the view stand before the rest is painted', async ({ page }) => {
+    test.setTimeout(240_000);
+    await openUi(page);
+    await page.evaluate(() => {
+      const s = window.sprout!;
+      s.start(60, { speciesId: 'fx-violet', slotId: 'meadow-1' });
+      s.addPlants(30);
+      s.advance(5 * 60_000);
+      s.flush();
+    });
+    // what the workers are given, and whether the camera had set off to the growing plant by then
+    await page.addInitScript(() => {
+      const asked: { seed: number; step: number; aimed: boolean }[] = ((window as unknown as { __asked: unknown }).__asked = []);
+      const post = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function (this: Worker, m: { type?: string; seed: number; step: number }, ...rest: unknown[]) {
+        if (m?.type === 'render') asked.push({ seed: m.seed, step: m.step, aimed: (window.sprout?.camera?.state().detail.zoom ?? 1) > 1.5 });
+        return (post as (...a: unknown[]) => void).call(this, m, ...rest);
+      } as typeof post;
+    });
+    await page.reload();
+    const view = () => {
+      const s = window.sprout;
+      const cam = s?.camera?.state();
+      if (!s?.plants || !cam || cam.gliding || cam.pose.zoom < 1.5) return null;
+      const v = cam.view.visible;
+      const plants = s.plants.state().finished.filter((f) => f.alpha > 0);
+      const at = (id: string) => s.plants.bounds(id)!;
+      const near = plants.filter((f) => ((b) => b.x < v.x + v.w && b.x + b.w > v.x && b.y < v.y + v.h && b.y + b.h > v.y)(at(f.id)));
+      const far = plants.filter((f) => ((b) => b.x > v.x + v.w * 1.3 || b.x + b.w < v.x - v.w * 0.3)(at(f.id)));
+      return { near: near.map((f) => f.id), far: far.map((f) => f.id), missing: near.filter((f) => !f.drawn).length };
+    };
+    await page.waitForFunction(`((v) => v && v.near.length > 0 && v.missing === 0)((${view})())`, undefined, { timeout: 180_000 });
+    const { near, far } = (await page.evaluate(view))!;
+    expect(far.length).toBeGreaterThan(3);
+    const order = await page.evaluate(({ near, far }) => {
+      const seed = new Map(window.sprout!.state().plants.map((p) => [p.id, p.seed]));
+      const asked = (window as unknown as { __asked: { seed: number; step: number; aimed: boolean }[] }).__asked;
+      const first = (id: string) => asked.findIndex((r) => r.seed === seed.get(id) && r.step === 24);
+      return { near: near.map(first), far: far.map(first).filter((i) => asked[i]?.aimed) };
+    }, { near, far });
+    expect(Math.min(...order.near), 'each plant in view was asked for').toBeGreaterThanOrEqual(0);
+    expect(Math.max(...order.near), 'and before any far one').toBeLessThan(Math.min(Infinity, ...order.far));
+  });
+
+  test('a break waters the plant: the animation plays, then the soil dries', async ({ page }) => {
     await openUi(page);
     await page.evaluate(() => window.sprout!.start(60, { speciesId: 'fx-iris', slotId: 'shore-1', planId: 'pomodoro' }));
-    expect(await page.evaluate(() => window.sprout!.toBreak())).toBe(1);
     await settle(page);
     expect(await page.evaluate(() => window.sprout!.plants.state().watering)).toBeNull();
     // The animation runs on renderer time (2.5 s). Sample it on every frame inside the page, so
     // a slow round trip on a loaded machine cannot skip the middle of it.
     const samples = await page.evaluate(async () => {
       const out: { progress: number; active: boolean; wet: number }[] = [];
-      if (!window.sprout!.water()) return out;
+      // jump into the break and on to its own watering, in one task: it would come by itself 3 s in
+      if (window.sprout!.toBreak() !== 1 || !window.sprout!.water()) return out;
       await new Promise<void>((resolve) => {
         const step = () => {
           const w = window.sprout!.plants.state().watering;
@@ -133,7 +177,7 @@ test.describe('plants · garden', () => {
     expect(st.active).toBe(true);
     expect(st.slots).toBeGreaterThan(0);
     expect(st.ghost).toBe('fx-bellflower');
-    await page.getByRole('button', { name: 'Back to planting' }).click();
+    await page.locator('[data-ui="placement"]').getByRole('button', { name: 'Back' }).click();
     await page.keyboard.press('Escape');
     await expect.poll(() => page.evaluate(() => window.sprout!.plants.state().highlight.active)).toBe(false);
   });

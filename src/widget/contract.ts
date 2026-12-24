@@ -4,8 +4,8 @@ import type { Settings } from '../core/state';
 /**
  * The slice of the session controller the widget uses, typed structurally so the widget does
  * not depend on every detail of `core/controller.ts`. It follows the session-plan API from
- * ADR 0003 (phases focus / break / paused, a `timeline`, `water()`, `skipBreak()`); the real
- * controller satisfies it. Keep it minimal.
+ * ADR 0003 (phases focus / break / paused, a `timeline`, `skipBreak()`); the real controller
+ * satisfies it. Keep it minimal.
  */
 
 export type WidgetPhase = 'idle' | 'focus' | 'break' | 'paused';
@@ -25,8 +25,6 @@ export interface WidgetTimeline {
   growth: number;
   /** elapsed ÷ total session time, 0..1 */
   progress: number;
-  /** the current break has been watered */
-  watered: boolean;
   complete: boolean;
 }
 
@@ -61,7 +59,6 @@ export interface WidgetController {
   onTick(fn: () => void): () => void;
   pause(): unknown;
   resume(): unknown;
-  water(): unknown;
   skipBreak(): unknown;
   /** make another session in progress the active one (optional: without it the card offers no switch) */
   switchTo?(id: string): unknown;

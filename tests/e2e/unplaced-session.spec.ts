@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures';
-import { openUi } from './ui-helpers';
+import { openUi, timer } from './ui-helpers';
 
 /**
  * An unplaced session (ADR 0402, docs/systems/sync.md): a merge left it without a spot. It counts
@@ -33,9 +33,8 @@ test.describe('unplaced session', () => {
     });
     await page.evaluate(() => window.sprout!.camera.settle());
     expect(await page.evaluate(() => window.sprout!.camera.glides())).toEqual([]);
-    const panel = page.locator('.panel');
-    await expect(panel).toHaveAttribute('data-view', 'focus');
-    await expect(panel.locator('.task-name')).toHaveText('Lost spot');
+    await expect(timer(page)).toHaveAttribute('data-state', 'focus');
+    await expect(timer(page).locator('.timer-task')).toHaveText('Lost spot');
     const during = await page.evaluate(() => window.sprout!.plants.state().seedlings.map((x) => x.id));
     expect(during).toEqual([ids.placed]);
 
@@ -44,6 +43,9 @@ test.describe('unplaced session', () => {
       return { plants: st.plants, pressed: st.pressed.length, log: st.log.length, completed: st.stats.completed };
     });
     expect(await page.evaluate(() => window.sprout!.completeSession())).toBeNull();
+    // told as it is: kept, not in bloom
+    await expect(timer(page)).toHaveAttribute('data-state', 'done');
+    await expect(timer(page).locator('.timer-note')).toHaveText(/ was pressed and kept\.$/);
     await page.evaluate(() => window.sprout!.plants.settle());
     const after = await page.evaluate(() => {
       const st = window.sprout!;

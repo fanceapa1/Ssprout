@@ -3,14 +3,19 @@ import type { Opening } from '../scenery/opening';
 import { cacheStore, createThumbnails, type ThumbSource } from '../scenery/thumbnail';
 import { paintCache } from '../paint/persist';
 import { PAINTED_ON, type AnyCanvas } from '../paint/canvas';
+import { focusedMinutes } from '../core/session-log';
+import { plantsIn, type GardenState } from '../core/state';
 import type { UIContext } from './context';
-import { h, setText } from './dom';
-import { ICONS } from './icons';
+import { fragment, h, setText } from './dom';
+import { LINE_ICONS } from './icons';
+import { openingLine } from './opening';
+import { durationText, plantCount } from './session/timer-view';
+import type { PanelDef } from './shell/panels';
 import type { GardenChoice } from './types';
 
 /**
- * The dock's Gardens section (ADR 0244): a card per garden to choose from, the one on view
- * marked. Choosing dispatches `scenery/view`. Thumbnails are small overviews of each garden
+ * The Gardens panel (ADR 0244): a card per garden to choose from, the one on view marked.
+ * Choosing dispatches `scenery/view`. Thumbnails are small overviews of each garden
  * (ADR 0285, `scenery/thumbnail.ts`): live, stored, or from the garden's pre-painted overview
  * (ADR 0339), or the garden's shipped still (ADR 0399). docs/systems/ui.md › Gardens.
  */
@@ -34,7 +39,7 @@ export interface GardensSection {
 }
 
 export interface PrepaintState {
-  /** `waiting`: the cards have not come near the window yet; `paused`: a session, a hidden tab */
+  /** `waiting`: the garden on view has not settled yet; `paused`: a session, a hidden tab */
   state: 'waiting' | 'running' | 'paused' | 'done' | 'skipped';
   /** why it was skipped: `save-data`, `battery` */
   reason: string | null;
@@ -57,8 +62,8 @@ export async function prepaintSkip(nav: Navigator | undefined = typeof navigator
 }
 
 /** CSS px of the card's still (8:5, the world's shape); the canvas holds it at up to 2× */
-const THUMB_W = 224;
-const THUMB_H = 140;
+const THUMB_W = 320;
+const THUMB_H = 200;
 /** after a garden's first paint, or a plant change: let the painting and the sprites settle */
 const SETTLE_MS = 1500;
 /** the garden on view cannot be drawn yet (switching): try again after this long */
@@ -86,6 +91,31 @@ async function loadStill(url: string): Promise<ImageBitmap | null> {
   }
 }
 
+/** "16 plants, 21 h 40 min": what grows in a garden and the studying that went into it. */
+export function gardenLine(state: Pick<GardenState, 'plants' | 'log'>, id: SceneryId): string {
+  const plants = plantsIn(state, id).length;
+  if (plants === 0) return 'No plants yet';
+  const minutes = focusedMinutes(state.log.filter((e) => e.sceneryId === id));
+  return minutes > 0 ? `${plantCount(plants)}, ${durationText(minutes)}` : plantCount(plants);
+}
+
+/** The panel under the garden's name; on a phone More shows the same cards as a view. */
+export function gardensPanel(section: Pick<GardensSection, 'el' | 'refresh'>): PanelDef {
+  let body: HTMLElement;
+  return {
+    id: 'gardens',
+    title: 'Gardens',
+    size: 'narrow',
+    side: 'garden',
+    phone: 'full',
+    mount: (el) => void (body = el),
+    onOpen() {
+      section.refresh();
+      body.append(section.el);
+    },
+  };
+}
+
 /** Someone else's gardens in the same cards (ADR 0419): their pictures are never stored. */
 export interface GardensSource {
   viewed(): SceneryId;
@@ -97,13 +127,14 @@ export interface GardensSource {
 export function createGardensSection(ctx: UIContext, choices: readonly GardenChoice[], other?: GardensSource): GardensSection {
   const { store, controller } = ctx.deps;
   const viewedId = other?.viewed ?? (() => store.get().scenery);
+  const nameOf = (id: SceneryId) => choices.find((c) => c.id === id)?.name ?? 'garden';
   const blurbId = (id: SceneryId) => `${other ? 'visit' : 'garden'}-blurb-${id}`;
   const dpr = Math.min(2, Math.max(1, typeof devicePixelRatio === 'number' ? devicePixelRatio : 1));
   const W = Math.round(THUMB_W * dpr);
   const H = Math.round(THUMB_H * dpr);
-  const cards = new Map<SceneryId, { button: HTMLButtonElement; thumb: HTMLCanvasElement; ring: HTMLElement; mark: HTMLElement }>();
+  const cards = new Map<SceneryId, { button: HTMLButtonElement; thumb: HTMLCanvasElement; line: HTMLElement; ring: HTMLElement; tick: HTMLElement; mark: HTMLElement }>();
   let opening: { pending: Opening | null; shown: boolean } = { pending: null, shown: false };
-  const list = h('ul.gardens', { role: 'list' });
+  const list = h('ul.gardens.ui', { role: 'list' });
 
   const fresh = () => {
     const c = document.createElement('canvas');
@@ -172,23 +203,23 @@ export function createGardensSection(ctx: UIContext, choices: readonly GardenCho
     const thumb = h('canvas.garden-thumb', { width: W, height: H, 'aria-hidden': 'true', 'data-still': 'waiting' });
     const mark = h('span.garden-mark-text');
     const ring = h('span.opening-ring', { 'aria-hidden': 'true', hidden: true });
-    ring.innerHTML = ICONS.opening;
+    const tick = h('span.garden-tick', { 'aria-hidden': 'true', hidden: true }, fragment(LINE_ICONS.check));
+    // someone else's garden has only its count to tell; yours keeps its words for screen readers
+    const line = h(other ? 'span.garden-line.garden-blurb' : 'span.garden-line', other ? { id: blurbId(c.id) } : {}, other ? c.blurb : null);
     const button = h(
       'button.garden-card',
       {
         type: 'button',
         'data-scenery': c.id,
         'aria-pressed': 'false',
-        'aria-describedby': blurbId(c.id),
+        'aria-describedby': other ? null : blurbId(c.id),
         onclick: () => choose(c.id),
       },
       thumb,
-      h('span.garden-name', {}, c.name),
-      h('span.garden-blurb', { id: blurbId(c.id) }, c.blurb),
-      h('span.garden-mark', {}, ring, mark),
+      h('span.garden-foot', {}, h('span.garden-text', {}, h('span.garden-name', {}, c.name), line), h('span.garden-mark', {}, ring, tick, mark)),
     );
-    cards.set(c.id, { button, thumb, ring, mark });
-    list.append(h('li', {}, button));
+    cards.set(c.id, { button, thumb, line, ring, tick, mark });
+    list.append(h('li', {}, button, other ? null : h('span.garden-blurb', { id: blurbId(c.id), hidden: true }, c.blurb)));
   }
 
   const offChange = thumbs.onChange((id) => {
@@ -207,7 +238,7 @@ export function createGardensSection(ctx: UIContext, choices: readonly GardenCho
   let taken: (() => void) | null = null;
   let started = false;
   let near: IntersectionObserver | null = null;
-  /** the other gardens' thumbnails are being filled in (the cards came near the window) */
+  /** the other gardens' thumbnails are being filled in */
   let filling = false;
   let disposed = false;
   let tries = 0;
@@ -262,7 +293,7 @@ export function createGardensSection(ctx: UIContext, choices: readonly GardenCho
     if (started || disposed) return;
     started = true;
     takeSoon();
-    // pre-paint the other gardens and fill their thumbnails once the cards near the window (ADR 0339)
+    // the others are painted and filled in once the cards are about to be seen, never on every visit (ADR 0339)
     if (typeof IntersectionObserver === 'undefined') {
       filling = true;
       return idle(() => void fillAll());
@@ -292,6 +323,7 @@ export function createGardensSection(ctx: UIContext, choices: readonly GardenCho
 
   function refresh(): void {
     const viewed = viewedId();
+    const state = store.get();
     for (const [id, c] of cards) {
       const on = id === viewed;
       c.button.setAttribute('aria-pressed', String(on));
@@ -303,7 +335,11 @@ export function createGardensSection(ctx: UIContext, choices: readonly GardenCho
       c.ring.hidden = !(busy && opening.shown);
       // until the wait is worth showing the card keeps its words, so a painted garden flashes nothing
       if (busy && !opening.shown) continue;
-      setText(c.mark, busy ? 'Opening…' : pending ? 'Couldn’t open. Try again' : on ? 'On view' : 'Go here');
+      const failed = pending !== null && !busy;
+      c.tick.hidden = busy || failed || !on;
+      c.button.dataset.state = busy ? 'opening' : failed ? 'failed' : on ? 'viewed' : 'closed';
+      setText(c.mark, busy ? 'Opening…' : failed ? 'Try again' : on ? 'Open now' : 'Open');
+      if (!other) setText(c.line, failed ? openingLine(pending, nameOf(id)) : gardenLine(state, id));
     }
   }
 

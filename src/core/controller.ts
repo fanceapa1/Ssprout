@@ -10,6 +10,7 @@ import { createRng, type Rng } from './rng';
 import { isSceneryId, slotsOfAny, type SceneryId, type SlotsOf } from './sceneries';
 import { sameSoundscape } from './soundscape';
 import {
+  breakWateringDue,
   clampGoalMinutes,
   completionTime,
   dueFocusWaterings,
@@ -139,8 +140,6 @@ export interface SessionController {
    * waits, paused. Switching to the active session itself resumes it. False if nothing changed.
    */
   switchTo(id: string): boolean;
-  /** Water the current break (once per break). */
-  water(): boolean;
   /** Skip the rest of the current break; the session ends that much sooner. */
   skipBreak(): boolean;
   /**
@@ -149,11 +148,11 @@ export interface SessionController {
    */
   cancel(id?: string): boolean;
   /**
-   * Announce block transitions, water the active plant when focus time reaches the next
-   * automatic watering, and complete plans when due. Runs on every tick.
+   * Announce block transitions, water the active plant (when focus time reaches the next
+   * automatic watering, and once in each break), and complete plans when due. Runs on every tick.
    */
   check(): boolean;
-  /** Focused time until the active session's next automatic watering (ms), or null. */
+  /** Focused time until the active session's next automatic focus watering (ms), or null. */
   nextFocusWatering(): number | null;
   recommendPlans(totalMinutes: number): StudyPlan[];
   /** The species a garden (default: the one on view) offers, with their tier for this total. */
@@ -352,16 +351,6 @@ export function createSessionController(deps: SessionControllerDeps): SessionCon
       return true;
     },
 
-    water() {
-      const s = store.get().session;
-      if (!s) return false;
-      const now = clock.now();
-      const { blockIndex } = sessionTimeline(s, now);
-      if (!apply({ type: 'session/water', blockIndex, now }).changed) return false;
-      bus.emit('session:water', { blockIndex, sessionId: s.id, auto: false });
-      return true;
-    },
-
     skipBreak() {
       if (!apply({ type: 'session/skipBreak', now: clock.now() }).changed) return false;
       controller.check(); // announce the next focus block (or complete)
@@ -403,6 +392,10 @@ export function createSessionController(deps: SessionControllerDeps): SessionCon
         if (apply({ type: 'session/focusWater', now }).changed && block.kind === 'focus') {
           bus.emit('session:water', { blockIndex, sessionId: s.id, auto: true });
         }
+      }
+      // a break waters the plant by itself, once (ADR 0441); breaks already over are let go
+      if (breakWateringDue(s, now) && apply({ type: 'session/water', blockIndex, now }).changed) {
+        bus.emit('session:water', { blockIndex, sessionId: s.id, auto: true });
       }
       return completed;
     },

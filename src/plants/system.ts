@@ -89,6 +89,9 @@ export const RIM_PLANT = 0.85;
 export const RIM_REF_RES = 1.7;
 /** sway of a waiting (paused) session's seedling, relative to a plant at rest (ADR 0155) */
 export const CALM_SWAY = 0.6;
+/** What is left of the other plants while one is set apart, and how long they take to step back (s) */
+export const PALE = 0.38;
+export const EMPHASIS_SECONDS = 1.2;
 /** A growth cross-fade is composited again once its weight moved this much (a 1/128 step is invisible). */
 export const FADE_STEP = 1 / 128;
 
@@ -157,6 +160,8 @@ export interface PlantDebugState {
   displaced: { id: string; alpha: number } | null;
   reflections: string[];
   highlight: { active: boolean; slots: number; ghost: string | null };
+  /** the plant set apart (null: none), and the opacity of the others now */
+  emphasis: { id: string | null; others: number };
   /** the viewed scenery's light now (ADR 0284): the cast shadow's reach (+ right) and the rim's side */
   sun: { shadowDx: number; rimSide: -1 | 1; rimStrength: number };
   cache: ReturnType<SpriteCache['stats']>;
@@ -182,6 +187,8 @@ export interface PlantPerf {
 
 export interface PlantSystem extends System {
   readonly cache: SpriteCache;
+  /** set a session's plant apart: every other plant is drawn pale, with its shadow and reflection; null: none */
+  setEmphasis(id: string | null): void;
   /** draw the in-canvas placement highlight from the UI's observable */
   connectPlacement(source: PlacementSource): () => void;
   /** world rect of a finished (or the growing) plant's sprite box */
@@ -254,6 +261,13 @@ export function createPlantSystem(opts: PlantSystemOptions): PlantSystem {
   /** finished plants fading, blooming or waiting to show in the last frame */
   let moving = 0;
   let boost = 0;
+  /** the plant set apart, and how far the others have stepped back (0 to 1); `stepping` while that still changes */
+  let emphasis: string | null = null;
+  let apart: Fade = { from: 0, to: 0, start: 0, dur: 1 };
+  /** after a switch: the plant that was apart, stepping back as the new one comes forward */
+  let before: string | null = null;
+  let taking: Fade = { from: 1, to: 1, start: 0, dur: 1 };
+  let stepping = false;
   let highlight: PlacementSnapshot = NO_PLACEMENT;
   let unsubPlacement: (() => void) | null = null;
   const drawnThisFrame = new Set<string>();
@@ -332,8 +346,8 @@ export function createPlantSystem(opts: PlantSystemOptions): PlantSystem {
   /** a plant in the camera's detail view is painted at the zoomed resolution, the rest at the overview's */
   const resFor = (inst: Inst): number => (detail && overlaps(inst.box, detail.rect) ? detail.res : res);
 
-  const specFor = (inst: Inst, step: number): SpriteSpec => {
-    const px = spritePixelSize(inst.def.size, plantScale(inst.slot), resFor(inst));
+  const specFor = (inst: Inst, step: number, r = resFor(inst)): SpriteSpec => {
+    const px = spritePixelSize(inst.def.size, plantScale(inst.slot), r);
     return { speciesId: inst.speciesId, seed: inst.seed, step, w: px.w, h: px.h };
   };
 
@@ -343,8 +357,27 @@ export function createPlantSystem(opts: PlantSystemOptions): PlantSystem {
     const exact = cache.get(spec);
     if (exact) return exact;
     const any = cache.best(inst.speciesId, inst.seed, step, spec.w);
-    cache.request(spec, any ? Math.max(priority, PRIORITY.rescale) : priority);
+    if (priority !== PRIORITY.visible) cache.request(spec, any ? Math.max(priority, PRIORITY.rescale) : priority);
+    else askInTurn(inst, spec, !!any);
     return any;
+  }
+
+  /** in a close view of the growing plant: a phone's whole garden may not show those (it crops the sides) */
+  function besideGrowing(inst: Inst): boolean {
+    const at = activeGrow()?.inst.slot;
+    const v = sys?.viewport.visible;
+    return !!at && !!v && Math.abs(inst.slot.x - at.x) < v.w / 4 && Math.abs(inst.slot.y - at.y) < v.h / 4;
+  }
+
+  /**
+   * A plant that is not the growing one: those in the view the camera goes to first, small and then
+   * sharp, the rest after them, whatever was asked before (docs/systems/plants.md › Sprites).
+   */
+  function askInTurn(inst: Inst, spec: SpriteSpec, shown: boolean): void {
+    const inView = visible(inst.box, sys?.camera?.detailView()) || (!detail && besideGrowing(inst));
+    const small = specFor(inst, spec.step, res);
+    if (!shown) cache.request(small, inView ? PRIORITY.visible : PRIORITY.ahead, true);
+    if (shown || small.w !== spec.w) cache.request(spec, inView ? PRIORITY.rescale : PRIORITY.ahead, true);
   }
 
   /** an image's pixel size and painted part (ink), when it is a sprite */
@@ -401,8 +434,8 @@ export function createPlantSystem(opts: PlantSystemOptions): PlantSystem {
     return { lean: m.amp * (w.sway + flutter) * (calm ? CALM_SWAY : 1), bend: m.bend, scaleY: 1, alpha: 1 };
   }
 
-  const visible = (box: WorldRect): boolean => {
-    const v = view()?.visible;
+  const visible = (box: WorldRect, on = view()): boolean => {
+    const v = on?.visible;
     if (!v) return true;
     return box.x + box.w * 1.2 >= v.x && box.x - box.w * 0.2 <= v.x + v.w && box.y + box.h * 1.1 >= v.y && box.y <= v.y + v.h + 40;
   };
@@ -523,24 +556,29 @@ export function createPlantSystem(opts: PlantSystemOptions): PlantSystem {
   // --- requests ----------------------------------------------------------------------------
 
   function requestAll(): void {
-    for (const rec of finished.values()) {
-      cache.request(specFor(rec.inst, FINAL_STEP), visible(rec.inst.box) ? PRIORITY.visible : PRIORITY.ahead);
-    }
-    for (const g of growing.values()) {
-      const { lo, hi } = stagePair(g.shown);
-      cache.request(specFor(g.inst, lo), PRIORITY.now);
-      cache.request(specFor(g.inst, hi), PRIORITY.now);
+    requestAhead();
+    // from the growing plant outward: the view opens on the whole garden and then goes to it
+    const at = activeGrow()?.inst.slot;
+    const far = (r: FinishedRec) => (at ? Math.hypot(r.inst.slot.x - at.x, r.inst.slot.y - at.y) : 0);
+    for (const rec of [...finished.values()].sort((a, b) => far(a) - far(b))) {
+      if (rec.presence.to === 0) cache.request(specFor(rec.inst, FINAL_STEP), PRIORITY.ahead, true);
+      else imageFor(rec.inst, FINAL_STEP, PRIORITY.visible);
     }
   }
 
   function requestAhead(): void {
-    for (const g of growing.values()) {
+    const g = activeGrow();
+    if (g) {
       const { lo, hi } = stagePair(g.shown);
-      for (const step of [lo, hi]) cache.request(specFor(g.inst, step), PRIORITY.now);
-      if (g.calm) continue; // a waiting seedling does not grow
-      if (hi + 1 <= FINAL_STEP) cache.request(specFor(g.inst, hi + 1), PRIORITY.next);
-      if (hi + 2 <= FINAL_STEP) cache.request(specFor(g.inst, hi + 2), PRIORITY.ahead);
+      const asks = [PRIORITY.now, PRIORITY.now, PRIORITY.next, PRIORITY.ahead];
+      for (const [i, step] of [lo, hi, hi + 1, hi + 2].entries()) {
+        // looked up as well: in use, so a full cache does not drop it and paint it again for ever
+        const spec = specFor(g.inst, Math.min(step, FINAL_STEP));
+        if (!cache.get(spec)) cache.request(spec, asks[i]!);
+      }
     }
+    // the waiting seedlings do not grow, and are painted like the other plants
+    for (const x of growing.values()) if (x.calm) growthImages(x.inst, x.shown, PRIORITY.visible);
   }
 
   // --- the camera's detail (ADR 0165) -----------------------------------------------------
@@ -548,10 +586,10 @@ export function createPlantSystem(opts: PlantSystemOptions): PlantSystem {
   /** every plant instance the garden draws */
   const instances = (): Inst[] => [...[...finished.values()].map((r) => r.inst), ...[...growing.values()].map((g) => g.inst)];
 
-  /** the sprite width each instance wants now, by instance (species|seed) */
-  const wantedWidths = (): Map<string, number> => {
-    const m = new Map<string, number>();
-    for (const inst of instances()) m.set(`${inst.speciesId}|${inst.seed}`, specFor(inst, FINAL_STEP).w);
+  /** the sprite widths of each instance, by species|seed: the one it wants now, and the overview's */
+  const wantedWidths = (): Map<string, { now: number; small: number }> => {
+    const m = new Map<string, { now: number; small: number }>();
+    for (const inst of instances()) m.set(`${inst.speciesId}|${inst.seed}`, { now: specFor(inst, FINAL_STEP).w, small: specFor(inst, FINAL_STEP, res).w });
     return m;
   };
 
@@ -563,13 +601,12 @@ export function createPlantSystem(opts: PlantSystemOptions): PlantSystem {
     if (!next && !detail) return;
     detail = next;
     const want = wantedWidths();
-    // renders queued for a view we have left are no longer wanted
+    requestAll();
+    // sharp renders queued for a view we have left are no longer wanted
     cache.dropQueued((spec) => {
       const w = want.get(`${spec.speciesId}|${spec.seed}`);
-      return w !== undefined && spec.w !== w;
+      return w !== undefined && spec.w !== w.now && spec.w !== w.small;
     });
-    requestAll();
-    requestAhead();
     evictPending = true;
   }
 
@@ -578,7 +615,7 @@ export function createPlantSystem(opts: PlantSystemOptions): PlantSystem {
     const want = wantedWidths();
     cache.evictWhere((spec) => {
       const w = want.get(`${spec.speciesId}|${spec.seed}`);
-      return w !== undefined && spec.w > w * 1.05;
+      return w !== undefined && spec.w > w.now * 1.05;
     });
   }
 
@@ -602,6 +639,12 @@ export function createPlantSystem(opts: PlantSystemOptions): PlantSystem {
   const wateringProgress = (t: number): number | null => (watering && watering.start !== null ? (t - watering.start) / WATERING_SECONDS : null);
 
   // --- drawables ---------------------------------------------------------------------------
+
+  /** what is left of a plant's opacity while another is set apart */
+  function paleness(id: string, t: number): number {
+    const own = id === emphasis ? fadeValue(taking, t) : id === before ? 1 - fadeValue(taking, t) : 0;
+    return 1 - (1 - PALE) * fadeValue(apart, t) * (1 - own);
+  }
 
   function finishedDrawable(rec: FinishedRec, t: number): Drawable | null {
     if (!visible(rec.inst.box)) return null;
@@ -630,7 +673,7 @@ export function createPlantSystem(opts: PlantSystemOptions): PlantSystem {
           }
           if (!image) return;
           if (rec.appear === 'waiting') rec.appear = { from: 0, to: 1, start: t, dur: APPEAR_SECONDS };
-          let alpha = presence;
+          let alpha = presence * paleness(rec.plant.id, t);
           const ap = rec.appear;
           if (ap) {
             alpha *= fadeValue(ap, t);
@@ -649,9 +692,10 @@ export function createPlantSystem(opts: PlantSystemOptions): PlantSystem {
       depth: g.inst.slot.y,
       draw: (ctx) =>
         timed(() => {
-          const imgs = growthImages(g.inst, g.shown, PRIORITY.now);
+          const imgs = growthImages(g.inst, g.shown, g.calm ? PRIORITY.visible : PRIORITY.now);
           const u = watering?.id === g.id ? wateringProgress(t) : null;
           const pose = swayPose(g.inst, t, g.calm);
+          pose.alpha = paleness(g.id, t);
           if (u !== null && watering?.start != null) {
             const rig = wateringRig(g, imgs.a ?? imgs.b);
             // on the pond the drops ring the water instead of darkening soil
@@ -754,13 +798,13 @@ export function createPlantSystem(opts: PlantSystemOptions): PlantSystem {
       const a = fadeValue(rec.presence, t) * (rec.appear && rec.appear !== 'waiting' ? fadeValue(rec.appear, t) : rec.appear === 'waiting' ? 0 : 1);
       if (a <= 0.003) continue;
       const sprite = imageFor(rec.inst, FINAL_STEP, PRIORITY.visible);
-      if (sprite) list.push({ inst: rec.inst, sprite, alpha: a, lean: swayPose(rec.inst, t).lean });
+      if (sprite) list.push({ inst: rec.inst, sprite, alpha: a * paleness(rec.plant.id, t), lean: swayPose(rec.inst, t).lean });
     }
     for (const g of growing.values()) {
       if (g.inst.axis == null) continue;
-      const imgs = growthImages(g.inst, g.shown, PRIORITY.now);
+      const imgs = growthImages(g.inst, g.shown, g.calm ? PRIORITY.visible : PRIORITY.now);
       const sprite = imgs.weight >= 0.5 ? imgs.b ?? imgs.a : imgs.a ?? imgs.b;
-      if (sprite) list.push({ inst: g.inst, sprite, alpha: 1, lean: swayPose(g.inst, t, g.calm).lean });
+      if (sprite) list.push({ inst: g.inst, sprite, alpha: paleness(g.id, t), lean: swayPose(g.inst, t, g.calm).lean });
     }
     if (list.length === 0) return;
     ctx.save();
@@ -784,7 +828,7 @@ export function createPlantSystem(opts: PlantSystemOptions): PlantSystem {
     calm() {
       const s = sys?.store.get();
       const seen = !s || (s.plants === lastPlants && s.session === lastSession && s.waiting === lastWaiting);
-      return seen && highlight === seenHighlight && !watering && waterPending === null && withering.length === 0 && moving === 0;
+      return seen && highlight === seenHighlight && !watering && waterPending === null && withering.length === 0 && moving === 0 && !stepping;
     },
     async init(c) {
       sys = c;
@@ -817,6 +861,8 @@ export function createPlantSystem(opts: PlantSystemOptions): PlantSystem {
         for (const rec of finished.values()) rec.inst = makeInst(rec.inst.def, rec.inst.slot, rec.inst.seed, rec.inst.key);
       }
       requestAll();
+      // each plant shows as its sprite lands, the growing one first
+      c.drawable?.();
       if (growing.size > 0) prewarmWatering(c.viewport.pixelScale, 40);
       let timer: ReturnType<typeof setTimeout> | undefined;
       await Promise.race([cache.whenIdle(), new Promise<void>((r) => (timer = setTimeout(r, initWait)))]);
@@ -835,6 +881,8 @@ export function createPlantSystem(opts: PlantSystemOptions): PlantSystem {
         cache.beginFrame();
         seenHighlight = highlight;
         drawnThisFrame.clear();
+        // calm only once a frame has shown the end of it
+        if (stepping && fadeDone(apart, lastT) && fadeDone(taking, lastT)) stepping = false;
         lastT = f.t;
         light = daylight.at(f.now);
         shadow = castShadow(light, sky);
@@ -912,6 +960,20 @@ export function createPlantSystem(opts: PlantSystemOptions): PlantSystem {
       unsubPlacement?.();
       cache.dispose();
     },
+    setEmphasis(id) {
+      const to = id === null ? 0 : 1;
+      const dur = reduced ? 1e-6 : EMPHASIS_SECONDS;
+      // null leaves the plant its name while the others come back
+      if (id !== null && id !== emphasis) {
+        before = fadeValue(apart, lastT) > 0 ? emphasis : null;
+        taking = before ? { from: 0, to: 1, start: lastT, dur } : { from: 1, to: 1, start: 0, dur: 1 };
+        emphasis = id;
+        stepping = true;
+      }
+      if (apart.to === to) return;
+      apart = { from: fadeValue(apart, lastT), to, start: lastT, dur };
+      stepping = true;
+    },
     connectPlacement(source) {
       unsubPlacement?.();
       highlight = source.current();
@@ -966,7 +1028,7 @@ export function createPlantSystem(opts: PlantSystemOptions): PlantSystem {
         });
       }
       for (const g of growing.values()) {
-        const imgs = growthImages(g.inst, g.shown, PRIORITY.now);
+        const imgs = growthImages(g.inst, g.shown, g.calm ? PRIORITY.visible : PRIORITY.now);
         const sprite = imgs.weight >= 0.5 ? imgs.b ?? imgs.a : imgs.a ?? imgs.b;
         list.push({
           id: g.id,
@@ -998,8 +1060,9 @@ export function createPlantSystem(opts: PlantSystemOptions): PlantSystem {
           if (rec.appear !== null) rec.appear = null;
           rec.presence = { from: rec.presence.to, to: rec.presence.to, start: 0, dur: 1 };
         }
+        apart = { from: apart.to, to: apart.to, start: 0, dur: 1 };
+        taking = { from: 1, to: 1, start: 0, dur: 1 };
         requestAll();
-        requestAhead();
       }
       return cache.whenIdle();
     },
@@ -1011,7 +1074,6 @@ export function createPlantSystem(opts: PlantSystemOptions): PlantSystem {
         // pick up a store change the frame loop has not seen yet (e.g. a non-awaited addPlants)
         sync(state, sys.clock.now(), false);
         requestAll();
-        requestAhead();
       }
       await cache.whenIdle();
       // and let the plants that just got their sprites finish fading in, so a screenshot taken
@@ -1073,6 +1135,7 @@ export function createPlantSystem(opts: PlantSystemOptions): PlantSystem {
         displaced: displacedRec ? { id: displacedRec.plant.id, alpha: fadeValue(displacedRec.presence, t) } : null,
         reflections,
         highlight: { active: highlight.active, slots: highlight.slots.length, ghost: highlight.active ? highlight.speciesId : null },
+        emphasis: { id: apart.to === 1 ? emphasis : null, others: 1 - (1 - PALE) * fadeValue(apart, t) },
         sun: { shadowDx: shadow.dx, rimSide: rim.side, rimStrength: rim.strength },
         cache: cache.stats(),
       };

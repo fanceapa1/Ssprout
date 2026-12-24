@@ -167,9 +167,9 @@ test.describe('first-run flows', () => {
     const x = await device();
     const fileId = await x.study();
     const file = await x.page.evaluate(() => JSON.stringify(window.sprout!.state()));
-    await a.page.locator('.menu').getByRole('button', { name: 'Garden data' }).click();
-    await a.dialog('data').locator('input.import-file').setInputFiles({ name: 'garden.json', mimeType: 'application/json', buffer: Buffer.from(file) });
-    await a.dialog('data').getByRole('button', { name: 'Replace' }).click();
+    const data = await a.openData();
+    await data.locator('input.import-file').setInputFiles({ name: 'garden.json', mimeType: 'application/json', buffer: Buffer.from(file) });
+    await data.getByRole('button', { name: 'Replace' }).click();
     await expect.poll(async () => (await a.settled())?.state).toBe('idle');
     const pulled = ok(await a.pull());
     expect(pulled.changed && summarise(pulled.doc as GardenState).logIds).toEqual([fileId]);

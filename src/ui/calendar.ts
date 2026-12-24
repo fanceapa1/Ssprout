@@ -1,8 +1,10 @@
 import './calendar.css';
+import { PAINTED_ON } from '../paint/canvas';
+import { completionTime } from '../core/session';
 import { timeOfDay, type OccurrenceView } from '../core/schedule';
 import type { Scheduler } from '../core/schedule-controller';
-import { dayKey, focusedMinutes } from '../core/session-log';
-import { installCalendarArt, CHEVRON, chevronSvg, washBackground, washTone } from './calendar-art';
+import { dayKey } from '../core/session-log';
+import { inProgressSessions } from '../core/state';
 import {
   CALENDAR_VIEWS,
   calendarItems,
@@ -11,7 +13,6 @@ import {
   daysOf,
   FOLLOW,
   followTarget,
-  formatMinutes,
   glideScroll,
   itemsOnDay,
   layoutDay,
@@ -30,26 +31,25 @@ import {
 } from './calendar-model';
 import type { UIContext } from './context';
 import { fragment, h, setText } from './dom';
-import { sproutMarkSvg } from './icons';
-import { keyDirection } from './smooth-scroll';
+import { LINE_ICONS } from './icons';
+import { stepDay, uses12h } from './pickers';
+import { durationText } from './session/timer-view';
+import type { Layout } from './shell/layout';
 
 /**
- * The Calendar section of the dock (SPEC §13, ADR 0175): a Daily / Weekly / Monthly toggle (daily
- * by default, the last choice remembered per viewer), prev / Today / next, and a painted view of
- * what was studied, what is growing and what is planned. Day and week are an hour timeline with
- * soft washes in each plant's colour; the month is a grid of quiet pigment dabs. A tap on an empty
- * time (or "Schedule a session") opens the schedule editor; a planned block opens it to edit.
- *
- * Today's day view follows now (ADR 0191): while the tab stays open the now line moves and the
- * window glides on before now leaves it, and past midnight it turns to the new day — unless the
- * gardener scrolled the hours themselves; then it stays put until "Today" or another day is opened.
+ * The calendar (docs/systems/calendar.md): what was studied, what grows and what is planned, by day,
+ * week or month. Hours on a desk, lists on a phone; the month is one grid for both.
  */
+
+export type EditTarget = { date: string; time: string } | { occurrence: OccurrenceView };
 
 export interface CalendarDeps {
   scheduler: Scheduler;
-  /** open the schedule editor for a new session at a date and time, or for an occurrence */
-  edit(target: { date: string; time: string } | { occurrence: OccurrenceView }, opener: HTMLElement | null): void;
-  /** per-viewer storage for the chosen view (default: localStorage, guarded) */
+  /** open the plan editor for a new session at a date and time, or for an occurrence */
+  edit(target: EditTarget, opener: HTMLElement | null): void;
+  /** hours on `desk`, lists on `phone` and `rail` (default: hours) */
+  layout?: Pick<Layout, 'mode' | 'onChange'>;
+  /** per-device storage for the chosen view (default: localStorage, guarded) */
   storage?: Pick<Storage, 'getItem' | 'setItem'> | null;
   /** first day of the week (default: from the locale, else Monday) */
   weekStartsOn?: number;
@@ -74,24 +74,37 @@ export interface CalendarState {
   /** the days on screen */
   days: string[];
   items: CalendarItemState[];
-  /** today's day window follows now (until the gardener scrolls it, ADR 0191) */
+  /** today's day window follows now (until the hours are scrolled by hand, ADR 0191) */
   follow: boolean;
 }
 
 export interface Calendar {
   readonly el: HTMLElement;
+  /** draws what changed; nothing while hidden */
   render(): void;
   setView(view: CalendarView): void;
   /** show the day containing `date` (a key or epoch ms), keeping the view */
   go(date: string | number): void;
+  /** *Plan a session*, as its button does */
+  plan(): void;
+  /** on screen again: `fresh` opens at now, else exactly as it was left */
+  show(fresh?: boolean): void;
+  /** on a phone: a plan just saved, brought into view with the focus on it */
+  reveal(plan: Pick<OccurrenceView, 'key' | 'date'>): void;
+  /** off screen: keeps the scroll and the focus for `show`, and stops drawing */
+  hide(): void;
   state(): CalendarState;
   dispose(): void;
 }
 
 export const VIEW_KEY = 'studysprout:calendar-view';
-const VIEW_WORDS: Record<CalendarView, string> = { day: 'Daily', week: 'Weekly', month: 'Monthly' };
-const UNIT: Record<CalendarView, string> = { day: 'day', week: 'week', month: 'month' };
+const VIEW_WORDS: Record<CalendarView, string> = { day: 'Day', week: 'Week', month: 'Month' };
 const MIN = 60_000;
+/** height of an hour, in px at the usual text size (calendar.css has the same in rem) */
+const HOUR_PX = { day: 56, week: 44 } as const;
+/** keys that scroll the hours */
+const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
+const PICTURE = 44;
 
 const defaultStorage = (): Pick<Storage, 'getItem' | 'setItem'> | null => {
   try {
@@ -101,12 +114,12 @@ const defaultStorage = (): Pick<Storage, 'getItem' | 'setItem'> | null => {
   }
 };
 
-function readView(storage: Pick<Storage, 'getItem'> | null): CalendarView {
+function readView(storage: Pick<Storage, 'getItem'> | null): CalendarView | null {
   try {
     const v = storage?.getItem(VIEW_KEY);
-    return (CALENDAR_VIEWS as readonly string[]).includes(v ?? '') ? (v as CalendarView) : 'day';
+    return (CALENDAR_VIEWS as readonly string[]).includes(v ?? '') ? (v as CalendarView) : null;
   } catch {
-    return 'day';
+    return null;
   }
 }
 
@@ -115,7 +128,9 @@ const F = {
   time: fmt({ hour: 'numeric', minute: '2-digit' }),
   hour: fmt({ hour: 'numeric' }),
   dayTitle: fmt({ weekday: 'long', day: 'numeric', month: 'long' }),
-  dayShort: fmt({ day: 'numeric', month: 'long' }),
+  dayShort: fmt({ weekday: 'short', day: 'numeric', month: 'short' }),
+  dayMonth: fmt({ day: 'numeric', month: 'long' }),
+  dayMonthShort: fmt({ day: 'numeric', month: 'short' }),
   month: fmt({ month: 'long', year: 'numeric' }),
   weekday: fmt({ weekday: 'short' }),
   weekdayNarrow: fmt({ weekday: 'narrow' }),
@@ -123,38 +138,39 @@ const F = {
   full: fmt({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
 };
 
-/** "19 – 25 October" (or across months). */
-function weekTitle(days: string[]): string {
-  const a = new Date(noonOf(days[0]!));
-  const b = new Date(noonOf(days[days.length - 1]!));
-  const range = (F.dayShort as Intl.DateTimeFormat & { formatRange?(x: Date, y: Date): string }).formatRange;
-  return typeof range === 'function' ? range.call(F.dayShort, a, b) : `${F.dayShort.format(a)} – ${F.dayShort.format(b)}`;
-}
+/** "9 AM" or "09:00" */
+const hourName = (hr: number): string => (uses12h() ? F.hour : F.time).format(new Date(2026, 0, 1, hr));
 
-const hash = (s: string): number => {
-  let x = 0;
-  for (let i = 0; i < s.length; i++) x = (x * 31 + s.charCodeAt(i)) | 0;
-  return Math.abs(x);
-};
+/** "19 – 25 October" (or across months). */
+function weekTitle(days: string[], f: Intl.DateTimeFormat): string {
+  return f.formatRange(new Date(noonOf(days[0]!)), new Date(noonOf(days[days.length - 1]!)));
+}
 
 export function createCalendar(ctx: UIContext, deps: CalendarDeps): Calendar {
   const { store, clock, getSpecies } = ctx.deps;
   const { scheduler } = deps;
-  installCalendarArt();
   const storage = deps.storage === undefined ? defaultStorage() : deps.storage;
   const weekStartsOn =
     deps.weekStartsOn ?? localeWeekStart(typeof navigator === 'undefined' ? undefined : navigator.language);
+  const lists = () => (deps.layout?.mode() ?? 'desk') !== 'desk';
 
-  let view: CalendarView = readView(storage);
+  /** what was chosen on this device; without a choice the layout decides */
+  let chosen = readView(storage);
+  const viewNow = (): CalendarView => chosen ?? (lists() ? 'day' : 'week');
   let anchor = noonOf(dayKey(clock.now()));
-  let current: CalendarState = { view, date: dayKey(anchor), weekStartsOn, title: '', days: [], items: [], follow: false };
+  let current: CalendarState = { view: viewNow(), date: dayKey(anchor), weekStartsOn, title: '', days: [], items: [], follow: false };
+  let shown = true;
+  /** what `hide` keeps for `show` */
+  let kept: { top: number; focus: string | null; now: boolean } | null = null;
   /** the view/day the timeline was last opened at (it scrolls to a sensible window only then) */
   let openedFor = '';
   /** today's day window keeps up with now (ADR 0191) */
   let follow = false;
-  /** where we last put each timeline's scroll (a scroll elsewhere is the gardener's) */
+  /** the arrows turned the week: it opens at today or its first day, not at the anchor */
+  let turned = false;
+  /** where we last put each timeline's scroll (a scroll elsewhere is the person's) */
   const lastSet = new WeakMap<HTMLElement, number>();
-  /** put the hours' scroll somewhere ourselves (not the gardener's scroll) */
+  /** put the hours' scroll somewhere ourselves (not the person's scroll) */
   const setScroll = (tl: HTMLElement, y: number) => {
     tl.scrollTop = y;
     lastSet.set(tl, tl.scrollTop);
@@ -164,56 +180,49 @@ export function createCalendar(ctx: UIContext, deps: CalendarDeps): Calendar {
   let glideRaf: number | null = null;
   const reduced = () => ctx.deps.reducedMotion ?? (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
 
-  // ── header ─────────────────────────────────────────────────────────────────────────────
-  const viewButtons = CALENDAR_VIEWS.map((v) =>
-    h('button.cal-view', { type: 'button', 'data-view': v, 'aria-pressed': String(v === view), onclick: () => setView(v) }, VIEW_WORDS[v]),
-  );
-  const prev = h('button.cal-step', { type: 'button', onclick: () => step(-1) }, fragment(chevronSvg(CHEVRON.prev)));
-  const next = h('button.cal-step', { type: 'button', onclick: () => step(1) }, fragment(chevronSvg(CHEVRON.next)));
-  const todayBtn = h('button.quiet.cal-today', { type: 'button', onclick: () => go(clock.now()) }, 'Today');
-  const title = h('h3.cal-title', { 'aria-live': 'polite' });
-  const add = h(
-    'button.quiet.cal-add',
-    { type: 'button', 'data-anchor': 'schedule-add', onclick: () => newAt(addDefault(), add) },
-    fragment(sproutMarkSvg('cal-add-mark')),
-    'Schedule a session',
-  );
-  const head = h(
-    'div.cal-head',
+  // ── the bar ────────────────────────────────────────────────────────────────────────────
+  const viewButtons = CALENDAR_VIEWS.map((v) => h('button.cal-tab', { type: 'button', 'data-view': v, onclick: () => setView(v) }, VIEW_WORDS[v]));
+  const prev = h('button.btn.btn-bare.btn-icon', { type: 'button', 'data-act': 'prev', onclick: () => step(-1) }, fragment(LINE_ICONS.back));
+  const next = h('button.btn.btn-bare.btn-icon', { type: 'button', 'data-act': 'next', onclick: () => step(1) }, fragment(LINE_ICONS.forward));
+  const todayBtn = h('button.btn.btn-bare.cal-today', { type: 'button', 'data-act': 'today', onclick: () => go(clock.now()) }, 'Today');
+  const titleShort = h('span', { 'aria-hidden': 'true' });
+  const titleFull = h('span.visually-hidden', { 'aria-live': 'polite' });
+  const add = h('button.btn.cal-add', { type: 'button', 'data-act': 'plan', 'data-anchor': 'schedule-add', onclick: () => plan() }, fragment(LINE_ICONS.plus), 'Plan a session');
+  const bar = h(
+    'div.cal-bar',
     {},
-    h('div.cal-views', { role: 'group', 'aria-label': 'Calendar view' }, ...viewButtons),
+    h('div.seg.cal-views', { role: 'group', 'aria-label': 'View' }, ...viewButtons),
     h('div.cal-nav', {}, prev, todayBtn, next),
-    add,
+    h('h3.cal-title', {}, titleShort, titleFull),
   );
-  const summary = h('p.cal-summary');
   const body = h('div.cal-body');
-  const el = h('div.calendar', { 'data-view': view }, head, h('div.cal-caption', {}, title, summary), body);
+  const el = h('div.calendar.ui', {}, bar, body);
 
-  /** Today at the next half hour, or the anchor day at 9:00. */
-  function addDefault(): { date: string; time: string } {
+  const plan = (): void => deps.edit(planAt(), add);
+  /** Today at the next half hour, or the day on view at 9:00. */
+  function planAt(): { date: string; time: string } {
     const now = clock.now();
     const today = dayKey(now);
-    const date = view === 'day' ? dayKey(anchor) : today;
+    const date = viewNow() === 'day' ? dayKey(anchor) : today;
     if (date !== today) return { date, time: '09:00' };
     const d = new Date(now);
     const m = Math.min(23 * 60 + 30, Math.ceil((d.getHours() * 60 + d.getMinutes() + 1) / 30) * 30);
     return { date, time: timeOfDay(m) };
   }
 
-  function newAt(at: { date: string; time: string }, opener: HTMLElement | null): void {
-    deps.edit(at, opener);
-  }
-
   function setView(v: CalendarView): void {
-    if (v === view) return;
-    view = v;
-    openedFor = '';
-    follow = false;
+    if (v === viewNow() && v === chosen) return;
+    const same = v === viewNow();
+    chosen = v;
     try {
       storage?.setItem(VIEW_KEY, v);
     } catch {
       /* private mode: the choice lasts for this page */
     }
+    if (same) return;
+    openedFor = '';
+    follow = false;
+    turned = false;
     render();
     ctx.changed();
   }
@@ -222,277 +231,326 @@ export function createCalendar(ctx: UIContext, deps: CalendarDeps): Calendar {
     anchor = noonOf(typeof date === 'number' ? dayKey(date) : date);
     openedFor = ''; // asked for a day: open its window afresh (today's follows now again)
     follow = false;
+    turned = false;
+    if (kept) kept.now = false;
     render();
   }
 
+  /** a phone's day has its week on a strip, so its arrows turn the week */
+  const unit = (): CalendarView => (viewNow() === 'day' && lists() ? 'week' : viewNow());
   function step(dir: number): void {
-    anchor = shiftAnchor(view, anchor, dir);
+    anchor = shiftAnchor(unit(), anchor, dir);
+    turned = true;
     follow = false; // another day: today's window, if it comes back, opens following again
     render();
   }
 
-  // ── items ──────────────────────────────────────────────────────────────────────────────
+  // ── words ──────────────────────────────────────────────────────────────────────────────
+  const time = (t: number) => F.time.format(t);
+  const passed = (i: CalendarItem) => i.status === 'missed' || i.status === 'dismissed';
+  const early = (i: CalendarItem) => i.status === 'cancelled' || i.status === 'ended';
+  const plantOf = (i: CalendarItem) => (i.speciesId ? (getSpecies(i.speciesId)?.name ?? null) : null);
+
+  /** A state that is not plain from the block's colour alone. */
+  function wordOf(i: CalendarItem): string | null {
+    if (passed(i)) return 'Passed';
+    if (early(i)) return 'Ended early';
+    if (i.status === 'waiting') return 'Waiting';
+    return null;
+  }
+
+  function growingUntil(i: CalendarItem): number | null {
+    const s = i.status === 'growing' ? inProgressSessions(store.get()).find((x) => x.id === i.id) : undefined;
+    return s ? completionTime(s) : null;
+  }
+
+  /** A list row's second line. */
+  function lineOf(i: CalendarItem): string {
+    if (i.status === 'growing') {
+      const until = growingUntil(i);
+      return until === null ? 'Growing now' : `Growing now, ends ${time(until)}`;
+    }
+    if (i.status === 'waiting') return `Waiting, started ${time(i.start)}`;
+    if (i.status === 'due') return `Planned for ${time(i.start)}, ready to start`;
+    if (i.kind === 'scheduled' && !passed(i) && !early(i)) return `Planned for ${time(i.start)}`;
+    if (i.kind === 'scheduled') return `${wordOf(i)}, planned for ${time(i.start)}`;
+    const span = `${time(i.start)} to ${time(i.end)}`;
+    return early(i) ? `Ended early, ${span}` : span;
+  }
+
+  const lengthOf = (i: CalendarItem): string => (i.minutes === null || passed(i) ? '' : durationText(i.minutes));
+
   function blockLabel(i: CalendarItem): string {
-    const when = `${F.time.format(i.start)}`;
-    const plant = i.speciesId ? (getSpecies(i.speciesId)?.name ?? 'a plant') : null;
-    switch (i.status) {
-      case 'completed':
-        return `${i.title}, ${when}, ${formatMinutes(i.minutes ?? 0)} — ${plant} bloomed${i.occurrence ? ', as planned' : ''}`;
-      case 'cancelled':
-        return `${i.title}, ${when}, ended early`;
-      case 'growing':
-        return `${i.title}, since ${when} — ${plant} growing now`;
-      case 'waiting':
-        return `${i.title}, since ${when} — ${plant} waiting`;
-      case 'due':
-        return `${i.title}, planned for ${when} — its time has come`;
-      case 'missed':
-      case 'dismissed':
-        return `${i.title}, planned for ${when}, passed`;
-      default:
-        return `${i.title}, planned for ${when}${i.minutes ? `, ${formatMinutes(i.minutes)}` : ''}`;
-    }
+    const plant = i.kind === 'session' && i.status === 'completed' ? `${plantOf(i) ?? 'a plant'} grown${i.occurrence ? ', as planned' : ''}` : '';
+    return [i.title, lineOf(i), lengthOf(i), plant].filter(Boolean).join(', ');
   }
 
-  function metaOf(i: CalendarItem): string {
-    if (i.kind === 'scheduled') {
-      if (i.status === 'missed' || i.status === 'dismissed') return 'passed';
-      if (i.status === 'due') return 'now';
-      if (i.status === 'ended') return 'ended early';
-      return i.minutes ? formatMinutes(i.minutes) : 'time open';
-    }
-    const plant = i.speciesId ? (getSpecies(i.speciesId)?.name ?? '') : '';
-    if (i.status === 'cancelled') return 'ended early';
-    if (i.status === 'growing') return `${plant} · growing`;
-    if (i.status === 'waiting') return `${plant} · waiting`;
-    return `${plant} · ${formatMinutes(i.minutes ?? 0)}`;
-  }
-
-  /** Roughly how big things are on screen (for washes painted near their size). */
-  let metrics = { colPx: 900, hourPx: 56 };
-  let drawnWidth = 0;
-  function measure(days: number): void {
-    const cs = typeof getComputedStyle === 'function' ? getComputedStyle(el) : null;
-    const px = (name: string, fallback: number) => {
-      const v = parseFloat(cs?.getPropertyValue(name) ?? '');
-      return Number.isFinite(v) && v > 0 ? v : fallback;
-    };
-    drawnWidth = el.clientWidth;
-    const width = drawnWidth || 960;
-    const rail = px('--cal-rail', 58);
-    metrics = { colPx: Math.max(30, (width - rail) / days - 6), hourPx: px('--cal-hour', 56) };
-  }
-
-  function block(i: CalendarItem, date: string, f: { top: number; height: number }, col: number, cols: number, days: readonly string[]): HTMLElement {
-    const week = days.length > 1;
-    const minMs = MIN_BLOCK_MS[week ? 'week' : 'day'];
-    const len = (i.end - i.start) / MIN;
-    const size = len < 40 ? 's' : len < 80 ? 'm' : 'l';
-    const interactive = i.kind === 'scheduled';
-    const variant = hash(i.id);
-    // position as custom properties: CSS places the block, and lets a narrow one grow while
-    // hovered or focused (to the left when it sits at the end of the week)
-    const style: Record<string, string> = {
-      '--t': `${(f.top * 100).toFixed(4)}%`,
-      '--h': `${(f.height * 100).toFixed(4)}%`,
-      '--l': `${((col / cols) * 100).toFixed(3)}%`,
-      '--w': `${(100 / cols).toFixed(3)}%`,
-    };
-    const w = metrics.colPx / cols;
-    const hpx = (Math.max(minMs, i.end - i.start) / (60 * MIN)) * metrics.hourPx;
-    if (i.speciesId) {
-      const color = getSpecies(i.speciesId)?.bloomColor ?? '#8b9c5a';
-      style['--wash'] = washBackground(color, variant, i.status === 'cancelled' ? 'faint' : i.kind === 'growing' ? 'growing' : 'bloom', w, hpx);
-    } else {
-      const ghost = i.status === 'missed' || i.status === 'dismissed' || i.status === 'ended';
-      style['--plan'] = washBackground('', variant, ghost ? 'ghost' : 'plan', w, hpx);
-    }
-    const attrs: Record<string, unknown> = {
-      style,
+  // ── the hours (desk) ───────────────────────────────────────────────────────────────────
+  function block(i: CalendarItem, f: { top: number; height: number }, col: number, cols: number, at: number, week: boolean): HTMLElement {
+    // as many whole lines as the block's height holds: never a line cut in half
+    const px = f.height * 24 * HOUR_PX[week ? 'week' : 'day'];
+    const lines = Math.max(1, Math.floor((px - 5) / 15));
+    const word = wordOf(i);
+    const second = !week ? null : word && lines > 1 ? 'word' : !word && lines > 2 ? 'time' : null;
+    const attrs = {
+      style: {
+        '--t': `${(f.top * 100).toFixed(4)}%`,
+        '--h': `${(f.height * 100).toFixed(4)}%`,
+        '--l': `${((col / cols) * 100).toFixed(3)}%`,
+        '--w': `${(100 / cols).toFixed(3)}%`,
+        '--lines': String(second ? lines - 1 : lines),
+      },
       'data-kind': i.kind,
       'data-status': i.status,
       'data-id': i.id,
-      'data-size': size,
+      'data-second': second ?? undefined,
       'data-occurrence': i.occurrence?.key,
       'data-occurrence-status': i.occurrence && i.kind !== 'scheduled' ? i.occurrence.status : undefined,
-      // blocks sharing a column (a week's, or a day's sessions side by side) can grow to be read
+      // blocks sharing a column (a week's, or a day's sessions side by side) grow to be read
       'data-narrow': cols > 1 ? 'true' : undefined,
-      // the last days of a week grow leftwards when expanded, so they stay inside the timeline
-      'data-flip': (week ? days.length - 1 - days.indexOf(date) < 2 : cols > 1 && col === cols - 1) ? 'true' : undefined,
+      // the last days of a week grow leftwards, so they stay inside the hours
+      'data-flip': (week ? at > 4 : cols > 1 && col === cols - 1) ? 'true' : undefined,
       'aria-label': blockLabel(i),
-      title: blockLabel(i),
     };
-    // the seal for "now" (due, growing) sits in the line before the time, never over the words
-    const dot = i.status === 'due' || i.status === 'growing' ? fragment(sproutMarkSvg('cal-block-mark')) : null;
+    const meta = [word, lengthOf(i), i.kind === 'session' && !word ? plantOf(i) : i.status === 'growing' ? 'Growing now' : null].filter(Boolean).join(', ');
     const content = [
-      h(
-        'span.cal-block-line',
-        { 'aria-hidden': 'true' },
-        h('span.cal-block-time', {}, dot, week || w < 150 ? shortTime(i.start, F.time) : F.time.format(i.start)),
-        h('span.cal-block-title', {}, i.title),
-      ),
-      h('span.cal-block-meta', { 'aria-hidden': 'true' }, metaOf(i)),
-      i.occurrence && i.kind !== 'scheduled' ? h('span.cal-block-planned', { 'aria-hidden': 'true' }, i.occurrence.status === 'done' ? 'as planned' : 'planned') : null,
+      h('span.cal-block-time', { 'aria-hidden': 'true' }, week || cols > 1 ? shortTime(i.start, F.time) : time(i.start)),
+      h('span.cal-block-title', { 'aria-hidden': 'true' }, i.title),
+      word ? h('span.cal-block-word', { 'aria-hidden': 'true' }, word) : null,
+      h('span.cal-block-meta', { 'aria-hidden': 'true' }, meta),
     ];
-    if (interactive) {
-      const occ = i.occurrence!;
-      const b = h('button.cal-block', { ...attrs, type: 'button' }, ...content);
-      b.addEventListener('click', (e) => {
-        e.stopPropagation();
-        deps.edit({ occurrence: occ }, b);
-      });
-      return b;
-    }
-    // in a week, a block can be focused to read it whole (it grows like on hover)
-    return h('div.cal-block', { ...attrs, role: 'img', tabindex: week || cols > 1 ? 0 : undefined }, ...content);
+    if (i.kind !== 'scheduled') return h('div.cal-block', { ...attrs, role: 'img', tabindex: week || cols > 1 ? 0 : undefined }, ...content);
+    const b = h('button.cal-block', { ...attrs, type: 'button' }, ...content);
+    b.addEventListener('click', () => deps.edit({ occurrence: i.occurrence! }, b));
+    return b;
   }
 
-  /** One day column of the timeline. */
-  function column(date: string, items: CalendarItem[], now: number, days: readonly string[]): HTMLElement {
+  /** One day's column. The now line comes first and lies behind the blocks: it never crosses words. */
+  function column(date: string, items: CalendarItem[], now: number, at: number, week: boolean): HTMLElement {
     const col = h('div.cal-col', { 'data-date': date, 'data-today': String(date === dayKey(now)) });
-    // placed on the day's 24-hour wall-clock face, as the hours are labelled (ADR 0210)
-    const placed = layoutDay(items, date, MIN_BLOCK_MS[days.length > 1 ? 'week' : 'day']);
-    for (const p of placed) col.appendChild(block(p.item, date, p, p.col, p.cols, days));
     if (date === dayKey(now)) {
-      const f = dayFraction(now, now, date);
-      col.appendChild(h('div.cal-now', { style: { top: `${(f.top * 100).toFixed(4)}%` }, 'aria-hidden': 'true' }));
+      col.append(h('div.cal-now', { style: { top: `${(dayFraction(now, now, date).top * 100).toFixed(4)}%` }, 'aria-hidden': 'true' }));
     }
+    // placed on the day's 24-hour wall-clock face, as the hours are labelled (ADR 0210)
+    for (const p of layoutDay(items, date, MIN_BLOCK_MS[week ? 'week' : 'day'])) col.append(block(p.item, p, p.col, p.cols, at, week));
     col.addEventListener('click', (e) => {
-      if (e.target !== col) return;
+      if (e.target instanceof Element && e.target.closest('.cal-block')) return;
       const r = col.getBoundingClientRect();
       const y = r.height > 0 ? (e.clientY - r.top) / r.height : 0;
-      newAt({ date, time: timeOfDay(minuteAt(y)) }, add);
+      deps.edit({ date, time: timeOfDay(minuteAt(y)) }, add);
     });
     return col;
   }
 
-  function hoursRail(): HTMLElement {
-    const rail = h('div.cal-hours', { 'aria-hidden': 'true' });
-    for (let hr = 1; hr < 24; hr++) {
-      rail.appendChild(h('span.cal-hour', { style: { top: `${((hr / 24) * 100).toFixed(4)}%` } }, F.hour.format(new Date(2026, 0, 1, hr))));
-    }
-    return rail;
-  }
-
-  function timeline(days: string[], items: CalendarItem[], now: number): HTMLElement {
-    const scroller = h('div.cal-timeline', { tabindex: 0, role: 'group', 'aria-label': days.length === 1 ? 'Hours of the day' : 'Hours of the week' });
-    // the gardener moving the hours themselves: the window stops following now (ADR 0191)
+  function hours(days: string[], items: CalendarItem[], now: number): HTMLElement {
+    const week = days.length > 1;
+    const tl = h('div.cal-timeline', { tabindex: 0, role: 'group', 'aria-label': week ? 'Hours of the week' : 'Hours of the day' });
+    // the hours moved by hand: the window stops following now (ADR 0191)
     const mine = () => {
       follow = false;
       stopGlide();
     };
-    scroller.addEventListener('wheel', mine, { passive: true });
-    scroller.addEventListener('touchmove', mine, { passive: true });
-    scroller.addEventListener('keydown', (e) => {
-      if (keyDirection(e.key, e.shiftKey) !== 0) mine();
+    tl.addEventListener('wheel', mine, { passive: true });
+    tl.addEventListener('touchmove', mine, { passive: true });
+    tl.addEventListener('keydown', (e) => {
+      if (SCROLL_KEYS.has(e.key)) mine();
     });
-    scroller.addEventListener(
+    tl.addEventListener(
       'scroll',
       () => {
-        // only the gardener's own scroll stops following: not one we made (a glide, a redraw
+        // only the person's own scroll stops following: not one we made (a glide, a redraw
         // putting the window back), and not a late event from a timeline a redraw replaced
-        if (!scroller.isConnected || scroller !== body.querySelector('.cal-timeline') || glide !== null) return;
-        if (Math.abs(scroller.scrollTop - (lastSet.get(scroller) ?? scroller.scrollTop)) > 2) follow = false;
+        if (!tl.isConnected || tl !== body.querySelector('.cal-timeline') || glide !== null) return;
+        if (Math.abs(tl.scrollTop - (lastSet.get(tl) ?? tl.scrollTop)) > 2) follow = false;
       },
       { passive: true },
     );
-    const cols = h('div.cal-cols', { 'data-days': days.length });
-    for (const d of days) cols.appendChild(column(d, itemsOnDay(items, d), now, days));
-    scroller.appendChild(h('div.cal-grid', {}, hoursRail(), cols));
-    return scroller;
+    const rail = h('div.cal-hours', { 'aria-hidden': 'true' });
+    for (let hr = 1; hr < 24; hr++) {
+      rail.append(h('span.cal-hour', { style: { top: `${((hr / 24) * 100).toFixed(4)}%` } }, hourName(hr)));
+    }
+    const cols = h('div.cal-cols', { 'data-days': days.length }, ...days.map((d, i) => column(d, itemsOnDay(items, d), now, i, week)));
+    if (week) tl.append(weekHead(days, now));
+    tl.append(h('div.cal-grid', { 'data-days': days.length }, rail, cols));
+    return tl;
   }
 
   function weekHead(days: string[], now: number): HTMLElement {
-    const row = h('div.cal-weekhead');
-    row.appendChild(h('span.cal-weekhead-gap', { 'aria-hidden': 'true' }));
-    for (const d of days) {
-      const t = noonOf(d);
-      row.appendChild(
+    return h(
+      'div.cal-weekhead',
+      {},
+      ...days.map((d) =>
         h(
           'button.cal-dayhead',
-          { type: 'button', 'data-date': d, 'data-today': String(d === dayKey(now)), 'aria-label': `Open ${F.full.format(t)}`, onclick: () => openDay(d) },
-          h('span.cal-dayhead-name', {}, F.weekday.format(t)),
-          h('span.cal-dayhead-num', {}, F.dayNum.format(t)),
+          { type: 'button', 'data-date': d, 'aria-current': d === dayKey(now) ? 'date' : undefined, 'aria-label': `Open ${F.full.format(noonOf(d))}`, onclick: () => openDay(d) },
+          h('span.cal-dayhead-name', {}, F.weekday.format(noonOf(d))),
+          ' ',
+          h('span.cal-dayhead-num', {}, F.dayNum.format(noonOf(d))),
         ),
-      );
-    }
-    return row;
+      ),
+    );
   }
 
   function openDay(date: string): void {
     anchor = noonOf(date);
-    if (view !== 'day') setView('day');
+    openedFor = '';
+    if (viewNow() !== 'day') setView('day');
     else render();
-    body.querySelector<HTMLElement>('.cal-timeline')?.focus({ preventScroll: true });
+    body.querySelector<HTMLElement>('.cal-timeline, .cal-chip[aria-pressed="true"]')?.focus({ preventScroll: true });
   }
 
+  // ── the lists (phone, rail) ────────────────────────────────────────────────────────────
+  function picture(i: CalendarItem): HTMLElement {
+    if (!i.speciesId) return h('span.cal-row-plan', { 'aria-hidden': 'true' }, fragment(LINE_ICONS.calendar));
+    const canvas = h('canvas.picture.cal-row-picture', { 'aria-hidden': 'true', 'data-species-id': i.speciesId });
+    const id = i.speciesId;
+    const opts = { w: PICTURE, h: PICTURE, dpr: typeof devicePixelRatio === 'number' ? devicePixelRatio : 1, seed: i.seed ?? 0 };
+    // painted once and then left alone: kept out of the GPU's memory (ADR 0431)
+    canvas.getContext('2d', PAINTED_ON);
+    const paint = () => ctx.previews.paintReady(canvas, id, opts);
+    if (!paint()) void ctx.previews.whenReady(id, opts).then((ok) => ok && canvas.isConnected && paint());
+    return canvas;
+  }
+
+  function row(i: CalendarItem): HTMLElement {
+    const attrs = {
+      'data-kind': i.kind,
+      'data-status': i.status,
+      'data-id': i.id,
+      'data-occurrence': i.occurrence?.key,
+      'data-occurrence-status': i.occurrence && i.kind !== 'scheduled' ? i.occurrence.status : undefined,
+    };
+    // the spaces and commas are for the spoken name; the layout does not show them
+    const text = h('span.list-text', {}, i.title, h('span.visually-hidden', {}, ', '), h('span.list-line', {}, lineOf(i)));
+    const length = lengthOf(i);
+    const content = [picture(i), text, length ? h('span.cal-row-length', {}, h('span.visually-hidden', {}, ', '), length) : null];
+    if (i.kind !== 'scheduled') return h('li', {}, h('div.list-row.cal-row', attrs, ...content));
+    const b = h('button.list-row.cal-row', { ...attrs, type: 'button' }, ...content);
+    b.addEventListener('click', () => deps.edit({ occurrence: i.occurrence! }, b));
+    return h('li', {}, b);
+  }
+
+  const list = (items: CalendarItem[]) => h('ul.list.cal-list', {}, ...items.map(row));
+  const nothing = (words: string) => h('p.cal-empty', {}, words);
+
+  /** The week of the day on view: a day each, the arrows turn it. */
+  function strip(now: number): HTMLElement {
+    const chosenDay = dayKey(anchor);
+    const el = h('div.cal-strip', { role: 'group', 'aria-label': 'Day' });
+    for (const d of daysOf(viewRange('week', anchor, weekStartsOn))) {
+      const t = noonOf(d);
+      el.append(
+        h(
+          'button.cal-chip',
+          {
+            type: 'button',
+            tabindex: d === chosenDay ? 0 : -1,
+            'data-date': d,
+            'aria-pressed': String(d === chosenDay),
+            'aria-current': d === dayKey(now) ? 'date' : undefined,
+            'aria-label': F.full.format(t),
+            onclick: () => pick(d),
+          },
+          h('span.cal-chip-name', {}, F.weekdayNarrow.format(t)),
+          h('span.cal-chip-num', {}, F.dayNum.format(t)),
+        ),
+      );
+    }
+    el.addEventListener('keydown', walk);
+    return el;
+  }
+
+  function dayList(items: CalendarItem[], now: number): HTMLElement[] {
+    return [strip(now), items.length ? list(items) : nothing('Nothing on this day.')];
+  }
+
+  function weekList(days: string[], items: CalendarItem[], now: number): HTMLElement[] {
+    if (items.length === 0) return [nothing('Nothing this week.')];
+    return days.map((d) => {
+      const own = items.filter((i) => dayKey(Math.max(i.start, noonOf(days[0]!) - 12 * 60 * MIN)) === d);
+      const name = h('button.cal-daytitle', { type: 'button', 'data-date': d, 'aria-current': d === dayKey(now) ? 'date' : undefined, onclick: () => openDay(d) }, F.dayTitle.format(noonOf(d)));
+      return h('section.cal-weekday', { 'data-date': d, 'data-empty': String(own.length === 0) }, h('h4', {}, name), own.length ? list(own) : null);
+    });
+  }
+
+  // ── the month ──────────────────────────────────────────────────────────────────────────
   function month(items: CalendarItem[], now: number): HTMLElement {
     const grid = monthGrid(anchor, weekStartsOn);
     const thisMonth = new Date(anchor).getMonth();
-    const wrap = h('div.cal-month');
-    const names = h('div.cal-weekdays', { 'aria-hidden': 'true' });
-    for (const d of grid[0]!) names.appendChild(h('span', {}, F.weekday.format(noonOf(d))));
-    wrap.appendChild(names);
-    const weeks = h('div.cal-weeks');
-    for (const row of grid) {
-      for (const d of row) {
-        const t = noonOf(d);
-        const marks = dayMarks(items, d);
-        const other = new Date(t).getMonth() !== thisMonth;
-        const dabs = h('span.cal-dabs', { 'aria-hidden': 'true' });
-        marks.blooms.slice(0, 5).forEach((b, i) => {
-          const [r, g, bl] = washTone(getSpecies(b.speciesId)?.bloomColor ?? '#8b9c5a');
-          dabs.appendChild(h('span.cal-dab', { style: { '--dab': `rgb(${r}, ${g}, ${bl})`, '--tilt': `${((b.seed % 7) - 3) * 9 + i * 5}deg` } }));
-        });
-        if (marks.blooms.length > 5) dabs.appendChild(h('span.cal-dab-more', {}, `+${marks.blooms.length - 5}`));
-        if (marks.growing) dabs.appendChild(h('span.cal-dab.is-growing'));
-        for (let i = 0; i < Math.min(3, marks.planned); i++) dabs.appendChild(h('span.cal-ring'));
-        for (let i = 0; i < Math.min(3, marks.passed); i++) dabs.appendChild(h('span.cal-ring.is-passed'));
-        const parts = [
-          F.full.format(t),
-          marks.blooms.length ? `${marks.blooms.length} bloomed` : '',
-          marks.minutes ? `${formatMinutes(marks.minutes)} studied` : '',
-          marks.planned ? `${marks.planned} planned` : '',
-        ].filter(Boolean);
-        weeks.appendChild(
-          h(
-            'button.cal-day',
-            {
-              type: 'button',
-              'data-date': d,
-              'data-today': String(d === dayKey(now)),
-              'data-other': String(other),
-              'data-blooms': marks.blooms.length,
-              'aria-label': parts.join(', '),
-              onclick: () => openDay(d),
-            },
-            h('span.cal-daynum', {}, F.dayNum.format(t)),
-            dabs,
-            h('span.cal-mins', {}, marks.minutes ? formatMinutes(marks.minutes) : ''),
-          ),
-        );
-      }
+    const names = h('div.cal-weekdays', { 'aria-hidden': 'true' }, ...grid[0]!.map((d) => h('span', {}, F.weekday.format(noonOf(d)))));
+    const weeks = h('div.cal-weeks', { style: { '--rows': String(grid.length) } });
+    for (const d of grid.flat()) {
+      const t = noonOf(d);
+      const marks = dayMarks(items, d);
+      const grown = marks.blooms.length;
+      const signs = h('span.cal-signs', { 'aria-hidden': 'true' });
+      for (let i = 0; i < (grown > 3 ? 1 : grown); i++) signs.append(h('span.cal-dot'));
+      if (grown > 3) signs.append(h('span.cal-count', {}, String(grown)));
+      if (marks.growing) signs.append(h('span.cal-dot.is-growing'));
+      if (marks.planned) signs.append(h('span.cal-ring'));
+      const spoken = [
+        F.full.format(t),
+        grown ? `${grown} ${grown === 1 ? 'plant' : 'plants'} grown` : '',
+        marks.minutes ? `${durationText(marks.minutes)} studied` : '',
+        marks.growing ? 'growing now' : '',
+        marks.planned ? `${marks.planned} planned` : '',
+      ];
+      weeks.append(
+        h(
+          'button.cal-day',
+          {
+            type: 'button',
+            tabindex: d === dayKey(anchor) ? 0 : -1,
+            'data-date': d,
+            'data-other': String(new Date(t).getMonth() !== thisMonth),
+            'data-blooms': grown,
+            'aria-current': d === dayKey(now) ? 'date' : undefined,
+            'aria-label': spoken.filter(Boolean).join(', '),
+            onclick: () => openDay(d),
+          },
+          h('span.cal-daynum', {}, F.dayNum.format(t)),
+          signs,
+          marks.minutes ? h('span.cal-mins', {}, durationText(marks.minutes)) : null,
+        ),
+      );
     }
-    wrap.appendChild(weeks);
-    return wrap;
+    weeks.addEventListener('keydown', walk);
+    return h('div.cal-month', {}, names, weeks);
+  }
+
+  /** Another day of the strip or the month, keeping the focus on it. */
+  function pick(date: string): void {
+    anchor = noonOf(date);
+    render();
+    body.querySelector<HTMLElement>(`:is(.cal-chip, .cal-day)[data-date="${date}"]`)?.focus({ preventScroll: true });
+  }
+  function walk(e: KeyboardEvent): void {
+    const from = (e.target as HTMLElement).closest<HTMLElement>('[data-date]')?.dataset.date;
+    const to = from ? stepDay(from, e.key, weekStartsOn, e.shiftKey) : null;
+    if (!to) return;
+    e.preventDefault();
+    pick(to);
   }
 
   /** A selector that finds the same control again after a redraw (null: nothing to keep). */
-  function focusKey(el: HTMLElement): string | null {
+  function focusKey(at: HTMLElement): string | null {
     const esc = (v: string) => (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(v) : v);
-    if (el.matches('.cal-block[data-id]')) return `.cal-block[data-id="${esc(el.dataset.id!)}"]`;
-    if (el.matches('[data-date]')) return `${el.tagName.toLowerCase()}.${el.classList[0]}[data-date="${esc(el.dataset.date!)}"]`;
-    if (el.matches('.cal-timeline')) return '.cal-timeline';
+    if (at.matches('[data-id]')) return `[data-id="${esc(at.dataset.id!)}"]`;
+    if (at.matches('[data-date]')) return `${at.tagName.toLowerCase()}.${at.classList[0]}[data-date="${esc(at.dataset.date!)}"]`;
+    if (at.matches('.cal-timeline')) return '.cal-timeline';
     return null;
   }
+  const focusInside = (): string | null => {
+    const at = document.activeElement;
+    return at instanceof HTMLElement && body.contains(at) ? focusKey(at) : null;
+  };
 
   // ── following now (ADR 0191), in wall-clock minutes (ADR 0210) ─────────────────────────────
   /** a wall minute's offset in the hours' scroller (px), from the grid's own box */
   function minuteOffset(tl: HTMLElement, minute: number): number {
-    const grid = tl.querySelector<HTMLElement>('.cal-grid');
-    const top = grid?.offsetTop ?? 0;
-    const height = grid?.offsetHeight || tl.scrollHeight;
-    return top + (minute / 1440) * height;
+    // a week's names stay above the hours, so they are not part of the way down
+    const height = tl.querySelector<HTMLElement>('.cal-grid')?.offsetHeight || tl.scrollHeight;
+    return (minute / 1440) * height;
   }
   const nowOffset = (tl: HTMLElement, now: number) => minuteOffset(tl, wallMinute(now));
   function nowInWindow(tl: HTMLElement, now: number): boolean {
@@ -533,82 +591,60 @@ export function createCalendar(ctx: UIContext, deps: CalendarDeps): Calendar {
   /** what the last drawing was made from: another change of the garden's state leaves it alone (ADR 0428) */
   let drawnFrom: readonly unknown[] = [];
   function render(): void {
+    if (shown) draw();
+  }
+  function draw(): void {
     const now = clock.now();
-    const from = store.get();
-    const inputs = [from.log, from.session, from.waiting, from.schedules, view, anchor, Math.floor(now / MIN)];
-    if ((view === 'month' || openedFor !== '') && inputs.every((x, i) => x === drawnFrom[i])) return;
+    const state = store.get();
+    const view = viewNow();
+    const compact = lists();
+    const inputs = () => [state.log, state.session, state.waiting, state.schedules, view, compact, anchor, Math.floor(now / MIN)];
+    const scrolls = view === 'week' || (view === 'day' && !compact);
+    if ((!scrolls || openedFor !== '') && inputs().every((x, i) => x === drawnFrom[i])) return;
     // following today past midnight: turn to the new day, still following
     let rolled = false;
-    if (follow && view === 'day' && dayKey(anchor) !== dayKey(now) && dayKey(anchor) < dayKey(now)) {
+    if (follow && view === 'day' && dayKey(anchor) < dayKey(now)) {
       anchor = noonOf(dayKey(now));
       openedFor = '';
       rolled = true;
     }
-    const state = from;
     const range = viewRange(view, anchor, weekStartsOn);
-    const occurrences = scheduler.occurrences(range);
-    const items = calendarItems(state, occurrences, range, now);
-    const days = view === 'month' ? daysOf(range) : view === 'week' ? daysOf(range) : [dayKey(anchor)];
+    const items = calendarItems(state, scheduler.occurrences(range), range, now);
+    const days = view === 'day' ? [dayKey(anchor)] : daysOf(range);
 
     el.dataset.view = view;
+    el.dataset.lists = String(compact);
+    // the button stands after the list, and in the bar beside the hours
+    if (compact ? add.parentElement !== el : add.parentElement !== bar) (compact ? el : bar).append(add);
     for (const b of viewButtons) b.setAttribute('aria-pressed', String(b.dataset.view === view));
-    prev.setAttribute('aria-label', `Previous ${UNIT[view]}`);
-    next.setAttribute('aria-label', `Next ${UNIT[view]}`);
-    const text = view === 'day' ? F.dayTitle.format(anchor) : view === 'week' ? weekTitle(days) : F.month.format(anchor);
-    setText(title, text);
-    const inView = view === 'month' ? items.filter((i) => new Date(i.start).getMonth() === new Date(anchor).getMonth()) : items;
-    const sessions = inView.filter((i) => i.kind === 'session');
-    const bloomed = sessions.filter((i) => i.status === 'completed').length;
-    const minutes = focusedMinutes(state.log.filter((e) => sessions.some((s) => s.id === e.id)));
-    const planned = inView.filter((i) => i.kind === 'scheduled' && (i.status === 'upcoming' || i.status === 'due')).length;
-    const bits = [
-      bloomed ? `${bloomed} ${bloomed === 1 ? 'bloom' : 'blooms'}` : '',
-      minutes ? `${formatMinutes(minutes)} studied` : '',
-      planned ? `${planned} planned` : '',
-    ].filter(Boolean);
-    setText(summary, bits.join(' · '));
+    prev.setAttribute('aria-label', `Previous ${unit()}`);
+    next.setAttribute('aria-label', `Next ${unit()}`);
+    const title = view === 'day' ? F.dayTitle.format(anchor) : view === 'week' ? weekTitle(days, F.dayMonth) : F.month.format(anchor);
+    setText(titleFull, title);
+    const short = view === 'day' ? (compact ? F.month.format(anchor) : F.dayShort.format(anchor)) : view === 'week' ? weekTitle(days, F.dayMonthShort) : title;
+    setText(titleShort, short);
 
-    measure(view === 'week' ? 7 : 1);
-    const timelineBefore = body.querySelector<HTMLElement>('.cal-timeline');
-    const keepScroll = timelineBefore?.scrollTop ?? 0;
+    const before = body.querySelector<HTMLElement>('.cal-timeline');
+    const keepScroll = kept?.top ?? before?.scrollTop ?? 0;
     // the hours are redrawn every minute: keyboard focus inside them stays where it was
-    const focused = body.contains(document.activeElement) ? focusKey(document.activeElement as HTMLElement) : null;
-    body.replaceChildren();
-    if (view === 'month') body.appendChild(month(items, now));
+    const focused = focusInside();
+    if (view === 'month') body.replaceChildren(month(items, now));
+    else if (compact) body.replaceChildren(...(view === 'day' ? dayList(items, now) : weekList(days, items, now)));
     else {
-      if (view === 'week') body.appendChild(weekHead(days, now));
-      const tl = timeline(days, items, now);
-      body.appendChild(tl);
-      if (items.length === 0) body.appendChild(h('p.cal-empty', {}, view === 'day' ? 'A quiet day. Tap a time to plan a session.' : 'A quiet week. Tap a time to plan a session.'));
-      const openKey = `${view}|${days[0]}`;
-      const isToday = view === 'day' && days[0] === dayKey(now);
-      const fit = () => {
-        if (openedFor !== openKey) {
-          // a day follows now; a week opens on its earliest work
-          stopGlide();
-          const m = rolled ? Math.max(0, wallMinute(now) - FOLLOW.leadMinutes) : openingMinute(items, days, view === 'day' ? now : NaN);
-          setScroll(tl, minuteOffset(tl, m));
-          if (tl.scrollHeight > 0) {
-            openedFor = openKey;
-            follow = isToday && nowInWindow(tl, now);
-          }
-        } else {
-          setScroll(tl, keepScroll);
-          if (follow && isToday) keepUp(tl, now);
-        }
-      };
-      fit();
-      if (tl.scrollHeight === 0 && typeof requestAnimationFrame === 'function') requestAnimationFrame(fit);
+      const tl = hours(days, items, now);
+      body.replaceChildren(tl);
+      if (items.length === 0) body.append(h('p.visually-hidden', {}, view === 'day' ? 'Nothing on this day.' : 'Nothing this week.'));
+      openHours(tl, days, items, now, keepScroll, rolled);
     }
-
+    if (compact) openList(view, days, now);
     if (focused) body.querySelector<HTMLElement>(focused)?.focus({ preventScroll: true });
 
-    drawnFrom = [from.log, from.session, from.waiting, from.schedules, view, anchor, Math.floor(now / MIN)];
+    drawnFrom = inputs();
     current = {
       view,
       date: dayKey(anchor),
       weekStartsOn,
-      title: text,
+      title,
       days,
       follow,
       items: items.map((i) => ({
@@ -623,6 +659,94 @@ export function createCalendar(ctx: UIContext, deps: CalendarDeps): Calendar {
     };
   }
 
+  /** Scroll new hours to where the old ones were, or to a sensible hour when they are first shown. */
+  function openHours(tl: HTMLElement, days: string[], items: CalendarItem[], now: number, keepScroll: number, rolled: boolean): void {
+    const day = days.length === 1;
+    const key = `${day ? 'day' : 'week'}|${days[0]}`;
+    const isToday = day && days[0] === dayKey(now);
+    const fit = () => {
+      if (openedFor === key) {
+        setScroll(tl, keepScroll);
+        if (follow && isToday) keepUp(tl, now);
+        return;
+      }
+      // a day opens around now; a week on its earliest work
+      stopGlide();
+      const m = rolled ? Math.max(0, wallMinute(now) - FOLLOW.leadMinutes) : openingMinute(items, days, day ? now : NaN);
+      setScroll(tl, minuteOffset(tl, m));
+      if (tl.scrollHeight > 0) {
+        openedFor = key;
+        follow = isToday && nowInWindow(tl, now);
+      }
+    };
+    fit();
+    if (tl.scrollHeight === 0 && typeof requestAnimationFrame === 'function') requestAnimationFrame(fit);
+  }
+
+  /** A list that is first shown opens at its top, a week at its day (docs/systems/calendar.md › Lists). */
+  function openList(view: CalendarView, days: string[], now: number): void {
+    const box = el.closest<HTMLElement>('.shell-body');
+    const key = view === 'week' ? `list|${days[0]}` : `list|${view}`;
+    if (!box?.clientHeight || openedFor === key) return;
+    openedFor = key;
+    const day = dayKey(turned ? now : anchor);
+    const at = view === 'week' && day !== days[0] ? body.querySelector<HTMLElement>(`.cal-weekday[data-date="${day}"]`) : null;
+    box.scrollTop = at ? topIn(box, at) - pinned(bar) : 0;
+  }
+  const topIn = (box: HTMLElement, at: HTMLElement) => at.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+  /** what a control that stays put covers of the list */
+  const pinned = (at: HTMLElement) => (getComputedStyle(at).position === 'sticky' ? at.offsetHeight : 0);
+
+  function reveal(plan: Pick<OccurrenceView, 'key' | 'date'>): void {
+    if (!lists()) return;
+    if (!current.days.includes(plan.date)) go(plan.date);
+    const at = [...body.querySelectorAll<HTMLElement>('.cal-row, .cal-day')].find((x) => x.dataset.occurrence === plan.key || (x.matches('.cal-day') && x.dataset.date === plan.date));
+    if (!at) return;
+    at.dataset.saved = 'true';
+    if (document.activeElement === null || document.activeElement === document.body) at.focus({ preventScroll: true });
+    // a frame on, the panel has its navigation back and its final height
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => bring(at));
+    else bring(at);
+  }
+  /** Scroll just far enough to show a row, with its day's name when there is room. */
+  function bring(at: HTMLElement): void {
+    const box = el.closest<HTMLElement>('.shell-body');
+    if (!box || !at.isConnected) return;
+    const gap = 12;
+    const highest = topIn(box, at.closest<HTMLElement>('.cal-weekday') ?? at) - pinned(bar);
+    const lowest = topIn(box, at) + at.offsetHeight + pinned(add) + 2 * gap - box.clientHeight;
+    const to = Math.max(lowest, Math.min(highest, box.scrollTop));
+    if (Math.abs(to - box.scrollTop) < 1) return;
+    if (reduced() || !box.scrollTo) box.scrollTop = to;
+    else box.scrollTo({ top: to, behavior: 'smooth' });
+  }
+
+  function hide(): void {
+    if (!shown) return;
+    const range = viewRange(viewNow(), anchor, weekStartsOn);
+    const now = clock.now();
+    kept = { top: body.querySelector('.cal-timeline')?.scrollTop ?? 0, focus: focusInside(), now: now >= range.from && now < range.to };
+    stopGlide();
+    shown = false;
+  }
+
+  function show(fresh = false): void {
+    const was = kept;
+    if (fresh) {
+      // left on today, opened on another day: today again, not the day it was
+      if (was?.now) anchor = noonOf(dayKey(clock.now()));
+      kept = null;
+      openedFor = '';
+      follow = false;
+    }
+    shown = true;
+    drawnFrom = [];
+    draw();
+    kept = null;
+    const nobody = document.activeElement === null || document.activeElement === document.body;
+    if (!fresh && was?.focus && nobody) body.querySelector<HTMLElement>(was.focus)?.focus({ preventScroll: true });
+  }
+
   // the now line moves and growing blocks lengthen; time comes from the clock, this only re-reads it
   let lastMinute = Math.floor(clock.now() / MIN);
   const timer = setInterval(() => {
@@ -631,34 +755,29 @@ export function createCalendar(ctx: UIContext, deps: CalendarDeps): Calendar {
     lastMinute = m;
     if (el.isConnected) render();
   }, 15_000);
+  const offLayout = deps.layout?.onChange(() => {
+    openedFor = '';
+    follow = false;
+    render();
+  });
 
-  // the washes are painted near their size: another width paints them again, once it has settled
-  let widthTimer: ReturnType<typeof setTimeout> | null = null;
-  const ro =
-    typeof ResizeObserver === 'undefined'
-      ? null
-      : new ResizeObserver(() => {
-          if (widthTimer !== null) clearTimeout(widthTimer);
-          widthTimer = setTimeout(() => {
-            const width = el.clientWidth;
-            if (width === 0 || width === drawnWidth) return;
-            drawnFrom = [];
-            render();
-          }, 150);
-        });
-  ro?.observe(el);
-
-  render();
+  draw();
   return {
     el,
     render,
     setView,
     go,
-    state: () => ({ ...current, follow }),
+    plan,
+    show,
+    reveal,
+    hide,
+    state: () => {
+      if (!shown) draw();
+      return { ...current, follow };
+    },
     dispose() {
       clearInterval(timer);
-      ro?.disconnect();
-      if (widthTimer !== null) clearTimeout(widthTimer);
+      offLayout?.();
       stopGlide();
     },
   };

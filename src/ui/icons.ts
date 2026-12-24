@@ -81,13 +81,6 @@ export const ICON_STROKES = {
     { d: 'M12.3 14.3c-1.4-1.9-3.4-2.6-5.4-2.2.8 2 2.9 3 5.4 2.2z', o: 0.85, fill: 0.14 },
     { d: 'M8.3 20.3c2.4-.4 5-.4 7.6 0', o: 0.6 },
   ],
-  wateringCan: [
-    { d: 'M9.2 10.1c2.9-.3 5.8-.3 8.7 0 .3 2.9.2 5.9-.2 8.8-2.8.3-5.6.3-8.3 0-.4-2.9-.5-5.9-.2-8.8z', fill: 0.12 },
-    { d: 'M9.3 12.3c-1.9-.9-3.6-2.3-5-4.1' },
-    { d: 'M2.9 7.2c.6-.6 1.4-.9 2.2-.7.1.8-.2 1.6-.8 2.1-.6-.3-1.1-.8-1.4-1.4z' },
-    { d: 'M17.8 11.4c1.6-.2 2.6.8 2.6 2.4 0 1.5-1 2.5-2.7 2.4', o: 0.85 },
-    { d: 'M10.6 10c.4-2.1 1.7-3.3 3-3.3 1.4 0 2.6 1.2 2.9 3.3', o: 0.8 },
-  ],
   drops: [
     { d: 'M8.4 6.2c1.3 1.9 2.2 3.2 2.2 4.4 0 1.3-1 2.2-2.2 2.2-1.2 0-2.2-.9-2.2-2.2 0-1.2.9-2.5 2.2-4.4z' },
     { d: 'M15.6 10.2c1.3 1.9 2.2 3.2 2.2 4.4 0 1.3-1 2.2-2.2 2.2s-2.2-.9-2.2-2.2c0-1.2.9-2.5 2.2-4.4z', o: 0.75 },
@@ -122,20 +115,65 @@ export const ICON_STROKES = {
   ],
 } satisfies Record<string, IconStroke[]>;
 
-export type IconName = keyof typeof ICON_STROKES;
+export const LINE_STROKE = 1.75;
+
+/** The revamp's one set of line icons: plain strokes, no fill (docs/research/ui-revamp.md §9.4). */
+export const LINE_STROKES = {
+  garden: [{ d: 'M4 20h16M8 20c0-4 0-6-3-8 4 0 5.5 2 5.5 5M14 20c0-6 1-9 5-11-5-.5-7.5 3-7 8' }],
+  progress: [{ d: 'M4 20h16M7 20v-6M12 20V6M17 20v-9' }],
+  calendar: [{ d: 'M5 6h14v14H5ZM5 10.5h14M9 3.5V7M15 3.5V7' }],
+  sound: [{ d: 'M4 10v4h3.5L12 18V6L7.5 10ZM15.5 9.5a3.5 3.5 0 0 1 0 5M18 7a7 7 0 0 1 0 10' }],
+  soundOff: [{ d: 'M4 10v4h3.5L12 18V6L7.5 10ZM16 10l4 4M20 10l-4 4' }],
+  more: [{ d: 'M5 12h.01M12 12h.01M19 12h.01', w: 3.2 }],
+  sprout: [{ d: 'M12 21v-9M12 13C12 8.5 8.5 6 4 6c0 4.5 3 7 8 7ZM12 11c0-4 3-6.5 8-6.5 0 4.5-3.5 6.5-8 6.5Z' }],
+  drop: [{ d: 'M12 3c3.5 4.5 6 7.6 6 11a6 6 0 0 1-12 0c0-3.4 2.5-6.5 6-11Z' }],
+  pause: [{ d: 'M8.5 5v14M15.5 5v14' }],
+  play: [{ d: 'M8 5l11 7-11 7Z' }],
+  check: [{ d: 'M5 12.5l4.5 4.5L19 7.5' }],
+  plus: [{ d: 'M12 5v14M5 12h14' }],
+  minus: [{ d: 'M5 12h14' }],
+  close: [{ d: 'M6.5 6.5l11 11M17.5 6.5l-11 11' }],
+  back: [{ d: 'M14.5 6l-6 6 6 6' }],
+  forward: [{ d: 'M9.5 6l6 6-6 6' }],
+  down: [{ d: 'M7 10l5 5 5-5' }],
+  floating: [{ d: 'M4 5h16v14H4ZM12.5 12H17v4h-4.5Z' }],
+  book: [{ d: 'M5 4.5h11.5A1.5 1.5 0 0 1 18 6v14H6.5A1.5 1.5 0 0 1 5 18.5ZM9 4.5V20' }],
+  save: [{ d: 'M12 4v11M7.5 11l4.5 4.5L16.5 11M5 20h14' }],
+  bulb: [{ d: 'M9 18h6M10 21h4M8.5 15C7 14 6 12.2 6 10a6 6 0 0 1 12 0c0 2.2-1 4-2.5 5Z' }],
+  bell: [{ d: 'M6 17V11a6 6 0 0 1 12 0v6l1.5 1.5h-15ZM10.5 21h3' }],
+  lock: [{ d: 'M7 11h10v9H7ZM9 11V8a3 3 0 0 1 6 0v3' }],
+  person: [{ d: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM5 20c.8-3.5 3.5-5 7-5s6.2 1.5 7 5' }],
+  wholeGarden: [{ d: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5' }],
+} satisfies Record<string, IconStroke[]>;
+
+export type LineIconName = keyof typeof LINE_STROKES;
+export type IconName = keyof typeof ICON_STROKES | LineIconName;
+
+/** Ink names whose line icon has another name. */
+const RENAMED = { soundOn: 'sound', drops: 'drop', tick: 'check', zoomIn: 'plus', zoomOut: 'minus', data: 'save' } as const;
 
 const pathSvg = (s: IconStroke) =>
   `<path d="${s.d}"${s.o !== undefined ? ` opacity="${s.o}"` : ''}${s.w !== undefined ? ` stroke-width="${s.w}"` : ''}${
     s.fill ? ` fill="currentColor" fill-opacity="${s.fill}"` : ''
   }/>`;
 
-const svg = (strokes: readonly IconStroke[]) =>
-  `<svg class="ink-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="${STROKE}" stroke-linecap="round" stroke-linejoin="round">${strokes
+const svg = (strokes: readonly IconStroke[], cls = 'ink-icon', width = STROKE) =>
+  `<svg class="${cls}" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round">${strokes
     .map(pathSvg)
     .join('')}</svg>`;
 
+const INK_ICONS = Object.fromEntries(Object.entries(ICON_STROKES).map(([k, v]) => [k, svg(v)])) as Record<keyof typeof ICON_STROKES, string>;
+export const LINE_ICONS = Object.fromEntries(Object.entries(LINE_STROKES).map(([k, v]) => [k, svg(v, 'icon ink-icon', LINE_STROKE)])) as Record<LineIconName, string>;
+
+/** Every name in one set; `lead` says which drawing wins where both have one. */
+export function iconSet(lead: 'ink' | 'line'): Record<IconName, string> {
+  if (lead === 'ink') return { ...LINE_ICONS, ...INK_ICONS };
+  const renamed = Object.fromEntries(Object.entries(RENAMED).map(([ink, line]) => [ink, LINE_ICONS[line]]));
+  return { ...INK_ICONS, ...renamed, ...LINE_ICONS };
+}
+
 /** Inline SVG markup for every icon. */
-export const ICONS = Object.fromEntries(Object.entries(ICON_STROKES).map(([k, v]) => [k, svg(v)])) as Record<IconName, string>;
+export const ICONS = iconSet('line');
 
 /**
  * The sprout mark (ADR 0194): the one small sign beside what begins a planting ("Start studying",
@@ -197,7 +235,8 @@ export function drawIcon(ctx: CanvasRenderingContext2D, name: IconName, x: numbe
   ctx.lineJoin = 'round';
   ctx.strokeStyle = color;
   ctx.fillStyle = color;
-  for (const s of ICON_STROKES[name] as readonly IconStroke[]) {
+  const strokes: readonly IconStroke[] = name in ICON_STROKES ? ICON_STROKES[name as keyof typeof ICON_STROKES] : LINE_STROKES[name as LineIconName];
+  for (const s of strokes) {
     const p = new Path2D(s.d);
     const o = s.o ?? 1;
     if (s.fill) {

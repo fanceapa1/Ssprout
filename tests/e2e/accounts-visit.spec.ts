@@ -1,5 +1,6 @@
 import { mkdir } from 'node:fs/promises';
 import { expect, ok, test, type Device } from './accounts-helpers';
+import { act, panel, timer } from './ui-helpers';
 
 /**
  * Visiting a friend with two real accounts (docs/research/accounts-ux.md §9, ADR 0419): Mika has a
@@ -31,8 +32,15 @@ async function resize(d: Device, width: number, height: number): Promise<void> {
 
 const bar = (d: Device) => d.page.getByRole('region', { name: 'Visiting' });
 const home = (d: Device) => bar(d).getByRole('button', { name: 'Back to my garden' });
-const section = (d: Device, id: string) => d.page.locator(`[data-section="${id}"]`);
-const pill = (d: Device) => d.page.locator('[data-ui="pill"]');
+const nav = (d: Device) => d.page.locator('[data-ui="nav"]');
+const ownName = (d: Device) => d.page.locator('[data-ui="garden-name"]');
+/** Their gardens: under the garden's name in the bar, as yours are under your own. */
+const theirGardens = async (d: Device) => {
+  const gardens = panel(d.page, 'visit');
+  if (!(await gardens.isVisible())) await bar(d).locator('.visit-bar-name').click();
+  await expect(gardens).toBeVisible();
+  return gardens;
+};
 const card = (d: Device) => d.page.locator('[data-ui="plant-card"]');
 
 /** The garden on view is painted and its fade is over. */
@@ -139,9 +147,8 @@ test.describe('visiting a friend', () => {
     const there = await onStage(noor);
     expect(there).toHaveLength(7);
     expect(there.some((id) => own.includes(id))).toBe(false);
-    await expect(pill(noor)).toBeHidden();
-    for (const id of ['session', 'plant', 'gardens', 'calendar', 'tools']) await expect(section(noor, id)).toBeHidden();
-    await expect(noor.page.locator('.menu .menu-item:visible')).toHaveCount(2); // the two for sound
+    // nothing of your own stands on their garden: no timer without a session, no way into your panels
+    for (const own of [timer(noor.page), nav(noor), ownName(noor)]) await expect(own).toBeHidden();
     await shoot(noor, 'visit');
 
     // a plant card says what grows there and the month, nothing of the study behind it
@@ -175,7 +182,7 @@ test.describe('visiting a friend', () => {
     await expect(bar(noor)).toBeVisible();
 
     // their other garden
-    const theirs = section(noor, 'visit');
+    const theirs = await theirGardens(noor);
     await expect(theirs.getByRole('heading', { name: "Mika's garden" })).toBeVisible();
     await expect(theirs.locator('.garden-blurb')).toHaveText(['7 plants', '3 plants']);
     await theirs.locator('.garden-card[data-scenery="waterfall"]').click();
@@ -184,14 +191,14 @@ test.describe('visiting a friend', () => {
     expect(await noor.page.evaluate(() => window.sprout!.scenery().viewed)).toBe('waterfall');
     // a picture waits for the whole world to be painted, in idle time: half a minute on a busy machine
     if (shots) await expect(theirs.locator('canvas[data-still="live"]')).toHaveCount(2, { timeout: 60_000 });
-    await shoot(noor, 'gardens', () => theirs.scrollIntoViewIfNeeded());
+    await shoot(noor, 'gardens', async () => void (await theirGardens(noor)));
 
     await home(noor).click();
     await expect(bar(noor)).toBeHidden();
     expect(await onStage(noor)).toEqual(own);
     expect(await noor.page.evaluate(() => window.sprout!.scenery().viewed)).toBe('japanese-garden');
-    await expect(section(noor, 'gardens')).toBeVisible();
-    await expect(pill(noor)).toBeVisible();
+    await expect(theirs).toBeHidden();
+    for (const own of [timer(noor.page), nav(noor), ownName(noor)]) await expect(own).toBeVisible();
     await expect(noor.page.locator('[data-ui="account"] button:focus')).toHaveCount(1);
     expect(await saved(noor), 'nothing of the visit is in the visitor’s own garden').toBe(mine);
   });
@@ -219,29 +226,31 @@ test.describe('visiting a friend', () => {
     await noor.page.evaluate(() => {
       const s = window.sprout!;
       s.start(25, { speciesId: 'white-clover', slotId: s.placementOptions('white-clover')[0]!.id });
+      s.ui.quiet('shown'); // in focus the account button fades, and a faded one takes no click
     });
     await visit(noor);
-    await expect(pill(noor).getByRole('button', { name: 'Pause' })).toBeVisible();
-    await expect(section(noor, 'session')).toBeVisible();
-    await expect(noor.page.getByRole('button', { name: 'Plant another' })).toBeHidden();
-    await expect(section(noor, 'plant')).toBeHidden();
+    await expect(timer(noor.page)).toHaveAttribute('data-state', 'focus');
+    await expect(act(noor.page, 'pause')).toBeVisible();
+    await expect(act(noor.page, 'another')).toBeHidden();
     expect(await noor.page.evaluate(() => window.sprout!.plants.state().seedlings)).toEqual([]);
     await shoot(noor, 'session');
-    await pill(noor).getByRole('button', { name: 'Pause' }).click();
-    await pill(noor).getByRole('button', { name: 'Resume' }).click();
+    await act(noor.page, 'pause').click();
+    await expect(timer(noor.page)).toHaveAttribute('data-state', 'paused');
+    await act(noor.page, 'resume').click();
+    await expect(timer(noor.page)).toHaveAttribute('data-state', 'focus');
 
     const bloomed = await noor.page.evaluate(() => window.sprout!.completeSession()!.id);
     const toast = noor.page.locator('[data-ui="toast"]');
     await expect(toast).toContainText('Your white clover has bloomed.');
     expect(await onStage(noor), 'not in the friend’s garden').not.toContain(bloomed);
-    await expect(section(noor, 'session')).toBeHidden();
+    await expect(timer(noor.page)).toBeHidden();
     await shoot(noor, 'bloomed');
     await toast.getByRole('button', { name: 'Back to my garden' }).click();
     await expect(bar(noor)).toBeHidden();
     expect(await onStage(noor)).toContain(bloomed);
   });
 
-  test('a planned session started from a visit goes home first; a garden with nothing in it', async ({ device, newUser }) => {
+  test('a planned session that comes due during a visit is offered at home; a garden with nothing in it', async ({ device, newUser }) => {
     const { noor } = await friends(device, newUser, false);
     await noor.page.evaluate(() => {
       const s = window.sprout!;
@@ -249,13 +258,21 @@ test.describe('visiting a friend', () => {
       s.schedule.jumpToDue();
     });
     await visit(noor);
-    await expect(section(noor, 'visit')).toContainText('No plants here yet.');
+    // your own plan is not told on their garden
+    await expect(timer(noor.page)).toBeHidden();
     await shoot(noor, 'planned');
-    await shoot(noor, 'empty', () => section(noor, 'visit').scrollIntoViewIfNeeded());
-    await noor.page.getByRole('button', { name: 'Start “Greek verbs”' }).first().click();
-    await expect(noor.page.locator('dialog[data-dialog="planting"]')).toBeVisible();
+    await expect(await theirGardens(noor)).toContainText('No plants here yet.');
+    await shoot(noor, 'empty', async () => void (await theirGardens(noor)));
+    await home(noor).click();
     await expect(bar(noor)).toBeHidden();
     expect(await noor.page.evaluate(() => window.sprout!.visit.current())).toBeNull();
+    // what she finished before the visit is told first
+    await expect(timer(noor.page)).toHaveAttribute('data-state', 'done');
+    await act(noor.page, 'close').click();
+    await expect(timer(noor.page)).toHaveAttribute('data-state', 'due');
+    await expect(timer(noor.page)).toContainText('Greek verbs');
+    await act(noor.page, 'start-due').click();
+    await expect(panel(noor.page, 'start').getByLabel('What are you studying?')).toHaveValue('Greek verbs');
   });
 
   test('"Only me", a friendship that ended, and no connection say why; a visit under way stays', async ({ device, newUser }) => {

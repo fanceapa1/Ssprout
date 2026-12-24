@@ -1,4 +1,5 @@
 import { expect, openDev, test } from './fixtures';
+import { openNav } from './ui-helpers';
 
 /**
  * The default build has no account layer: `?accounts` changes nothing and `sprout.account` does
@@ -10,13 +11,13 @@ test('the default build ignores ?accounts and has no sprout.account', async ({ p
   expect(await page.evaluate(() => localStorage.getItem('studysprout:account'))).toBeNull();
 });
 
-test('the default build keeps Garden data as it was: the entry, its note and the sheet', async ({ page }) => {
+test('the default build has Garden data without the account’s rows: the entry, its line and the view', async ({ page }) => {
   await openDev(page, 'accounts');
-  const entry = page.locator('.tool-list').getByRole('button', { name: 'Garden data' });
-  await expect(entry.locator('.tool-note')).toHaveText('Save a copy of your garden, or bring one back.');
-  await page.locator('.menu').getByRole('button', { name: 'Garden data' }).click();
-  const sheet = page.locator('dialog[data-dialog="data"]');
-  await expect(sheet.locator('.title')).toHaveText('Garden data');
-  await expect(sheet.locator('.sheet-body > *')).toHaveCount(5);
-  await expect(sheet.locator('.acct, .sheet-account')).toHaveCount(0);
+  const more = await openNav(page, 'more');
+  const entry = more.locator('[data-more="data"]');
+  await expect(entry.locator('.list-line')).toHaveText('Save a copy, or bring one back');
+  await entry.click();
+  await expect(more.getByRole('heading', { name: 'Garden data' })).toBeVisible();
+  await expect(more.locator('.data-view > *')).toHaveCount(5);
+  await expect(more.locator('.acct, .sheet-account, [data-part="backup"]')).toHaveCount(0);
 });

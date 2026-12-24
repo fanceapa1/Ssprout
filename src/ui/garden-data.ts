@@ -2,10 +2,18 @@ import { exportFileName, exportState, importState, type PersistError } from '../
 import type { GardenState } from '../core/state';
 import type { TipContext } from '../core/tips';
 import type { UIContext } from './context';
-import type { Dock } from './dock';
 import { h, setText } from './dom';
-import { spokenMinutes } from './format';
-import { createSheet, type Sheet } from './sheet';
+import { plantCount } from './session/timer-view';
+import type { PanelHost } from './shell/panels';
+
+/** What is lost and what comes instead, before an import replaces the garden. */
+export function confirmLine(here: GardenState, file: GardenState, unknown: number): string {
+  const count = (s: GardenState, none: string) => (s.plants.length > 0 ? plantCount(s.plants.length) : none);
+  const n = file.pressed.length;
+  const brings = `The file has ${count(file, 'no plants')}${n > 0 ? ` and ${n} pressed flower${n === 1 ? '' : 's'}` : ''}.`;
+  const kept = unknown > 0 ? ` ${unknown} kind${unknown === 1 ? '' : 's'} of plant this version doesn’t know yet will be kept.` : '';
+  return `Replace this garden? It has ${count(here, 'no plants yet')}. ${brings}${kept}`;
+}
 
 /**
  * Garden data: export the garden as `study-sprout-garden-YYYY-MM-DD.json`, import one back
@@ -29,34 +37,24 @@ export function importErrorText(e: PersistError): string {
   }
 }
 
-export function summaryText(s: GardenState): string {
-  const plants = s.plants.length;
-  const parts = [
-    plants === 0 ? 'no plants yet' : plants === 1 ? 'one plant growing' : `${plants} plants growing`,
-    s.pressed.length === 1 ? 'one pressed flower' : `${s.pressed.length} pressed flowers`,
-    `${spokenMinutes(s.stats.totalMinutes)} studied over ${s.stats.completed} session${s.stats.completed === 1 ? '' : 's'}`,
-  ];
-  return parts.join(' · ');
-}
-
 interface DataRows {
   nodes: HTMLElement[];
   /** clears messages and a waiting import */
   reset(): void;
 }
 
-/** The export and import rows; `changed` runs after an import was applied. */
+/** The two rows of Garden data; `changed` runs after an import was applied. */
 function createDataRows(ctx: UIContext, changed: () => void): DataRows {
   const { store, clock } = ctx.deps;
-  const exportBtn = h('button.quiet.ink.export', { type: 'button', onclick: () => doExport() }, 'Export garden');
+  const exportBtn = h('button.btn.export', { type: 'button', onclick: () => doExport() }, 'Save a copy');
   const file = h('input.visually-hidden.import-file', { type: 'file', accept: '.json,application/json', tabindex: -1, 'aria-hidden': 'true' });
-  const importBtn = h('button.quiet.ink.import', { type: 'button', onclick: () => file.click() }, 'Import a garden…');
+  const importBtn = h('button.btn.import', { type: 'button', onclick: () => file.click() }, 'Bring one back');
   const error = h('p.data-error', { role: 'alert' });
   const status = h('p.data-status', { role: 'status' });
   const confirmText = h('p.confirm-text');
-  const keepBtn = h('button.quiet.keep-mine', { type: 'button', onclick: () => reset() }, 'Keep mine');
-  const replaceBtn = h('button.seal.replace', { type: 'button', onclick: () => applyPending() }, 'Replace');
-  const confirm = h('div.confirm.import-confirm', { role: 'group', hidden: true }, confirmText, h('div.actions', {}, keepBtn, replaceBtn));
+  const replaceBtn = h('button.btn.btn-main.replace', { type: 'button', onclick: () => applyPending() }, 'Replace');
+  const keepBtn = h('button.btn.keep-mine', { type: 'button', onclick: () => cancel() }, 'Cancel');
+  const confirm = h('div.import-confirm', { role: 'group', 'aria-label': 'Replace this garden?', hidden: true }, confirmText, h('div.actions', {}, replaceBtn, keepBtn));
   let pending: GardenState | null = null;
 
   function reset(): void {
@@ -65,6 +63,11 @@ function createDataRows(ctx: UIContext, changed: () => void): DataRows {
     setText(error, '');
     setText(status, '');
     file.value = '';
+  }
+
+  function cancel(): void {
+    reset();
+    importBtn.focus({ preventScroll: true });
   }
 
   function doExport(): void {
@@ -93,13 +96,7 @@ function createDataRows(ctx: UIContext, changed: () => void): DataRows {
       return;
     }
     pending = r.state;
-    const n = r.state.plants.length;
-    const unknown = r.warnings.unknownSpecies.length;
-    setText(
-      confirmText,
-      `Replace your garden with this one — ${n === 1 ? 'one plant' : `${n} plants`}, ${r.state.pressed.length} pressed?` +
-        (unknown ? ` (${unknown} kind${unknown === 1 ? '' : 's'} of plant this version doesn’t know yet will be kept.)` : ''),
-    );
+    setText(confirmText, confirmLine(store.get(), r.state, r.warnings.unknownSpecies.length));
     confirm.hidden = false;
     keepBtn.focus({ preventScroll: true });
   });
@@ -109,16 +106,16 @@ function createDataRows(ctx: UIContext, changed: () => void): DataRows {
     store.dispatch({ type: 'state/replace', state: pending });
     pending = null;
     confirm.hidden = true;
-    setText(status, 'Your garden has been restored.');
-    ctx.announce('Garden restored.');
+    setText(status, 'Your garden is back.');
+    ctx.announce('Your garden is back.');
     importBtn.focus({ preventScroll: true });
     changed();
   }
 
   return {
     nodes: [
-      h('section.data-row', {}, h('p', {}, 'Keep a copy of your garden as a small file — to move it to another browser, or just to be safe.'), exportBtn),
-      h('section.data-row', {}, h('p', {}, 'Restore a garden from a file. It takes the place of the one growing here.'), importBtn, file),
+      h('section.data-row', {}, exportBtn, h('p', {}, 'A file you can keep or move to another browser.')),
+      h('section.data-row', {}, importBtn, h('p', {}, 'It replaces the garden here.'), file),
       error,
       confirm,
       status,
@@ -127,26 +124,22 @@ function createDataRows(ctx: UIContext, changed: () => void): DataRows {
   };
 }
 
-export function createGardenData(ctx: UIContext): Sheet {
-  const { store } = ctx.deps;
-  const summary = h('p.sheet-sub.data-summary');
-  const summarise = (): void => setText(summary, summaryText(store.get()));
+export interface GardenDataView {
+  /** the rows; the account's backup row goes at its end (`AccountHost.dataBody`) */
+  readonly el: HTMLElement;
+  /** clears messages and a waiting import: on every opening */
+  reset(): void;
+}
+
+/** More › Garden data. */
+export function createGardenDataView(ctx: UIContext): GardenDataView {
   const imported = (): void => {
-    summarise();
     if (import.meta.env.VITE_API_URL) for (const fn of [...importers]) fn();
   };
-  const reset = (): void => {
-    rows.reset();
-    summarise();
-  };
   const rows = createDataRows(ctx, imported);
-  const sheet = createSheet(ctx, { name: 'data', title: 'Garden data', subtitle: summary, onOpen: reset });
-  sheet.body.append(...rows.nodes);
-
   // for the account's Settings (ADR 0425); gone from the default build
-  if (import.meta.env.VITE_API_URL) dataRowsCopy = () => h('div.data-rows', {}, ...createDataRows(ctx, imported).nodes);
-
-  return sheet;
+  if (import.meta.env.VITE_API_URL) dataRowsCopy = () => h('div.data-rows.ui', {}, ...createDataRows(ctx, imported).nodes);
+  return { el: h('div.data-view.ui', {}, ...rows.nodes), reset: () => rows.reset() };
 }
 
 // ── the host seam of the account UI (docs/research/accounts-ux.md §10, ADR 0425) ──────────────────
@@ -154,11 +147,12 @@ export function createGardenData(ctx: UIContext): Sheet {
 export interface AccountHost {
   ctx: UIContext;
   root: HTMLElement;
-  stageLayer: HTMLElement;
-  dock: Dock;
-  /** appends it and gives it the close, focus and page-lock handling (ADR 0412's trap) */
+  panels: PanelHost;
+  /** the end of the top row: where the account button goes */
+  topEnd: HTMLElement;
+  /** appends it and gives it the close and focus handling (ADR 0412's trap) */
   addDialog(el: HTMLDialogElement): void;
-  /** the Garden data dialog's body: the backup row goes at its end */
+  /** the Garden data page's body: the backup row goes at its end */
   dataBody: HTMLElement;
   /** a second copy of the export and import rows, for Settings */
   dataRows(): HTMLElement;

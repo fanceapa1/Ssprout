@@ -232,7 +232,7 @@ describe('the silent account (ADR 0400)', () => {
 });
 
 describe('the naming tip (plan §2.4)', () => {
-  const tip = (l: Life, now?: number) => activeTips(l.d.store.get(), { ...l.lc.tipFacts(), ...(now ? { now } : {}) }).some((t) => t.id === 'name-garden');
+  const tip = (l: Life) => activeTips(l.d.store.get(), l.lc.tipFacts()).some((t) => t.id === 'name-garden');
 
   it('after the third session, while nothing grows; retired by the next start; never twice', async () => {
     const w = await syncWorld(db, 'tip-third');

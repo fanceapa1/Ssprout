@@ -1,14 +1,13 @@
 /**
- * The UI under the garden's light (ADR 0121). The washi slips and the soft paper dabs behind
- * the corner icons and the quiet line are DOM, so the canvas's time-of-day wash never reaches
- * them: at night they glowed like lamps on the indigo painting. The ambience reports its grade;
- * this turns it into two CSS custom properties on the UI root:
- * - `--ui-dab`: the paper colour under the current wash (r, g, b) — dabs blend into the painting;
- * - `--ui-dim`: a brightness for the slips, so paper reads as paper in the dusk, not as a light.
+ * The UI under the garden's light: `data-tone` for the theme's colours, and `--ui-dab` / `--ui-dim`
+ * for the paper slips and dabs that are left (ADRs 0121, 0440; docs/systems/ui.md › Ambient light).
  */
 import type { Grade } from '../ambience/timeofday';
 
 const WASHI = { r: 243, g: 236, b: 217 };
+
+type Light = Pick<Grade, 'tint' | 'amount' | 'sky'>;
+export type Tone = 'day' | 'night';
 
 export interface UiLight {
   dab: { r: number; g: number; b: number };
@@ -16,7 +15,7 @@ export interface UiLight {
 }
 
 /** Paper multiplied by the wash near the top of the frame (where the menu and the line sit). */
-export function uiLight(g: Pick<Grade, 'tint' | 'amount' | 'sky'>): UiLight {
+export function uiLight(g: Light): UiLight {
   // a little lighter than the wash itself: a lifted patch of paper behind the ink, not a lamp
   const a = 0.72 * Math.min(0.85, Math.max(0, g.amount + Math.max(0, g.sky) * 0.6));
   const f = (c: number) => 1 - a + (a * c) / 255;
@@ -31,8 +30,28 @@ export function uiLight(g: Pick<Grade, 'tint' | 'amount' | 'sky'>): UiLight {
   };
 }
 
-export function applyUiLight(root: HTMLElement, g: Pick<Grade, 'tint' | 'amount' | 'sky'>): void {
+const NIGHT_BELOW = 0.45;
+const DAY_ABOVE = 0.55;
+
+/** Relative luminance (0 to 1) of white under the light's wash. */
+export function lightLuminance(g: Light): number {
+  const a = Math.min(1, Math.max(0, g.amount + Math.max(0, g.sky)));
+  const f = (c: number) => {
+    const v = 1 - a + (a * c) / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * f(g.tint[0]) + 0.7152 * f(g.tint[1]) + 0.0722 * f(g.tint[2]);
+}
+
+/** Between the two limits the tone stays what it was, so it cannot flicker at dusk. */
+export function toneFor(luminance: number, was: Tone): Tone {
+  if (luminance < NIGHT_BELOW) return 'night';
+  return luminance > DAY_ABOVE ? 'day' : was;
+}
+
+export function applyUiLight(root: HTMLElement, g: Light): void {
   const { dab, dim } = uiLight(g);
   root.style.setProperty('--ui-dab', `${dab.r}, ${dab.g}, ${dab.b}`);
   root.style.setProperty('--ui-dim', String(dim));
+  root.dataset.tone = toneFor(lightLuminance(g), root.dataset.tone === 'night' ? 'night' : 'day');
 }

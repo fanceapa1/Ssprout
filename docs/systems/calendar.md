@@ -1,19 +1,20 @@
 # Calendar & scheduling
 
-Phase 8 (ADR 0005; ADRs 0170–0177). The dock's **Calendar** section shows what was studied, what is
-growing and what is planned, by day, week or month; scheduled sessions wait for one-tap Start at their
-time; nothing starts on its own.
+The **Calendar** panel (ADRs 0005, 0170–0177, 0440) shows what was studied, what is growing and what is planned, by
+day, week or month. A planned session waits for one press on Start at its time; nothing starts on its own.
+
 
 ```
 core/schedule.ts             the model: a rule + per-occurrence notes; recurrence, status, prefill, validation (pure)
 core/schedule-reducer.ts     schedule/* reducers; planEdit / planRemove ("only this one" / "this and following")
 core/schedule-controller.ts  createScheduler: the API, the due tick, `schedule:due`
 ui/calendar-model.ts         ranges, items, overlap layout, month marks, opening window (pure)
-ui/calendar.ts · calendar.css · calendar-art.ts   the section, its look, the painted shapes
-ui/schedule-sheet.ts         the editor (a washi sheet)
-ui/pickers.ts                its painted day and time pickers, in the calendar's formats (ADR 0192)
-ui/schedule-card.ts          the waiting card (Study section) and its slip by the pill
-ui/planting-sheet.ts         applyPrefill / clearPrefill (the prefilled start)
+ui/calendar-panel.ts         createCalendarPanel: the panel for the shell, the calendar and the editor inside it
+ui/calendar.ts · calendar.css   the views: hours on desk, lists on phone and rail, one month for both; all the styles
+ui/schedule-editor.ts        *Plan a session*, a view pushed into the panel; `pickerSurface`
+ui/pickers.ts                its day and time pickers, in the calendar's formats (ADR 0192)
+ui/calendar-fixture.ts       a made-up week for the studio and the tests
+ui/start-panel.ts            applyPrefill / clearPrefill (the prefilled start)
 widget/notifications.ts      the soft notification on `schedule:due`
 dev/schedule-debug.ts · fill-history.ts · local-time.ts   sprout.schedule, sprout.calendar (local-time: forward-only time-of-day jumps)
 ui/calendar.studio.ts        studio section `calendar`
@@ -72,9 +73,8 @@ the set of due occurrences changes.
 ## At the scheduled time (ADRs 0173, 0174, 0176)
 1. The worker tick finds it due → `schedule:due` → the notifier shows "It’s time for “<name>”." if the
    page is not attended (same policy as breaks, ADR 0091).
-2. A **card** waits at the top of the Study section, and a **slip** by the pill on the garden (under
-   it in the top-left on wide screens, above it on phones; it steps aside with the pill, ADR 0203):
-   **Start** · **Not this time**.
+2. The **timer block** offers it while no session runs: *Planned for 15:00*, its name, *Start* and *Not this time*
+   (docs/systems/ui.md › The timer block). During a session it waits, with one notification.
 3. **Start** opens the planting sheet with `startPrefill(o)` applied to the draft: the name; the
    length and plan when given (else the remembered total and the usual first plan); plant and spot are
    chosen now. The draft keeps `link`.
@@ -83,52 +83,72 @@ the set of due occurrences changes.
    "as planned".
 5. **At three in progress** the card says so and offers **See them** (the limit note and Switch).
 
-## The calendar (ADR 0175)
-- Views: **Daily** (default), **Weekly** (seven columns, the locale's first day — deliberately, as the
-  gardener's own calendar: Sunday in en-US, Monday in en-GB, Monday when unknown; ADR 0183),
-  **Monthly** (whole weeks). Prev / Today / next. The choice is remembered in `localStorage`
-  (`studysprout:calendar-view`).
-- Day and week: an hour timeline in a 9-hour window that opens near now (today, waking hours), at the
-  first item, or at 8:00. **Today's day follows now** (ADR 0191): opened with now in the window, every
-  redraw checks a band (4 %–72 % of the window) and glides (1.4 s; at once under reduced motion) back
-  to now − 90 min when now leaves it. A wheel, a touch move, a scrolling key on the hours or a scroll
-  we did not make stops following; Today, another day or another view resets it. Past midnight it
-  turns to the new day, still following. Pure: `followTarget`, `glideScroll`, `FOLLOW`. Only a
-  scroll on the timeline on screen counts: events from a timeline a redraw replaced, and scrolls
-  during our own glide, are ignored (each timeline remembers where we put it).
-- **The timeline is a 24-hour wall-clock face** (ADR 0210), also on a 23 or 25 hour daylight-saving
-  day: the hours, the now line, blocks (`daySpan`, `layoutDay`), the opening window and following
-  all count local wall minutes (`wallMinute`, `dayMinute`). The skipped spring hour is an empty
-  band; both passes of the repeated autumn hour fold onto one band and sit side by side.
-- The hours are redrawn every minute; keyboard focus on a block, a day or the hours is put back on
-  the same control after a redraw.
-- On a phone's day, sessions side by side (three in progress overlap) keep a short time and the
-  first letters of the title, and a touched or focused one grows to read whole (leftwards in the
-  last column); blocks sharing a column are focusable in a day too. Blocks are laid out side by side when they overlap (`layoutColumns`), at their
-  drawn size: at least 26 minutes tall in a day, 44 in a week (`MIN_BLOCK_MS`, ADR 0183). In a week a
-  block shows its short time ("4:10", `shortTime`) over its title (two lines when long; first letters
-  fading out on phones), the sprout mark of a due or growing block sits before the time (ADR 0194), and a hovered or focused block grows to
-  read whole (leftwards on the last two days). A tap on an empty time opens the editor there (snapped to 30 min).
-- Blocks: washes in the plant's colour (bloomed), lighter (growing / waiting), faintest (ended early);
-  planned as a broken ink outline; passed as a fainter outline with "passed".
-- Month: a dab per bloom, an ink ring per plan (faint when passed), minutes studied; tap a day → daily.
-- The summary line: blooms, time studied and plans in the range.
-- The section lies on the dock's firmest sheet (`backdrop: 'firm'`, ADR 0208): a clear surface for
-  the toolbar, the hours and the month. On it the washes, a plan's outline and the hour dots are a
-  shade firmer (`WASH`, `planSvg` 0.60 / passed 0.28), and a week block grown to read takes the
-  sheet's paper.
+## The panel
+```ts
+const calendar = createCalendarPanel(ctx, { scheduler, layout, startNow });
+panels.add(calendar.def);          // id 'calendar'; open('calendar', { view: 'plan' }) opens the editor
+calendar.render();                 // after a state change; it also follows the store and the scheduler by itself
+calendar.api                       // UI.calendar: state(), setView(), go(); works before the first opening
+```
+- **Closed, it draws nothing** (`hide` / `show`), and `api.state()` still answers for what it would show. Opening it is a fresh
+  look: the hours open at now, and a calendar left on today opens on today even if that is another day by then.
+- **The editor covers it and gives it back as it was**: the same day, the same scroll, and the focus on the entry that was pressed.
 
-## The editor's pickers (ADR 0192)
-The native `<input type=date|time>` followed the operating system's locale; the pickers speak the
-calendar's (`Intl`, the browser's language). Each is a field button (named by its label and value,
-`aria-expanded`, `data-value`) that unfolds a panel inline under the "When" row, one at a time:
-- **day**: a month grid (`role=grid`, `aria-selected`, `aria-current="date"`, full-date names);
-  arrows by day and week, Home / End, PageUp / PageDown by month (Shift: year), Enter or Space
-  chooses, Esc folds; the chosen day has the brush ring, today the brush underline;
-- **time**: radio groups of paper chips for Hour (12, 1 … 11 or 00 … 23), Minutes in fives (an
-  odd one keeps its chip) and, on a 12-hour clock, the locale's AM / PM; arrows choose; Done or
-  Esc folds.
-Esc in a panel never closes the sheet. Values stay `YYYY-MM-DD` / `HH:MM`.
+## The calendar's views
+- *Day*, *Week*, *Month*; previous, *Today*, next. The chosen view is kept in `localStorage` (`studysprout:calendar-view`).
+  Until one is chosen the layout decides: the week on `desk`, the day on `phone` and `rail`. The week starts on the locale's first day
+  (Sunday in en-US, Monday in en-GB, Monday when unknown; ADR 0183).
+- **Entries** look the same everywhere: grown pale green, growing now solid green, waiting pale with a green edge, planned an
+  outline, passed a fainter outline and *Passed*, ended early the well colour and *Ended early*. The accessible name always says the state.
+- **Month**: a dot per plant grown (at most three, then one dot and the number), a ringed dot for one that grows, one ring for plans to come. A
+  plan that passed leaves no mark. The arrow keys walk the days (as in the day picker) and turn the month; a press opens the day.
+
+### Hours (desk)
+- An hour timeline that opens near now (today, waking hours), at the first item, or at 8:00. The bar and the week's names stay while it scrolls.
+  An hour is 3.5 rem in a day and 2.75 rem in a week; `HOUR_PX` in `calendar.ts` must agree with `--cal-hour`.
+- **The now line is drawn first and lies behind the blocks, which are opaque**, so it never crosses words.
+- **Whole lines only**: a block knows from its height how many lines it holds (`--lines`). A week's block has the name first, then
+  *Passed* or *Ended early*, or the time when there is room.
+- **A name never breaks inside a word**: a long word ends in "…". Side by side in a week a block has one line of its name; too narrow
+  for four letters it shows its time, and with three or more abreast its colour alone (container queries). The accessible name is always whole.
+- Blocks are laid out side by side when they overlap (`layoutColumns`), at their drawn size: at least 26 minutes tall in a day, 44 in a week
+  (`MIN_BLOCK_MS`, ADR 0183). A week's block, and a day's that shares its place, grows to be read whole on hover and focus, leftwards at the end.
+- Pressing an empty time opens the editor with it, snapped to 30 minutes. *Plan a session* is the way without a mouse.
+- **Today's day follows now** (ADR 0191): opened with now in the window, every redraw checks a band (4 %–72 % of the window) and glides (1.4 s;
+  at once under reduced motion) back to now − 90 min when now leaves it. A wheel, a touch move, a scrolling key on the hours or a scroll we did
+  not make stops following; Today, another day or another view resets it. Past midnight it turns to the new day, still following. Pure:
+  `followTarget`, `glideScroll`, `FOLLOW`. Events from a timeline a redraw replaced, and scrolls during our own glide, are ignored.
+- **The timeline is a 24-hour wall-clock face** (ADR 0210), also on a 23 or 25 hour daylight-saving day: the hours, the now line, blocks
+  (`daySpan`, `layoutDay`), the opening window and following all count local wall minutes (`wallMinute`, `dayMinute`). The skipped spring hour
+  is an empty band; both passes of the repeated autumn hour fold onto one band and sit side by side.
+- The hours are redrawn every minute; keyboard focus on a block, a day or the hours is put back on the same control.
+
+### Lists (phone, rail)
+- *Day*: a strip with the week of the day on view, then the day's entries as rows with their plant's picture. The arrow keys choose on the strip;
+  previous and next turn its week. *Nothing on this day.* when it is empty.
+- *Week*: seven headings with their rows; a heading opens its day. *Nothing this week.*
+  It opens at the day on view (today, until another is chosen); a week the arrows turn to opens at its first day, or at today. The bar stays in place above it.
+- A saved plan is brought into view (`Calendar.reveal`): its day or week if another is shown, a scroll (at once under reduced motion), the
+  focus on its row, and a green ground until the next redraw. The live region says *Planned: …* or *Plan changed.*
+- *Plan a session* stands after the list, and on an upright phone it stays above the navigation while a long list scrolls.
+- Pictures come from `ctx.previews` (painted in the worker), on canvases with `PAINTED_ON`.
+
+## The editor
+*Plan a session* is a `PanelView` (id `plan`) with its own footer; on desk the panel narrows to 440 px for it.
+- Name, *Day*, *Time*, *Repeat*, *How long?* (*Decide later*, 25, 50, 90, or another length in fives) and, once a length is chosen, *Breaks*.
+- **Save plan** is in the footer. A change of one occurrence of a repeat asks there: *Change only this one, or this and all later ones?* A new
+  repeat always applies from that day on and asks nothing. *Remove* asks too. Esc takes back the question, then leaves the editor.
+- *Start now* shows for today's plans. The name takes the focus on a new plan, but not on touch, where the keyboard would cover the form.
+
+### Its pickers (ADR 0192)
+Each is a field (a button named by its label and value, `aria-expanded`, `data-value`) that opens on a `PickerSurface`: a popover under the field on
+`desk` (beside the panel when there is no room under it), a view of its own on `phone` and `rail`. Without a surface it unfolds in place.
+A day field narrower than 12 rem (every phone) shows the short form, *Thu, Dec 24*, so the number is never cut.
+- **day**: a month grid (`role=grid`, `aria-selected`, `aria-current="date"`, full-date names); arrows by day and week, Home / End, PageUp /
+  PageDown by month (Shift: year), Enter or Space chooses, Esc closes;
+- **time**: radio groups for Hour (12, 1 … 11 or 00 … 23), Minutes in fives (an odd one keeps its button) and, on a 12-hour clock, the locale's
+  AM / PM; arrows choose; Done or Esc closes.
+Esc in a picker never closes the editor. Values stay `YYYY-MM-DD` / `HH:MM`.
 
 ## Debug API (`?dev`)
 `sprout.schedule`: `add(input?)` (defaults: "Planned session", the next minute, open length, once),
@@ -144,7 +164,7 @@ title, occurrence, occurrenceStatus }] }`), `setView(view)`, `go(date)`.
 `sprout.ui.state()` also has `calendar`, `due` (`{ due: keys, mode: 'start' | 'limit' | null, slip }`) and
 `scheduleSheet` (`{ mode, date, time, ask, occurrence }`).
 
-Screenshots: `npm run shots -- --eval "sprout.reset(); sprout.schedule.demo(); sprout.setTime('noon'); sprout.calendar.setView('week'); await sprout.ui.scrollTo('calendar', { instant: true })"`.
+Screenshots: `npm run shots -- --eval "sprout.reset(); sprout.schedule.demo(); sprout.setTime('noon'); sprout.calendar.setView('week'); await sprout.ui.openPanel('calendar')"`.
 
 ## Tests
 Unit: `core/schedule` (recurrence, exceptions, DST in Europe/London, due / missed / done, prefill,
@@ -155,6 +175,6 @@ week, items and merging, overlap layout, opening window, taps, month marks), `ui
 `widget/notifications` (scheduled), `widget/ticker` (the worker drives the scheduler), `dev/fill-history`,
 `ui/calendar-model` › following now, `ui/calendar-model` › daylight-saving days on the wall-clock
 face (both 2026 changes in Europe/London), `ui/pickers` (formats, time parts, grid keys, the pickers in
-jsdom).
+jsdom), `ui/calendar` (the panel in jsdom: views by layout, lists, month marks, keyboard, the editor as a view, its questions).
 E2E: `tests/e2e/calendar.spec.ts` (`calendar · a daylight-saving day` runs in Europe/London and
 jumps the dev clock to the next last Sunday of October, 25 Oct 2026).

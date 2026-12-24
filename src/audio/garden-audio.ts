@@ -288,7 +288,7 @@ export function createGardenAudio(options: GardenAudioOptions): GardenAudio {
       chime('completion');
     }),
     bus.on('plant:placed', () => chime('rin')),
-    // every watering pours, the automatic one during focus and the can tapped in a break
+    // every watering pours, in focus and in breaks
     bus.on('session:water', () => playPour()),
     // keyed as in `state.faunaSeen`: a creature seen at the falls is `waterfall:<id>` (ADR 0240)
     bus.on('fauna:arrived', ({ id, sceneryId }) => {

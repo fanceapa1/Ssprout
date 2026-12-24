@@ -111,7 +111,7 @@ async function prime(page: Page): Promise<void> {
     s.schedule.add({ name: 'Kanji review', date: day, time: '18:30', lengthMinutes: 50, repeat: 'daily' });
     s.schedule.add({ name: 'Biology, chapter 4', date: day, time: '20:00', lengthMinutes: null, repeat: 'weekly' });
     await s.plantsReady();
-    await s.ui.dockReady();
+    await s.ui.panelReady();
     await Promise.race([s.ui.gardenThumbsReady(), new Promise((r) => setTimeout(r, 40_000))]);
     await s.paintCache.settle();
     s.flush();
@@ -368,14 +368,15 @@ class Bench {
   }
 }
 
-const SHEET = 'dialog[open]';
+const PANEL = 'section[data-panel-id]:not([hidden])';
+const CLOSE = `${PANEL} .shell-close`;
+const PLANT = '.start-plant[data-locked="false"][data-full="false"]';
 
 async function scenario(b: Bench): Promise<void> {
   const { page, phone } = b;
-  const jump = async (to: number | string) => {
-    await page.evaluate((t) => window.sprout!.ui.scrollTo(t, { instant: true }), to);
-    await page.waitForTimeout(500);
-  };
+  const nav = (id: string) => `[data-ui="nav"] [data-panel="${id}"]`;
+  /** a phone page has no close button: the garden's own tab leads back */
+  const close = () => (phone ? b.press(nav('garden')) : b.press(CLOSE));
   const idle = async (name: string, ms = 3000) => {
     // the garden held still: what is left is the page's own
     if (b.rehearsal) return;
@@ -388,16 +389,10 @@ async function scenario(b: Bench): Promise<void> {
   await b.shot('top');
   await idle('idle');
   await b.step('garden alone', async () => {}, 2000);
-  await b.step('scroll down', () => b.scroll(3600), 900);
-  await b.step('scroll up', () => b.scroll(-3600), 900);
   if (!phone) {
-    await b.step('scroll keys', async () => {
-      for (const k of ['PageDown', 'PageDown', 'PageDown', 'Home']) {
-        await page.keyboard.press(k);
-        await page.waitForTimeout(650);
-      }
-    });
-    await b.step('hover corner tools', () => b.sweep('.menu-item'));
+    await b.step('zoom with the wheel', () => b.scroll(-300), 900);
+    await b.step('zoom out with the wheel', () => b.scroll(900), 900);
+    await b.step('hover the bar', () => b.sweep('[data-ui="nav"] button'));
     await b.step('hover garden plants', async () => {
       const v = page.viewportSize()!;
       for (let i = 0; i < 40; i++) {
@@ -407,52 +402,60 @@ async function scenario(b: Bench): Promise<void> {
     });
   }
 
-  // ── the planting sheet ──
-  await b.step('open planting', () => b.press('.pill-start'), 1400, { shot: true });
-  await b.press(`${SHEET} #task-name`);
+  // ── the start panel ──
+  await b.step('open planting', () => b.press('[data-ui="timer"] [data-act="start"]'), 1400, { shot: true });
+  await b.press(`${PANEL} #task-name`);
   await page.waitForTimeout(500);
   await b.step('type task', () => page.keyboard.type('Biology notes', { delay: 70 }));
-  if (!phone) await b.step('hover plan cards', () => b.sweep(`${SHEET} .plan-card`));
-  await b.step('choose time', () => b.press(`${SHEET} .preset[data-minutes="50"]`));
-  await b.step('choose plan', () => b.press(`${SHEET} .plan-card:nth-child(2)`));
+  if (!phone) await b.step('hover plan cards', () => b.sweep(`${PANEL} .start-plan`));
+  await b.step('choose time', () => b.press(`${PANEL} button[data-minutes="50"]`));
+  await b.step('choose plan', () => b.press(`${PANEL} .start-plan:nth-child(2)`));
   await b.step('change time (keys)', async () => {
-    await page.locator(`${SHEET} input.duration`).focus();
+    await page.locator(`${PANEL} input.duration`).focus();
     for (let i = 0; i < 6; i++) {
       await page.keyboard.press('ArrowRight');
       await page.waitForTimeout(110);
     }
   });
+  // on a phone the plants are the next page
+  if (phone) await b.step('to the plants', () => b.press(`${PANEL} .shell-foot .btn-main`));
   await b.step('scroll sheet', () => b.scroll(1400), 700, { shot: true });
-  if (!phone) await b.step('hover plant cards', () => b.sweep(`${SHEET} .plant-card[data-locked="false"]`, 5));
-  await b.step('choose plant', () => b.press(`${SHEET} .plant-card[data-locked="false"][data-full="false"]`));
-  await b.step('close planting', () => (phone ? b.press(`${SHEET} .sheet-close`) : page.keyboard.press('Escape')), 1100);
+  if (!phone) await b.step('hover plant cards', () => b.sweep(`${PANEL} ${PLANT}`, 5));
+  await b.step('choose plant', () => b.press(`${PANEL} ${PLANT}`));
+  await b.step('close planting', () => (phone ? b.press(CLOSE) : page.keyboard.press('Escape')), 1100);
 
-  // ── the other sheets ──
-  for (const tool of ['hints', 'herbarium', 'soundscape', 'data']) {
-    await jump('tools');
-    await b.step(`open ${tool}`, () => b.press(`.tool[data-tool="${tool}"]`), 1200, { shot: tool !== 'data' });
-    await b.step(`close ${tool}`, () => b.press(`${SHEET} .sheet-close`), 800);
+  // ── the other panels ──
+  await b.step('open more', () => b.press(nav('more')), 1200, { shot: true });
+  if (!phone) await b.step('hover rows', () => b.sweep('.more-list .list-row'), 700);
+  for (const tool of ['tips', 'pressed', 'data']) {
+    await b.step(`open ${tool}`, () => b.press(`${PANEL} [data-more="${tool}"]`), 1200, { shot: tool !== 'data' });
+    await b.step(`close ${tool}`, () => b.press(`${PANEL} [data-act="back"]`), 800);
   }
-  if (!phone) {
-    await jump('tools');
-    await b.step('hover tools', () => b.sweep('.tool'), 700, { shot: true });
-    await jump('gardens');
+  if (phone) {
+    await b.step('open soundscape', () => b.press(`${PANEL} [data-more="sound"]`), 1200, { shot: true });
+    await b.press(`${PANEL} [data-act="back"]`);
+  } else {
+    await b.step('close more', close, 800);
+    await b.step('open soundscape', () => b.press(nav('sound')), 1200, { shot: true });
+    await b.step('open progress', () => b.press(nav('progress')), 1200, { shot: true });
+    await b.step('open gardens', () => b.press('[data-ui="garden-name"]'), 1200);
     await b.step('hover garden cards', () => b.sweep('.garden-card'), 700, { shot: true });
   }
 
   // ── the calendar ──
-  await jump('calendar');
+  await b.step('open calendar', () => b.press(nav('calendar')), 1200);
   await b.shot('calendar day');
-  await b.step('calendar week', () => b.press('.cal-view[data-view="week"]'), 900, { shot: true });
+  await b.step('calendar week', () => b.press('.cal-tab[data-view="week"]'), 900, { shot: true });
   if (!phone) await b.step('hover calendar blocks', () => b.sweep('.cal-block'));
-  await b.step('calendar next week', () => b.press('.cal-step:last-child'));
-  await b.step('calendar month', () => b.press('.cal-view[data-view="month"]'), 900, { shot: true });
-  await b.step('calendar day', () => b.press('.cal-view[data-view="day"]'), 900);
+  await b.step('calendar next week', () => b.press('.cal-nav [data-act="next"]'));
+  await b.step('calendar month', () => b.press('.cal-tab[data-view="month"]'), 900, { shot: true });
+  await b.step('calendar day', () => b.press('.cal-tab[data-view="day"]'), 900);
   await b.step('open schedule', () => b.press('.cal-add'), 1200, { shot: true });
-  await b.step('close schedule', () => b.press(`${SHEET} .sheet-close`), 800);
+  await b.step('close schedule', () => b.press(`${PANEL} [data-act="back"]`), 800);
+  await close();
 
   // ── a plant's card, on the garden ──
-  await jump(0);
+  await page.waitForTimeout(500);
   const plant = await page.evaluate(() => {
     const s = window.sprout!;
     const card = document.querySelector('#garden')!.getBoundingClientRect();
@@ -476,20 +479,18 @@ async function scenario(b: Bench): Promise<void> {
   }
 
   // ── a session: placement, Begin, the tick ──
-  await b.press('.pill-start');
+  await b.press('[data-ui="timer"] [data-act="start"]');
   await page.waitForTimeout(1200);
-  await b.press(`${SHEET} .plant-card[data-locked="false"][data-full="false"]`);
-  await b.step('choose a spot', () => b.press(`${SHEET} .choose-spot`), 900);
+  if (phone) await b.press(`${PANEL} .shell-foot .btn-main`);
+  await b.press(`${PANEL} ${PLANT}`);
+  await b.step('choose a spot', () => b.press(`${PANEL} .shell-foot .btn-main`), 900);
   await b.step('pick a marker', () => b.press('button.marker[data-occupied="false"]'));
-  await b.step('begin', () => b.press('.placement-bar .seal'), 2500);
+  await b.step('begin', () => b.press('[data-ui="placement"] .begin'), 2500);
   await idle('session tick', 5000);
   await b.step('session tick, garden live', async () => {}, 4000);
-  await jump('session');
   await b.shot('session');
-  await idle('session tick at the dock', 5000);
-  await b.step('pause', () => b.press('.panel .pause'));
-  await b.step('resume', () => b.press('.panel .resume'));
-  await jump(0);
+  await b.step('pause', () => b.press('[data-ui="timer"] [data-act="pause"]'));
+  await b.step('resume', () => b.press('[data-ui="timer"] [data-act="resume"]'));
 
   // ── the window ──
   if (!phone) {
@@ -499,13 +500,6 @@ async function scenario(b: Bench): Promise<void> {
         await page.waitForTimeout(60);
       }
     }, 1500);
-    await jump('session');
-    await b.step('resize at the dock', async () => {
-      for (const w of [1440, 1400, 1350, 1300, 1250, 1300, 1380, 1470]) {
-        await page.setViewportSize({ width: w, height: 752 });
-        await page.waitForTimeout(60);
-      }
-    }, 1500, { shot: true });
   }
 }
 
@@ -542,7 +536,7 @@ async function run(profile: string): Promise<Reading[]> {
       const s = window.sprout!;
       await s.plantsReady();
       await s.camera.settle();
-      await s.ui.dockReady();
+      await s.ui.panelReady();
       await s.paintCache.settle();
     });
     await page.waitForTimeout(rehearsal ? 1500 : 4000);

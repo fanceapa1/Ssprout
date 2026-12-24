@@ -46,7 +46,7 @@ describe('plantStory and storyLines', () => {
     const state = garden({ plants: [plant], pressed: [makePressed({ speciesId: 'clover', taskName: 'Kanji', removedAt: T0 })] });
     const story = plantStory(state, 'p2', T0 + MIN, getSpecies)!;
     expect(story).toMatchObject({ kind: 'finished', name: 'Wood Violet', task: 'Essay', replaced: { name: 'White Clover', task: 'Kanji' } });
-    expect(storyLines(story).replaced).toBe('It took the place of a white clover (“Kanji”), now pressed in your herbarium.');
+    expect(storyLines(story).replaced).toBe('It replaced your white clover (Kanji), which was pressed and kept.');
   });
 
   it('a pressed flower from another moment is not the one it replaced', () => {
@@ -64,14 +64,14 @@ describe('plantStory and storyLines', () => {
     const story = plantStory(state, 's9', T0 + 5 * MIN, getSpecies)!;
     expect(story).toMatchObject({ kind: 'growing', replaced: { name: 'Japanese Iris', task: null } });
     // Japanese keeps its capital; a blank task is left out
-    expect(storyLines(story).replaced).toBe('A Japanese iris steps aside for it; if you end this session, it comes back.');
+    expect(storyLines(story).replaced).toBe('It takes the place of your Japanese iris, which comes back if you end this session.');
   });
 
   it('a seedling on a free spot has no replaced line', () => {
     const state = garden({ session: makeSession({ id: 's1' }) });
     const story = plantStory(state, 's1', T0 + 5 * MIN, getSpecies)!;
     expect(story.replaced).toBeNull();
-    expect(storyLines(story).facts[0]).toMatch(/^\d+% grown, /);
+    expect(storyLines(story)).toMatchObject({ time: '5 min so far', state: [expect.stringMatching(/^\d+% grown$/), expect.stringMatching(/ min to go$/)] });
   });
 });
 

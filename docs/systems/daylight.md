@@ -153,7 +153,9 @@ invisible in a soft violet glaze and kept, so the moon's left-falling night shad
   0.15 · sunrise) the lighting layer lifts the painting back to paper in a band just inside the
   stage's CSS dissolve: the wash stops at a ragged line with a pooled rim and thins into paper on the
   grain, so the margins read as paper rather than a grey haze. Screen space, built once per canvas
-  size, two blits per frame only in dark light. Studio `ambience-lighting/night-edge`.
+  size, two blits per frame only in dark light. Studio `ambience-lighting/night-edge`. A stage that fills
+  the window turns it off with `addAmbience(renderer, { edge: 'none' })` (`?dev&edge=none`): the light then runs to the
+  canvas's edge. By day there is no such margin; the stage's dissolve is the UI's own CSS mask.
 - **Ambience extras**: dawn mist on the far bank and the water, rising 26 units and thinning as the
   sun climbs (`LOOK.dawnMist*`); 16 dew glints twinkling on the near grass at sunrise.
 

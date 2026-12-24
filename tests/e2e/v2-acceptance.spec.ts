@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, openDev, test } from './fixtures';
-import { MIN, openUi } from './ui-helpers';
+import { act, askToEnd, MIN, openNav, openSessions, openUi, panel, stillUi, timer } from './ui-helpers';
 
 /**
  * v2 acceptance (ADR 0005 and the owner's later requests; docs/TESTING.md › v2 acceptance): the
@@ -15,7 +15,7 @@ const seedlings = (page: Page) => page.evaluate(() => window.sprout!.plants.stat
 /** Every tip id but `keep` marked as learned, so only the tip under test can show. */
 async function onlyTip(page: Page, keep: string) {
   await page.evaluate((k) => {
-    const ids = ['task', 'duration', 'plan', 'placement', 'swap', 'notifications', 'widget', 'water', 'switch', 'pressed', 'schedule', 'sound'];
+    const ids = ['task', 'duration', 'plan', 'placement', 'swap', 'notifications', 'widget', 'switch', 'pressed', 'schedule', 'sound'];
     const tips: Record<string, 'seen'> = {};
     for (const id of ids) if (id !== k) tips[id] = 'seen';
     window.sprout!.setState({ tips });
@@ -40,12 +40,11 @@ test.describe('v2 acceptance · parallel sessions', () => {
     ]);
     expect(await seedlings(page)).toEqual(expect.arrayContaining(before.map((s) => s.id)));
 
-    // end the active one through the dock, with its gentle confirmation
-    const panel = page.locator('.panel');
-    await panel.getByRole('button', { name: 'End', exact: true }).click();
-    await panel.locator('.confirm-cancel').getByRole('button', { name: 'End' }).click();
-    await expect(panel).toHaveAttribute('data-view', 'idle');
-    await expect(page.locator('.session-list .session-row')).toHaveCount(2);
+    // end the active one in the timer block, with its gentle confirmation
+    await askToEnd(page);
+    await timer(page).getByRole('button', { name: 'End session' }).click();
+    await expect(timer(page)).toHaveAttribute('data-state', 'waiting');
+    await expect(timer(page).locator('.timer-total')).toHaveText('2 sessions waiting');
 
     const after = await sessions(page);
     const kept = before.slice(0, 2);
@@ -64,50 +63,50 @@ test.describe('v2 acceptance · parallel sessions', () => {
     const last = await sessions(page);
     expect(last).toHaveLength(1);
     expect(last[0]).toMatchObject({ id: kept[1]!.id, elapsedMs: kept[1]!.elapsedMs, slotId: kept[1]!.slotId });
-    await expect(page.locator('.session-list .session-row')).toHaveCount(1);
+    await expect(timer(page).locator('.timer-total')).toHaveText('Task 2');
     // and nothing resumes on its own
     await page.evaluate((ms) => window.sprout!.advance(ms), 10 * MIN);
     expect((await sessions(page))[0]!.elapsedMs).toBe(kept[1]!.elapsedMs);
   });
 
-  test('the switch tip: one quiet note by Switch while another session waits, retired by switching', async ({ page }) => {
+  test('the switch tip: one quiet note by the way to Switch while another session waits, retired by switching', async ({ page }) => {
     await openUi(page);
     await onlyTip(page, 'switch');
     await page.evaluate(() => {
       window.sprout!.startSessions(1, 25);
       window.sprout!.ui.refresh();
-      window.sprout!.ui.scrollTo('session', { instant: true });
     });
     // one session: nothing to switch to, no note
-    await expect(page.locator('.panel')).toHaveAttribute('data-view', 'focus');
+    await expect(timer(page)).toHaveAttribute('data-state', 'focus');
     expect((await page.evaluate(() => window.sprout!.ui.state())).tips).toEqual([]);
 
     await page.evaluate(() => {
       window.sprout!.startSessions(1, 25);
       window.sprout!.ui.refresh();
-      window.sprout!.ui.scrollTo('session', { instant: true });
     });
     const tip = page.locator('.tip[data-tip-id="switch"]');
     await expect(tip).toBeVisible();
-    await expect(tip).toContainText('Several seedlings can grow at once');
+    await expect(tip).toContainText('Switch any time. The other plant waits for you.');
     await expect(page.locator('.tip')).toHaveCount(1);
-    // the note sits by the Switch it explains
-    const switchBtn = page.locator('.session-list button[data-anchor="switch"]').first();
+    // the note sits by the button that leads to it
+    const switchBtn = act(page, 'sessions');
     const [t, b] = [(await tip.boundingBox())!, (await switchBtn.boundingBox())!];
     expect(Math.hypot(t.x + t.width / 2 - (b.x + b.width / 2), t.y + t.height / 2 - (b.y + b.height / 2))).toBeLessThan(400);
 
-    await switchBtn.click();
+    await (await openSessions(page)).getByRole('button', { name: /^Switch to / }).click();
     await expect.poll(() => page.evaluate(() => window.sprout!.state().tips.switch)).toBe('seen');
     await expect(tip).toHaveCount(0);
-    // listed as learned under the hints
-    await page.locator('.menu').getByRole('button', { name: 'Hints' }).click();
-    await expect(page.locator('dialog[data-dialog="hints"] .hint[data-tip-id="switch"]')).toHaveAttribute('data-retired', 'true');
+    // listed as learned under the tips
+    const more = await openNav(page, 'more');
+    await more.locator('[data-more="tips"]').click();
+    await expect(more.locator('.hint[data-tip-id="switch"]')).toHaveAttribute('data-retired', 'true');
   });
 });
 
 test.describe('v2 acceptance · one primary action', () => {
-  /** A session paused past 30 minutes ("Still with us?") when a planned session comes due. */
-  async function longPauseWithDue(page: Page) {
+  const primary = (page: Page) => timer(page).locator('.btn-main:visible');
+
+  test('a planned session due during a long pause waits its turn: Resume is the one primary, then its Start is', async ({ page }) => {
     await openUi(page);
     await page.evaluate(() => {
       const s = window.sprout!;
@@ -115,41 +114,25 @@ test.describe('v2 acceptance · one primary action', () => {
       s.pause();
     });
     await page.evaluate((ms) => window.sprout!.advance(ms), 31 * MIN);
-    const panel = page.locator('.panel');
-    await expect(panel).toHaveAttribute('data-view', 'longPause');
+    await expect(timer(page)).toHaveAttribute('data-state', 'still');
     await page.evaluate(() => {
       window.sprout!.schedule.add({ name: 'Kanji' });
       window.sprout!.schedule.jumpToDue();
       window.sprout!.ui.refresh();
-      window.sprout!.ui.scrollTo('session', { instant: true });
     });
-    await expect(page.locator('.due-card')).toHaveCount(1);
-    await expect(panel).toHaveAttribute('data-view', 'longPause');
-  }
+    // nothing about the plan on the garden while a session is on
+    await expect(timer(page)).toHaveAttribute('data-state', 'still');
+    await expect(timer(page)).not.toContainText('Kanji');
+    await expect(primary(page)).toHaveText('Resume');
 
-  test('a planned session due during a long pause: its Start is the one marked primary', async ({ page }) => {
-    await longPauseWithDue(page);
-    const primary = page.locator('[data-section="session"] [data-primary="true"]:visible');
-    await expect(primary).toHaveCount(1);
-    await expect(primary).toHaveAccessibleName('Start “Kanji”');
-  });
+    await timer(page).getByRole('button', { name: 'End session' }).click();
+    await expect(timer(page)).toHaveAttribute('data-state', 'due');
+    await expect(timer(page)).toContainText('Kanji');
+    await expect(primary(page)).toHaveText('Start');
 
-  test('a planned session due during a long pause: only one vermilion seal in Study, and Resume is the seal again once the card goes', async ({ page }) => {
-    // the look follows `data-primary`: the long pause's Resume steps back to an ink slip
-    await longPauseWithDue(page);
-    const seals = page.locator('[data-section="session"] button.seal:visible');
-    await expect(seals).toHaveCount(1);
-    await expect(seals).toHaveAccessibleName('Start “Kanji”');
-    const resume = page.locator('.panel button.long-resume');
-    await expect(resume).toHaveClass(/\bquiet\b/);
-    await expect(resume).toHaveClass(/\bink\b/);
-
-    await page.locator('.due-card').getByRole('button', { name: 'Not this time' }).click();
-    await expect(page.locator('.due-card')).toHaveCount(0);
-    await expect(resume).toHaveAttribute('data-primary', 'true');
-    await expect(resume).toHaveClass(/\bseal\b/);
-    await expect(resume).not.toHaveClass(/\bquiet\b/);
-    await expect(seals).toHaveCount(1);
+    await timer(page).getByRole('button', { name: 'Not this time' }).click();
+    await expect(timer(page)).toHaveAttribute('data-state', 'idle');
+    await expect(primary(page)).toHaveText('Start studying');
   });
 });
 
@@ -204,7 +187,7 @@ test.describe('v2 acceptance · camera', () => {
     const card = page.locator('[data-ui="plant-card"]');
     expect(await page.evaluate((id) => window.sprout!.camera.openCard(id), second)).toBe(true);
     await expect(card).toHaveAttribute('data-kind', 'growing');
-    await expect(card.locator('.plant-story-replaced')).toHaveText('A white clover (“Kanji”) steps aside for it; if you end this session, it comes back.');
+    await expect(card.locator('.plant-story-replaced')).toHaveText('It takes the place of your white clover (Kanji), which comes back if you end this session.');
     await page.keyboard.press('Escape');
     await expect(card).toBeHidden();
 
@@ -216,187 +199,144 @@ test.describe('v2 acceptance · camera', () => {
     expect(await page.evaluate(() => window.sprout!.state().pressed.map((p) => p.taskName))).toEqual(['Kanji']);
     expect(await page.evaluate((id) => window.sprout!.camera.openCard(id), bloomed)).toBe(true);
     await expect(card).toHaveAttribute('data-kind', 'finished');
-    await expect(card.locator('.plant-story-replaced')).toHaveText('It took the place of a white clover (“Kanji”), now pressed in your herbarium.');
+    await expect(card.locator('.plant-story-replaced')).toHaveText('It replaced your white clover (Kanji), which was pressed and kept.');
   });
 });
 
-test.describe('v2 acceptance · hover language beyond Pause and End (ADR 0204)', () => {
+test.describe('v2 acceptance · every control answers the pointer and the keyboard (ADR 0440)', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  const style = (l: Locator, prop: string, pseudo?: string) =>
-    l.evaluate((el, [p, ps]) => getComputedStyle(el, ps ?? null).getPropertyValue(p!), [prop, pseudo] as const);
-  const LIFT = '0px -1px';
+  /** what a hover may change: its own ground, or the veil of ink over it */
+  const look = (l: Locator) =>
+    l.evaluate((el) => {
+      const [own, veil] = [getComputedStyle(el), getComputedStyle(el, '::before')];
+      return [own.backgroundColor, own.color, veil.content === 'none' ? '' : veil.opacity].join('|');
+    });
 
-  test('seals, sprout marks, tools, corner and zoom chips, calendar words, the pill and sheet cards each answer the pointer', async ({ page }) => {
-    await openUi(page);
-    await page.evaluate(() => window.sprout!.ui.scrollTo('session', { instant: true }));
-
-    // seal: lifts, and its vermilion deepens
-    const start = page.locator('.panel button.plant-session');
-    await expect(start).toHaveClass(/\bseal\b/);
-    expect(await style(start, 'translate')).toBe('none');
-    await start.hover();
-    await expect.poll(() => style(start, 'translate')).toBe(LIFT);
-    await expect.poll(() => style(start, 'filter')).toMatch(/saturate\(1\.06\)/);
-    // sprout mark: its leaves open
-    await expect.poll(() => style(start.locator('.sprout-mark .leaf').first(), 'transform')).not.toBe('none');
-
-    // a tool in the dock: its slip (::before) lifts, the words stay
-    const tool = page.locator('.tool-list button.tool').first();
-    await tool.scrollIntoViewIfNeeded();
-    await tool.hover();
-    await expect.poll(() => style(tool, 'translate', '::before')).toBe(LIFT);
-    expect(await style(tool, 'translate')).toBe('none');
-
-    // calendar view words: the ink deepens and a stroke draws in under the word
-    const weekly = page.locator('.cal-view', { hasText: 'Weekly' });
-    await weekly.scrollIntoViewIfNeeded();
-    expect(await style(weekly, 'transform', '::after')).toMatch(/matrix\(0,/);
-    await weekly.hover();
-    await expect.poll(() => style(weekly, 'transform', '::after')).toBe('matrix(1, 0, 0, 1, 0, 0)');
-
-    // on the painting: a corner chip and a zoom chip lift their slip; the idle pill tints
-    await page.evaluate(() => window.sprout!.ui.scrollTo(0, { instant: true }));
-    await expect.poll(() => page.evaluate(() => window.sprout!.ui.state().pillAside)).toBe(false);
-    const corner = page.locator('.menu button.icon-btn').first();
-    await corner.hover();
-    await expect.poll(() => style(corner, 'translate', '::before')).toBe(LIFT);
-    const zoomIn = page.locator('[data-zoom="in"]');
-    await zoomIn.hover();
-    await expect.poll(() => style(zoomIn, 'translate', '::before')).toBe(LIFT);
-    const pillStart = page.locator('.pill .pill-start');
-    const restBg = await style(pillStart, 'background-color');
-    await pillStart.hover();
-    await expect.poll(() => style(pillStart, 'background-color')).not.toBe(restBg);
-
-    // the planting sheet: plan cards and quick picks lift
-    await page.locator('.panel').getByRole('button', { name: 'Start studying' }).click();
-    const sheet = page.locator('dialog[data-dialog="planting"]');
-    await expect(sheet).toBeVisible();
-    const plan = sheet.locator('.plan-card').first();
-    await plan.hover();
-    await expect.poll(() => style(plan, 'translate')).toBe(LIFT);
-    const preset = sheet.locator('.preset').first();
-    await preset.hover();
-    await expect.poll(() => style(preset, 'translate')).toBe(LIFT);
-    const card = sheet.locator('.plant-card:not([data-locked="true"])').first();
-    await card.hover();
-    await expect.poll(() => style(card, 'translate', '::before')).toBe(LIFT);
-  });
-
-  /** Focus `l` from the keyboard (Shift+Tab, Tab), so `:focus-visible` applies, with the pointer away. */
-  async function keyFocus(page: Page, l: Locator) {
-    await l.scrollIntoViewIfNeeded();
-    await page.mouse.move(5, 5);
+  async function answers(page: Page, l: Locator, name: string): Promise<void> {
+    await page.mouse.move(720, 899);
+    const rest = await look(l);
+    await l.hover();
+    await expect.poll(() => look(l), { message: `${name}: under the pointer` }).not.toBe(rest);
+    // from the keyboard (Tab, Shift+Tab), so `:focus-visible` applies, with the pointer away
+    await page.mouse.move(720, 899);
     await l.focus();
-    await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Tab');
-    await expect(l).toBeFocused();
-    expect(await l.evaluate((el) => el.matches(':focus-visible'))).toBe(true);
+    await page.keyboard.press('Shift+Tab');
+    await expect(l, name).toBeFocused();
+    const ring = await l.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { visible: el.matches(':focus-visible'), style: s.outlineStyle, width: parseFloat(s.outlineWidth) };
+    });
+    expect(ring.visible, name).toBe(true);
+    expect(ring.style, `${name}: focus ring`).toBe('solid');
+    expect(ring.width, `${name}: focus ring`).toBeGreaterThanOrEqual(2);
   }
 
-  test('keyboard focus shows the hover state: a seal, a calendar word, a corner chip, a quick pick', async ({ page }) => {
+  test('on the garden: the timer’s button, the garden’s name, the navigation, the zoom', async ({ page }) => {
     await openUi(page);
-    const start = page.locator('.panel button.plant-session');
-    await keyFocus(page, start);
-    await expect.poll(() => style(start, 'translate')).toBe(LIFT);
-    await expect.poll(() => style(start.locator('.sprout-mark .leaf').first(), 'transform')).not.toBe('none');
-
-    const weekly = page.locator('.cal-view', { hasText: 'Weekly' });
-    await keyFocus(page, weekly);
-    await expect.poll(() => style(weekly, 'transform', '::after')).toBe('matrix(1, 0, 0, 1, 0, 0)');
-
-    await page.evaluate(() => window.sprout!.ui.scrollTo(0, { instant: true }));
-    const corner = page.locator('.menu button.icon-btn').first();
-    await keyFocus(page, corner);
-    await expect.poll(() => style(corner, 'translate', '::before')).toBe(LIFT);
-
-    await page.locator('.panel').getByRole('button', { name: 'Start studying' }).click();
-    const preset = page.locator('dialog[data-dialog="planting"] .preset').first();
-    await keyFocus(page, preset);
-    await expect.poll(() => style(preset, 'translate')).toBe(LIFT);
+    await onlyTip(page, ''); // a tip's × would stand in the way of Tab
+    await answers(page, act(page, 'start'), 'Start studying');
+    await answers(page, page.locator('[data-ui="garden-name"]'), 'the garden’s name');
+    await answers(page, page.locator('[data-ui="nav"] [data-panel="progress"]'), 'Progress');
+    await answers(page, page.locator('[data-zoom="in"]'), 'Zoom in');
   });
 
-  test('keyboard focus lifts the dock tools and the sheet’s plan and plant cards too', async ({ page }) => {
-    // ADR 0204: every family shows its hover state on :focus-visible, slips on ::before included
+  test('in the panels: a time, a plan, a plant, a calendar view, a row of More', async ({ page }) => {
     await openUi(page);
-    const tool = page.locator('.tool-list button.tool').first();
-    await keyFocus(page, tool);
-    await expect.poll(() => style(tool, 'translate', '::before'), { timeout: 2_000 }).toBe(LIFT);
-    await page.locator('.panel').getByRole('button', { name: 'Start studying' }).click();
-    const plan = page.locator('dialog[data-dialog="planting"] .plan-card').first();
-    await keyFocus(page, plan);
-    await expect.poll(() => style(plan, 'translate'), { timeout: 2_000 }).toBe(LIFT);
-    const card = page.locator('dialog[data-dialog="planting"] .plant-card:not([data-locked="true"])').first();
-    await keyFocus(page, card);
-    await expect.poll(() => style(card, 'translate', '::before'), { timeout: 2_000 }).toBe(LIFT);
+    await onlyTip(page, '');
+    await act(page, 'start').click();
+    const start = panel(page, 'start');
+    await start.getByRole('button', { name: '90 minutes' }).click();
+    await answers(page, start.getByRole('button', { name: '50 minutes' }), 'a time');
+    // the plans are one stop in the tab order: the chosen one
+    await answers(page, start.locator('.start-plan[aria-checked="true"]'), 'a plan');
+    await answers(page, start.locator('[data-species-id][data-locked="false"]').first(), 'a plant');
+    await page.keyboard.press('Escape');
+    const calendar = await openNav(page, 'calendar');
+    await answers(page, calendar.locator('.cal-tab[data-view="month"]'), 'Month');
+    const more = await openNav(page, 'more');
+    await answers(page, more.locator('[data-more="data"]'), 'Garden data');
   });
 });
 
 test.describe('v2 acceptance · the look in numbers', () => {
-  test('bigger, higher-contrast type: base ≥ 20 px at weight ≥ 500, headings ≥ 24 px, every dock text ≥ 4.5:1 on its sheet', async ({ page }) => {
-    await openUi(page);
-    await page.evaluate(() => {
-      // the demo first: it moves the clock to its time of day, which would end sessions already growing
-      window.sprout!.schedule.demo();
-      window.sprout!.startSessions(2, 50);
-      window.sprout!.ui.refresh();
-    });
-    await page.evaluate(() => window.sprout!.ui.dockReady());
-    const type = await page.evaluate(() => {
-      const root = getComputedStyle(document.querySelector('.ui-root')!);
-      const parse = (c: string) => {
-        const p = /rgba?\(([^)]+)\)/.exec(c)![1]!.split(/[\s,/]+/).filter(Boolean).map(Number);
-        return { r: p[0]!, g: p[1]!, b: p[2]!, a: p[3] ?? 1 };
-      };
-      const lin = (v: number) => {
-        const x = v / 255;
-        return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
-      };
-      const lum = (c: { r: number; g: number; b: number }) => 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b);
-      const hex = getComputedStyle(document.documentElement).getPropertyValue('--ui-paper').trim();
-      const n = parseInt(hex.slice(1), 16);
-      const paper = { r: n >> 16, g: (n >> 8) & 255, b: n & 255 };
-      const vHex = getComputedStyle(document.documentElement).getPropertyValue('--ui-vermilion').trim();
-      const v = parseInt(vHex.slice(1), 16);
-      const vermilion = { r: v >> 16, g: (v >> 8) & 255, b: v & 255 };
+  // each light on its own: seven panels, their pictures painting meanwhile
+  for (const light of ['noon', 'night'] as const) {
+    test(`every text in the panels reads at ≥ 4.5 : 1 on its own ground, at ${light}`, async ({ page }) => {
+      await openUi(page);
+      await page.evaluate(() => {
+        const s = window.sprout!;
+        s.addPlants(6);
+        s.start(25, { taskName: 'Finished' });
+        s.completeSession();
+        // the demo first: it moves the clock to its time of day, which would end sessions already growing
+        s.schedule.demo();
+        s.startSessions(2, 50);
+        s.camera.autoFocus(false);
+        s.ui.refresh();
+      });
       const low: string[] = [];
       let count = 0;
-      const walk = document.createTreeWalker(document.querySelector('.dock')!, NodeFilter.SHOW_TEXT);
-      for (let t = walk.nextNode(); t; t = walk.nextNode()) {
-        if (!t.textContent?.trim()) continue;
-        const el = t.parentElement!;
-        if (el.closest('[hidden], .visually-hidden, svg, [aria-hidden="true"]')) continue;
-        const cs = getComputedStyle(el);
-        if (cs.visibility === 'hidden' || cs.display === 'none' || el.getBoundingClientRect().width === 0) continue;
-        // a missed plan is shown faintly on purpose (no guilt, ADR 0172): it is not body text
-        if (el.closest('[data-occurrence-status="missed"], [data-outcome="cancelled"]')) continue;
-        let opacity = 1;
-        for (let e: Element | null = el; e; e = e.parentElement) opacity *= Number(getComputedStyle(e).opacity);
-        const c = parse(cs.color);
-        const a = c.a * opacity;
-        // a seal's cream label sits on its vermilion; everything else on its section's sheet: the
-        // paper under the sheet's lift of white (ADR 0208; pixels: backdrops.spec.ts)
-        const sheet = el.closest('.dock-section')?.querySelector<HTMLElement>(':scope > .backdrop');
-        const lift = sheet ? Number(sheet.style.getPropertyValue('--sheet-lift')) : 0;
-        const leaf = { r: paper.r + (255 - paper.r) * lift, g: paper.g + (253 - paper.g) * lift, b: paper.b + (247 - paper.b) * lift };
-        const ground = el.closest('.seal') ? vermilion : leaf;
-        const seen = { r: c.r * a + ground.r * (1 - a), g: c.g * a + ground.g * (1 - a), b: c.b * a + ground.b * (1 - a) };
-        const [x, y] = [lum(seen), lum(ground)];
-        const ratio = (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
-        count++;
-        if (ratio < 4.5) low.push(`${ratio.toFixed(2)} ${el.className} “${t.textContent.trim().slice(0, 24)}”`);
+      await page.evaluate(async (t) => {
+        window.sprout!.setTime(t);
+        window.sprout!.settleAmbience();
+        await window.sprout!.freeze(); // the garden is not what is read here
+      }, light);
+      await expect(page.locator('#ui')).toHaveAttribute('data-tone', light === 'noon' ? 'day' : 'night');
+      for (const id of ['start', 'sessions', 'progress', 'calendar', 'gardens', 'sound', 'more']) {
+        await page.evaluate((p) => window.sprout!.ui.openPanel(p), id);
+        await stillUi(page);
+        const read = await panel(page, id).evaluate((root) => {
+          // any CSS colour, read as the browser paints it
+          const g = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })!;
+          type Rgba = [number, number, number, number];
+          const parse = (css: string): Rgba => {
+            g.clearRect(0, 0, 1, 1);
+            g.fillStyle = css;
+            g.fillRect(0, 0, 1, 1);
+            const [r, gr, b, a] = g.getImageData(0, 0, 1, 1).data;
+            return [r!, gr!, b!, a! / 255];
+          };
+          const over = (top: Rgba, under: Rgba): Rgba => [0, 1, 2].map((i) => top[i]! * top[3] + under[i]! * (1 - top[3])).concat(1) as Rgba;
+          const lin = (v: number) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+          const lum = (c: Rgba) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+          const ground = (el: Element): Rgba => {
+            const layers: Rgba[] = [];
+            for (let e: Element | null = el; e; e = e.parentElement) {
+              const c = parse(getComputedStyle(e).backgroundColor);
+              layers.push(c);
+              if (c[3] > 0.99) break;
+            }
+            return layers.reverse().reduce<Rgba>((under, c) => over(c, under), [255, 255, 255, 1]);
+          };
+          const bad: string[] = [];
+          let n = 0;
+          const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+          for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+            const el = t.parentElement!;
+            // a control that is off is exempt (WCAG 1.4.3)
+            if (!t.textContent?.trim() || el.closest('[hidden], .visually-hidden, svg, :disabled, [aria-disabled="true"]')) continue;
+            const cs = getComputedStyle(el);
+            if (cs.visibility === 'hidden' || el.getClientRects().length === 0) continue;
+            let opacity = 1;
+            for (let e: Element | null = el; e; e = e.parentElement) opacity *= Number(getComputedStyle(e).opacity);
+            const under = ground(el);
+            const ink = parse(cs.color);
+            const [a, b] = [lum(over([ink[0], ink[1], ink[2], ink[3] * opacity], under)), lum(under)];
+            const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+            n++;
+            if (ratio < 4.5) bad.push(`${ratio.toFixed(2)} ${el.className} “${t.textContent.trim().slice(0, 24)}”`);
+          }
+          return { n, bad };
+        });
+        count += read.n;
+        low.push(...read.bad.map((b) => `${light} · ${id} · ${b}`));
       }
-      const headings = [...document.querySelectorAll<HTMLElement>('.dock .dock-title')].map((h) => parseFloat(getComputedStyle(h).fontSize));
-      return { base: parseFloat(root.fontSize), weight: Number(root.fontWeight), headings, count, low };
+      expect(count).toBeGreaterThan(100);
+      expect(low).toEqual([]);
     });
-    expect(type.base).toBeGreaterThanOrEqual(20);
-    expect(type.weight).toBeGreaterThanOrEqual(500);
-    expect(type.headings.length).toBeGreaterThanOrEqual(4);
-    for (const size of type.headings) expect(size).toBeGreaterThanOrEqual(24);
-    expect(type.count).toBeGreaterThan(40);
-    expect(type.low).toEqual([]);
-  });
+  }
 
   test('plants are 1.25× the species box at their slot, and paint past the box a v1 plant had', async ({ page }) => {
     await openDev(page, 'fixtures');

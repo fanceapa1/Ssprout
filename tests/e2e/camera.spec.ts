@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { openUi, plantSession } from './ui-helpers';
+import { openUi, plantSession, timer } from './ui-helpers';
 
 /**
  * The camera over the garden (SPEC §12a, ADRs 0160–0168): focus on the seedling, zoom gestures,
@@ -53,8 +53,16 @@ async function finishedClover(page: Page, task = 'Kanji'): Promise<string> {
   }, task);
 }
 
+/** CSS px between a world box and the soft edge behind the timer, beside it or above it */
+async function gapToWash(page: Page, box: { x: number; y: number; w: number; h: number }): Promise<number> {
+  const a = await toClient(page, box);
+  const b = await toClient(page, { x: box.x + box.w, y: box.y + box.h });
+  const timer = (await page.locator('.timer-wash').boundingBox())!;
+  return Math.max(a.x - timer.x - timer.width, timer.y - b.y);
+}
+
 test.describe('camera', () => {
-  test('a session start glides the camera onto its seedling, a little off-centre', async ({ page }) => {
+  test('a session start glides the camera onto its plant, in the middle and clear of the timer', async ({ page }) => {
     await openUi(page);
     expect((await camera(page)).overview).toBe(true);
     // The glide is read from the camera's log, started in the same task: a loaded machine can
@@ -78,14 +86,11 @@ test.describe('camera', () => {
     expect(st.pose.zoom).toBeCloseTo(glide.target.zoom, 3);
     expect(st.pose.x).toBeCloseTo(glide.target.x, 3);
     expect(st.pose.y).toBeCloseTo(glide.target.y, 3);
-    // the seedling is in view, not dead centre
+    // in the middle of what the timer leaves free
     const box = (await page.evaluate(() => window.sprout!.plants.bounds(window.sprout!.state().session!.id)))!;
     const v = st.view.visible;
-    const cx = box.x + box.w / 2;
-    expect(cx).toBeGreaterThan(v.x);
-    expect(cx).toBeLessThan(v.x + v.w);
     expect(box.y + box.h).toBeLessThanOrEqual(v.y + v.h + 1);
-    expect(Math.abs(cx - (v.x + v.w / 2)) / v.w).toBeGreaterThan(0.02);
+    expect(await gapToWash(page, box)).toBeGreaterThanOrEqual(-45);
     // the user zooms out: nothing re-zooms until the next start or switch
     await page.locator('[data-zoom="whole"]').click();
     await page.evaluate(() => window.sprout!.camera.settle());
@@ -97,6 +102,34 @@ test.describe('camera', () => {
     await page.evaluate(() => window.sprout!.camera.settle());
     expect(await page.evaluate(() => window.sprout!.camera.glides())).toEqual([]);
     expect((await camera(page)).overview).toBe(true);
+  });
+
+  test('a break shows the whole garden and focus returns to the plant, unless the person moved the view', async ({ page }) => {
+    await openUi(page);
+    const view = () => page.evaluate(async () => (await window.sprout!.camera.settle(), window.sprout!.camera.state()));
+    await page.evaluate(() => {
+      const s = window.sprout!;
+      s.addPlants(6);
+      s.start(60, { planId: s.plans(60).find((p) => p.blocks.length > 1)!.id, speciesId: 'fx-violet', slotId: 'meadow-5' });
+      s.ui.refresh();
+    });
+    const plant = await view();
+    expect(plant.overview).toBe(false);
+    expect(await page.evaluate(() => window.sprout!.plants.state().emphasis.id)).toBe(await page.evaluate(() => window.sprout!.state().session!.id));
+    await page.evaluate(() => (window.sprout!.toBreak(), window.sprout!.ui.refresh()));
+    expect((await view()).overview).toBe(true);
+    // the others are back in full colour while it lasts
+    expect(await page.evaluate(() => window.sprout!.plants.state().emphasis.id)).toBeNull();
+    await page.evaluate(() => (window.sprout!.skipBreak(), window.sprout!.ui.refresh()));
+    const back = await view();
+    expect(back.pose.zoom).toBeCloseTo(plant.pose.zoom, 3);
+    expect(back.pose.x).toBeCloseTo(plant.pose.x, 1);
+    // moved by hand: it stays through the next break
+    await page.locator('#garden').focus();
+    await page.keyboard.press('ArrowRight');
+    const mine = await view();
+    await page.evaluate(() => (window.sprout!.pause(), window.sprout!.resume(), window.sprout!.ui.refresh()));
+    expect((await view()).pose).toEqual(mine.pose);
   });
 
   test('switching sessions glides to the newly active seedling', async ({ page }) => {
@@ -133,7 +166,7 @@ test.describe('camera', () => {
     expect(st.pose).not.toEqual(onSecond.pose);
   });
 
-  test('ctrl+wheel zooms about the pointer and never scrolls; a plain wheel still scrolls the page', async ({ page }) => {
+  test('ctrl+wheel (a trackpad pinch) and the plain wheel zoom about the pointer; the page never moves', async ({ page }) => {
     await openUi(page);
     const stage = (await page.locator('#garden').boundingBox())!;
     const at = { x: stage.x + stage.width * 0.3, y: stage.y + stage.height * 0.6 };
@@ -153,17 +186,21 @@ test.describe('camera', () => {
     const back = await toClient(page, under);
     expect(Math.abs(back.x - at.x)).toBeLessThan(3);
     expect(Math.abs(back.y - at.y)).toBeLessThan(3);
-    // plain wheel: the page scrolls, the zoom stays
-    await page.mouse.wheel(0, 200);
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(50);
-    expect((await camera(page)).pose.zoom).toBeCloseTo(st.pose.zoom, 3);
+    // the plain wheel does the same: nothing on this page scrolls (ADR 0440)
+    await page.mouse.wheel(0, -120);
+    await page.evaluate(() => window.sprout!.camera.settle());
+    expect((await camera(page)).pose.zoom).toBeGreaterThan(st.pose.zoom);
+    const again = await toClient(page, under);
+    expect(Math.abs(again.x - at.x)).toBeLessThan(3);
+    expect(Math.abs(again.y - at.y)).toBeLessThan(3);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
 
-  test('drag pans only while zoomed in; the canvas lets the page scroll by touch at the overview', async ({ page }) => {
+  test('drag pans only while zoomed in', async ({ page }) => {
     await openUi(page);
     const stage = (await page.locator('#garden').boundingBox())!;
     const mid = { x: stage.x + stage.width / 2, y: stage.y + stage.height / 2 };
-    expect((await camera(page)).touchAction).toBe('pan-x pan-y');
+    expect((await camera(page)).touchAction).toBe('none');
     // overview: a drag does nothing
     await page.mouse.move(mid.x, mid.y);
     await page.mouse.down();
@@ -172,7 +209,6 @@ test.describe('camera', () => {
     expect((await camera(page)).overview).toBe(true);
     // zoomed: the painting follows the hand
     await page.evaluate(() => window.sprout!.camera.zoomTo(2, undefined, { animate: false }));
-    expect((await camera(page)).touchAction).toBe('none');
     const before = await camera(page);
     await page.mouse.move(mid.x, mid.y);
     await page.mouse.down();
@@ -271,9 +307,9 @@ test.describe('camera', () => {
     await expect(card).toContainText('Shirotsumekusa');
     await expect(card).toContainText('packing grass'); // its place in Japanese gardens
     await expect(card).toContainText('three leaves for patience'); // its poetic line
-    await expect(card).toContainText('“Kanji”');
-    await expect(card).toContainText('25 minutes of study');
-    await expect(card).toContainText('planted ');
+    await expect(card).toContainText('Kanji');
+    await expect(card).toContainText('25 min');
+    await expect(card).toContainText('Planted');
     expect((await page.evaluate(() => window.sprout!.ui.state())).plantCard).toMatchObject({ id, kind: 'finished' });
     // the card stands beside the plant, not over it
     const cardBox = (await card.boundingBox())!;
@@ -298,10 +334,10 @@ test.describe('camera', () => {
     await page.keyboard.press('Escape');
     await expect(card).toBeHidden();
     await expect(page.locator('#garden')).toBeFocused();
-    // open again, click in the dock: closes
+    // open again, press the garden's name: closes
     await page.keyboard.press('Enter');
     await expect(card).toBeVisible();
-    await page.locator('.dock').click({ position: { x: 10, y: 10 } });
+    await page.locator('[data-ui="garden-name"]').click();
     await expect(card).toBeHidden();
   });
 
@@ -313,7 +349,7 @@ test.describe('camera', () => {
     expect(await page.evaluate((sid) => window.sprout!.camera.openCard(sid), id)).toBe(true);
     const card = page.locator('[data-ui="plant-card"]');
     await expect(card).toHaveAttribute('data-kind', 'growing');
-    await expect(card).toContainText('Growing for “Essay”');
+    await expect(card).toContainText('Essay');
     await expect(card).toContainText('% grown');
     await expect(card).toContainText('to go');
   });
@@ -336,8 +372,8 @@ test.describe('camera', () => {
     // the marker's centre sits on its slot at this zoom
     expect(Math.abs(box.x + box.width / 2 - expected.x)).toBeLessThan(box.width);
     await marker.click();
-    await page.locator('.placement-bar').getByRole('button', { name: 'Begin' }).click();
-    await expect(page.locator('.panel')).toHaveAttribute('data-view', 'focus');
+    await page.locator('[data-ui="placement"] .begin').click();
+    await expect(timer(page)).toHaveAttribute('data-state', 'focus');
     expect(await page.evaluate(() => window.sprout!.state().session!.slotId)).toBe(slotId);
     expect((await camera(page)).reason).toBe('session');
   });
@@ -461,8 +497,9 @@ test.describe('camera · phone', () => {
     expect(base.y).toBeLessThan(cardBox.y);
     expect(base.x).toBeGreaterThan(0);
     expect(base.x).toBeLessThan(390);
-    // the pill and the zoom chips step back behind it
-    await expect(page.locator('.zoom-controls')).toBeHidden();
+    // the timer and the zoom step back behind it
+    await expect(timer(page)).toBeHidden();
+    await expect(page.locator('[data-ui="zoom"]')).toHaveCSS('opacity', '0');
   });
 });
 

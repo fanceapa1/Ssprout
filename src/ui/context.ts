@@ -1,6 +1,8 @@
 import type { GardenState } from '../core/state';
 import type { PlantStory } from './plant-card';
 import type { PreviewCache } from './previews';
+import type { Layout } from './shell/layout';
+import type { PanelHost } from './shell/panels';
 import type { UIDeps, UIMode } from './types';
 
 /** A friend's garden on the stage (ADR 0419): what the stage's parts read and say meanwhile. */
@@ -22,6 +24,9 @@ export const viewedState = (ctx: UIContext): GardenState => ctx.guest?.state() ?
 export interface UIContext {
   readonly deps: UIDeps;
   readonly previews: PreviewCache;
+  /** the layout mode: the one switch for CSS and JS */
+  readonly layout: Layout;
+  readonly panels: PanelHost;
   /** polite screen-reader announcement (the shared live region) */
   announce(text: string): void;
   mode(): UIMode;
@@ -30,7 +35,7 @@ export interface UIContext {
   changed(): void;
   /** a UI delay in ms, scaled by `timeScale` (dev/tests) */
   delay(ms: number): number;
-  /** open a modal <dialog>, closing any other UI dialog first; focus returns to the opener on close */
+  /** open a modal <dialog> (the account's), closing any other dialog first, never a panel */
   openDialog(dialog: HTMLDialogElement, opener?: HTMLElement | null): void;
   closeDialog(dialog: HTMLDialogElement): void;
   /** names of open dialogs (data-dialog attribute) */

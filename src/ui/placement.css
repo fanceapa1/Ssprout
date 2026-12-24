@@ -1,0 +1,175 @@
+/* Choosing a spot on the garden (docs/systems/ui.md › Choosing a spot). */
+
+/* the whole garden is the map: nothing else stands on it */
+#ui[data-mode='placement'] :is(.shell-bar, .shell-top, .shell-end, [data-ui='timer']) {
+  visibility: hidden;
+}
+
+/* ── the bar; on a phone, a sheet ── */
+.ui.placement-bar {
+  position: fixed;
+  right: 0;
+  bottom: calc(24px + var(--safe-b, 0px));
+  left: 0;
+  z-index: var(--z-bar);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: min(640px, calc(100vw - 32px));
+  margin-inline: auto;
+  padding: 10px 10px 10px 14px;
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  border-radius: var(--r-bar);
+  background: color-mix(in srgb, var(--surface) 95%, transparent);
+  box-shadow: var(--shadow);
+}
+.placement-bar[data-at='top'] {
+  top: calc(16px + var(--safe-t, 0px));
+  bottom: auto;
+}
+.placement-text {
+  flex: 1;
+  min-width: 0;
+  margin: 0 12px 0 4px;
+}
+.placement-plant,
+.placement-prompt {
+  display: block;
+}
+.placement-plant {
+  font-weight: 600;
+}
+.placement-prompt {
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  line-height: 1.333;
+}
+.placement-bar .btn {
+  flex: none;
+}
+[data-layout='rail'] .placement-bar {
+  bottom: calc(12px + var(--safe-b, 0px));
+}
+[data-layout='rail'] .placement-bar[data-at='top'] {
+  top: calc(12px + var(--safe-t, 0px));
+  bottom: auto;
+}
+[data-layout='phone'] .ui.placement-bar {
+  bottom: 0;
+  z-index: var(--z-sheet);
+  flex-wrap: wrap;
+  width: auto;
+  max-width: none;
+  padding: 14px 20px max(14px, calc(8px + var(--safe-b, 0px)));
+  border-radius: var(--r-panel) var(--r-panel) 0 0;
+  background: none;
+}
+/* the sheet, and under its rounded corners the wash: bare paper lies there, bright by night */
+[data-layout='phone'] .placement-bar::before,
+[data-layout='phone'] .placement-bar::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--surface);
+}
+[data-layout='phone'] .placement-bar::after {
+  z-index: -2;
+  bottom: auto;
+  height: var(--r-panel);
+  border-radius: 0;
+  background: rgb(var(--wash));
+}
+[data-layout='phone'] .placement-back {
+  min-height: 48px;
+}
+[data-layout='phone'] .placement-text {
+  /* the buttons take the next line */
+  flex-basis: calc(100% - 60px);
+  margin-right: 0;
+}
+[data-layout='phone'] .placement-bar .begin {
+  flex: 1;
+  width: auto;
+}
+
+/* ── the spots ── */
+.markers {
+  position: absolute;
+  inset: 0;
+  pointer-events: none !important;
+}
+.marker {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  padding: 0;
+  border: 0;
+  background: none;
+  /* a finger that starts here may be moving the garden */
+  touch-action: none;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.marker-dot {
+  --ring: var(--leaf);
+  box-sizing: content-box;
+  width: 18px;
+  height: 18px;
+  border: 3px solid var(--ring);
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.28);
+  transition: scale var(--m-fast);
+}
+/* taken: another shape, not only another colour */
+.marker[data-occupied='true'] .marker-dot {
+  --ring: var(--water);
+  border-radius: 6px;
+}
+/* chosen: larger and filled, a pale ring between */
+.marker[aria-pressed='true'] .marker-dot {
+  width: 26px;
+  height: 26px;
+  background: var(--ring);
+  box-shadow:
+    inset 0 0 0 2.5px var(--surface),
+    0 1px 4px rgb(0 0 0 / 0.28);
+}
+.marker[data-occupied='true'][aria-pressed='true'] .marker-dot {
+  border-radius: 9px;
+}
+@media (hover: hover) {
+  .marker:hover .marker-dot {
+    scale: 1.15;
+  }
+}
+.ui .marker:focus-visible {
+  outline: none;
+}
+/* seen on any painting: ink with a pale edge */
+.marker:focus-visible .marker-dot {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px var(--surface);
+}
+.marker[aria-pressed='true']:focus-visible .marker-dot {
+  box-shadow:
+    inset 0 0 0 2.5px var(--surface),
+    0 0 0 3px var(--surface);
+}
+@media (forced-colors: active) {
+  .marker[aria-pressed='true'] .marker-dot {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+}

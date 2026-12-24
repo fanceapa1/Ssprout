@@ -58,27 +58,54 @@ world-anchored flow, the rng kept in step, a continuous paper margin; ADR 0186: 
 painted into both from world-anchored cells), and the detail fades in as an exact lerp. Plants read
 as solid paint at every zoom (ADR 0187). Back at the overview the scene's detail painting and the detail plates go.
 
-## When the camera moves by itself (ADR 0168)
-`session:start` → frame the seedling; `session:switch` → frame the new active seedling; entering
-placement → the whole garden. If that view holds none of the plant's spots (a phone's crop of the
-coast's scrub or beach), it glides on to the nearest one at `FULL_REACH_ZOOM` (`showSpot`, devlog
-265). Completion and cancel leave it where it is. Nothing else re-zooms.
+## The view during a session (ADR 0168, docs/research/ui-revamp.md §5)
+`index.ts` calls `stageCamera.follow(timer.state())` on every tick and refresh, from the garden's first paint on.
+
+| Timer | View | Other plants |
+|---|---|---|
+| `focus` | close on the growing plant | pale |
+| `break` | the whole garden | full colour |
+| `paused`, `still`, `ending`, `done` | as it is | full colour (`ending`: still pale) |
+| nothing running | the whole garden | full colour |
+
+- `session:start` and `session:switch` always go to the plant. Otherwise a view **the person has moved** (wheel,
+  drag, pinch, keys, *Whole garden*) stays until the next start or switch. Opening a plant's card does not count.
+- Choosing a spot shows the whole garden; if it holds none of the plant's spots (a phone's crop of the coast's
+  scrub), the view goes on to the nearest at `FULL_REACH_ZOOM` (`showSpot`). Given up, it returns to the plant.
+- A page opened in the middle of a session goes to its plant once the garden is painted. A visit moves nothing.
+- **Framing** is `focus-frame.ts › focusFrame(stage, mode, timer, box)`, pure, on the plant's full-grown box, so the
+  view rests while it grows. In this order: (1) **never bare paper**; (2) nowhere over the plant more than 15 % of the timer's wash (`CLEAR`, with
+  the real shape from `session/wash.ts`), and all of its painted part in the window and beside the rail's navigation; (3) else the least wash, over the
+  plant's foot and never over its upper half. It takes the first good one of: the middle of the stage (54 % across, 60 % on the
+  rail); beside the timer; above it; above it and closer; then every place and closeness down to the whole garden, the usual ones first.
+  A phone and an upright tablet start with *above*.
+- Only a phone's view may pass the world's lower edge, where the painting runs on (ADR 0432), and only by `BELOW`: what lies under the settled timer
+  and 60 world units more.
+- *Done* has more text than focus and the view does not move for it, so `DONE_ROOM` is kept free as well: a longer first line, and a
+  note that also names a planned session.
+- The timer's place is its box with the buttons shown, so the view does not move when the block settles on a phone.
+  Where it cannot be measured (hidden while a spot is chosen) `usualTimer` stands in.
+- `focus-frame.test.ts` goes through every spot of every garden in six windows and counts the plants with some wash on their foot. Trees at the right edge
+  of a phone on its side stand partly under the navigation while it shows.
+- **Pale plants**: `CameraIntegration.emphasize(id)` → `plants.setEmphasis` (docs/systems/plants.md). Off while a card is
+  open, on a visit, and with `sprout.camera.autoFocus(false)`.
 
 ## Gestures and controls (ADR 0164)
-Plain wheel scrolls the page; ctrl/⌘ + wheel or trackpad pinch zoom about the pointer
-(`ui.stage.onZoomGesture`); double-click / double-tap ×2 (at 3×: the whole garden); drag pans only
-when zoomed; two-finger touch pinch; `touch-action: pan-x pan-y` at the overview, `none` zoomed.
-+ / − chips and "Whole garden" (only when zoomed) at the stage's bottom right (above the pill on
-narrow stages); + / = / − / _ / 0 / arrows / Enter on the focused canvas. Cursor: a hand over
-plants, `grab` when zoomed.
+The wheel (with or without ctrl/⌘) and the trackpad pinch zoom about the pointer (`ui.stage.onZoomGesture`);
+double-click / double-tap ×2 (at 3×: the whole garden); drag pans when zoomed; two-finger touch pinch;
+`touch-action: none`. A tap whose `pointerdown` is `defaultPrevented` presses nothing: it only brought the faded controls back
+(`session/quiet.ts`). A drag that starts so pans at once. − / + show on desk only; "Whole garden" shows when zoomed, as an icon on touch
+layouts. `.zoom` in `plant-card.css`: bars like the others. + / = / − / _ / 0 / arrows / Enter on the focused canvas.
+Cursor: a hand over plants, `grab` when zoomed.
 
 ## Plant card (ADRs 0166, 0167)
-A click/tap hit-tests painted pixels (front-most wins). The card (`.plant-story`, a dialog named
-after the plant) shows species, Japanese name, the poetic line, `speciesNote(id)`, and the
-plant's story (`plantStory()` / `storyLines()`, pure). Wide stages: on the side away from the
-plant, the camera frames the plant beside it (inset + slack); phones (< 640 px): docked at the
-bottom, the pill and zoom chips step back. Esc, the close mark, bare garden, or anywhere else on
-the page close it; focus returns to the garden. The camera stays. The hover label stays for
+A click/tap hit-tests painted pixels (front-most wins). The card (`.plant-story`, a dialog named after
+the plant) shows its name and native name, the task with its minutes, the day it was planted (growing: how far and how
+long to go), the poetic line, `speciesNote(id)`, what it replaced, and *Rename* (`plantStory()` / `storyLines()`, pure).
+On desk it is 300 px wide on the side away from the plant, above the timer or the zoom; on the rail always on the right;
+on a phone a sheet over the timer and the navigation, at most 60 % high. Taller than that, it scrolls inside and is then
+a keyboard region. The camera frames the plant beside it (inset + slack). Esc, *Close*, bare garden, or anywhere else
+closes it; focus returns to the garden. The camera stays until the next block. The hover label stays for
 desktop and shares the hit-test; taps open the card.
 
 ## Dev API (`?dev`, `window.sprout.camera`)
@@ -97,15 +124,16 @@ a glide that a loaded machine finishes before the next round trip is still seen 
 ## Studio
 `camera/playground` (map + stage through the camera, gliding between poses), `camera-detail/moon`
 and `camera-detail/shadows` (overview plate vs detail), `close-view/ground`, `/margin`, `/trunk`,
-`close-view-plants/solid`, `close-view-fauna/*` (overview vs close view, ADRs 0185–0188), `ui-camera/*` (zoom chips, the card beside a
-plant and docked, a seedling's card; the seed picks the species, so every note can be read).
+`close-view-plants/solid`, `close-view-fauna/*` (overview vs close view, ADRs 0185–0188), `ui-camera/*` (zoom, the card in
+every layout, a message, a plant's name, tips; the seed picks the species, so every note can be read).
 
 ## Tests
 `camera.test.ts` (compose, clamp, reach, slack, zoom about a point, pan, framing, path, easing,
 durations, controller), `renderer.test.ts` (camera views, caches), `hit-test.test.ts`,
 `notes.test.ts`, `src/dev/camera-debug.test.ts` (the glide log), `sprites.test.ts` / `system.test.ts` (resolution, eviction, culling, hit-test),
 `tests/e2e/close-view.spec.ts` (no seams at a pinned close view; a plant as solid at 3× as at 1×; no line where the sky plate ends at night),
-`tests/e2e/camera.spec.ts` (focus on start and switch, ctrl+wheel about the pointer, plain wheel,
+`src/ui/focus-frame.test.ts` (a violet and a weeping cherry in each layout; every spot of every garden), `src/ui/stage-camera.test.ts`
+(what moves the view and when, on the real camera), `tests/e2e/camera.spec.ts` (focus on start and switch, a break and back, the wheel about the pointer,
 drag only zoomed, pinch, double-click, controls, keys, the card, placement while zoomed, detail
 painted, glide frame cost, a close view's cost at rest against the overview's (ADR 0207), reduced motion, the
 docked card).

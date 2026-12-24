@@ -4,7 +4,7 @@ import { exportState, importState, validateState, type ImportResult, type Saver 
 import type { StudyPlan } from '../core/plans';
 import { createRng, type Rng } from '../core/rng';
 import { slotsOfAny, type SceneryId, type SlotsOf } from '../core/sceneries';
-import { blockStartMs, clampGoalMinutes, planPositionMs, sessionTimeline } from '../core/session';
+import { blockStartMs, BREAK_WATER_DELAY_MS, clampGoalMinutes, planPositionMs, sessionTimeline } from '../core/session';
 import type { ActiveSession, GardenState, PlantInstance, PressedFlower, SessionLogEntry, Store } from '../core/state';
 import type { SpeciesDef, Tier } from '../plants/types';
 import type { Slot } from '../scene/geometry';
@@ -78,6 +78,10 @@ declare module './debug' {
     resume(): boolean;
     /** End the active session (or the one with `id`). */
     cancel(id?: string): boolean;
+    /**
+     * Jump the dev clock to the current break's own watering and run the check, so it plays now.
+     * Returns false outside a break, while paused, or when this break's watering is done.
+     */
     water(): boolean;
     skipBreak(): boolean;
     /** Jump the dev clock to the start of the next break. Returns its block index, or -1. */
@@ -217,7 +221,14 @@ export function installCoreDebug(deps: CoreDebugDeps): void {
     pause: () => controller.pause(),
     resume: () => controller.resume(),
     cancel: (id) => controller.cancel(id),
-    water: () => controller.water(),
+    water() {
+      const { phase, timeline: t } = controller.status();
+      if (phase !== 'break' || !t || t.watered) return false;
+      const wait = BREAK_WATER_DELAY_MS - t.blockElapsedMs;
+      if (wait > 0) clock.advance(wait);
+      controller.check();
+      return store.get().session?.waterings.includes(t.blockIndex) ?? false;
+    },
     skipBreak: () => controller.skipBreak(),
     toBreak() {
       const s = store.get().session;

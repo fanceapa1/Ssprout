@@ -49,12 +49,12 @@ test.describe('creatures per garden (ADR 0346)', () => {
     expect(await page.evaluate(() => window.sprout!.fauna.roster().scenery)).toBe('oasis');
   });
 
-  test("the Gardens section's pre-paint fetches the other gardens' creatures before any switch", async ({ page }) => {
+  test("the Gardens panel's pre-paint fetches the other gardens' creatures before any switch", async ({ page }) => {
     test.setTimeout(180_000);
     const urls = scripts(page);
     await openDev(page);
     expect(asked(urls, 'oasis') || asked(urls, 'waterfall')).toBe(false);
-    await page.evaluate(() => window.sprout!.ui.scrollTo('gardens', { instant: true }));
+    await page.evaluate(() => window.sprout!.ui.openPanel('gardens'));
     await page.evaluate(() => window.sprout!.gardens.prepaintReady());
     expect(asked(urls, 'waterfall')).toBe(true);
     expect(asked(urls, 'oasis')).toBe(true);

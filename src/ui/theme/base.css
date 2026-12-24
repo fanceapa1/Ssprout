@@ -1,0 +1,105 @@
+/* Shared rules. `.ui` turns the new look on for an element and everything in it. */
+/* neither face has an italic or a second display weight: never let the browser fake one */
+:root {
+  font-synthesis: none;
+}
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.ui-root [hidden],
+.ui [hidden] {
+  display: none !important;
+}
+
+.ui {
+  font-family: var(--font-text);
+  font-size: var(--t-body);
+  font-weight: 500;
+  line-height: 1.467;
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+.ui :focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* one class per row of the type scale: size, weight and line height together */
+.t-digits,
+.t-word {
+  font-weight: 400;
+  line-height: 1;
+}
+.t-digits {
+  font-family: var(--font-digits);
+  font-size: var(--t-digits);
+  font-feature-settings: 'tnum';
+}
+.t-word {
+  font-family: var(--font-display);
+  font-size: var(--t-word);
+}
+.t-total {
+  font-family: var(--font-display);
+  font-size: var(--t-total);
+  font-weight: 400;
+  line-height: 1.2;
+}
+.t-title,
+.t-title-big {
+  font-family: var(--font-display);
+  font-size: var(--t-title);
+  font-weight: 400;
+  line-height: 1.4;
+}
+.t-title-big {
+  font-size: var(--t-title-big);
+  line-height: 1.25;
+}
+.t-state {
+  font-family: var(--font-display);
+  font-size: var(--t-state);
+  font-weight: 400;
+  line-height: 1.375;
+}
+.t-body {
+  font-size: var(--t-body);
+  font-weight: 500;
+  line-height: 1.467;
+}
+.t-label {
+  font-size: var(--t-label);
+  font-weight: 700;
+  line-height: 1.43;
+}
+.t-small {
+  font-size: var(--t-small);
+  font-weight: 500;
+  line-height: 1.333;
+}
+.t-micro {
+  font-size: var(--t-micro);
+  font-weight: 500;
+  line-height: 1.28;
+}
+
+.icon {
+  display: block;
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.icon-state {
+  width: 22px;
+  height: 22px;
+  stroke-width: 2;
+}

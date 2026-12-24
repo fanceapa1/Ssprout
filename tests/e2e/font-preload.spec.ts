@@ -1,18 +1,15 @@
+import { FIRST_VIEW_FONTS } from '../../src/build/font-preload';
 import { expect, openDev, test } from './fixtures';
 
 /**
  * The first view's fonts are preloaded from the built index.html (ADR 0231, docs/systems/ui.md ›
- * Fonts): Shippori Mincho latin 500 and Cormorant Garamond latin 500 and 500 italic, by their
- * hashed names, so they load with the HTML's own requests instead of after the JS has built the
+ * Fonts): the files of `FIRST_VIEW_FONTS` (named in font-preload.test.ts), by their hashed names,
+ * so they load with the HTML's own requests instead of after the JS has built the
  * dock. Each preload must be the very request the @font-face uses: a preload without
  * `crossorigin` is fetched a second time, and Chromium warns that it was not used.
  */
 
-const PRELOADED = [
-  /^\/Ssprout\/assets\/shippori-mincho-latin-500-normal-[\w-]+\.woff2$/,
-  /^\/Ssprout\/assets\/cormorant-garamond-latin-500-normal-[\w-]+\.woff2$/,
-  /^\/Ssprout\/assets\/cormorant-garamond-latin-500-italic-[\w-]+\.woff2$/,
-];
+const PRELOADED = FIRST_VIEW_FONTS.map((font) => new RegExp(`^/Ssprout/assets/${font.replace('.woff2', '')}-[\\w-]+\\.woff2$`));
 
 /** The `<link rel="preload" as="font">` tags of a page's HTML, as attribute maps. */
 function fontPreloads(html: string): Record<string, string>[] {
@@ -55,7 +52,7 @@ test.describe('font preloads', () => {
     });
 
     await openDev(page);
-    await page.evaluate(() => window.sprout!.ui.dockReady());
+    await page.evaluate(() => window.sprout!.ui.panelReady());
 
     const faces = await page.evaluate((paths) => {
       const rules: CSSFontFaceRule[] = [];
@@ -72,7 +69,7 @@ test.describe('font preloads', () => {
             norm(f.family) === desc('font-family') &&
             f.style === desc('font-style') &&
             f.weight === desc('font-weight') &&
-            f.unicodeRange.replace(/\s/g, '').toLowerCase() === desc('unicode-range').replace(/\s/g, '').toLowerCase(),
+            f.unicodeRange.replace(/\s/g, '').toLowerCase() === (desc('unicode-range') || 'U+0-10FFFF').replace(/\s/g, '').toLowerCase(),
         );
         const timing = performance.getEntriesByName(new URL(path, location.href).href)[0] as PerformanceResourceTiming | undefined;
         return { path, rule: !!rule, status: face?.status ?? 'no face', initiator: timing?.initiatorType ?? 'no entry' };

@@ -1,18 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { anchorOnScreen, placeTip, TIP_MARGIN, type Box } from './tip-place';
+import { anchorOnScreen, placeMessage, placeTip, TIP_MARGIN, type Box } from './tip-place';
 
 const box = (left: number, top: number, w: number, h: number): Box => ({ left, top, right: left + w, bottom: top + h });
 const VP = { w: 1440, h: 900 };
 const NOTE = { w: 220, h: 70 };
 
 describe('tip placement (ADR 0181)', () => {
-  it('puts the note on the first preferred side that fits, with a leader to the control', () => {
+  it('puts the note on the first preferred side that fits, pointing at the control', () => {
     const a = box(600, 400, 120, 40);
     const s = placeTip(['below', 'left'], a, a, NOTE, VP)!;
     expect(s.side).toBe('below');
     expect(s.top).toBeGreaterThan(a.bottom);
-    expect(s.leader.y1).toBeLessThan(s.top);
-    expect(s.leader.y2).toBeGreaterThan(a.bottom);
+    expect(s.point.y).toBe(s.top);
+    expect(s.point.x).toBeCloseTo((a.left + a.right) / 2);
   });
 
   it('falls to the next side when the first does not fit on screen', () => {
@@ -51,5 +51,31 @@ describe('tip placement (ADR 0181)', () => {
     const s = placeTip(['below'], a, a, NOTE, VP)!;
     expect(s.right).toBeLessThanOrEqual(VP.w - TIP_MARGIN + 0.5);
     expect(s.left).toBeGreaterThanOrEqual(TIP_MARGIN - 0.5);
+  });
+});
+
+describe('where a message stands', () => {
+  const bars = { top: 16, bottom: 64 };
+  const size = { w: 300, h: 38 };
+  const place = (avoid: Box[], w = 1440) => placeMessage(size, { w, h: 900 }, bars, 690, avoid);
+
+  it('level with the bars, in the middle, when nothing is there', () => {
+    expect(place([box(16, 16, 160, 48), box(1040, 16, 384, 48)])).toMatchObject({ left: 570, top: 21 });
+  });
+
+  it('under the bars where they leave no room between them', () => {
+    expect(place([box(16, 16, 140, 48), box(420, 16, 384, 48)], 820).top).toBeGreaterThan(bars.bottom);
+  });
+
+  it('to the side of a tall growing plant, never over it', () => {
+    const cherry = box(520, 10, 500, 700);
+    const at = place([box(16, 16, 160, 48), box(1040, 16, 384, 48), cherry]);
+    expect(at.right <= cherry.left || at.left >= cherry.right).toBe(true);
+  });
+
+  it('above the timer when a plant fills the width of a phone', () => {
+    const at = place([box(16, 16, 358, 48), box(0, 79, 390, 453)], 390);
+    expect(at.bottom).toBeLessThan(690);
+    expect(at.top).toBeGreaterThan(532);
   });
 });

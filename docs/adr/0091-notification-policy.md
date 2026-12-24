@@ -1,6 +1,6 @@
 # ADR 0091 — When to ask for notification permission and when to notify
 
-- Status: accepted
+- Status: accepted; the words are now those of docs/systems/widget.md › Notifications (ADR 0440)
 - Date: 2026-10-22
 
 ## Context

@@ -31,11 +31,13 @@ test.describe('core loop', () => {
     await reloadDev(page);
     expect(await page.evaluate(() => window.sprout!.state().session)).toEqual(session);
 
-    // jump to the first break, water it, skip the rest
-    const breakIndex = await page.evaluate(() => window.sprout!.toBreak());
-    expect(breakIndex).toBe(1);
-    expect(await page.evaluate(() => window.sprout!.status().phase)).toBe('break');
-    expect(await page.evaluate(() => window.sprout!.water())).toBe(true);
+    // jump to the first break and its watering, skip the rest
+    // in one task: the app waters by itself 3 s in (ADR 0441)
+    const atBreak = await page.evaluate(() => {
+      const s = window.sprout!;
+      return { index: s.toBreak(), phase: s.status().phase, watered: s.water() };
+    });
+    expect(atBreak).toEqual({ index: 1, phase: 'break', watered: true });
     expect(await page.evaluate(() => window.sprout!.skipBreak())).toBe(true);
     const status = await page.evaluate(() => window.sprout!.status());
     expect(status.phase).toBe('focus');
@@ -63,7 +65,7 @@ test.describe('core loop', () => {
     expect(state.session).toBeNull();
     expect(state.stats.completed).toBe(1);
     expect(state.stats.totalMinutes).toBe(55); // focus minutes of 30 · (5) · 25
-    expect(state.tips).toMatchObject({ task: 'seen', duration: 'seen', plan: 'seen', water: 'seen' });
+    expect(state.tips).toMatchObject({ task: 'seen', duration: 'seen', plan: 'seen' });
   });
 
   test('cancel: the seedling withers and the replaced plant stays', async ({ page }) => {

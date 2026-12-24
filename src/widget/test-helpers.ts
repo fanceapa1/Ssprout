@@ -29,7 +29,6 @@ export function timeline(patch: Partial<WidgetTimeline> = {}): WidgetTimeline {
     totalRemainingMs: 60 * 60_000,
     growth: 0,
     progress: 0,
-    watered: false,
     complete: false,
     ...patch,
   };
@@ -68,7 +67,6 @@ export function fakeController(initial: WidgetStatus = status()) {
     listeners: () => ticks.size,
     pause: record('pause'),
     resume: record('resume'),
-    water: record('water'),
     skipBreak: record('skipBreak'),
     switchTo: (id: string) => {
       calls.push(`switchTo:${id}`);

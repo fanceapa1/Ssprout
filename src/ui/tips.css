@@ -1,0 +1,166 @@
+/* Tips and messages: small, plain, one at a time (docs/systems/ui.md › Tips, Messages). */
+#ui .stage-ui > .quiet-line.quiet-line {
+  position: absolute;
+  z-index: var(--z-tip);
+  top: 0;
+  left: 0;
+  width: max-content;
+  max-width: min(420px, calc(100% - 32px));
+  box-sizing: border-box;
+  margin: 0;
+  padding: 8px 16px;
+  border-radius: var(--r-bar);
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  background: color-mix(in srgb, var(--surface) 95%, transparent);
+  box-shadow: var(--shadow);
+  text-align: center;
+  text-wrap: balance;
+  opacity: 0;
+  pointer-events: none !important;
+  transition: opacity var(--m-fade);
+}
+#ui .stage-ui > .quiet-line.quiet-line.is-in {
+  opacity: 1;
+}
+
+#ui .stage-ui:has(> .stage-opening:not([hidden])) > .quiet-line.quiet-line,
+#ui.has-plant-story .stage-ui > .quiet-line.quiet-line {
+  opacity: 0;
+}
+
+/* the notes stand in the window's own coordinates, over everything but dialogs */
+.tips.tips {
+  position: fixed;
+  z-index: var(--z-tip);
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none !important;
+  transition: opacity var(--m-fade);
+}
+.tips-in-dialog.tips-in-dialog {
+  position: fixed;
+}
+/* a message speaks first */
+.ui-root:has(.quiet-line.is-in, .stage-opening:not([hidden])) > .tips {
+  opacity: 0;
+}
+.tip {
+  --tip-line: color-mix(in srgb, var(--edge) 55%, transparent);
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: 280px;
+  min-height: 44px;
+  margin: 0;
+  /* the right padding is the × */
+  padding: 12px 44px 12px 14px;
+  border: 1px solid var(--tip-line);
+  border-radius: var(--r-field);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font: 400 var(--t-small) / 18px var(--font-text);
+  text-align: start;
+  opacity: 0;
+  visibility: hidden;
+  /* a note that has faded out stops painting */
+  transition:
+    opacity var(--m-fade),
+    visibility 0s linear 400ms;
+}
+.tip.is-in {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity var(--m-fade),
+    visibility 0s;
+}
+.tip.tip-measure {
+  visibility: hidden !important;
+  transition: none;
+}
+/* the small pointer on the edge that faces the control */
+.tip:not(.tip-inline, .tip-measure)::after {
+  content: '';
+  position: absolute;
+  top: var(--point-y);
+  left: var(--point-x);
+  width: 10px;
+  height: 10px;
+  margin: -6px 0 0 -6px;
+  border: solid var(--tip-line);
+  border-width: 0 1px 1px 0;
+  background: var(--surface);
+  rotate: 45deg;
+}
+.tip[data-side='below']::after {
+  rotate: 225deg;
+}
+.tip[data-side='left']::after {
+  rotate: -45deg;
+}
+.tip[data-side='right']::after {
+  rotate: 135deg;
+}
+.tip.tip-inline {
+  position: relative;
+  width: auto;
+  max-width: none;
+  margin: 8px 0 0;
+  background: var(--well);
+  box-shadow: none;
+}
+.tip .tip-x.tip-x {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+  width: 42px;
+  min-width: 42px;
+  height: 42px;
+  min-height: 42px;
+  color: var(--ink-2);
+  pointer-events: none;
+}
+.tip .tip-x::after {
+  /* 44 px to press */
+  content: '';
+  position: absolute;
+  inset: -1px;
+}
+.tip.is-in .tip-x.tip-x {
+  pointer-events: auto;
+}
+.tip .tip-x svg {
+  width: 16px;
+  height: 16px;
+}
+.ui-root:has(.quiet-line.is-in, .stage-opening:not([hidden])) > .tips .tip-x.tip-x {
+  pointer-events: none;
+}
+
+/* during focus the control a note is about stays while the others fade; on a phone the timer's own go */
+#ui[data-quiet='faded'] :is(.shell-bar, .timer-acts, .timer .actions):has([data-tipped]) {
+  opacity: 1;
+  background: none;
+  box-shadow: none;
+}
+#ui[data-quiet='faded'] :is(.shell-bar, .timer-acts, .timer .actions):has([data-tipped]) > :not([data-tipped]) {
+  opacity: 0;
+}
+#ui[data-quiet='faded'] [data-tipped] {
+  opacity: 1;
+  pointer-events: auto;
+}
+#ui[data-quiet='faded'] .shell-nav [data-tipped] {
+  background: color-mix(in srgb, var(--surface) 95%, transparent);
+  box-shadow: var(--shadow);
+}
+#ui[data-quiet='faded'] .shell-nav button {
+  transition: opacity var(--m-fade);
+}

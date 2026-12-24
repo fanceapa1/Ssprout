@@ -103,8 +103,7 @@ describe('ui format helpers', () => {
       expect(pickTips(sheet, () => true)).toEqual(['task']);
       // a fresh garden: the note by Start studying before the speaker's
       expect(pickTips(['sound', 'notifications'].map(tip), () => true)).toEqual(['notifications']);
-      // during a session: watering, then the floating window, then sound
-      expect(pickTips(['sound', 'widget', 'water'].map(tip), () => true)).toEqual(['water']);
+      // during a session: the floating window, then sound
       expect(pickTips(['sound', 'widget'].map(tip), () => true)).toEqual(['widget']);
     });
     it('skips tips whose anchor is not on screen', () => {
@@ -120,10 +119,10 @@ describe('ui format helpers', () => {
 });
 
 describe('completionLine', () => {
-  it('blooms, or says the plant went into the herbarium when the garden had no spot for it', () => {
+  it('blooms, or says the plant was pressed when the garden had no spot for it', () => {
     expect(completionLine('Japanese Iris', 'Biology ch. 4')).toBe('Your Japanese Iris for “Biology ch. 4” has bloomed.');
     expect(completionLine('Japanese Iris', '  ')).toBe('Your Japanese Iris has bloomed.');
-    expect(completionLine('Japanese Iris', 'Biology ch. 4', true)).toBe('Your Japanese Iris for “Biology ch. 4” went into your herbarium — the garden had no free spot for it.');
-    expect(completionLine('Violet', undefined, true)).toBe('Your Violet went into your herbarium — the garden had no free spot for it.');
+    expect(completionLine('Japanese Iris', 'Biology ch. 4', true)).toBe('Your Japanese Iris for “Biology ch. 4” was pressed and kept.');
+    expect(completionLine('Violet', undefined, true)).toBe('Your Violet was pressed and kept.');
   });
 });

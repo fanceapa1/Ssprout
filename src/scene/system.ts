@@ -43,6 +43,7 @@ import {
 } from './background';
 import { drawSlotOverlay } from './overlay';
 import { PaintJobCancelled, URGENCY, paintWorkers, type PaintTask, type PaintWorkers } from './paint-workers';
+import { drawRunOn, drawSkyOn } from './run-on';
 import type { Sprite } from './sprites';
 import { createWaterSurface, type WaterSurface } from './water';
 import { pinnedSource, type DaylightSource } from '../ambience/daylight-source';
@@ -52,6 +53,7 @@ import { covers, createSkyLight, intersect, type SkyLight } from './sky-light';
 import type { CameraView } from '../render/camera';
 import { createRimCache, drawRim, type RimCache } from '../paint/rim';
 import { rimLight } from '../ambience/sky-layout';
+import { GARDEN_SKY } from '../scenery/japanese-garden/art';
 import type { Scenery, SceneryMotion, ScenerySky } from '../scenery/types';
 
 export interface SceneSystemOptions {
@@ -868,10 +870,17 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
         if (detailCovers(f.view) && detail) {
           // the detail painting cross-fades in over the overview painting
           crossFade(ctx, current, detail, easeInOut(detailFade));
+          if (current && f.view) drawRunOn(ctx, current, f.view.visible, 1);
         } else if (current) {
-          crossFade(ctx, previous, current, easeInOut(fade));
+          const e = easeInOut(fade);
+          crossFade(ctx, previous, current, e);
+          if (f.view && previous) drawRunOn(ctx, previous, f.view.visible, 1 - e);
+          if (f.view) drawRunOn(ctx, current, f.view.visible, e);
         }
-        if (current && sky) sky.drawSky(ctx, f.view?.visible);
+        if (current && sky) {
+          const s = sky;
+          drawSkyOn(ctx, (skySpec ?? GARDEN_SKY).rect.y, f.view?.visible, (v) => s.drawSky(ctx, v));
+        }
       } else if (layer === 'waterSurface') {
         if (current && water) {
           ctx.globalAlpha = previous ? 1 : easeInOut(fade);

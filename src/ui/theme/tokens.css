@@ -1,0 +1,197 @@
+/* The design tokens (docs/systems/ui.md › Theme): colours by tone, sizes by layout. */
+:where(#ui),
+[data-tone='day'] {
+  --surface: #fbfaf4;
+  --wash: 247 241 226;
+  --well: #edf0e7;
+  --tile: #f1efe2;
+  --line: #d3d9cb;
+  --edge: #7b877d;
+  --ink: #1d2923;
+  --ink-2: #4b5850;
+  --leaf: #2e6143;
+  --on-leaf: #ffffff;
+  --leaf-soft: #dce8d6;
+  --water: #1c5f73;
+  --break: #1c5f73;
+  --on-break: #ffffff;
+  --stone: #5c645e;
+  --danger: #9a3524;
+  --shadow: 0 1px 2px rgb(29 41 35 / 0.1), 0 8px 24px rgb(29 41 35 / 0.13);
+}
+[data-tone='night'] {
+  --surface: #17212b;
+  --wash: 20 29 40;
+  --well: #222e3a;
+  --tile: #f1efe2;
+  --line: #35434f;
+  --edge: #8595a0;
+  --ink: #eff3ee;
+  --ink-2: #b6c2c4;
+  --leaf: #a6d3a3;
+  --on-leaf: #10211a;
+  --leaf-soft: #2a4037;
+  --water: #9ed2e2;
+  --break: #1c5f73;
+  --on-break: #ffffff;
+  --stone: #a9b3b5;
+  --danger: #f0a493;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 28px rgb(0 0 0 / 0.34);
+}
+
+:root {
+  /* the typeface: the only place that names one */
+  --font-text: 'Zen Kaku Gothic New', 'Zen Kaku Gothic New Fallback', 'Avenir Next', sans-serif;
+  --font-display: 'Zen Antique', 'Zen Antique Fallback', serif;
+  --font-digits: var(--font-display);
+
+  --t-digits: clamp(5rem, 6.1vw, 6.5rem);
+  --t-word: calc(var(--t-digits) * 0.72);
+  --t-total: 1.875rem;
+  --t-title-big: 1.5rem;
+  --t-title: 1.25rem;
+  --t-state: 1rem;
+  --t-body: 0.9375rem;
+  --t-field: 0.9375rem;
+  --t-label: 0.875rem;
+  --t-nav: 0.875rem;
+  --t-small: 0.84375rem;
+  --t-micro: 0.78125rem;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 36px;
+
+  --r-panel: 17px;
+  --r-bar: 13px;
+  --r-card: 12px;
+  --r-field: 11px;
+  --r-picture: 9px;
+  --r-chart: 4px;
+
+  --z-veil: 1;
+  --z-timer: 2;
+  --z-bar: 3;
+  --z-panel: 4;
+  --z-nav: 5;
+  --z-sheet: 6;
+  --z-tip: 7;
+
+  --m-fast: 120ms ease-out;
+  --m-panel: 200ms ease-out;
+  --m-fade: 400ms ease;
+  --m-state: 600ms ease;
+  --m-emphasis: 1200ms ease-in-out;
+}
+[data-layout='phone'] {
+  --t-digits: 4rem;
+  --t-word: 2.875rem;
+  --t-total: 1.75rem;
+  --t-title: 1.375rem;
+  --t-field: 1rem;
+  --t-nav: 0.71875rem;
+}
+[data-layout='rail'] {
+  --t-digits: 3.5rem;
+  --t-word: 2.5rem;
+  --t-total: 1.75rem;
+  --t-state: 0.9375rem;
+  --t-nav: 0.71875rem;
+  --t-micro: 0.71875rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --m-fast: 0ms;
+    --m-panel: 0ms;
+    --m-fade: 0ms;
+    --m-state: 0ms;
+    --m-emphasis: 0ms;
+  }
+}
+
+/* registered, so a change of tone cross-fades every colour from one place */
+@property --surface {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #fbfaf4;
+}
+@property --wash {
+  syntax: '<number>+';
+  inherits: true;
+  initial-value: 247 241 226;
+}
+@property --well {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #edf0e7;
+}
+@property --line {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #d3d9cb;
+}
+@property --edge {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #7b877d;
+}
+@property --ink {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #1d2923;
+}
+@property --ink-2 {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #4b5850;
+}
+@property --leaf {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #2e6143;
+}
+@property --on-leaf {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #ffffff;
+}
+@property --leaf-soft {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #dce8d6;
+}
+@property --water {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #1c5f73;
+}
+@property --stone {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #5c645e;
+}
+@property --danger {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #9a3524;
+}
+:where(#ui) {
+  transition:
+    --surface var(--m-state),
+    --wash var(--m-state),
+    --well var(--m-state),
+    --line var(--m-state),
+    --edge var(--m-state),
+    --ink var(--m-state),
+    --ink-2 var(--m-state),
+    --leaf var(--m-state),
+    --on-leaf var(--m-state),
+    --leaf-soft var(--m-state),
+    --water var(--m-state),
+    --stone var(--m-state),
+    --danger var(--m-state);
+}

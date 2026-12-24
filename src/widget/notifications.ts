@@ -1,5 +1,7 @@
 import type { Clock } from '../core/clock';
+import { MINUTE_MS } from '../core/session';
 import type { Settings, Store } from '../core/state';
+import { durationText } from '../ui/session/timer-view';
 import { payloadSessionId, type WidgetBus, type WidgetController, type WidgetSession } from './contract';
 import { registerServiceWorker } from './service-worker';
 
@@ -27,23 +29,35 @@ export const NOTIFICATION_TAG = 'study-sprout-session';
 
 export type NotifyKind = 'break' | 'focus' | 'complete' | 'scheduled';
 
-/**
- * The text of each notification. `plant` is the species name, `task` the session's task (for
- * `scheduled`: the scheduled session's name; no plant is chosen yet). `pressed`: the completed
- * plant had no spot and went straight into the herbarium (ADR 0424).
- */
-export function notificationText(kind: NotifyKind, plant: string, task: string, pressed = false): { title: string; body: string } {
+/** What a notification can say besides the task (or the planned session's name). */
+export interface NotificationFacts {
+  task: string;
+  /** the species' name */
+  plant?: string;
+  /** the finished plant had no spot in the garden (ADR 0424) */
+  pressed?: boolean;
+  /** when the break ends, as a time of day: true however late the notification is read */
+  resumesAt?: string;
+  /** length of the focus block that starts */
+  minutes?: number;
+}
+
+/** The words of each notification (docs/research/ui-revamp.md §11). */
+export function notificationText(kind: NotifyKind, f: NotificationFacts): { title: string; body: string } {
   switch (kind) {
     case 'scheduled':
-      return { title: `It’s time for “${task}”.`, body: 'Whenever you are ready, a card in your garden will start it.' };
+      return { title: `Time for ${f.task}.`, body: 'Open Study Sprout to start it.' };
     case 'break':
-      return { title: `Time for a break — your ${plant} is thirsty.`, body: 'Tap the watering can when you are ready.' };
+      return { title: 'Your break has started.', body: f.resumesAt ? `Focus resumes at ${f.resumesAt}.` : 'Focus resumes by itself.' };
     case 'focus':
-      return { title: `Back to focus — ${task}.`, body: `Your ${plant} is growing again.` };
+      return { title: 'Back to focus.', body: f.minutes ? `${f.task}, ${durationText(f.minutes)}.` : `${f.task}.` };
     default:
-      return { title: 'Your session is complete', body: pressed ? `Your ${plant} went into your herbarium — return to your garden.` : `Your ${plant} has bloomed — return to your garden.` };
+      return { title: `${f.task} is done.`, body: `Your ${f.plant ?? 'plant'} ${f.pressed ? 'was pressed and kept' : 'has bloomed'}.` };
   }
 }
+
+/** A time of day the way the browser's locale writes it: 14:40 or 2:40 PM. */
+const clockTime = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 
 export interface NotificationPayload {
   title: string;
@@ -195,7 +209,7 @@ export function createNotifier({ controller, store, bus, clock, env, speciesName
     last = { kind: 'scheduled', decision };
     if (decision !== 'notify') return;
     notified.add(key);
-    const { title, body } = notificationText('scheduled', 'plant', typeof o.name === 'string' && o.name ? o.name : 'your study');
+    const { title, body } = notificationText('scheduled', { task: typeof o.name === 'string' && o.name ? o.name : 'your session' });
     void env.show({
       title,
       body,
@@ -224,9 +238,14 @@ export function createNotifier({ controller, store, bus, clock, env, speciesName
     last = { kind, decision };
     if (decision !== 'notify') return;
     notified.add(key);
-    const plant = (s && speciesName?.(s.speciesId)) || 'plant';
-    const pressed = kind === 'complete' && (payload as { unplaced?: unknown } | null)?.unplaced === true;
-    const { title, body } = notificationText(kind, plant, s?.taskName || 'your study', pressed);
+    const left = st.timeline?.blockRemainingMs ?? 0;
+    const { title, body } = notificationText(kind, {
+      task: s?.taskName || 'Your session',
+      plant: s ? speciesName?.(s.speciesId) : undefined,
+      pressed: (payload as { unplaced?: unknown } | null)?.unplaced === true,
+      resumesAt: st.timeline ? clockTime.format(clock.now() + left) : undefined,
+      minutes: Math.ceil(left / MINUTE_MS),
+    });
     void env.show({
       title,
       body,

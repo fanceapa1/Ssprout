@@ -135,6 +135,14 @@ export class Device {
     if (await settings.isVisible()) return settings;
     return (await this.openMenu()).locator('[data-ui="sync-status"]');
   }
+  /** More › Garden data; returns the panel */
+  async openData() {
+    await this.page.evaluate(() => window.sprout!.ui.openPanel('more'));
+    const more = this.page.locator('section[data-panel-id="more"]');
+    await more.locator('[data-more="data"]').click();
+    await expect(more.getByRole('heading', { name: 'Garden data' })).toBeVisible();
+    return more;
+  }
   toast() {
     return this.page.locator('[data-ui="toast"]');
   }

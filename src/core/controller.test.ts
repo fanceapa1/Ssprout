@@ -194,19 +194,6 @@ describe('blocks: breaks, watering and skipping', () => {
     expect(payload('session:focus')).toEqual([]);
   });
 
-  it('water() waters the current break once and emits session:water', () => {
-    const { controller, to, store, payload } = setup();
-    controller.start(POM);
-    expect(controller.water()).toBe(false); // focus
-    to(31);
-    expect(controller.water()).toBe(true);
-    expect(controller.water()).toBe(false);
-    expect(store.get().session!.waterings).toEqual([1]);
-    expect(payload('session:water')).toEqual([{ blockIndex: 1, sessionId: store.get().session!.id, auto: false }]);
-    expect(controller.status().timeline!.watered).toBe(true);
-    expect(store.get().tips.water).toBe('seen');
-  });
-
   it('skipBreak() jumps to the next focus block and announces it; the session ends sooner', () => {
     const { controller, to, store, payload, clock } = setup();
     controller.start(POM);
@@ -272,7 +259,6 @@ describe('pause / resume / cancel', () => {
     expect(controller.pause()).toBe(false);
     expect(controller.resume()).toBe(false);
     expect(controller.cancel()).toBe(false);
-    expect(controller.water()).toBe(false);
     expect(controller.skipBreak()).toBe(false);
     expect(controller.check()).toBe(false);
     expect(names()).toEqual([]);

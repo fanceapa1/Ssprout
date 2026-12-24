@@ -3,7 +3,7 @@
  *
  *   ink    words that act (quiet buttons, calendar views and steps, picker steps): the ink deepens
  *          and a short brush stroke draws in under the word.
- *   chip   anything on a slip of paper (seals, the calm lead, Water, ink slips, corner and zoom
+ *   chip   anything on a slip of paper (seals, the calm lead, ink slips, corner and zoom
  *          chips, sheet cards and chips, tools, a tip's ×): the slip lifts a hair and a soft wash of shadow
  *          follows its deckled edge; the seal's vermilion deepens a little.
  *   sprout a sprout mark in a control (Start studying, Plant another, Schedule a session) opens
@@ -29,17 +29,12 @@
 dialog .quiet:not(.ink),
 .cal-view,
 .cal-step,
-.pick-step,
-.pill-more {
+.pick-step {
   position: relative;
   text-decoration: none;
   transition:
     color var(--hover-ms) var(--hover-ease),
     opacity var(--hover-ms) var(--hover-ease);
-}
-/* secondary words in the dock recede to the softer ink until pointed at (ADR 0201) */
-.dock .quiet:not(.ink):not([data-primary]) {
-  color: var(--ui-ink-soft);
 }
 .ui-root .quiet:not(.ink)::after,
 dialog .quiet:not(.ink)::after,
@@ -71,8 +66,7 @@ dialog .quiet:not(.ink)::after,
   dialog .quiet:not(.ink):hover:not(:disabled),
   .cal-view:hover,
   .cal-step:hover,
-  .pick-step:hover,
-  .pill-more:hover {
+  .pick-step:hover {
     color: var(--ui-ink);
   }
   .ui-root .quiet:not(.ink):hover:not(:disabled)::after,
@@ -86,8 +80,7 @@ dialog .quiet:not(.ink)::after,
 dialog .quiet:not(.ink):focus-visible,
 .cal-view:focus-visible,
 .cal-step:focus-visible,
-.pick-step:focus-visible,
-.pill-more:focus-visible {
+.pick-step:focus-visible {
   color: var(--ui-ink);
 }
 .ui-root .quiet:not(.ink):focus-visible::after,
@@ -100,8 +93,7 @@ dialog .quiet:not(.ink):focus-visible::after,
 dialog .quiet:not(.ink):active:not(:disabled),
 .cal-view:active,
 .cal-step:active,
-.pick-step:active,
-.pill-more:active {
+.pick-step:active {
   color: var(--ui-ink);
   opacity: 0.8;
 }
@@ -109,7 +101,6 @@ dialog .quiet:not(.ink):active:not(:disabled),
 /* ── chip: things on a slip of paper ─────────────────────────────────────────────────────── */
 .seal,
 .calm,
-.water,
 .ui-root .quiet.ink,
 dialog .quiet.ink,
 .tool,
@@ -136,7 +127,6 @@ dialog .quiet.ink,
 @media (hover: hover) {
   .seal:hover:not(:disabled),
   .calm:hover,
-  .water:hover:not(:disabled),
   .ui-root .quiet.ink:hover:not(:disabled),
   dialog .quiet.ink:hover:not(:disabled),
   .preset:hover,
@@ -163,10 +153,6 @@ dialog .quiet.ink,
     opacity: 1;
     filter: brightness(var(--ui-dim, 1)) drop-shadow(0 1.5px 1.2px var(--hover-wash));
   }
-  .pill-btn:hover,
-  .pill-start:hover {
-    background-color: var(--hover-tint);
-  }
   /* a tip's × (ADR 0211): its ink deepens as a small paper dab lifts under it */
   .tip-x:hover {
     color: var(--ui-ink);
@@ -174,7 +160,6 @@ dialog .quiet.ink,
 }
 .seal:focus-visible,
 .calm:focus-visible,
-.water:focus-visible,
 .ui-root .quiet.ink:focus-visible,
 dialog .quiet.ink:focus-visible,
 .preset:focus-visible,
@@ -198,17 +183,12 @@ dialog .quiet.ink:focus-visible,
   opacity: 1;
   filter: brightness(var(--ui-dim, 1)) drop-shadow(0 1.5px 1.2px var(--hover-wash));
 }
-.pill-btn:focus-visible,
-.pill-start:focus-visible {
-  background-color: var(--hover-tint);
-}
 .tip-x:focus-visible {
   color: var(--ui-ink);
 }
 /* pressed: the slip sinks back onto the paper */
 .seal:active:not(:disabled),
 .calm:active,
-.water:active:not(:disabled),
 .ui-root .quiet.ink:active:not(:disabled),
 dialog .quiet.ink:active:not(:disabled),
 .preset:active,
@@ -228,10 +208,6 @@ dialog .quiet.ink:active:not(:disabled),
 .icon-btn:active:not(:disabled)::before {
   translate: 0 var(--press-sink);
   filter: brightness(calc(var(--ui-dim, 1) * 0.96));
-}
-.pill-btn:active,
-.pill-start:active {
-  background-color: rgba(59, 53, 46, 0.1);
 }
 .tip-x:active {
   color: var(--ui-ink);

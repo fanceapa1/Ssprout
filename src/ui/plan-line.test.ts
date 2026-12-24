@@ -51,4 +51,11 @@ describe('renderPlanLine', () => {
     expect(svg.querySelector('.plan-focus')).not.toBe(first);
     expect(svg.querySelectorAll('.plan-drop.is-watered')).toHaveLength(1);
   });
+
+  it('every break already over looks the same, watered or skipped (ADR 0441)', () => {
+    const svg = createPlanLineSvg();
+    const blocks = [F(25), B(5), F(25), B(5), F(25)];
+    renderPlanLine(svg, blocks, 300, { elapsedMinutes: 40, current: 2, watered: [] });
+    expect([...svg.querySelectorAll('.plan-drop')].map((d) => d.classList.contains('is-watered'))).toEqual([true, false]);
+  });
 });

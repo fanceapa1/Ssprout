@@ -75,8 +75,11 @@ Where the sections live today:
 | `src/fauna/close-view.studio.ts` | `close-view-fauna` (362) |
 | `src/ambience/ambience.studio.ts` | `ambience-weather`, `ambience-motes`, `ambience-lighting` (400–402) |
 | `src/widget/widget.studio.ts` | `widget` (510) |
+| `src/ui/theme/theme.studio.ts` | `ui-theme` (519) |
 | `src/ui/ui.studio.ts` | `ui` (520) |
 | `src/ui/shell.studio.ts` | `ui-shell` (521) |
+| `src/ui/shell/shell.studio.ts` | `ui-frame` (520) |
+| `src/ui/session/session.studio.ts` | `ui-timer` (522) |
 | `src/ui/stage-camera.studio.ts` | `ui-camera` (522) |
 | `src/ui/calendar.studio.ts`, `wayfinding.studio.ts` | `calendar`, `ui-wayfinding` (523) |
 | `src/audio/audio.studio.ts` | `audio` (650) |

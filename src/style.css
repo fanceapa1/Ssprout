@@ -1,75 +1,39 @@
 /*
- * The page (ADR 0130): a sheet of washi that scrolls as a normal document. The garden stage sits
- * at the top with a small margin (~94 % of the viewport's height, ADR 0212, so the dock peeks out below);
- * the dock follows on the same paper. The paper tile is the garden's own texture
- * (src/ui/page-paper.ts sets --page-paper); until it is generated the plain washi colour shows.
+ * The page: the garden fills the window and nothing scrolls (ADR 0440). The canvas takes the large
+ * viewport's height, so a phone's address bar never resizes it; the controls stand in the visible one.
  */
 :root {
   --paper: #f3ecd9;
   --ink: #3f3932;
-  --page-margin: 14px;
-  --stage-h: 94vh;
   color-scheme: light;
 }
 
-@supports (height: 1svh) {
-  :root {
-    /* the small viewport: stable while a phone's address bar shows and hides */
-    --stage-h: 94svh;
-  }
-}
-
-html {
-  background-color: var(--paper);
-  background-image: var(--page-paper, none);
-  background-size: 512px 512px;
-  /* the custom scrollbar (src/ui/scrollbar.ts) replaces the native one */
-  scrollbar-width: none;
-  overscroll-behavior-y: none;
-  scroll-behavior: auto;
-}
-
-html::-webkit-scrollbar {
-  display: none;
-}
-
+html,
 body {
+  height: 100%;
   margin: 0;
-  min-height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--paper);
   color: var(--ink);
 }
 
-#ui {
-  position: relative;
-  min-height: 100vh;
-  box-sizing: border-box;
-  padding: max(var(--page-margin), env(safe-area-inset-top)) max(var(--page-margin), env(safe-area-inset-right)) 0
-    max(var(--page-margin), env(safe-area-inset-left));
-}
-
 .stage {
-  position: relative;
-  height: var(--stage-h);
-  min-height: 320px;
+  position: fixed;
+  inset: 0;
+  height: 100vh;
+}
+@supports (height: 1lvh) {
+  .stage {
+    height: 100lvh;
+  }
 }
 
 #garden {
   position: absolute;
   inset: 0;
+  display: block;
   width: 100%;
   height: 100%;
-  display: block;
-  /* one finger scrolls the page (native momentum), pinch stays the browser's until the camera
-     claims it (ADR 0005, docs/ARCHITECTURE.md › Stage) */
-  touch-action: manipulation;
-  mask-size: 100% 100%;
-  -webkit-mask-size: 100% 100%;
-  mask-repeat: no-repeat;
-  -webkit-mask-repeat: no-repeat;
-}
-
-@media (max-width: 600px) {
-  :root {
-    --page-margin: 8px;
-  }
+  touch-action: none;
 }

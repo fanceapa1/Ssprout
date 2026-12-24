@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-11-10
 - Amends: ADR 0285 (garden thumbnails), ADR 0228 (the landscape from the paint cache)
+- Amended by: ADR 0440 (the cards near the window when their panel opens)
 
 ## Context
 On a first visit, a switch into a garden never painted on this browser waits for its whole

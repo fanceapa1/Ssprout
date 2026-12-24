@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, openDev, test } from './fixtures';
 import { storedOf } from './paint-store';
-import { calmUiMotion, plantSession, setMinutes } from './ui-helpers';
+import { act, calmUiMotion, panel, plantSession, setMinutes } from './ui-helpers';
 
 /**
  * Switching the garden on view at runtime (ADR 0243). All four gardens are offered to everyone. docs/systems/scenery.md › Switching.
@@ -279,10 +279,12 @@ test.describe('sceneries · the coast’s slot sites (ADR 0383)', () => {
     expect(markers).toEqual(['splash-1', 'splash-2', 'splash-3']);
     // a slot is named by its site (ADR 0386)
     await expect(page.locator('button.marker[data-slot-id="splash-1"]')).toHaveAttribute('aria-label', 'Plant here, on the splash rocks');
-    await page.locator('.placement-bar').getByRole('button', { name: 'Back to planting' }).click();
-    const sheet = page.locator('dialog[data-dialog="planting"]');
-    await expect(sheet.locator('.plant-card[data-species-id="southern-maidenhair"] .plant-habitat')).toHaveText('on the walls');
-    await expect(sheet.locator('.plant-card[data-species-id="sea-lavender"] .plant-habitat')).toHaveText('on the splash rocks');
+    await page.locator('[data-ui="placement"]').getByRole('button', { name: 'Back' }).click();
+    const sheet = panel(page, 'start');
+    await expect(sheet).toBeVisible();
+    await setMinutes(page, 120);
+    await expect(sheet.locator('[data-species-id="southern-maidenhair"]')).toHaveAccessibleDescription(/ Grows on the walls\.$/);
+    await expect(sheet.locator('[data-species-id="sea-lavender"]')).toHaveAccessibleDescription(/ Grows on the splash rocks\.$/);
 
     const misplaced = await page.evaluate(() => {
       const s = window.sprout!;
@@ -297,7 +299,7 @@ test.describe('sceneries · the coast’s slot sites (ADR 0383)', () => {
 });
 
 test.describe('sceneries · a shared species in each garden’s words (ADR 0385)', () => {
-  test('a shared species’ card speaks the coast’s words at the coast and the oasis’s in the oasis: sheet, card, Your plant and herbarium', async ({ page }) => {
+  test('a shared species’ card speaks the coast’s words at the coast and the oasis’s in the oasis: start panel, card and pressed flowers', async ({ page }) => {
     test.slow(); // two gardens painted for the first time
     await calmUiMotion(page);
     await openDev(page, 'scenery=coast&uitime=0.02');
@@ -321,26 +323,25 @@ test.describe('sceneries · a shared species in each garden’s words (ADR 0385)
         return s.camera.openCard(id);
       }, sceneryId);
 
-    // the planting sheet at the coast
-    await page.locator('.panel').getByRole('button', { name: 'Start studying' }).click();
-    const sheet = page.locator('dialog[data-dialog="planting"]');
+    // the start panel at the coast
+    await act(page, 'start').click();
+    const sheet = panel(page, 'start');
     await expect(sheet).toBeVisible();
     await setMinutes(page, 120);
-    const vineCard = sheet.locator('.plant-card[data-species-id="grapevine"]');
-    await expect(vineCard.locator('.plant-native')).toHaveText('Ampeli');
-    await expect(vineCard.locator('.plant-native')).toHaveAttribute('lang', 'el-Latn');
-    await expect(vineCard.locator('.plant-desc')).toHaveText('Grapevine — a leafy roof over the terrace, sweet bunches in its shade.');
-    await expect(sheet.locator('.plant-card[data-species-id="oleander"] .plant-native')).toHaveText('Pikrodafni');
+    const vineCard = sheet.locator('[data-species-id="grapevine"]');
+    await expect(vineCard.locator('.start-plant-native')).toHaveText('Ampeli');
+    await expect(vineCard.locator('.start-plant-native')).toHaveAttribute('lang', 'el-Latn');
+    await expect(vineCard).toHaveAccessibleDescription(/^Grapevine — a leafy roof over the terrace, sweet bunches in its shade\. Grows /);
+    await expect(sheet.locator('[data-species-id="oleander"] .start-plant-native')).toHaveText('Pikrodafni');
     await page.keyboard.press('Escape');
     await expect(sheet).toBeHidden();
 
-    // the plant card and Your plant at the coast
+    // the plant card at the coast
     expect(await openVine('coast')).toBe(true);
     await expect(card.locator('.plant-story-native')).toHaveText('Ampeli');
     await expect(card.locator('.plant-story-line')).toHaveText('Grapevine — a leafy roof over the terrace, sweet bunches in its shade.');
     await expect(card.locator('.plant-story-note')).toContainText('κληματαριά (klimataria)');
     await expect(card).not.toContainText(/seguia|palm|Dalia/);
-    await expect(page.locator('.plant-view-native')).toHaveText('Ampeli');
     await page.keyboard.press('Escape');
 
     // the oasis keeps its own words
@@ -352,15 +353,16 @@ test.describe('sceneries · a shared species in each garden’s words (ADR 0385)
     await expect(card.locator('.plant-story-note')).toContainText('seguia');
     await page.keyboard.press('Escape');
 
-    // the herbarium names each specimen in its own garden's words
+    // each pressed flower is named in its own garden's words
     await page.evaluate(() => {
       const now = window.sprout!.now();
       const pressed = (['coast', 'oasis'] as const).map((sceneryId) => ({ speciesId: 'pomegranate', sceneryId, seed: 1, plantedAt: now - 86_400_000, removedAt: now, taskName: '' }));
       window.sprout!.setState({ pressed });
     });
-    await page.locator('.menu').getByRole('button', { name: 'Pressed flowers' }).click();
-    const book = page.locator('dialog[data-dialog="herbarium"]');
-    await expect(book.locator('.specimen[data-scenery-id="coast"] .specimen-native')).toHaveText('Rodia');
-    await expect(book.locator('.specimen[data-scenery-id="oasis"] .specimen-native')).toHaveText('Rremman');
+    await page.locator('[data-ui="nav"] [data-panel="more"]').click();
+    const book = page.locator('section[data-panel-id="more"]');
+    await book.locator('[data-more="pressed"]').click();
+    await expect(book.locator('.pressed-flower[data-scenery-id="coast"] .t-micro')).toHaveText('Rodia');
+    await expect(book.locator('.pressed-flower[data-scenery-id="oasis"] .t-micro')).toHaveText('Rremman');
   });
 });

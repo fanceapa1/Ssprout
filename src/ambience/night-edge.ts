@@ -197,8 +197,21 @@ const EDGE_SIZES = 3;
 export const EDGE_PART_PX = 120_000;
 const shared = new Map<string, NightEdge>();
 
+/**
+ * How a dark light ends: at a ragged paper margin just inside the stage's dissolve, or not at all,
+ * for a stage that fills the window (`none`: the light runs to the canvas's edge).
+ */
+export type EdgeStyle = 'paper' | 'none';
+
+const NO_EDGE: NightEdge = {
+  draw() {},
+  keep() {},
+  stats: () => ({ bytes: 0, sizes: [], building: false, last: null, frees: 0 }),
+};
+
 /** One edge per seed for the page: it depends only on the canvas size, so another garden reuses it. */
-export function nightEdgeFor(seed = 'night-edge'): NightEdge {
+export function nightEdgeFor(seed = 'night-edge', style: EdgeStyle = 'paper'): NightEdge {
+  if (style === 'none') return NO_EDGE;
   let e = shared.get(seed);
   if (!e) shared.set(seed, (e = createNightEdge(seed)));
   return e;

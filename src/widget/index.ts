@@ -1,9 +1,11 @@
 import '../ui/fonts.css';
 import type { Clock } from '../core/clock';
 import { createIntervalTicker } from '../core/controller';
+import { dueOccurrences } from '../core/schedule';
+import { statusContext } from '../core/schedule-controller';
 import type { Store } from '../core/state';
 import { getSpecies } from '../plants/registry';
-import { renderPlantView } from '../plants/view';
+import { drawPlantView } from '../plants/view';
 import { looseBus, type WidgetController } from './contract';
 import { faviconDataUrl } from './favicon';
 import { createBrowserNotificationEnv, createNotifier, type NotificationEnv, type PermissionResult } from './notifications';
@@ -14,9 +16,9 @@ import { createWorkerTicker } from './ticker';
 /**
  * Timer surfaces outside the garden canvas (SPEC §6), installed with one call from `main.ts`:
  * - a Web Worker ticker on the controller (background tabs keep exact time),
- * - tab title countdown + painted favicon (always on),
+ * - the tab's title and icon in every state (always on),
  * - notifications for breaks, the next focus block and completion,
- * - the Document Picture-in-Picture floating card (Chrome/Edge).
+ * - the floating timer in a Document Picture-in-Picture window (Chrome/Edge).
  * Wiring: docs/systems/widget.md.
  */
 
@@ -62,12 +64,23 @@ export function createTimerSurfaces(deps: TimerSurfacesDeps): TimerSurfaces & {
   const ticker = createWorkerTicker();
   controller.setTicker(ticker);
 
-  const tab = createTabSurfaces({ controller, store, bus, attended, win });
+  const tab = createTabSurfaces({
+    controller,
+    store,
+    bus,
+    attended,
+    due: () => {
+      const s = store.get();
+      return s.schedules.length > 0 && dueOccurrences(s.schedules, statusContext(s, clock.now())).length > 0;
+    },
+    ticker,
+    win,
+  });
 
   const env =
     deps.notificationEnv ??
     createBrowserNotificationEnv(win, {
-      icon: (kind) => (kind === 'complete' ? faviconDataUrl(win.document, { kind: 'complete' }, 96) : undefined),
+      icon: (kind) => (kind === 'complete' ? faviconDataUrl(win.document, { kind: 'done' }, 96) : undefined),
     });
   const notifier = createNotifier({ controller, store, bus, clock, env, speciesName });
 
@@ -79,7 +92,7 @@ export function createTimerSurfaces(deps: TimerSurfacesDeps): TimerSurfaces & {
     openHost: deps.openHost,
     speciesName,
     reducedMotion,
-    renderPlant: (canvas, o) => renderPlantView(canvas, o),
+    renderPlant: (canvas, o) => drawPlantView(canvas, o),
   });
 
   let disposed = false;

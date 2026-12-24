@@ -210,6 +210,16 @@ export function nextFocusWateringIn(s: ActiveSession, now: number): number | nul
   return next === undefined ? null : next - t.focusDoneMs;
 }
 
+/** How far into a break its plant is watered (ADR 0441): a focus watering just before has played out. */
+export const BREAK_WATER_DELAY_MS = 3000;
+
+/** The current break's own watering is due: once per break, never while paused. */
+export function breakWateringDue(s: ActiveSession, now: number): boolean {
+  if (s.pausedAt !== null) return false;
+  const t = sessionTimeline(s, now);
+  return t.block.kind === 'break' && !t.watered && t.blockElapsedMs >= BREAK_WATER_DELAY_MS;
+}
+
 /** Live growth of the session's plant, 0..1. */
 export function growth(s: ActiveSession, now: number): number {
   return sessionTimeline(s, now).growth;

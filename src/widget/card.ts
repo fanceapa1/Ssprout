@@ -1,18 +1,34 @@
-import { CARD_FONTS, CARD_INK, cardTextWidth, fitStateLine, LAYOUT, paintCardArt, stateLine, type PlantRenderer } from './card-art';
+import { PAINTED_ON } from '../paint/canvas';
 import { watchGpu } from '../paint/gpu-loss';
-import { paintPaper } from './paper';
+import type { PlantViewDraw } from '../plants/view';
+import { LINE_ICONS } from '../ui/icons';
+import tokensCss from '../ui/theme/tokens.css?inline';
+import cardCss from './card.css?inline';
 import type { WidgetActionKind, WidgetView } from './view';
 
 /**
- * The floating card as DOM, mountable into any window (the Document Picture-in-Picture window, an
- * iframe harness, a test document). Canvas for paper + plant + progress line; real text and
- * buttons on top (crisp, accessible, clickable in tests). Growth eases toward its target and a
- * watering animation plays for `WATERING_MS`; both are presentation-only (rAF time).
+ * The floating timer as DOM, mountable into any window: the Picture-in-Picture window, an iframe, a
+ * test's document. Words, plan line and buttons are elements; only the plant is a canvas. Its growth
+ * eases toward the target and a watering plays for `WATERING_MS` (presentation only, rAF time).
  */
+
+/** The window's size to ask for (docs/research/ui-revamp.md §11). */
+export const CARD_W = 280;
+export const CARD_H = 150;
 
 export const WATERING_MS = 2500;
 /** Seconds for the displayed growth to close ~63 % of the gap to the target. */
 const GROWTH_EASE_S = 0.6;
+/** A window being resized asks for a new size every frame: the plant is repainted when it rests. */
+const RESIZE_REST_MS = 150;
+
+export type CardTone = 'day' | 'night';
+
+/** Draws the plant into a canvas, or says when it can (`drawPlantView`). */
+export type PlantRenderer = (
+  canvas: HTMLCanvasElement,
+  opts: { speciesId: string; seed: number; growth: number; watering: number | null },
+) => PlantViewDraw;
 
 export interface CardDeps {
   onAction(kind: WidgetActionKind): void;
@@ -25,6 +41,8 @@ export interface CardDeps {
 export interface CardHandle {
   readonly root: HTMLElement;
   update(view: WidgetView): void;
+  /** Day or night colours, as the page has them. */
+  setTone(tone: CardTone): void;
   /** Play the watering animation (no-op while it is already playing). */
   water(): void;
   /** Watering animation progress 0..1, null when not playing (tests/dev). */
@@ -32,32 +50,82 @@ export interface CardHandle {
   destroy(): void;
 }
 
-export const CARD_CSS = `
-:root { color-scheme: light; --ink: ${CARD_INK.ink}; --ink-soft: ${CARD_INK.soft}; --paper: #f3ecd9; --vermilion: #d0694a; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: var(--paper); color: var(--ink); }
-.ss-card { position: fixed; inset: 0; font-family: "Cormorant Garamond", Georgia, serif; user-select: none; }
-.ss-art { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.ss-card p { position: absolute; left: 14px; right: 14px; margin: 0; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ss-task { font: ${CARD_FONTS.task}; line-height: 1.1; bottom: ${LAYOUT.taskBaseline - 5}px; color: ${CARD_INK.task}; }
-.ss-time { font: ${CARD_FONTS.time}; line-height: 1; bottom: ${LAYOUT.timeBaseline - 8}px; color: ${CARD_INK.time};
-  font-variant-numeric: lining-nums tabular-nums; letter-spacing: .01em; }
-.ss-state { font: ${CARD_FONTS.state}; line-height: 1.1; bottom: ${LAYOUT.stateBaseline - 4}px; color: ${CARD_INK.state}; }
-.ss-card[data-mode="paused"] .ss-time { color: ${CARD_INK.timePaused}; }
-.ss-card[data-mode="complete"] .ss-state, .ss-card[data-mode="idle"] .ss-state {
-  white-space: normal; line-height: 19px; bottom: ${LAYOUT.timeBaseline - 24}px; left: 20px; right: 20px; }
-.ss-time:empty, .ss-task:empty { display: none; }
-.ss-actions { position: absolute; left: 6px; right: 6px; bottom: ${LAYOUT.buttonsBottom}px; display: flex; justify-content: center; gap: 7px; }
-.ss-actions button {
-  font: ${CARD_FONTS.button}; color: var(--ink); height: ${LAYOUT.buttonH}px; padding: 0 11px; cursor: pointer; white-space: nowrap;
-  background: rgba(250, 246, 238, .6); border: 1px solid rgba(74, 68, 60, .45);
-  border-radius: 2px 3px 2px 4px / 3px 2px 4px 2px; display: inline-flex; align-items: center; gap: 6px;
-  transition: background-color .6s ease, border-color .6s ease;
+export const CARD_CSS = `${tokensCss}\n${cardCss}`;
+
+/** The card's elements, empty; `fillCard` writes a view into them. */
+export function buildCard(doc: Document) {
+  const make = (tag: string, cls: string, attrs: Record<string, string> = {}, ...children: Element[]): HTMLElement => {
+    const el = doc.createElement(tag);
+    el.className = cls;
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    el.append(...children);
+    return el;
+  };
+  const head = make('p', 'ss-head');
+  const time = make('p', 'ss-time', { role: 'timer' });
+  const note = make('p', 'ss-note', { role: 'status' });
+  const plan = make('div', 'ss-plan', { role: 'img' });
+  const canvas = make('canvas', 'ss-art', { 'aria-hidden': 'true' }) as HTMLCanvasElement;
+  const actions = make('div', 'ss-actions');
+  const root = make('main', 'ss-card', {}, make('div', 'ss-timer', {}, head, time, note, plan), make('div', 'ss-plant', {}, canvas), actions);
+  return { root, head, time, note, plan, canvas, actions, make };
 }
-.ss-actions button:hover { background: rgba(255, 252, 245, .9); border-color: rgba(74, 68, 60, .7); }
-.ss-actions button:focus-visible { outline: 1px dashed rgba(74, 68, 60, .7); outline-offset: 2px; }
-.ss-actions button[data-primary]::before { content: ""; width: 7px; height: 7px; background: var(--vermilion); opacity: .85; transform: rotate(-3deg); }
-@media (prefers-reduced-motion: reduce) { .ss-actions button { transition: none; } }
-`;
+type CardParts = ReturnType<typeof buildCard>;
+
+const setText = (el: Element, text: string): void => {
+  if (el.textContent !== text) el.textContent = text;
+};
+
+/** Write a view into the card; an element is made again only when its own part of the view changed. */
+export function fillCard(p: CardParts, view: WidgetView, prev: WidgetView | null): void {
+  const { root, make } = p;
+  root.dataset.mode = view.mode;
+  root.setAttribute('aria-label', view.task || 'Study Sprout timer');
+  if (!prev || prev.icon !== view.icon) {
+    if (!view.icon) p.head.replaceChildren();
+    else {
+      if (!p.head.firstChild) p.head.append(make('span', 'ss-icon'), make('span', 'ss-state', { 'aria-live': 'polite' }), make('span', 'ss-task'));
+      p.head.firstElementChild!.innerHTML = LINE_ICONS[view.icon];
+    }
+  }
+  if (view.icon) {
+    setText(p.head.children[1]!, view.word);
+    setText(p.head.children[2]!, view.task);
+  }
+  setText(p.time, view.time);
+  p.time.toggleAttribute('data-long', view.time.length > 5);
+  setText(p.note, view.note);
+
+  const shape = (v: WidgetView) => v.segments.map((s) => `${s.kind}${s.minutes}`).join();
+  if (!prev || shape(prev) !== shape(view)) {
+    p.plan.replaceChildren(
+      ...view.segments.map((s) => {
+        const seg = make('span', 'ss-seg', { 'data-kind': s.kind }, make('i', ''));
+        seg.style.flex = `${s.minutes} 1 0`;
+        return seg;
+      }),
+    );
+  }
+  if (view.planLabel) p.plan.setAttribute('aria-label', view.planLabel);
+  p.plan.setAttribute('aria-hidden', String(!view.planLabel));
+  view.segments.forEach((s, i) => {
+    (p.plan.children[i]!.firstElementChild as HTMLElement).style.width = `${(s.filled * 100).toFixed(1)}%`;
+  });
+
+  const names = (v: WidgetView) => v.buttons.map((b) => `${b.kind}:${b.label}:${b.primary}`).join();
+  if (!prev || names(prev) !== names(view)) {
+    const hadFocus = p.actions.contains(p.actions.ownerDocument.activeElement);
+    p.actions.replaceChildren(
+      ...view.buttons.map((b) => {
+        const el = make('button', '', { type: 'button', 'data-action': b.kind, ...(b.primary ? { 'data-primary': '' } : {}) });
+        el.textContent = b.label;
+        return el;
+      }),
+    );
+    // Pause became Resume under someone's finger: the keyboard stays on it
+    if (hadFocus) (p.actions.firstElementChild as HTMLElement | null)?.focus();
+  }
+}
 
 export function mountCard(win: Window, deps: CardDeps): CardHandle {
   const doc = win.document;
@@ -66,41 +134,32 @@ export function mountCard(win: Window, deps: CardDeps): CardHandle {
     meta.setAttribute('charset', 'utf-8');
     doc.head.prepend(meta);
   }
-  doc.title = 'Study Sprout';
   const style = doc.createElement('style');
   style.dataset.sprout = 'widget';
   style.textContent = `${deps.fontCss ?? ''}\n${CARD_CSS}`;
   doc.head.append(style);
 
-  const root = doc.createElement('main');
-  root.className = 'ss-card';
-  root.setAttribute('aria-label', 'Study Sprout timer');
-  const canvas = doc.createElement('canvas');
-  canvas.className = 'ss-art';
-  canvas.setAttribute('aria-hidden', 'true');
-  const task = doc.createElement('p');
-  task.className = 'ss-task';
-  const time = doc.createElement('p');
-  time.className = 'ss-time';
-  time.setAttribute('role', 'timer');
-  const state = doc.createElement('p');
-  state.className = 'ss-state';
-  state.setAttribute('aria-live', 'polite');
-  const actions = doc.createElement('div');
-  actions.className = 'ss-actions';
-  root.append(canvas, task, time, state, actions);
+  const parts = buildCard(doc);
+  const { root, canvas, actions } = parts;
   doc.body.append(root);
 
-  let plantLayer = doc.createElement('canvas');
-  let paper: { canvas: HTMLCanvasElement; key: string } | null = null;
+  const ctx = canvas.getContext('2d', PAINTED_ON) as CanvasRenderingContext2D | null;
+  const newLayer = (): HTMLCanvasElement => {
+    const c = doc.createElement('canvas');
+    c.getContext('2d', PAINTED_ON);
+    return c;
+  };
+  let layer = newLayer();
+
   let view: WidgetView | null = null;
   let shownGrowth = deps.reducedMotion ? -1 : 0; // starts at 0 → the plant grows in on open
   let wateringStart: number | null = null;
   let wateringT: number | null = null;
   let frame = 0;
   let lastFrame = 0;
+  let resizeRest = 0;
+  let waiting = false;
   let destroyed = false;
-  let buttonsKey = '';
 
   actions.addEventListener('click', (ev) => {
     const btn = (ev.target as Element | null)?.closest?.('button');
@@ -108,40 +167,34 @@ export function mountCard(win: Window, deps: CardDeps): CardHandle {
     if (kind) deps.onAction(kind);
   });
 
-  const size = () => ({ w: Math.max(1, win.innerWidth || canvas.clientWidth || 260), h: Math.max(1, win.innerHeight || canvas.clientHeight || 340) });
-  const ratio = () => Math.min(2, win.devicePixelRatio || 1);
-
   const paint = (): void => {
-    if (!view) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    const { w, h } = size();
-    const pr = ratio();
-    const cw = Math.round(w * pr);
-    const ch = Math.round(h * pr);
-    if (canvas.width !== cw || canvas.height !== ch) {
-      canvas.width = cw;
-      canvas.height = ch;
+    if (!view || !ctx) return;
+    const pr = Math.min(2, win.devicePixelRatio || 1);
+    const w = Math.round(canvas.clientWidth * pr);
+    const h = Math.round(canvas.clientHeight * pr);
+    if (!w || !h) return; // too small a window for the plant
+    if (view.speciesId === null || !deps.renderPlant) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      return;
     }
-    const key = `${w}x${h}@${pr}`;
-    if (!paper || paper.key !== key) {
-      const c = doc.createElement('canvas');
-      c.width = cw;
-      c.height = ch;
-      const pctx = c.getContext('2d');
-      if (pctx) {
-        pctx.scale(pr, pr);
-        paintPaper(pctx, w, h);
-      }
-      paper = { canvas: c, key };
+    if (layer.width !== w || layer.height !== h) {
+      layer.width = w;
+      layer.height = h;
     }
-    ctx.setTransform(pr, 0, 0, pr, 0, 0);
-    paintCardArt(ctx, w, h, view, { growth: Math.max(0, shownGrowth), watering: wateringT }, {
-      renderPlant: deps.renderPlant,
-      plantLayer,
-      paper: paper.canvas,
-      pixelRatio: pr,
-    });
+    const drawn = deps.renderPlant(layer, { speciesId: view.speciesId, seed: view.seed, growth: Math.max(0, shownGrowth), watering: wateringT });
+    if (drawn.state === 'pending') {
+      // still being painted in the worker: what the card shows stays until then
+      if (waiting) return;
+      waiting = true;
+      void drawn.ready.then((ok) => {
+        waiting = false;
+        if (ok) schedule();
+      });
+      return;
+    }
+    canvas.width = w; // clears it too
+    canvas.height = h;
+    if (drawn.state === 'drawn') ctx.drawImage(layer, 0, 0);
   };
 
   /** One animation step; keeps scheduling itself while something is still moving. */
@@ -175,29 +228,18 @@ export function mountCard(win: Window, deps: CardDeps): CardHandle {
   };
 
   const onResize = () => {
-    paper = null;
-    schedule();
+    win.clearTimeout(resizeRest);
+    resizeRest = win.setTimeout(schedule, RESIZE_REST_MS);
   };
-  // the GPU came back with every canvas blank (ADR 0431)
+  win.addEventListener('resize', onResize);
+  // a canvas on screen is lost with the GPU, wherever it was painted; a finished card has no tick to draw it again
   const unwatch = watchGpu({
     canvas,
     redraw: () => {
-      plantLayer = doc.createElement('canvas');
-      onResize();
+      layer = newLayer();
+      schedule();
     },
   });
-  win.addEventListener('resize', onResize);
-
-  const measurer = doc.createElement('canvas').getContext('2d');
-  const measureState = (s: string): number => {
-    if (!measurer) return 0;
-    measurer.font = CARD_FONTS.state;
-    return measurer.measureText(s).width;
-  };
-
-  const setText = (el: HTMLElement, text: string) => {
-    if (el.textContent !== text) el.textContent = text;
-  };
 
   return {
     root,
@@ -205,28 +247,16 @@ export function mountCard(win: Window, deps: CardDeps): CardHandle {
       if (destroyed) return;
       const prev = view;
       view = next;
-      root.dataset.mode = next.mode;
-      setText(task, next.task);
-      setText(time, next.time);
-      // with the session total only when it fits the card at the bigger type
-      setText(state, next.time ? fitStateLine(next, measureState, cardTextWidth(size().w)) : stateLine(next));
-      const key = next.buttons.map((b) => `${b.kind}:${b.label}${b.primary ? '*' : ''}`).join(',');
-      if (key !== buttonsKey) {
-        buttonsKey = key;
-        actions.replaceChildren(
-          ...next.buttons.map((b) => {
-            const el = doc.createElement('button');
-            el.type = 'button';
-            el.dataset.action = b.kind;
-            if (b.primary) el.dataset.primary = '';
-            el.textContent = b.label;
-            return el;
-          }),
-        );
-      }
+      fillCard(parts, next, prev);
+      const title = next.task || 'Study Sprout';
+      if (doc.title !== title) doc.title = title;
       // a new plant (another session) starts from seed again
       if (prev && (prev.seed !== next.seed || prev.speciesId !== next.speciesId) && !deps.reducedMotion) shownGrowth = 0;
       schedule();
+    },
+    setTone(tone) {
+      doc.documentElement.dataset.tone = tone;
+      doc.documentElement.style.colorScheme = tone === 'night' ? 'dark' : 'light';
     },
     water() {
       if (destroyed || deps.reducedMotion || wateringStart !== null) return;
@@ -238,6 +268,7 @@ export function mountCard(win: Window, deps: CardDeps): CardHandle {
     destroy() {
       destroyed = true;
       if (frame) win.cancelAnimationFrame(frame);
+      win.clearTimeout(resizeRest);
       win.removeEventListener('resize', onResize);
       unwatch();
       root.remove();

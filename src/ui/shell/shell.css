@@ -1,0 +1,431 @@
+/*
+ * The shell: the garden's name, the navigation, the top right corner and the panels
+ * (docs/systems/ui.md › The shell). Layout comes from `#ui[data-layout]` only.
+ */
+
+#ui {
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --bar: 48px;
+  --bar-top: calc(16px + var(--safe-t));
+  --bar-side: 16px;
+  /* the phone navigation, and the session strip above it on a page (set by the timer) */
+  --nav-h: calc(52px + var(--safe-b));
+  --strip-h: 0px;
+  --rail-w: calc(72px + var(--safe-r));
+}
+#ui[data-layout='phone'] {
+  --bar: 44px;
+  --bar-top: max(16px, calc(8px + var(--safe-t)));
+}
+#ui[data-layout='rail'] {
+  --bar: 44px;
+  --bar-top: calc(12px + var(--safe-t));
+  --bar-side: 12px;
+}
+
+/* ── bars ───────────────────────────────────────────────────────────────────────────────── */
+.shell-bar.shell-bar {
+  box-sizing: border-box;
+  margin: 0;
+  border: 0;
+  border-radius: 13px;
+  /* seen in forced colours only, where the shadow and the surface are gone */
+  outline: 1px solid transparent;
+  background: color-mix(in srgb, var(--surface) 95%, transparent);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font: 500 var(--t-label) / 20px var(--font-text);
+  transition: opacity var(--m-fade), background-color var(--m-state), color var(--m-state);
+}
+#ui[data-quiet='faded'] .shell-bar {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.shell-name {
+  position: fixed;
+  z-index: 3;
+  top: var(--bar-top);
+  left: calc(var(--bar-side) + var(--safe-l));
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--bar);
+  max-width: min(320px, calc(100vw - 2 * var(--bar-side) - 108px));
+  padding: 0 11px 0 15px;
+  cursor: pointer;
+}
+.shell-name:disabled {
+  padding-right: 15px;
+  cursor: default;
+}
+.shell-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* the navigation and the corner beside it (sound on a phone, account) share a row on desk */
+.shell-top {
+  display: contents;
+}
+#ui[data-layout='desk'] .shell-top {
+  position: fixed;
+  z-index: 3;
+  top: var(--bar-top);
+  right: calc(var(--bar-side) + var(--safe-r));
+  display: flex;
+  gap: 8px;
+}
+.shell-end {
+  display: flex;
+  gap: 8px;
+}
+.shell-end:empty {
+  display: none;
+}
+#ui:not([data-layout='desk']) .shell-end {
+  position: fixed;
+  z-index: 3;
+  top: var(--bar-top);
+  right: calc(var(--bar-side) + var(--safe-r));
+}
+#ui[data-layout='rail'] .shell-end {
+  top: calc(var(--bar-top) + var(--bar) + 8px);
+  right: auto;
+  left: calc(var(--bar-side) + var(--safe-l));
+}
+.shell-square {
+  display: grid;
+  place-items: center;
+  width: var(--bar);
+  height: var(--bar);
+  padding: 0;
+  cursor: pointer;
+}
+
+/* ── navigation ─────────────────────────────────────────────────────────────────────────── */
+.shell-nav {
+  display: flex;
+}
+.shell-nav button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 44px;
+  margin: 0;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 11px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: background-color var(--m-fast);
+}
+.shell-nav button[hidden] {
+  display: none;
+}
+.shell-nav-icon,
+.shell-name-chevron {
+  display: grid;
+  flex: none;
+}
+.shell-nav svg,
+.shell-name svg,
+.shell-square svg,
+.shell-icon svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+#ui[data-layout='desk'] .shell-nav {
+  padding: 2px;
+}
+.shell-nav button[aria-current] {
+  background: var(--leaf-soft);
+}
+
+#ui[data-layout='phone'] .shell-nav,
+#ui[data-layout='rail'] .shell-nav {
+  position: fixed;
+  z-index: 5;
+  right: 0;
+  bottom: 0;
+  border-radius: 0;
+  background: var(--surface);
+}
+#ui[data-layout='phone'] .shell-nav button,
+#ui[data-layout='rail'] .shell-nav button {
+  flex-direction: column;
+  gap: 1px;
+  padding: 0;
+  font-size: 0.71875rem;
+  line-height: 15px;
+}
+#ui[data-layout='phone'] .shell-nav {
+  left: 0;
+  height: var(--nav-h);
+  padding: 4px calc(8px + var(--safe-r)) var(--safe-b) calc(8px + var(--safe-l));
+  box-shadow: 0 -1px 0 var(--line);
+}
+#ui[data-layout='phone'] .shell-nav button {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 48px;
+  color: var(--ink-2);
+}
+#ui[data-layout='phone'] .shell-nav button[aria-current] {
+  background: none;
+  color: var(--leaf);
+  font-weight: 700;
+}
+#ui[data-layout='rail'] .shell-nav {
+  top: 0;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  width: var(--rail-w);
+  padding: 8px calc(5px + var(--safe-r)) 8px 5px;
+  box-shadow: -1px 0 0 var(--line);
+}
+#ui[data-layout='rail'] .shell-nav button {
+  width: 62px;
+  height: 54px;
+}
+
+/* ── panels ─────────────────────────────────────────────────────────────────────────────── */
+.shell-panel {
+  position: fixed;
+  z-index: 4;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  outline: 1px solid transparent;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font: 500 var(--t-body) / 22px var(--font-text);
+  transition: opacity var(--m-panel), translate var(--m-panel), display var(--m-panel) allow-discrete, background-color var(--m-state);
+}
+.shell-panel[hidden] {
+  display: none;
+  pointer-events: none;
+}
+/* one panel takes another's place: no motion */
+.shell-panel.is-swapped {
+  transition: none;
+}
+
+#ui[data-layout='desk'] .shell-panel {
+  --panel-w: 400px;
+  top: calc(var(--bar-top) + var(--bar) + 12px);
+  right: calc(16px + var(--safe-r));
+  width: var(--panel-w);
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - var(--bar-top) - var(--bar) - 28px - var(--safe-b));
+  border-radius: 17px;
+}
+#ui[data-layout='desk'] .shell-panel[data-size='wide'] {
+  --panel-w: 720px;
+}
+#ui[data-layout='desk'] .shell-panel[data-size='start'] {
+  --panel-w: 760px;
+  top: var(--bar-top);
+  bottom: calc(16px + var(--safe-b));
+  max-height: none;
+}
+#ui[data-layout='desk'] .shell-panel[data-side='garden'] {
+  --panel-w: 360px;
+  right: auto;
+  left: calc(16px + var(--safe-l));
+}
+#ui[data-layout='desk'] .shell-panel[data-side='timer'] {
+  --panel-w: 380px;
+  /* from the window's bottom to just above the timer block, which sets it */
+  --panel-b: calc(var(--timer-rise, 220px) + var(--safe-b));
+  top: auto;
+  right: auto;
+  bottom: var(--panel-b);
+  left: calc(40px + var(--safe-l));
+  max-height: calc(100dvh - var(--panel-b) - var(--bar-top) - var(--bar) - 12px);
+}
+
+#ui[data-layout='rail'] .shell-panel {
+  top: 0;
+  right: var(--rail-w);
+  bottom: 0;
+  width: min(420px, calc(100vw - var(--rail-w)));
+}
+#ui[data-layout='rail'] .shell-panel[data-cover='full'] {
+  z-index: 6;
+  right: 0;
+  left: 0;
+  width: auto;
+  padding: 0 var(--safe-r) 0 var(--safe-l);
+}
+
+#ui[data-layout='phone'] .shell-panel {
+  inset: 0 0 calc(var(--nav-h) + var(--strip-h));
+  padding-top: max(8px, var(--safe-t));
+  box-shadow: none;
+}
+#ui[data-layout='phone'] .shell-panel[data-cover='full'] {
+  z-index: 6;
+  bottom: 0;
+}
+#ui[data-layout='phone'] .shell-panel[data-phone='sheet'] {
+  z-index: 6;
+  top: auto;
+  bottom: 0;
+  max-height: calc(100dvh - var(--safe-t) - 56px);
+  padding-top: 6px;
+  border-radius: 17px 17px 0 0;
+  box-shadow: var(--shadow);
+}
+/* over the navigation too; the sheet comes after it in the document */
+.shell-scrim {
+  position: fixed;
+  z-index: 6;
+  inset: 0;
+  background: rgb(29 41 35 / 0.28);
+}
+.shell-scrim[hidden] {
+  display: none;
+}
+
+/* where each comes from, and goes back to */
+#ui[data-layout='desk'] .shell-panel[hidden] {
+  opacity: 0;
+  translate: 0 -8px;
+}
+#ui[data-layout='desk'] .shell-panel[data-side='timer'][hidden] {
+  translate: 0 8px;
+}
+#ui[data-layout='rail'] .shell-panel[hidden] {
+  translate: 100% 0;
+}
+#ui[data-layout='phone'] .shell-panel[hidden] {
+  translate: 0 100%;
+}
+@starting-style {
+  #ui[data-layout='desk'] .shell-panel:not([hidden]) {
+    opacity: 0;
+    translate: 0 -8px;
+  }
+  #ui[data-layout='desk'] .shell-panel[data-side='timer']:not([hidden]) {
+    translate: 0 8px;
+  }
+  #ui[data-layout='rail'] .shell-panel:not([hidden]) {
+    translate: 100% 0;
+  }
+  #ui[data-layout='phone'] .shell-panel:not([hidden]) {
+    translate: 0 100%;
+  }
+}
+
+.shell-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 12px 10px 6px 20px;
+}
+#ui[data-layout='phone'] .shell-head {
+  padding: 6px 8px 6px 20px;
+}
+#ui .shell-panel[data-view] .shell-head {
+  padding-left: 8px;
+}
+.shell-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font: 400 var(--t-title) / 28px var(--font-display);
+}
+.shell-title:focus {
+  outline: none;
+}
+.shell-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: background-color var(--m-fast);
+}
+.shell-icon[hidden],
+/* a phone page is left through the navigation, a view of it with Back */
+#ui[data-layout='phone'] .shell-panel[data-phone='page'] .shell-close {
+  display: none;
+}
+.shell-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 4px 20px 20px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  /* a control reached with Tab shows its whole focus ring above a fixed foot */
+  scroll-padding-block: 8px;
+  scrollbar-color: var(--edge) transparent;
+  scrollbar-width: thin;
+}
+.shell-body[hidden],
+.shell-foot[hidden] {
+  display: none;
+}
+.shell-foot {
+  flex: none;
+  box-sizing: border-box;
+  min-height: 68px;
+  padding: 12px 20px;
+  box-shadow: inset 0 1px 0 var(--line);
+}
+#ui:not([data-layout='desk']) .shell-panel:not([data-cover='page']) .shell-foot {
+  padding-bottom: max(12px, calc(8px + var(--safe-b)));
+}
+#ui:not([data-layout='desk']) .shell-panel:not([data-cover='page']) > .shell-body:has(+ .shell-foot[hidden]) {
+  padding-bottom: calc(20px + var(--safe-b));
+}
+
+/* ── states ─────────────────────────────────────────────────────────────────────────────── */
+@media (hover: hover) {
+  :is(.shell-nav button, .shell-icon):hover:not([aria-current]) {
+    background: var(--well);
+  }
+  #ui[data-layout='phone'] .shell-nav button:hover {
+    background: none;
+  }
+  :is(.shell-name:enabled, .shell-square):hover {
+    background: var(--surface);
+  }
+}
+:is(.shell-nav button, .shell-icon):active {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+:is(.shell-name, .shell-square, .shell-nav button, .shell-icon):focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+:is([data-layout='phone'], [data-layout='rail']) .shell-nav button:focus-visible {
+  outline-offset: -2px;
+}
+@media (forced-colors: active) {
+  .shell-nav button[aria-current] {
+    border: 2px solid Highlight;
+  }
+}

@@ -159,7 +159,7 @@ Every reader of an in-progress session that needs a position skips it; the rest 
 | audio (`session:complete` phrase, `plant:placed` chime) | the completion phrase plays; the bloom chime does not (no plant) |
 | ambience weather, fauna liveliness, wind (`state.session`) | the active session's weather and activity, as for any session |
 | timer, pill, session list, "Your plant" view, dock guide, calendar, statistics, widget | normal: it is a session |
-| notification, tab title | *Your Violet went into your herbarium — return to your garden.*; an unseen one is `Pressed · Study Sprout` (U11) |
+| notification, tab title | *Your Violet was pressed and kept.*; an unseen one is `Done · Study Sprout`, as any other |
 | completion line (`ui/index.ts`, `format.ts › completionLine`) | *Your Violet for “Latin” went into your herbarium — the garden had no free spot for it.* (U11) |
 | herbarium | the pressed flower, like any other |
 | wayfinding path | dock sections only: no session positions |

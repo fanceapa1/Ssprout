@@ -3,24 +3,16 @@ import type { UIContext } from './context';
 import { fragment, h, setText } from './dom';
 import { pickTips, tipSides } from './format';
 import { ICONS } from './icons';
+import { growingBox } from './stage-camera';
 import { placeTip, type Box, type TipSpot } from './tip-place';
 
 /**
- * Tooltips (SPEC §7): tiny handwritten-feel notes on a faint paper slip with a thin ink leader
- * line to their control. Shown only while relevant and not retired (core `activeTips`), one at
- * a time — the most relevant (`TIP_PRIORITY`) whose control is wholly on screen and has room for
- * its note; the others wait their turn. The slip never takes pointer events; only its small inked
- * × does (ADR 0211): it, or Esc inside the note, dismisses the tip for good (retired as
- * `dismissed`), focus goes back to the tip's control, and the next tip waits for the dismissed
- * note to fade before it speaks. Tips for controls
- * inside an open sheet render inside that <dialog> (the top layer); with a sheet open, only its
- * controls carry tips.
- *
- * Page notes live in document coordinates (ADR 0181): the layer scrolls with the page, so a note
- * stays on its control through every scroll (wheel glides, jumps, touch) without chasing it frame
- * by frame. A scroll only re-decides *whether* a note shows: when its control leaves the screen
- * the note goes (another copy of the control, e.g. the dock's, may take it), and a note that has
- * faded out no longer paints.
+ * Tips (SPEC §7, docs/systems/ui.md › Tips): one small note at a time beside the control it is
+ * about, the most relevant (`TIP_PRIORITY`) whose control is on screen and that has room clear of the
+ * bars, the timer and the plant growing in focus; the others wait. Only its × takes the pointer (ADR
+ * 0211): it, or Esc inside the note, dismisses the tip for good, and the focus goes back to the
+ * control. During focus the note and its control stay while the other controls fade
+ * (`data-tipped`). A tip for a control in a dialog renders inside it (the top layer).
  */
 export interface Tips {
   readonly el: HTMLElement;
@@ -30,12 +22,10 @@ export interface Tips {
   dispose(): void;
 }
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
-const FADE_MS = 700;
+const FADE_MS = 400;
 
 interface Host {
   el: HTMLElement;
-  leaders: SVGSVGElement;
   /** an invisible note used to measure a tip's size before deciding where it goes (detached) */
   measure: HTMLElement;
 }
@@ -44,7 +34,6 @@ interface Shown {
   note: HTMLElement;
   /** the note's words (the × sits beside them) */
   copy: HTMLElement;
-  leader: SVGPathElement;
   host: Host;
   /** the control it is about (focus returns here when the note is dismissed from the keyboard) */
   anchor: HTMLElement | null;
@@ -65,18 +54,29 @@ function focusables(el: HTMLElement | null): HTMLElement[] {
 const focusTarget = (el: HTMLElement | null): HTMLElement | null => focusables(el)[0] ?? null;
 
 function makeHost(): Host {
-  const leaders = document.createElementNS(SVG_NS, 'svg');
-  leaders.classList.add('tip-leaders');
-  leaders.setAttribute('aria-hidden', 'true');
   const measure = h('p.tip.tip-measure', { 'aria-hidden': 'true' }, h('span.tip-copy'));
-  const el = h('div.tips');
-  el.append(leaders);
-  return { el, leaders, measure };
+  return { el: h('div.ui.tips'), measure };
+}
+
+/** where an element stands once it is still: a panel sliding in is measured at its place, not on its way */
+function restingBox(n: HTMLElement): Box {
+  if (!n.matches('.shell-panel')) return n.getBoundingClientRect();
+  return { left: n.offsetLeft, top: n.offsetTop, right: n.offsetLeft + n.offsetWidth, bottom: n.offsetTop + n.offsetHeight };
+}
+
+/** what stands over the garden, for tips and messages to keep clear of: the timer as its block and its buttons */
+export function standing(ctx: UIContext): Box[] {
+  const parts = [...ctx.deps.root.querySelectorAll<HTMLElement>('[data-ui]:not([data-ui="panels"]), .shell-panel')]
+    .filter((n) => !n.hidden && !n.classList.contains('quiet-line'))
+    .flatMap((n) => (n.matches('.timer:has(.timer-block)') ? [...n.querySelectorAll<HTMLElement>('.timer-block, .timer-acts')] : [n]))
+    .map(restingBox);
+  const plant = growingBox(ctx);
+  return plant ? [...parts, plant] : parts;
 }
 
 /**
- * `resolve` may return several candidates for one anchor (a control that exists twice, e.g. on the
- * garden and in the dock): the note goes to the first one that is on screen and has room, in the
+ * `resolve` may return several candidates for one anchor (a control that exists twice, e.g. in a bar
+ * and in More): the note goes to the first one that is on screen and has room, in the
  * given order.
  */
 export function createTips(
@@ -113,7 +113,7 @@ export function createTips(
     const r = a.getBoundingClientRect();
     if (!(r.width > 0 && r.height > 0)) return false;
     // inside a scrolling sheet: only while the control is actually scrolled into view
-    const scroller = a.closest<HTMLElement>('.sheet-inner');
+    const scroller = a.closest<HTMLElement>('.sheet-inner, .shell-body');
     if (scroller) {
       const s = scroller.getBoundingClientRect();
       if (r.bottom < s.top + 8 || r.top > s.bottom - 48) return false;
@@ -123,7 +123,6 @@ export function createTips(
 
   const drop = (t: Shown) => {
     t.note.remove();
-    t.leader.remove();
     leaving.delete(t);
   };
 
@@ -131,12 +130,12 @@ export function createTips(
     const t = shown.get(id);
     if (!t) return;
     shown.delete(id);
+    if (t.anchor) delete t.anchor.dataset.tipped;
     if (now || ctx.deps.reducedMotion) {
       drop(t);
       return;
     }
     t.note.classList.remove('is-in');
-    t.leader.classList.remove('is-in');
     t.note.dataset.leaving = 'true';
     leaving.add(t);
     setTimeout(() => drop(t), FADE_MS);
@@ -168,7 +167,7 @@ export function createTips(
   function makeNote(id: TipId, cls: string): { note: HTMLElement; copy: HTMLElement } {
     const copy = h('span.tip-copy', {}, copyOf(id));
     const x = h(
-      'button.icon-btn.tip-x',
+      'button.btn.btn-bare.btn-icon.tip-x',
       { type: 'button', 'aria-label': `Dismiss tip: ${copyOf(id)}`, onclick: () => dismiss(id) },
       fragment(ICONS.close),
     );
@@ -186,22 +185,20 @@ export function createTips(
   function ensure(id: TipId, host: Host, anchor: HTMLElement): Shown {
     const existing = shown.get(id);
     if (existing && existing.host === host) {
+      if (existing.anchor !== anchor) delete existing.anchor?.dataset.tipped;
       existing.anchor = anchor;
       return existing;
     }
     if (existing) retire(id, true);
     const { note, copy } = makeNote(id, 'tip');
-    const leader = document.createElementNS(SVG_NS, 'path');
-    leader.classList.add('tip-leader');
-    leader.dataset.tipId = id;
+    // reached from its control only (`threaded`): in the page's order it would come after everything, once more
+    note.querySelector<HTMLElement>('.tip-x')!.tabIndex = -1;
     host.el.appendChild(note);
-    host.leaders.appendChild(leader);
-    const t: Shown = { note, copy, leader, host, anchor };
+    const t: Shown = { note, copy, host, anchor };
     shown.set(id, t);
     requestAnimationFrame(() => {
       if (shown.get(id) !== t) return;
       note.classList.add('is-in');
-      leader.classList.add('is-in');
     });
     return t;
   }
@@ -229,39 +226,41 @@ export function createTips(
 
   function spotFor(id: TipId, anchor: HTMLElement, avoid: Box[]): TipSpot | null {
     const a = anchor.getBoundingClientRect();
-    const container = anchor.closest<HTMLElement>('[data-ui]')?.getBoundingClientRect() ?? a;
-    return placeTip(tipSides(id), a, container, sizeOf(id, hostFor(anchor)), { w: window.innerWidth, h: window.innerHeight }, avoid);
+    const place = (around: Element | null) =>
+      placeTip(tipSides(id), a, around?.getBoundingClientRect() ?? a, sizeOf(id, hostFor(anchor)), { w: window.innerWidth, h: window.innerHeight }, avoid);
+    // beside its row of buttons, else beside the whole block
+    return place(anchor.closest('.timer-acts, [data-ui]')) ?? place(anchor.closest('[data-ui]'));
   }
 
-  /** Draw a placed note in its host's own coordinates (the page for page notes). */
   function apply(t: Shown, spot: TipSpot): void {
     const o = t.host.el.getBoundingClientRect();
-    // the `translate` property, not `transform`: it applies outside the slip's small `rotate`, so a
-    // long way down the page does not swing the note sideways
     t.note.style.translate = `${(spot.left - o.left).toFixed(0)}px ${(spot.top - o.top).toFixed(0)}px`;
     t.note.dataset.side = spot.side;
-    const { x1, y1, x2, y2 } = spot.leader;
-    const mx = (x1 + x2) / 2 + (y2 - y1) * 0.12;
-    const my = (y1 + y2) / 2 - (x2 - x1) * 0.12;
-    const p = (x: number, y: number) => `${(x - o.left).toFixed(1)} ${(y - o.top).toFixed(1)}`;
-    t.leader.setAttribute('d', `M${p(x1, y1)}Q${p(mx, my)} ${p(x2, y2)}`);
+    t.note.style.setProperty('--point-x', `${(spot.point.x - spot.left).toFixed(0)}px`);
+    t.note.style.setProperty('--point-y', `${(spot.point.y - spot.top).toFixed(0)}px`);
   }
 
-  const inlineHost: Host = { el: h('div'), leaders: document.createElementNS(SVG_NS, 'svg'), measure: h('p') };
+  const inlineHost: Host = { el: h('div'), measure: h('p') };
+
+  /** a note in a panel stands in its flow, by its control: floating, it would lie over the next one */
+  function seat(note: HTMLElement, anchor: HTMLElement): void {
+    const cell = anchor.closest<HTMLElement>('li, .step, .shell-body section');
+    const block = anchor.closest<HTMLElement>('label, .calendar > *') ?? anchor;
+    if (cell) cell.append(note);
+    else if (block === anchor) block.before(note);
+    else block.after(note);
+  }
 
   function placeInline(id: TipId, anchor: HTMLElement): void {
-    const container = anchor.closest<HTMLElement>('.step') ?? anchor.parentElement!;
     const existing = shown.get(id);
-    if (existing && existing.host === inlineHost && existing.note.parentElement === container) {
+    if (existing && existing.host === inlineHost && existing.note.isConnected && existing.anchor === anchor) {
       setText(existing.copy, copyOf(id));
-      existing.anchor = anchor;
       return;
     }
     if (existing) retire(id, true);
     const { note, copy } = makeNote(id, 'tip.tip-inline');
-    const leader = document.createElementNS(SVG_NS, 'path');
-    container.appendChild(note);
-    const t: Shown = { note, copy, leader, host: inlineHost, anchor };
+    seat(note, anchor);
+    const t: Shown = { note, copy, host: inlineHost, anchor };
     shown.set(id, t);
     requestAnimationFrame(() => {
       if (shown.get(id) === t) note.classList.add('is-in');
@@ -273,16 +272,14 @@ export function createTips(
     const root = ctx.deps.root;
     const openDialog = [...root.querySelectorAll<HTMLDialogElement>('dialog[open]')].find((d) => !d.classList.contains('is-closing')) ?? null;
     const anyClosing = root.querySelector('dialog.is-closing') !== null;
-    // one quiet thing at a time: notes wait while the quiet line is speaking (a bloom, a koi)
-    const lineSpeaking = !openDialog && root.querySelector('.quiet-line.is-in') !== null;
+    // one quiet thing at a time: notes wait while a message is up (a bloom, a koi, a garden opening)
+    const lineSpeaking = !openDialog && root.querySelector('.quiet-line.is-in, .stage-opening:not([hidden])') !== null;
     // …and while a plant's card is being read (the camera's plant card, ADR 0167)
     const cardOpen = !openDialog && root.querySelector('[data-ui="plant-card"]:not([hidden])') !== null;
     const active = holding || anyClosing || lineSpeaking || cardOpen ? [] : activeTips(store.get(), opts.tipContext());
-    const narrow = window.innerWidth < 600;
-    // notes keep clear of the other slips on the painting and of the dock's section headings
-    const avoid: Box[] = openDialog
-      ? []
-      : [...root.querySelectorAll<HTMLElement>('[data-ui], .dock-title')].filter((n) => !n.hidden).map((n) => n.getBoundingClientRect());
+    const phone = ctx.layout.mode() === 'phone';
+    const faded = root.dataset.quiet === 'faded';
+    const avoid: Box[] = openDialog || active.length === 0 ? [] : standing(ctx);
     const placed = new Map<TipId, { anchor: HTMLElement; spot: TipSpot | null }>();
     const next = pickTips(active, (anchor, id) => {
       const found = opts.resolve(anchor, id);
@@ -291,13 +288,14 @@ export function createTips(
         if (!isVisible(a)) continue;
         const inDialog = a.closest('dialog');
         if (openDialog ? inDialog !== openDialog : inDialog !== null) continue;
-        if (narrow && inDialog) {
-          // phones: inside a sheet the note sits inline at the end of its step (no room to float)
+        // on a phone the timer sinks into its buttons' place: their tip goes and comes with them
+        if (phone && faded && a.closest('[data-ui="timer"]')) continue;
+        if ((phone && inDialog) || a.closest('.shell-panel')) {
           placed.set(id, { anchor: a, spot: null });
           return true;
         }
         const spot = spotFor(id, a, avoid);
-        if (!spot) continue; // half off screen or no room around it: try the other copy, else wait
+        if (!spot) continue; // no room around it: try the other copy, else wait
         placed.set(id, { anchor: a, spot });
         avoid.push(spot);
         return true;
@@ -315,8 +313,7 @@ export function createTips(
       }
       const t = ensure(id, hostFor(anchor), anchor);
       setText(t.copy, copyOf(id));
-      // a note on the painting dims with the garden's light; one on the page does not (ADR 0121)
-      t.note.dataset.on = anchor.closest('.stage') ? 'stage' : 'page';
+      if (!anchor.closest('.shell-panel, dialog')) anchor.dataset.tipped = '';
       apply(t, spot);
     }
     current = next;
@@ -372,7 +369,7 @@ export function createTips(
     raf ??= requestAnimationFrame(layout);
   };
   window.addEventListener('resize', schedule);
-  // the page or a sheet scrolled: decide again which notes are on screen (they move with the page)
+  // a panel scrolled: its control may have left the view
   document.addEventListener('scroll', schedule, { capture: true, passive: true });
   void document.fonts?.ready.then(() => {
     sizes = new WeakMap(); // other letters, other sizes

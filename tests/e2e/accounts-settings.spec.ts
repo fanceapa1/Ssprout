@@ -1,5 +1,6 @@
 import { openDev } from './fixtures';
 import { apiUrl, expect, look, namedWithGarden, test } from './accounts-helpers';
+import { openNav } from './ui-helpers';
 
 /**
  * Settings, log out, delete and automatic backup (ADR 0425, docs/research/accounts-ux.md §5, §6)
@@ -86,7 +87,7 @@ test.describe('settings', () => {
     await namedWithGarden(a, user);
     await a.choose('settings');
     await a.dialog('settings').getByRole('tab', { name: 'Data' }).click();
-    await expect(a.dialog('settings').getByRole('button', { name: 'Export garden' })).toBeVisible();
+    await expect(a.dialog('settings').getByRole('button', { name: 'Save a copy' })).toBeVisible();
     await look(a, 'settings-data');
     const [download] = await Promise.all([a.page.waitForEvent('download'), a.dialog('settings').getByRole('button', { name: 'Download my account data' }).click()]);
     expect(download.suggestedFilename()).toMatch(/^study-sprout-account-\d{4}-\d{2}-\d{2}\.json$/);
@@ -165,17 +166,15 @@ test.describe('Garden data with accounts on', () => {
 
   test('a guest turns the automatic backup off and on; a person has no such row', async ({ device, newUser }) => {
     const a = await device();
-    const openData = () => a.page.locator('.menu').getByRole('button', { name: 'Garden data' }).click();
-    await openData();
-    const row = a.dialog('data').locator('[data-part="backup"]');
+    const row = (await a.openData()).locator('[data-part="backup"]');
     const toggle = row.getByRole('switch', { name: 'Automatic backup' });
     await expect(row).toContainText('Starts after your first finished session.');
     await expect(toggle).toBeChecked();
-    await a.page.keyboard.press('Escape');
+    await a.page.evaluate(() => window.sprout!.ui.closePanel());
     await a.study();
     await a.backedUp();
     const token = await a.token();
-    await openData();
+    await a.openData();
     await expect(row).toContainText('Your garden is backed up online. Only this browser can open the backup.');
     await look(a, 'garden-data');
     await toggle.click();
@@ -197,10 +196,10 @@ test.describe('Garden data with accounts on', () => {
     const a = await device();
     const plain = await a.context.newPage();
     await openDev(plain, 'fixtures');
-    await plain.locator('.menu').getByRole('button', { name: 'Garden data' }).click();
-    const data = plain.locator('dialog[data-dialog="data"]');
-    await expect(data.locator('.title')).toHaveText('Garden data');
-    await expect(data.locator('.sheet-body > *')).toHaveCount(5);
+    const more = await openNav(plain, 'more');
+    await more.locator('[data-more="data"]').click();
+    await expect(more.getByRole('heading', { name: 'Garden data' })).toBeVisible();
+    await expect(more.locator('.data-view > *')).toHaveCount(5);
     await expect(plain.locator('[data-ui="account"], [data-part="backup"]')).toHaveCount(0);
   });
 });

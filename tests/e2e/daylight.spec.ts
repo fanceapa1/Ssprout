@@ -213,7 +213,7 @@ test.describe('daylight phases', () => {
   });
 
   test('at night the wash stops short of the margin and the margin is paper, not a grey haze (ADR 0184)', async ({ page }) => {
-    await openDev(page);
+    await openDev(page, 'edge=paper'); // the margin is off in the app, whose garden fills the window (ADR 0440)
     /** Mean colour of a vertical strip of the canvas, between two CSS-px distances from its left edge. */
     const strip = (x0: number, x1: number) =>
       page.evaluate(

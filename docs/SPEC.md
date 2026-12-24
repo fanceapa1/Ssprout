@@ -122,8 +122,8 @@ grows live from seed to full bloom while you study. (Revised 2026-10-21, see ADR
    every plan sums exactly to the total and always ends with a focus block. Sessions < 30 min
    only offer "Unbroken". The plan is shown as a small segmented brush line.
 4. **Choose the plant** — browse every species whose tier ≤ the tier earned by the total.
-   Higher-tier species are visible but locked with a hint ("needs 50 min+"); the earned tier's
-   species are highlighted. Cards: painted preview, name, native name, poetic line, habitat.
+   They stand in groups by the time they need, the earned tier first. Higher-tier species are visible but locked; pressing one says
+   "Weeping Cherry needs 90 min or more." and offers that time. Cards: painted preview, name, native name. The chosen plant's poetic line and habitat stand beside the button.
 5. **Choose its spot** — placement mode (see §3 Placement). Choosing an occupied spot = swap.
 6. **Begin.** First start asks (gently) for notification permission.
 
@@ -132,12 +132,12 @@ grows live from seed to full bloom while you study. (Revised 2026-10-21, see ADR
 |---|---|
 | Growth | A seedling appears at the chosen spot and **grows live** in the garden and in the widget: growth = focused time ÷ total focus time (0 = seed, 1 = full bloom). Breaks don't grow it. |
 | Focus blocks | Timer shows remaining time of the current block and of the whole session; plan segments show where you are. |
-| Breaks = watering | At each break: soft notification "Time for a break — your <plant> is thirsty." The UI (and widget) show a watering can; **tap to water** → watering animation (can tilts, water arcs in droplets, soil darkens, leaves lift). Not watering has no penalty. "Skip break" is available (removes the rest of that break; the session ends that much sooner, tier unchanged). Next focus block starts automatically with a soft notification. |
+| Breaks | Breaks run by themselves and ask for nothing. At each break: soft notification "Your break has started." / "Focus resumes at HH:MM." Three seconds in, the plant is **watered on its own**, once per break → watering animation (can tilts, water arcs in droplets, soil darkens, leaves lift) in the garden, in Your plant and in the floating widget. It waits while paused; a break skipped before it, or passed while away, is let go. It never affects growth. *Status:* done (ADR 0441; tap-to-water is gone). "Skip break" is available (removes the rest of that break; the session ends that much sooner, tier unchanged). Next focus block starts automatically with a soft notification. |
 | Pause | Unlimited, paused time doesn't count (focus or break). After 30 min paused, a soft "Still with us?" prompt offering Resume / End session. |
 | Cancel | Light confirmation ("End this session? Your <plant> won't bloom this time."). The seedling gently withers and fades. A plant it was replacing returns. No penalty, counted in stats only. |
 | Complete | When the plan finishes: the plant reaches full bloom, notification + chime (if unmuted), a quiet line "Your Japanese Iris for “Biology ch. 4” has bloomed." It becomes a permanent plant carrying its task name, minutes and date (shown on hover/tap). If it replaced a plant, the old one is pressed into the herbarium. |
 | Persistence | Timestamp-based and saved. Reload/close and return → continues correctly (or completes if the plan ended while away). |
-| Focus watering | During focus the plant is watered on its own **every 4–10 minutes of focus time** (random, but the same for a session wherever it is opened): the painted watering can visits it in the garden, in Your plant and in the floating widget. Nothing to tap, no notification, no tip, no sound spike. Never while paused or in a break — breaks keep tap-to-water — and not in the last minute of focus. After time away, missed waterings make one quiet watering, not a burst. *Status:* done (ADR 0153); a soft pour plays when the sound is on (ADR 0182). |
+| Focus watering | During focus the plant is watered on its own **every 4–10 minutes of focus time** (random, but the same for a session wherever it is opened): the painted watering can visits it in the garden, in Your plant and in the floating widget. Nothing to tap, no notification, no tip, no sound spike. Never while paused or in a break (a break has its own watering) and not in the last minute of focus. After time away, missed waterings make one quiet watering, not a burst. *Status:* done (ADR 0153); a soft pour plays when the sound is on (ADR 0182). |
 
 ### Parallel sessions (v2, ADR 0005; ADRs 0150–0157)
 Up to **three** sessions can be in progress — say, an essay, a problem set and some reading — each
@@ -208,8 +208,8 @@ offers it (`src/scenery/flora.test.ts`; which garden offers which species: ADR 0
   the sea; its beach sand), a slot also has a **site**, and only species that grow there take it:
   no woodland or garden plant on a rock in the sea or on the beach (ADR 0383).
 - A species whose every compatible slot holds the seedling of another session in progress has
-  nowhere to go just now: the planting sheet shows it greyed with "Its spots all hold growing
-  seedlings just now" and it cannot be chosen (ADR 0205; mostly the lotus, which fits two slots).
+  nowhere to go just now: the start panel shows it greyed, says "All its spots are taken by growing
+  plants." when pressed, and it cannot be chosen (ADR 0205; mostly the lotus, which fits two slots).
 - Occupied compatible slots can be chosen too → **swap**: while the session runs the old plant
   steps aside (fades out); on completion it is saved to the **Pressed Flowers** collection
   (a small herbarium book view); on cancel it returns.
@@ -295,14 +295,15 @@ watercolour, never neon.
   on the garden a small **timer pill** shows the current block's time left with pause/resume and
   a way down to the controls (idle: a small "Start studying"). The tab title and favicon below
   keep the time when the page is elsewhere.
-- **Floating widget** (Chrome/Edge): Document Picture-in-Picture window — a small painted
-  card whose focus is **the session's plant**, rendered with its real species artwork and
-  growing live from seed to bloom; below it the task name, remaining time, a progress line
-  with plan segments, pause/resume, and during breaks a watering can to tap (watering
-  animation plays in the widget and the garden). Opened by a button.
+- **Floating timer** (Chrome/Edge): a small Document Picture-in-Picture window that stays on top of
+  other work. It says the state at a glance by colour, icon and word (blue in a break, grey when
+  paused), with the time left, the plan line and **the session's plant** in its real artwork, growing live (every
+  watering plays there too). With the mouse over it, it shows the task and pause/resume, Skip break, Switch
+  and Open garden. Made smaller, it keeps the digits longest. Opened by a button.
 - **Tab title and favicon** (every browser; the only timer outside the page on Firefox/Safari):
-  countdown in the tab title (`24:13 · Study Sprout`; also `Break 4:10 · …`, `Paused · …`,
-  `Bloomed · …`) and a painted favicon that fills as time passes.
+  the title counts down (`24:13 · Study Sprout`; also `Break 4:10 · …`, `Paused · …`, `Done · …` until
+  seen, `Time to study · …` when a planned session is due), and the icon has its own shape in each of
+  these states; in focus it fills like a clock.
 - **Notifications**: Notification API (via service worker registration when available) at
   completion, and at each break and back-to-focus (§2); only while the page is not visible and
   focused (ADR 0091), and when a scheduled session's time comes (§13). Works with tab in background.
@@ -332,7 +333,7 @@ watercolour, never neon.
 ## 8. Sound
 Procedural Web Audio ambience (no audio files): soft water, wind in leaves, occasional distant
 bird; light rain during rain sessions (the active session's weather, §2 › Parallel sessions); a gentle bloom chime; a soft, short pour whenever the plant
-is watered (the automatic focus watering and the can in a break, ADR 0182). **Muted by default**, speaker
+is watered (in focus and in breaks, ADR 0182). **Muted by default**, speaker
 toggle in the garden's corner and in the dock's Garden tools (one shared state); setting
 remembered.
 
@@ -390,7 +391,7 @@ The page is no longer only a canvas. It scrolls as a normal document:
   edge. On wide screens a section may set two tracks inside it (the Study controls beside the
   sessions in progress; the plant's window beside its caption):
   - **Study** — the session controls: Start studying; task, block and total time, plan line,
-    Pause/Resume, End with its gentle question, Water and Skip break in breaks, "Still with us?";
+    Pause/Resume, End with its gentle question, Skip break in breaks, "Still with us?";
     below them the sessions in progress (§2 › Parallel sessions) and "Plant another".
     The planting sheet is still a sheet over the page; choosing a spot brings the garden back
     into view. Every sheet sits on a leaf of the page's washi (the page is only a ghost behind it)
@@ -417,12 +418,12 @@ The page is no longer only a canvas. It scrolls as a normal document:
   - *Headings.* Every section has the same heading (27 px, full ink; 25 px on phones). Under it is
     one short **helper line** in the quiet italic voice. It says what the section is for and what to
     do next, and it changes with the state: idle, waiting sessions, a planned session due, focus, a
-    break before and after watering, paused. It has no exclamation marks, no guilt copy, and repeats
+    break, paused. It has no exclamation marks, no guilt copy, and repeats
     no tip. The same spacing separates heading, helper and content in every section.
   - *One primary action* in Study at a time:
     - idle: **Start studying**;
     - focusing: **Pause** (a calm slip);
-    - a break: **Water**, then Skip break;
+    - a break: **Skip break** (a calm slip);
     - paused: **Resume**;
     - a planned session due: its card's **Start**.
     Secondary words (End, Skip break, Not this time, Plant another, Switch) recede to the soft ink.
@@ -463,36 +464,31 @@ The garden can be looked at closely, like leaning into a painting.
 - **Zoom.** From the whole garden (the stage's usual framing, the farthest view) up to **3×**,
   where a small flower fills a good part of the stage. A close view can look anywhere on the
   painting — on a phone also at the sides the whole-garden view crops — but never past it.
-- **Moving the view.** ctrl/⌘ + wheel and trackpad pinch zoom about the pointer; a plain wheel
-  keeps scrolling the page. Double-click or double-tap zooms in (at the closest view: back to the
-  whole garden). Dragging pans **only while zoomed in**; on touch one finger scrolls the page at
-  the whole-garden view and pans the painting when zoomed in; two fingers pinch. **+ / −** chips
-  and, when zoomed, **"Whole garden"** sit at the garden's bottom right in the corner tools'
-  paper-chip style, clear of the pill and the corner icons; with the garden focused, + / − / 0 and
-  the arrow keys do the same and Enter opens the card of the plant in the middle.
+- **Moving the view.** The wheel and the trackpad pinch zoom about the pointer. Double-click or double-tap zooms in (at
+  the closest view: back to the whole garden). Dragging pans while zoomed in; two fingers pinch. With a mouse **− / +**
+  stand at the bottom right; **"Whole garden"** shows while zoomed in. With the garden focused, + / − / 0 and the arrow keys
+  do the same and Enter opens the card of the plant in the middle.
 - **Motion.** The view glides (a slow eased move that pulls back a little on long moves, never
   linear) and any touch of the wheel, a drag or a pinch takes over at once. With
   `prefers-reduced-motion` the view cuts instead of gliding.
-- **Focus on the plant being grown.** When a session starts, the view glides to its seedling,
-  framed a little off-centre with garden around it; switching to another session glides to that
-  one. Choosing a spot (placement) glides back to the whole garden, and placement works at any
-  zoom. Where a phone's view of the whole garden holds none of the plant's spots, it moves to the
-  nearest one. Completing or cancelling leaves the view where it is. Nothing else zooms on its own: once
-  the gardener zooms out, the view stays out until the next start or switch.
+- **Focus on the plant being grown.** When a session starts or is switched to, the view glides to its plant, in the middle
+  of what the timer leaves free and never under it, and every other plant turns pale. A break shows the whole garden in full
+  colour, and the view returns when focus resumes. If the person has moved the view, it stays where they put it until the
+  next start or switch. With nothing running it shows the whole garden. Choosing a spot shows the whole garden too, or,
+  where a phone's view of it holds none of the plant's spots, the nearest one.
 - **Close views stay a painting.** Once the view rests, the painting, the sky (moon, stars, sun)
   and the light (shadows, crown lights) are painted again for that view, and the plants in view
   get sharper sprites; the change fades in within a few seconds. Fauna, weather, labels, markers,
   watering and reflections follow the view.
 - **Plant card.** Clicking or tapping a plant (where it is painted, not its empty box; the
-  front-most wins; the cursor shows a hand over plants) glides onto it and opens a washi card:
+  front-most wins; the cursor shows a hand over plants) glides onto it and opens its card:
   the species and its native name in the language of the garden it grows in; a short note on its
   place in that garden's land and culture (every species has one); its poetic line (a species two
   gardens share speaks each garden's words, ADR 0385); and the plant's own story — what it was planted for,
   minutes of study, the day it was planted; for a seedling its growth and time to go (or that it
   rests while paused or waits while another session is active); the plant it replaced. On wide
-  screens the card stands beside the plant; on phones it docks at the bottom of the garden and
-  can always be read whole: when it is taller than its room the name stays and the rest scrolls
-  inside the card, thinning at the cut under a small ink mark (ADR 0190). Esc,
+  screens the card stands beside the plant; on phones it is a sheet from the bottom,
+  at most 60 % high, that scrolls inside when it is longer. Esc,
   the close mark, or a click elsewhere closes it; it is keyboard accessible (focus moves into it
   and back). The hover label stays as the quick glance on desktop.
 

@@ -35,12 +35,19 @@ describe('picker formats follow the calendar’s locale', () => {
     expect(us.sep).toBe(':');
   });
 
-  it('labels a day by its weekday and date, with the year only when it is another year', () => {
+  it('labels a day by its short weekday and date, with the year only when it is another year', () => {
     const gb = pickerFormat('en-GB');
-    expect(dayLabel('2026-10-24', '2026-10-23', gb)).toBe('Saturday 24 October');
-    expect(dayLabel('2027-01-04', '2026-10-23', gb)).toBe(new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(2027, 0, 4, 12)));
+    expect(dayLabel('2026-10-24', '2026-10-23', gb)).toBe('Sat 24 October');
+    expect(dayLabel('2027-01-04', '2026-10-23', gb)).toBe(new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(2027, 0, 4, 12)));
     expect(dayLabel('2027-01-04', '2026-10-23', gb)).toContain('2027');
-    expect(dayLabel('2026-10-24', '2026-10-23', pickerFormat('en-US'))).toBe('Saturday, October 24');
+    expect(dayLabel('2026-10-24', '2026-10-23', pickerFormat('en-US'))).toBe('Sat, October 24');
+  });
+
+  it('has a short form for a narrow field, in the locale’s order', () => {
+    const short = (date: string, locale: string) => dayLabel(date, '2026-10-23', pickerFormat(locale), true);
+    expect(short('2026-12-24', 'en-GB')).toBe('Thu 24 Dec');
+    expect(short('2026-12-24', 'en-US')).toBe('Thu, Dec 24');
+    expect(short('2027-01-04', 'en-US')).toBe('Jan 4, 2027');
   });
 });
 
@@ -92,9 +99,9 @@ describe('the pickers in the page', () => {
 
   it('the day: the field opens a grid, arrows move, Enter chooses, focus returns to the field', () => {
     const picked: string[] = [];
-    const p = createDayPicker({ id: 'd', label: 'day', today: () => '2026-10-23', weekStartsOn: 1, format: pickerFormat('en-GB'), onChange: (v) => picked.push(v) });
+    const p = createDayPicker({ id: 'd', label: 'Day', today: () => '2026-10-23', weekStartsOn: 1, format: pickerFormat('en-GB'), onChange: (v) => picked.push(v) });
     document.body.append(p.field, p.panel);
-    expect(p.field.textContent).toContain('Friday 23 October');
+    expect(p.field.textContent).toContain('Fri 23 October');
     expect(p.field.getAttribute('aria-expanded')).toBe('false');
     p.field.click();
     expect(p.isOpen()).toBe(true);
@@ -117,7 +124,7 @@ describe('the pickers in the page', () => {
 
   it('Esc folds the grid back without choosing, and does not reach the sheet', () => {
     const picked: string[] = [];
-    const p = createDayPicker({ id: 'd', label: 'day', today: () => '2026-10-23', weekStartsOn: 1, onChange: (v) => picked.push(v) });
+    const p = createDayPicker({ id: 'd', label: 'Day', today: () => '2026-10-23', weekStartsOn: 1, onChange: (v) => picked.push(v) });
     document.body.append(p.field, p.panel);
     let reached = false;
     document.body.addEventListener('keydown', () => (reached = true));
@@ -132,7 +139,7 @@ describe('the pickers in the page', () => {
 
   it('the time: hour, minutes and AM / PM as radio groups; arrows choose', () => {
     const picked: string[] = [];
-    const p = createTimePicker({ id: 't', label: 'time', format: pickerFormat('en-US'), onChange: (v) => picked.push(v) });
+    const p = createTimePicker({ id: 't', label: 'Time', format: pickerFormat('en-US'), onChange: (v) => picked.push(v) });
     document.body.append(p.field, p.panel);
     p.set('16:30');
     expect(p.field.textContent).toMatch(/4:30\s?PM/);
@@ -152,7 +159,7 @@ describe('the pickers in the page', () => {
   });
 
   it('on a 24-hour clock there is no AM / PM and the hours run 00 … 23', () => {
-    const p = createTimePicker({ id: 't', label: 'time', format: pickerFormat('en-GB'), onChange: () => undefined });
+    const p = createTimePicker({ id: 't', label: 'Time', format: pickerFormat('en-GB'), onChange: () => undefined });
     document.body.append(p.field, p.panel);
     p.set('16:30');
     expect(p.field.textContent).toContain('16:30');

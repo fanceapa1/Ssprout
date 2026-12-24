@@ -9,6 +9,7 @@ import { makeCanvas, PAINTED_ON } from '../paint/canvas';
 import { sealed, type Picture } from '../paint/seal';
 import { createSimplex2D, createValueNoise2D, fbm, type Noise2D } from '../paint/noise';
 import { WORLD_H, WORLD_W } from '../render/viewport';
+import { RUN_ON, runOnFade, runOnNoise } from '../scene/run-on';
 import type { Rgb } from './timeofday';
 import { RAIN, SPRITE_VARIANTS } from './sim';
 
@@ -135,10 +136,53 @@ export function sunGlazeAt(wx: number, wy: number, bands: readonly SunBand[], li
   return clamp01(0.85 * ground * mottle * (1 - 0.92 * lift + 0.16 * rim));
 }
 
-function sunCanvas(bands: SunBand[], lifted: Array<[number, number]>, layout: SunLayout, noise: Noise2D): Picture {
+/** Which bands are lifted out of a glaze, and how much: `[band, how much]`. */
+type Lifted = readonly (readonly [number, number])[];
+/** Every band is lifted in both glazes; each favours one group, so the light shifts as they take turns. */
+const SUN_LIFTED: readonly [Lifted, Lifted] = [
+  [[0, 1], [2, 1], [1, 0.5], [3, 0.5]],
+  [[1, 1], [3, 1], [0, 0.5], [2, 0.5]],
+];
+
+interface SunPaint {
+  bands: SunBand[];
+  layout: SunLayout;
+  noise: Noise2D;
+}
+
+export interface SunEnds {
+  above: Picture;
+  /** for each of the two glazes */
+  below: [Picture, Picture];
+}
+
+function sunCanvas({ bands, layout, noise }: SunPaint, lifted: Lifted): Picture {
   const w = Math.ceil(WORLD_W * SUN_SCALE);
   const h = Math.ceil(WORLD_H * SUN_SCALE);
   return pixels(w, h, COLOURS.sunGlaze, (px, py) => sunGlazeAt((px + 0.5) / SUN_SCALE, (py + 0.5) / SUN_SCALE, bands, lifted, layout, noise));
+}
+
+/** How far the glaze goes on above the world (its last `SUN_TOP_FADE` units thin out): past any phone's sky. */
+export const SUN_ABOVE = 320;
+const SUN_TOP_FADE = 50;
+
+/** A strip of the glaze past the world's ends (ADR 0432); `left`: how much of it there is at a point. */
+function sunStrip(sun: SunPaint, lifted: Lifted, y0: number, h: number, left: (x: number, y: number) => number): Picture {
+  return pixels(Math.ceil(WORLD_W * SUN_SCALE), h * SUN_SCALE, COLOURS.sunGlaze, (px, py) => {
+    const x = (px + 0.5) / SUN_SCALE;
+    const y = y0 + (py + 0.5) / SUN_SCALE;
+    return sunGlazeAt(x, y, sun.bands, lifted, sun.layout, sun.noise) * left(x, y);
+  });
+}
+
+/** On over the sky (no band reaches it, so once for both glazes), and out into paper below with the painting. */
+function sunEnds(sun: SunPaint): SunEnds {
+  const front = runOnNoise();
+  const below = (lifted: Lifted) => sunStrip(sun, lifted, WORLD_H, RUN_ON.below, (x, y) => runOnFade(front, x, y - WORLD_H, RUN_ON.below));
+  return {
+    above: sunStrip(sun, [], -SUN_ABOVE, SUN_ABOVE, (_, y) => smoothstep(-SUN_ABOVE, SUN_TOP_FADE - SUN_ABOVE, y)),
+    below: [below(SUN_LIFTED[0]), below(SUN_LIFTED[1])],
+  };
 }
 
 /** Rain stroke sprite (vertical, head at the bottom) — tapered, faintly broken ink wash. */
@@ -249,6 +293,8 @@ function mistCanvas(rng: Rng, hWorld: number): Picture {
 export interface Sprites {
   /** the sun's glaze, with the first and the second group of bands lifted out */
   sun: [Picture, Picture];
+  /** the glazes past the world's top and bottom, for screens that show them */
+  sunEnds: SunEnds;
   /** [layer][variant] */
   rain: Picture[][];
   ripples: Picture[];
@@ -281,7 +327,7 @@ export function mistLayout(m: MistLayout): Array<Omit<MistBand, 'canvas'>> {
 }
 
 /** The sprite groups `buildSprites` builds, each on its first use. */
-export const SPRITE_GROUPS = ['sun', 'rain', 'ripples', 'glints', 'leafGlints', 'motes', 'mist', 'flame'] as const;
+export const SPRITE_GROUPS = ['sun', 'sunEnds', 'rain', 'ripples', 'glints', 'leafGlints', 'motes', 'mist', 'flame'] as const;
 export type SpriteGroup = (typeof SPRITE_GROUPS)[number];
 
 const built = new WeakMap<Sprites, Set<SpriteGroup>>();
@@ -301,17 +347,16 @@ export function builtSprites(sprites: Sprites): SpriteGroup[] {
 export function buildSprites(seed: number | string, mist: MistLayout): Sprites {
   const rng = createRng(seed);
   const v = Array.from({ length: SPRITE_VARIANTS }, (_, i) => i);
+  const sunPaint = (): SunPaint => {
+    const layout = { pondTop: mist.pondTop };
+    return { layout, bands: sunBands(rng.fork('sun'), layout), noise: createSimplex2D(rng.fork('sun-noise')) };
+  };
   const make: { [G in SpriteGroup]: () => Sprites[G] } = {
     sun: () => {
-      const sunLayout = { pondTop: mist.pondTop };
-      const bands = sunBands(rng.fork('sun'), sunLayout);
-      const n = createSimplex2D(rng.fork('sun-noise'));
-      // every band is lifted in both; each sprite favours one group, so the light shifts as they take turns
-      return [
-        sunCanvas(bands, [[0, 1], [2, 1], [1, 0.5], [3, 0.5]], sunLayout, n),
-        sunCanvas(bands, [[1, 1], [3, 1], [0, 0.5], [2, 0.5]], sunLayout, n),
-      ];
+      const sun = sunPaint();
+      return [sunCanvas(sun, SUN_LIFTED[0]), sunCanvas(sun, SUN_LIFTED[1])];
     },
+    sunEnds: () => sunEnds(sunPaint()),
     rain: () => RAIN.layers.map((_, li) => v.map((i) => rainSprite(rng.fork(`rain-${li}-${i}`), li))),
     ripples: () => v.map((i) => rippleSprite(rng.fork(`ripple-${i}`))),
     glints: () => v.map((i) => glintSprite(rng.fork(`glint-${i}`))),

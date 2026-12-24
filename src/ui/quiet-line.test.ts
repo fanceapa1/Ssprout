@@ -22,14 +22,18 @@ function setup(faunaSeen: string[]) {
       return true;
     },
   };
+  const page = { layout: 'desk', panel: null as { id: string } | null };
   const ctx = {
-    deps: { store, bus, controller, reducedMotion: true },
+    deps: { store, bus, controller, root: document.body, reducedMotion: true },
+    guest: null,
+    layout: { mode: () => page.layout },
+    panels: { current: () => page.panel },
     mode: () => 'garden',
     openDialogs: () => [],
     changed: () => {},
     delay: (ms: number) => ms,
   } as unknown as UIContext;
-  return { store, bus, line: createQuietLine(ctx), recorded };
+  return { store, bus, line: createQuietLine(ctx), recorded, page };
 }
 
 describe('quiet line: fauna arrivals per garden', () => {
@@ -51,6 +55,31 @@ describe('quiet line: fauna arrivals per garden', () => {
     expect(store.get().scenery).toBe('japanese-garden');
     bus.emit('fauna:arrived', { id: 'wagtail', sceneryId: 'waterfall' });
     expect(store.get().faunaSeen).toEqual(['waterfall:wagtail']);
+    line.dispose();
+  });
+
+  it('waits while a page covers the garden on a phone', () => {
+    const { bus, line, page } = setup([]);
+    Object.assign(page, { layout: 'phone', panel: { id: 'progress' } });
+    bus.emit('fauna:arrived', { id: 'dragonfly', sceneryId: 'waterfall' });
+    expect(line.current()).toBeNull();
+    page.panel = null;
+    line.check();
+    expect(line.current()).toBe('A red dragonfly hovers over the pool.');
+    line.dispose();
+  });
+
+  it('waits while the message about opening a garden stands in its place', () => {
+    const { bus, line, recorded } = setup([]);
+    const opening = document.createElement('div');
+    opening.className = 'stage-opening';
+    document.body.append(opening);
+    bus.emit('fauna:arrived', { id: 'dragonfly', sceneryId: 'waterfall' });
+    expect([line.current(), recorded]).toEqual([null, []]);
+    opening.hidden = true;
+    line.check();
+    expect(line.current()).toBe('A red dragonfly hovers over the pool.');
+    opening.remove();
     line.dispose();
   });
 

@@ -3,15 +3,19 @@ import { h, setText } from './dom';
 import { faunaSeenIn, faunaSeenKey } from '../core/fauna-unlocks';
 import type { SceneryId } from '../core/sceneries';
 import { faunaArrivalLine } from './format';
+import { placeMessage } from './tip-place';
+import { standing } from './tips';
 
 /**
- * The quiet line near the top of the garden: one sentence at a time for ~6 s, then it fades.
- * - Completion: "Your Japanese Iris for “Biology ch. 4” has bloomed." (`say`, jumps the queue).
+ * A message on the garden: one sentence at a time for 6 s, during focus too, clear of the bars, the
+ * timer and the growing plant (docs/systems/ui.md › Messages). It never brings faded controls back.
+ * - `say`: said next, before any queued arrival.
  * - Fauna arrivals (SPEC §4): the fauna system emits `fauna:arrived` the first time a newly
  *   unlocked creature is actually in view (ADR 0120); the line is queued, shown when the garden
  *   is calm, and recorded then with `controller.announceFauna(id, sceneryId)` in the garden it
  *   was seen in (state.faunaSeen, namespaced: `faunaSeenKey`).
- * Lines wait while a sheet or placement is open, and for `hold(ms)`.
+ * Lines wait while a dialog, a phone's page or placement is open, while the message about opening a
+ * garden stands in the same place, and for `hold(ms)`.
  */
 export interface QuietLine {
   readonly el: HTMLElement;
@@ -26,7 +30,7 @@ export interface QuietLine {
 }
 
 const SHOW_MS = 6000;
-const FADE_MS = 900;
+const FADE_MS = 400;
 const GAP_MS = 1400;
 
 interface Item {
@@ -37,9 +41,9 @@ interface Item {
 }
 
 export function createQuietLine(ctx: UIContext): QuietLine {
-  const { store, bus, controller } = ctx.deps;
+  const { store, bus, controller, root } = ctx.deps;
   const text = h('span.line-text');
-  const el = h('p.quiet-line', { role: 'status', 'aria-live': 'polite' }, text);
+  const el = h('p.ui.quiet-line', { role: 'status', 'aria-live': 'polite' }, text);
   const queue: Item[] = [];
   let current: Item | null = null;
   let holdUntil = 0;
@@ -56,7 +60,15 @@ export function createQuietLine(ctx: UIContext): QuietLine {
   };
 
   // lines are about your own garden: they wait for the end of a visit (ADR 0419)
-  const calm = () => ctx.mode() === 'garden' && ctx.openDialogs().length === 0 && !ctx.guest;
+  const calm = () => ctx.mode() === 'garden' && ctx.openDialogs().length === 0 && !ctx.guest && !root.classList.contains('has-plant-story') && !root.querySelector('.stage-opening:not([hidden])') && !(ctx.layout.mode() === 'phone' && ctx.panels.current());
+
+  function place(): void {
+    const name = root.querySelector('[data-ui="garden-name"]')?.getBoundingClientRect() ?? { top: 16, bottom: 64 };
+    const timer = root.querySelector('[data-ui="timer"]')?.getBoundingClientRect();
+    const size = { w: el.offsetWidth, h: el.offsetHeight };
+    const at = placeMessage(size, { w: window.innerWidth, h: window.innerHeight }, name, timer?.top ?? window.innerHeight, standing(ctx));
+    el.style.translate = `${Math.round(at.left)}px ${Math.round(at.top)}px`;
+  }
 
   const record = (sceneryId: SceneryId, id: string) => {
     if (faunaSeenIn(store.get(), sceneryId, id)) return;
@@ -87,6 +99,7 @@ export function createQuietLine(ctx: UIContext): QuietLine {
       el.dataset.faunaId = item.faunaId;
       record(item.sceneryId, item.faunaId);
     }
+    place();
     el.classList.add('is-in');
     ctx.changed();
     later(() => {

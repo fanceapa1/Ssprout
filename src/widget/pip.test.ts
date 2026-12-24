@@ -18,28 +18,53 @@ const buttons = () => [...document.querySelectorAll<HTMLButtonElement>('.ss-acti
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
 describe('mountCard', () => {
-  it('shows task, time, state line and the actions, and reports clicks', () => {
+  it('shows the state, the task, the time, the plan and the actions, and reports clicks', () => {
     const onAction = vi.fn();
     const card = mountCard(window, { onAction });
     card.update(widgetView(status('focus', { blockRemainingMs: (24 * 60 + 13) * 1000, totalRemainingMs: 3_000_000 })));
     expect($('.ss-task')!.textContent).toBe('Biology ch. 4');
     expect($('.ss-time')!.textContent).toBe('24:13');
-    expect($('.ss-state')!.textContent).toBe('focus 1 of 2 · 50:00 in all');
+    expect($('.ss-state')!.textContent).toBe('Focus');
+    expect($('.ss-icon svg')).not.toBeNull();
+    expect($('.ss-plan')!.getAttribute('aria-label')).toBe('50 min left in all.');
+    expect([...document.querySelectorAll<HTMLElement>('.ss-seg')].map((s) => s.dataset.kind)).toEqual(['focus', 'break', 'focus']);
+    expect($('.ss-seg i')!.style.width).toBe('3.1%');
     expect($('.ss-card')!.dataset.mode).toBe('focus');
-    expect(buttons()).toEqual(['pause']);
+    expect(buttons()).toEqual(['pause', 'open']);
     $('.ss-actions button')!.click();
     expect(onAction).toHaveBeenCalledWith('pause');
-    expect(document.title).toBe('Study Sprout');
+    // the task names the window
+    expect(document.title).toBe('Biology ch. 4');
+    expect($('.ss-card')!.getAttribute('aria-label')).toBe('Biology ch. 4');
     expect(document.querySelector('style[data-sprout="widget"]')).not.toBeNull();
   });
 
-  it('marks the primary action and swaps buttons by mode', () => {
+  it('swaps buttons by mode; a break has nothing to water', () => {
     const card = mountCard(window, { onAction: () => {} });
     card.update(widgetView(status('break', { block: { kind: 'break', minutes: 10 } })));
-    expect(buttons()).toEqual(['water', 'skip', 'pause']);
-    expect($('button[data-action="water"]')!.hasAttribute('data-primary')).toBe(true);
+    expect(buttons()).toEqual(['skip', 'pause', 'open']);
     card.update(widgetView(status('paused')));
-    expect(buttons()).toEqual(['resume']);
+    expect(buttons()).toEqual(['resume', 'open']);
+  });
+
+  it('keeps the keyboard on the main button when Pause becomes Resume', () => {
+    const card = mountCard(window, { onAction: () => {} });
+    card.update(widgetView(status('focus')));
+    $('.ss-actions button')!.focus();
+    card.update(widgetView(status('paused')));
+    expect((document.activeElement as HTMLElement).dataset.action).toBe('resume');
+  });
+
+  it('a tick changes the digits and the plan line, and makes no element again', () => {
+    const card = mountCard(window, { onAction: () => {} });
+    card.update(widgetView(status('focus', { blockRemainingMs: 20 * 60_000 })));
+    const before = [...document.querySelectorAll('.ss-card *')];
+    card.update(widgetView(status('focus', { blockRemainingMs: 15 * 60_000 })));
+    expect([...document.querySelectorAll('.ss-card *')]).toEqual(before);
+    expect($('.ss-seg i')!.style.width).toBe('40%');
+    expect($('.ss-time')!.hasAttribute('data-long')).toBe(false);
+    card.update(widgetView(status('focus', { blockRemainingMs: 65 * 60_000 })));
+    expect($('.ss-time')!.hasAttribute('data-long')).toBe(true);
   });
 
   it('plays a watering animation once at a time and cleans up on destroy', () => {
@@ -114,7 +139,7 @@ describe('createFloatingWidget', () => {
     widget.open();
     widget.open(); // a second click while opening does not open twice
     expect(openHost).toHaveBeenCalledTimes(1);
-    expect(openHost).toHaveBeenCalledWith({ width: 260, height: 340 });
+    expect(openHost).toHaveBeenCalledWith({ width: 280, height: 150 });
     await flush();
     expect(widget.isOpen()).toBe(true);
     expect($('.ss-time')!.textContent).toBe('25:00');
@@ -140,10 +165,7 @@ describe('createFloatingWidget', () => {
 
     controller.set(status('break', { block: { kind: 'break', minutes: 10 } }, { speciesId: 'japanese-iris' }));
     controller.tick();
-    expect($('.ss-state')!.textContent).toContain('your Japanese Iris is thirsty');
-    $('button[data-action="water"]')!.click();
-    expect(controller.calls).toContain('water');
-    expect(widget.card()!.watering()).toBe(0);
+    expect($('.ss-state')!.textContent).toBe('Break');
     $('button[data-action="skip"]')!.click();
     expect(controller.calls).toContain('skipBreak');
   });
@@ -184,7 +206,8 @@ describe('createFloatingWidget', () => {
     controller.set(status());
     bus.emit('session:complete', { sessionId: 'session-test' });
     expect($('.ss-card')!.dataset.mode).toBe('complete');
-    expect($('.ss-state')!.textContent).toBe('Your Japanese Iris has bloomed — return to your garden');
+    expect($('.ss-state')!.textContent).toBe('Done');
+    expect($('.ss-note')!.textContent).toBe('Your Japanese Iris has bloomed');
     $('button[data-action="open"]')!.click();
     expect(focusApp).toHaveBeenCalled();
     expect(closes).toHaveBeenCalled();
@@ -198,8 +221,20 @@ describe('createFloatingWidget', () => {
     widget.open();
     await flush();
     store.emit();
-    expect($('.ss-state')!.textContent).toBe('No session running');
+    expect($('.ss-note')!.textContent).toBe('No session running');
+    expect($('.ss-state')).toBeNull();
     expect(buttons()).toEqual(['open']);
+  });
+
+  it('takes the page’s day or night colours, and follows them', async () => {
+    document.body.innerHTML = '<div id="ui" data-tone="night"></div>';
+    const { widget } = setup();
+    widget.open();
+    await flush();
+    expect(document.documentElement.dataset.tone).toBe('night');
+    document.getElementById('ui')!.dataset.tone = 'day';
+    await flush();
+    expect(document.documentElement.dataset.tone).toBe('day');
   });
 
   it('a failed open (no user gesture) leaves it closed and retryable', async () => {

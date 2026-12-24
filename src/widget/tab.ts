@@ -1,22 +1,21 @@
+import type { Ticker } from '../core/controller';
 import type { WidgetBus, WidgetController } from './contract';
 import { faviconDataUrl, faviconKey, faviconModel, type FaviconModel } from './favicon';
 import { titleFor } from './title';
 
 /**
- * Always-on fallback surfaces (every browser): the tab-title countdown and the painted favicon.
- * Updates on every controller tick (1 Hz while a session exists) and on store changes, writing
- * to the document only when the text / quantised icon actually changes — so the tab is touched
- * at most once per tick. A session that completes while the user is away leaves
- * `Bloomed · Study Sprout` and the ring closed around the sprout mark until they come back (focus / visible).
- * `dispose()` restores the original title and icon.
+ * The tab itself, in every browser: its title and its icon. Updated on every controller tick and
+ * store change, and written only when the text or the quantised icon changes. A session that finishes
+ * while the user is away leaves *Done* until they come back; a planned session whose time has come
+ * shows until it is started, let go or missed. `dispose()` restores the page's own title and icon.
  */
 
 export interface TabSurfaces {
   /** Recompute now (normally driven by ticks and store changes). */
   update(): void;
-  /** The favicon href currently applied by us (null = original icon). */
+  /** The favicon href currently applied by us (null: the page's own). */
   faviconHref(): string | null;
-  /** A completion the user has not seen yet. */
+  /** A finished session the user has not seen yet. */
   bloomed(): boolean;
   dispose(): void;
 }
@@ -28,10 +27,14 @@ export interface TabSurfacesDeps {
   bus: WidgetBus;
   /** the user is looking at the page (visible and focused) */
   attended: () => boolean;
+  /** a planned session is due now; read only while nothing runs */
+  due?: () => boolean;
+  /** ticks while a due session shows, so that it goes when its time has passed */
+  ticker?: Ticker;
   win?: Window;
   /** Plain title (default: the document title at creation). */
   baseTitle?: string;
-  /** Renders a favicon model to an href (default: 32×32 canvas → PNG data URL). */
+  /** Renders a favicon model to an href (default: a PNG data URL). */
   renderIcon?: (m: FaviconModel) => string;
 }
 
@@ -41,18 +44,18 @@ export function createTabSurfaces(deps: TabSurfacesDeps): TabSurfaces {
   const baseTitle = deps.baseTitle ?? (doc.title || 'Study Sprout');
   const renderIcon = deps.renderIcon ?? ((m: FaviconModel) => faviconDataUrl(doc, m));
 
-  // remember the original icon links so dispose (or idle) can put them back
+  // remember the original icon links so dispose can put them back
   const originals = [...doc.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]')].map((el) => ({
     el,
     href: el.getAttribute('href'),
     type: el.getAttribute('type'),
   }));
   let created: HTMLLinkElement | null = null;
-  let appliedKey = 'none';
+  let appliedKey = '';
   let appliedHref: string | null = null;
   const iconCache = new Map<string, string>();
   let bloomed = false;
-  let pressed = false;
+  let stopDue: (() => void) | null = null;
 
   const setIcon = (href: string | null): void => {
     if (href === null) {
@@ -81,7 +84,13 @@ export function createTabSurfaces(deps: TabSurfacesDeps): TabSurfaces {
   const update = (): void => {
     if (disposed) return;
     const st = deps.controller.status();
-    const input = { phase: st.phase, timeline: st.timeline, bloomed, pressed };
+    const due = st.phase === 'idle' && !bloomed && (deps.due?.() ?? false);
+    if (due) stopDue ??= deps.ticker?.start(update) ?? null;
+    else {
+      stopDue?.();
+      stopDue = null;
+    }
+    const input = { phase: st.phase, timeline: st.timeline, done: bloomed, due };
     const title = titleFor(input, baseTitle);
     if (doc.title !== title) doc.title = title;
 
@@ -89,10 +98,6 @@ export function createTabSurfaces(deps: TabSurfacesDeps): TabSurfaces {
     const key = faviconKey(model);
     if (key === appliedKey) return;
     appliedKey = key;
-    if (model.kind === 'none') {
-      setIcon(null);
-      return;
-    }
     let href = iconCache.get(key);
     if (href === undefined) {
       href = renderIcon(model);
@@ -116,11 +121,11 @@ export function createTabSurfaces(deps: TabSurfacesDeps): TabSurfaces {
       bloomed = false;
       update();
     }),
-    deps.bus.on('session:complete', (payload) => {
+    deps.bus.on('session:complete', () => {
       bloomed = !deps.attended();
-      pressed = (payload as { unplaced?: unknown } | null)?.unplaced === true;
       update();
     }),
+    deps.bus.on('schedule:due', update),
   ];
   win.addEventListener('focus', seen);
   doc.addEventListener('visibilitychange', seen);
@@ -133,6 +138,7 @@ export function createTabSurfaces(deps: TabSurfacesDeps): TabSurfaces {
     dispose() {
       if (disposed) return;
       disposed = true;
+      stopDue?.();
       for (const off of offs) off();
       win.removeEventListener('focus', seen);
       doc.removeEventListener('visibilitychange', seen);

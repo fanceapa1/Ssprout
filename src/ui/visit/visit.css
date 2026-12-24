@@ -10,11 +10,12 @@
   right: 0;
   box-sizing: border-box;
   height: var(--visit-bar-h);
-  padding: 0 max(var(--page-margin), env(safe-area-inset-right)) 0 max(var(--page-margin), env(safe-area-inset-left));
+  padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
   display: flex;
   align-items: center;
   gap: 12px;
-  background: var(--grain), var(--ui-paper);
+  background: var(--surface);
+  color: var(--ink);
   box-shadow: 0 1px 0 var(--ui-ink-ghost), 0 3px 10px rgba(59, 53, 46, 0.1);
   animation: visit-bar-in var(--ui-mid) var(--ui-breath);
 }
@@ -36,7 +37,12 @@
   text-overflow: ellipsis;
 }
 .visit-bar-name {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
   font-weight: 600;
+  cursor: pointer;
 }
 .seal.visit-home {
   flex: none;
@@ -52,19 +58,18 @@
   color: var(--ui-ink-soft);
 }
 
-/* the page moves down under the bar; what belongs to your own garden steps aside */
-#ui[data-visiting] {
-  padding-top: calc(var(--visit-bar-h) + var(--page-margin));
+/* your own garden's name, navigation and idle block step aside */
+#ui[data-visiting] :is(.shell-name, .shell-nav, .timer:not([data-state='focus'], [data-state='break'], [data-state='paused'], [data-state='still'], [data-state='ending'])) {
+  display: none;
 }
-.ui-root[data-visiting] :is(.pill[data-view='idle'], .pill-away, .plant-another, .menu-item:not([data-menu='sound'], [data-menu='soundscape'], .account-round)) {
+#ui[data-visiting] :is(.shell-top, .shell-end) {
+  --bar-top: calc(var(--visit-bar-h) + 12px);
+}
+#ui[data-visiting] .timer :is([data-act='go'], [data-act='another']) {
   display: none;
 }
 
 @media (max-width: 600px) {
-  /* the stage ends lower: keep its foot clear of the window's edge */
-  .ui-root[data-visiting] :is(.pill, .due-slip) {
-    translate: 0 -20px;
-  }
   .visit-bar {
     gap: 8px;
   }

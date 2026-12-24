@@ -132,35 +132,37 @@ test('a page shown again with blank layers and no event draws them again; one wi
   expect(await changed(page)).toBeLessThan(0.3);
 });
 
-test('the floating timer paints its card again', async ({ page }) => {
+test('the floating timer paints its plant again', async ({ page }) => {
   await openDev(page, 'nopaintworkers&e2eat=14:00');
   await page.evaluate(async () => {
     const s = window.sprout!;
     s.start(25);
     s.advance(10 * 60_000);
     await s.widget.mountHarness();
+    // finished: no tick draws the card any more
+    s.completeSession();
   });
-  const ink = () =>
-    page.evaluate(() => {
+  /** painted pixels of the card, after clearing it and letting a few frames pass, or as it is */
+  const ink = (clear = false) =>
+    page.evaluate(async (clear) => {
       const c = document.querySelector<HTMLIFrameElement>('#sprout-widget-harness')!.contentDocument!.querySelector<HTMLCanvasElement>('canvas.ss-art')!;
+      if (clear) {
+        c.width = Number(c.width);
+        for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r));
+      }
       const { data } = c.getContext('2d')!.getImageData(0, 0, c.width, c.height);
       let n = 0;
       for (let i = 3; i < data.length; i += 4) if (data[i]! > 0) n++;
-      return (100 * n) / (data.length / 4);
-    });
-  await expect.poll(ink).toBeGreaterThan(90);
-  // once the plant has grown in, a cleared card stays clear: nothing draws it by itself
-  const cleared = () =>
-    page.evaluate(async () => {
-      const c = document.querySelector<HTMLIFrameElement>('#sprout-widget-harness')!.contentDocument!.querySelector<HTMLCanvasElement>('canvas.ss-art')!;
-      c.width = Number(c.width);
-      for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r));
-      return c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data.every((v) => v === 0);
-    });
-  await expect.poll(cleared).toBe(true);
+      return n;
+    }, clear);
+  // the plant is painted in a worker, then grows in
+  await expect.poll(() => ink(), { timeout: 30_000 }).toBeGreaterThan(200);
+  // once it has, a cleared card stays clear: nothing draws it by itself
+  await expect.poll(() => ink(true), { timeout: 20_000 }).toBe(0);
   await page.evaluate(() => {
+    window.__gpu.lose();
     const c = document.querySelector<HTMLIFrameElement>('#sprout-widget-harness')!.contentDocument!.querySelector<HTMLCanvasElement>('canvas.ss-art')!;
     c.dispatchEvent(new Event('contextrestored'));
   });
-  await expect.poll(ink).toBeGreaterThan(90);
+  await expect.poll(() => ink(), { timeout: 20_000 }).toBeGreaterThan(200);
 });

@@ -1,26 +1,26 @@
 import { copySoundscape, defaultSoundscape, SCENERIES, sceneryMix, selectedMix, silentLevels, SOUND_LAYERS, SOUND_PRESETS, STANDARD_LAYERS, type SoundLayer, type SoundLevels, type SoundSceneryId } from '../core/soundscape';
 import type { UIContext } from './context';
 import { fragment, h, setText } from './dom';
-import { ICONS, type IconName } from './icons';
-import { createSheet } from './sheet';
+import { LINE_ICONS } from './icons';
+import type { PanelDef } from './shell/panels';
 
-const SOUNDS: Record<SoundLayer, { name: string; note: string; icon: IconName }> = {
-  water: { name: 'Pond water', note: 'Small ripples against the stones.', icon: 'drops' },
-  wind: { name: 'Wind in the leaves', note: 'A slow breath through the trees.', icon: 'wind' },
-  birds: { name: 'Distant birds', note: 'A little song, now and then.', icon: 'bird' },
-  crickets: { name: 'Crickets', note: 'Soft trills from the grass.', icon: 'cricket' },
-  rain: { name: 'Soft rain', note: 'A steady patter, close by.', icon: 'drops' },
-  waves: { name: 'Ocean waves', note: 'The shore breathing in and out.', icon: 'waves' },
-  fire: { name: 'Fireplace', note: 'A low rustle and gentle crackle.', icon: 'fire' },
-  cafe: { name: 'Café', note: 'A room murmur, a cup set down.', icon: 'coffee' },
-  lofi: { name: 'Lo-fi', note: 'Warm keys and a slow, soft beat.', icon: 'music' },
-  white: { name: 'White noise', note: 'An even veil of sound.', icon: 'noise' },
-  brown: { name: 'Brown noise', note: 'A deeper, softer hush.', icon: 'noise' },
-  falls: { name: 'The falls', note: 'Water pouring into the pool, a mist of spray.', icon: 'waves' },
-  seguia: { name: 'The seguia', note: 'Water trickling over the walls into the basin.', icon: 'drops' },
-  palms: { name: 'Wind in the palms', note: 'Dry fronds rustling in slow gusts.', icon: 'wind' },
-  sea: { name: 'The sea on the pebbles', note: 'Waves washing up the shingle and rattling back.', icon: 'waves' },
-  cicadas: { name: 'Cicadas', note: 'A dry chorus from the pines in the heat of the day.', icon: 'cricket' },
+const SOUNDS: Record<SoundLayer, { name: string; note: string }> = {
+  water: { name: 'Pond water', note: 'Small ripples against the stones.' },
+  wind: { name: 'Wind in the leaves', note: 'A slow breath through the trees.' },
+  birds: { name: 'Distant birds', note: 'A little song, now and then.' },
+  crickets: { name: 'Crickets', note: 'Soft trills from the grass.' },
+  rain: { name: 'Soft rain', note: 'A steady patter, close by.' },
+  waves: { name: 'Ocean waves', note: 'The shore breathing in and out.' },
+  fire: { name: 'Fireplace', note: 'A low rustle and gentle crackle.' },
+  cafe: { name: 'Café', note: 'A room murmur, a cup set down.' },
+  lofi: { name: 'Lo-fi', note: 'Warm keys and a slow, soft beat.' },
+  white: { name: 'White noise', note: 'An even veil of sound.' },
+  brown: { name: 'Brown noise', note: 'A deeper, softer hush.' },
+  falls: { name: 'The falls', note: 'Water pouring into the pool, a mist of spray.' },
+  seguia: { name: 'The seguia', note: 'Water trickling over the walls into the basin.' },
+  palms: { name: 'Wind in the palms', note: 'Dry fronds rustling in slow gusts.' },
+  sea: { name: 'The sea on the pebbles', note: 'Waves washing up the shingle and rattling back.' },
+  cicadas: { name: 'Cicadas', note: 'A dry chorus from the pines in the heat of the day.' },
 };
 
 /** A place's own words for a shared layer, shown while its scenery mix is on view. */
@@ -36,16 +36,40 @@ const PLACE_SOUNDS: Partial<Record<SoundSceneryId, Partial<Record<SoundLayer, { 
   },
 };
 
-/** Two collections share playback, but never overwrite each other's remembered mix. */
-export function createSoundMixer(ctx: UIContext) {
+/** Sound on or off, from any button: call it inside the click, which also wakes the audio. */
+export function toggleSound({ deps }: Pick<UIContext, 'deps'>): void {
+  const muted = !deps.store.get().settings.muted;
+  deps.controller.updateSettings({ muted });
+  deps.audio?.setMuted(muted);
+  deps.audio?.unlock();
+}
+
+/** A phone's speaker button at the top right: one tap, no panel. The page places it on phones only. */
+export function createSpeaker(ctx: UIContext): { el: HTMLButtonElement; render(): void } {
+  const el = h('button.shell-bar.shell-square.sound-speaker', { type: 'button', 'data-anchor': 'sound', onclick: () => (toggleSound(ctx), render()) });
+  let shown: boolean | null = null;
+  function render(): void {
+    const { muted } = ctx.deps.store.get().settings;
+    if (muted === shown) return;
+    shown = muted;
+    el.setAttribute('aria-label', muted ? 'Turn sound on' : 'Turn sound off');
+    el.replaceChildren(fragment(LINE_ICONS[muted ? 'soundOff' : 'sound']));
+  }
+  render();
+  return { el, render };
+}
+
+export interface SoundView {
+  readonly el: HTMLElement;
+  render(): void;
+  dispose(): void;
+}
+
+/** The mixer: this garden's own mix, or one that sounds everywhere; neither overwrites the other. */
+export function createSoundView(ctx: UIContext): SoundView {
   const { store, controller, audio } = ctx.deps;
   const settings = () => copySoundscape(store.get().settings.soundscape ?? defaultSoundscape());
   const scenery = () => audio?.getScenery?.() ?? 'pond';
-  const sheet = createSheet(ctx, {
-    name: 'soundscape', title: 'Your soundscape',
-    subtitle: h('p.sheet-sub', {}, 'Familiar sounds, or a little company from this place.'),
-    onOpen: () => render(),
-  });
   function save(next: ReturnType<typeof settings>): void {
     controller.updateSettings({ soundscape: next });
     render();
@@ -56,45 +80,50 @@ export function createSoundMixer(ctx: UIContext) {
     else next.sceneries[scenery()] = { mode: 'custom', levels: { ...levels } };
     save(next);
   }
-  const collections = h('div.sound-collections', { role: 'group', 'aria-label': 'Sound collection' });
-  const collectionButtons = (['standard', 'scenery'] as const).map((id) => {
-    const b = h('button.quiet', { type: 'button', 'data-collection': id }, id === 'standard' ? 'Standard sounds' : 'Scenery sounds');
+
+  const playIcon = h('span.sound-play-icon', { 'aria-hidden': 'true' });
+  const playText = h('span');
+  const play = h('button.btn.sound-play', { type: 'button', onclick: () => (toggleSound(ctx), render()) }, playIcon, playText);
+  const status = h('p.sound-status', { role: 'status', 'aria-live': 'polite' });
+
+  const collections = h('div.seg', { role: 'group', 'aria-label': 'Where this mix plays' });
+  const collectionButtons = (['scenery', 'standard'] as const).map((id) => {
+    const b = h('button', { type: 'button', 'data-collection': id }, id === 'scenery' ? 'This garden' : 'Everywhere');
     b.addEventListener('click', () => { const s = settings(); s.collection = id; save(s); });
     collections.append(b);
     return b;
   });
-  const place = h('h3.sound-place');
-  const description = h('p.sound-description');
-  const follow = h('button.quiet', { type: 'button', 'aria-pressed': 'true' }, 'Follow the garden');
+
+  const follow = h('button.shortcut', { type: 'button', 'aria-pressed': 'true' }, 'Follow the garden');
   follow.addEventListener('click', () => {
     const next = settings();
     const current = sceneryMix(next, scenery());
     next.sceneries[scenery()] = { ...current, mode: current.mode === 'garden' ? 'custom' : 'garden' };
     save(next);
   });
-  const presets = h('div.sound-presets', { role: 'group', 'aria-label': 'Starting mixes' });
-  const presetButtons = SOUND_PRESETS.map((p) => {
-    const b = h('button.quiet', { type: 'button' }, p.name);
-    b.addEventListener('click', () => setLevels(p.levels));
-    presets.append(b);
-    return { preset: p, button: b };
-  });
+  const presetButtons = SOUND_PRESETS.map((preset) => ({
+    preset,
+    button: h('button.shortcut', { type: 'button', onclick: () => setLevels(preset.levels) }, preset.name),
+  }));
+  const presets = h('div.sound-presets', { role: 'group', 'aria-label': 'Starting mixes' }, follow, ...presetButtons.map((p) => p.button));
+
+  const slider = (id: string, label: string, input: (value: number) => void): HTMLInputElement =>
+    h('input.slider', { id, type: 'range', min: '0', max: '100', step: '1', 'aria-label': label, oninput: (e: Event) => input(Number((e.target as HTMLInputElement).value)) });
+  const output = (id: string): HTMLOutputElement => h('output.sound-level', { for: id, 'aria-hidden': 'true' });
+  const setSlider = (input: HTMLInputElement, value: number): void => {
+    input.value = String(value);
+    input.style.setProperty('--fill', String(value / 100));
+  };
+
+  const volume = slider('sound-volume', 'Volume', (value) => { const s = settings(); s.volume = value; save(s); });
+  const volumeOutput = output('sound-volume');
   const rows = h('div.sound-layers');
   let paletteKey = '';
   const remembered = new Map<string, number>();
   const controls = SOUND_LAYERS.map((id) => {
-    const def = SOUNDS[id], inputId = `sound-level-${id}`;
-    const label = h('span', {}, def.name), note = h('p.sound-note', {}, def.note);
-    const toggle = h('button.quiet.sound-toggle', { type: 'button', 'aria-label': def.name, 'aria-pressed': 'false' },
-      fragment(ICONS[def.icon]), label);
-    const output = h('output.sound-level', { for: inputId, 'aria-hidden': 'true' });
-    const input = h('input.duration.sound-range', { id: inputId, type: 'range', min: 0, max: 100, step: 1, 'aria-label': `${def.name} volume` });
-    const row = h('div.sound-layer', { 'data-sound': id },
-      h('div.sound-layer-head', {}, toggle, output), note, input);
-    input.addEventListener('input', () => {
-      const levels = { ...selectedMix(settings(), scenery()).levels, [id]: Number(input.value) };
-      setLevels(levels);
-    });
+    const input = slider(`sound-level-${id}`, '', (value) => setLevels({ ...selectedMix(settings(), scenery()).levels, [id]: value }));
+    // the name turns its sound off, and on again at the level it had
+    const toggle = h('button.sound-name', { type: 'button', 'aria-pressed': 'false' });
     toggle.addEventListener('click', () => {
       const s = settings(), levels = { ...selectedMix(s, scenery()).levels };
       const key = `${s.collection}:${s.collection === 'scenery' ? scenery() : ''}:${id}`;
@@ -102,37 +131,27 @@ export function createSoundMixer(ctx: UIContext) {
       else levels[id] = remembered.get(key) ?? 50;
       setLevels(levels);
     });
-    rows.append(row);
-    return { id, row, toggle, input, output, label, note };
+    const level = output(input.id);
+    return { id, row: h('div.sound-layer', { 'data-sound': id }, toggle, input, level), toggle, input, level };
   });
-  const play = h('button.quiet.ink.sound-play', { type: 'button' });
-  play.addEventListener('click', () => {
-    const muted = !store.get().settings.muted;
-    controller.updateSettings({ muted });
-    audio?.setMuted(muted);
-    audio?.unlock();
-    render();
-  });
-  const master = h('input.duration.sound-range', { id: 'sound-master', type: 'range', min: 0, max: 100, step: 1, 'aria-label': 'Overall volume' });
-  const masterOutput = h('output.sound-level', { for: 'sound-master', 'aria-hidden': 'true' });
-  master.addEventListener('input', () => { const s = settings(); s.volume = Number(master.value); save(s); });
-  const status = h('p.sound-status', { role: 'status', 'aria-live': 'polite' });
-  const clear = h('button.quiet', { type: 'button' }, 'Clear this mix');
-  clear.addEventListener('click', () => setLevels(silentLevels()));
-  const footer = h('footer.sound-footer.sheet-foot', {},
-    h('div.sound-playback', {}, play),
-    h('div.sound-master', {}, h('div.sound-layer-head', {}, h('label', { for: 'sound-master' }, 'Overall volume'), masterOutput), master));
-  sheet.body.append(collections, h('div.sound-context', {}, h('div', {}, place, description), follow), presets, status, rows,
-    h('div.sound-footnote', {}, h('span', {}, 'Changes are saved as you go.'), clear), footer);
+  const clear = h('button.btn.btn-bare.sound-clear', { type: 'button', onclick: () => setLevels(silentLevels()) }, 'Clear this mix');
+
+  const el = h(
+    'div.sound-view.ui',
+    {},
+    h('div.sound-switch', {}, play, status),
+    collections,
+    presets,
+    h('div.sound-layer', { 'data-sound': 'volume' }, h('label.sound-name', { for: 'sound-volume' }, 'Volume'), volume, volumeOutput),
+    rows,
+    clear,
+  );
 
   function render(): void {
     const s = settings(), id = scenery(), isScenery = s.collection === 'scenery';
     const mix = selectedMix(s, id), automatic = isScenery && mix.mode === 'garden';
-    sheet.el.dataset.collection = s.collection;
+    el.dataset.collection = s.collection;
     for (const b of collectionButtons) b.setAttribute('aria-pressed', String(b.dataset.collection === s.collection));
-    setText(place, isScenery ? SCENERIES[id].name : 'Familiar places, wherever you are');
-    setText(description, isScenery ? (automatic ? 'Sounds follow the weather and time of day. Adjust one to make your own mix.' : 'Your mix for this garden, kept for your return.') : 'Mix your favourites. They stay with you in every scenery.');
-    follow.hidden = !isScenery;
     follow.setAttribute('aria-pressed', String(automatic));
     presets.hidden = !isScenery;
     for (const { preset, button } of presetButtons) {
@@ -147,31 +166,48 @@ export function createSoundMixer(ctx: UIContext) {
       rows.replaceChildren(...ordered.map((key) => controls.find((c) => c.id === key)!.row));
       for (const c of controls) {
         const words = { ...SOUNDS[c.id], ...(isScenery ? PLACE_SOUNDS[id]?.[c.id] : undefined) };
-        setText(c.label, words.name);
-        setText(c.note, words.note);
-        c.toggle.setAttribute('aria-label', words.name);
+        setText(c.toggle, words.name);
+        c.toggle.title = words.note;
         c.input.setAttribute('aria-label', `${words.name} volume`);
       }
     }
     for (const c of controls) {
+      const value = mix.levels[c.id];
       c.row.hidden = !visibleLayers.includes(c.id);
       c.row.dataset.automatic = String(automatic);
-      c.toggle.setAttribute('aria-pressed', String(!automatic && mix.levels[c.id] > 0));
-      c.input.value = String(mix.levels[c.id]);
-      c.input.style.setProperty('--fill', String(mix.levels[c.id] / 100));
-      c.input.setAttribute('aria-valuetext', automatic ? `${mix.levels[c.id]} percent in your own mix; currently follows the garden` : `${mix.levels[c.id]} percent`);
-      setText(c.output, automatic ? 'Auto' : mix.levels[c.id] === 0 ? 'Off' : `${mix.levels[c.id]}%`);
+      c.toggle.setAttribute('aria-pressed', String(!automatic && value > 0));
+      setSlider(c.input, value);
+      c.input.setAttribute('aria-valuetext', automatic ? `${value} percent in your own mix; now follows the garden` : `${value} percent`);
+      setText(c.level, automatic ? 'Auto' : value === 0 ? 'Off' : String(value));
     }
-    master.value = String(s.volume);
-    master.style.setProperty('--fill', String(s.volume / 100));
-    setText(masterOutput, `${s.volume}%`);
+    setSlider(volume, s.volume);
+    setText(volumeOutput, s.volume === 0 ? 'Off' : String(s.volume));
     const muted = store.get().settings.muted;
-    setText(play, muted ? 'Listen' : 'Mute sounds');
-    play.setAttribute('aria-pressed', String(!muted));
-    const empty = !automatic && SOUND_LAYERS.every((key) => mix.levels[key] === 0);
-    setText(status, empty ? 'Your mix is quiet. Bring a sound up to begin.' : s.volume === 0 ? 'Overall volume is at zero.' : muted ? 'Sound is off. Your mix is ready when you are.' : 'Sound is on. Take your time.');
+    if (play.dataset.muted !== String(muted)) {
+      play.dataset.muted = String(muted);
+      play.classList.toggle('btn-main', muted);
+      playIcon.replaceChildren(fragment(LINE_ICONS[muted ? 'sound' : 'soundOff']));
+      setText(playText, muted ? 'Turn sound on' : 'Turn sound off');
+    }
+    const empty = !automatic && visibleLayers.every((key) => mix.levels[key] === 0);
+    setText(status, muted ? 'Sound is off' : empty ? 'Every sound here is off' : s.volume === 0 ? 'The volume is off' : 'Sound is on');
   }
   const offScenery = audio?.onSceneryChange?.(() => render());
   render();
-  return { ...sheet, render, dispose: () => offScenery?.() };
+  return { el, render, dispose: () => offScenery?.() };
+}
+
+/** The Sound panel; on a phone More shows the same mixer as a view. */
+export function soundPanel(view: SoundView): PanelDef {
+  let body: HTMLElement;
+  return {
+    id: 'sound',
+    title: 'Sound',
+    size: 'narrow',
+    mount: (el) => void (body = el),
+    onOpen() {
+      view.render();
+      body.append(view.el);
+    },
+  };
 }

@@ -2,12 +2,18 @@ import type { Page, Route } from '@playwright/test';
 import { expect, openDev, test } from './fixtures';
 
 /**
- * Opening another garden (ADR 0429): the card and the stage say so while it is painted, a second
+ * Opening another garden (ADR 0429): the card and a message say so while it is painted, a second
  * choice wins, and one that cannot be painted leaves the garden that was there.
  */
 
 const card = (page: Page, id: string) => page.locator(`button.garden-card[data-scenery="${id}"]`);
 const label = (page: Page) => page.locator('.stage-opening');
+const mark = (page: Page, id: string) => card(page, id).locator('.garden-mark');
+const panel = (page: Page) => page.locator('section[data-panel-id="gardens"]');
+async function openGardens(page: Page): Promise<void> {
+  await page.locator('[data-ui="garden-name"]').click();
+  await expect(panel(page)).toBeVisible();
+}
 const viewed = (page: Page) => page.evaluate(() => window.sprout!.scenery().viewed);
 const settled = (page: Page) => page.evaluate(() => window.sprout!.showScenery(window.sprout!.scenery().viewed));
 
@@ -31,10 +37,11 @@ test.describe('gardens · opening one (ADR 0429)', () => {
     const release = await holdScripts(page);
     await expect(label(page)).toBeHidden();
 
+    await openGardens(page);
     await card(page, 'coast').click();
     await expect(label(page)).toHaveText('Opening the Greek coast…');
     await expect(card(page, 'coast')).toHaveAttribute('aria-busy', 'true');
-    await expect(card(page, 'coast').locator('.garden-mark')).toHaveText('Opening…');
+    await expect(mark(page, 'coast')).toHaveText('Opening…');
     const ring = card(page, 'coast').locator('.opening-ring');
     await expect(ring).toBeVisible();
     await expect(ring).toHaveCSS('animation-name', 'opening-turn');
@@ -47,14 +54,17 @@ test.describe('gardens · opening one (ADR 0429)', () => {
     await expect(label(page)).toHaveText('Opening the ksar oasis…');
     await expect(card(page, 'oasis')).toHaveAttribute('aria-busy', 'true');
     await expect(card(page, 'coast')).not.toHaveAttribute('aria-busy');
-    await expect(card(page, 'coast').locator('.garden-mark')).toHaveText('Go here');
+    await expect(mark(page, 'coast')).toHaveText('Open');
+    // the panel stays until the garden is there
+    await expect(panel(page)).toBeVisible();
 
     await release();
     await settled(page);
     expect(await viewed(page)).toBe('oasis');
-    await expect(label(page)).toBeHidden();
+    await expect(label(page)).toHaveText('The ksar oasis is open.');
+    await expect(panel(page)).toBeHidden();
     await expect(card(page, 'oasis')).not.toHaveAttribute('aria-busy');
-    await expect(card(page, 'oasis').locator('.garden-mark')).toHaveText('On view');
+    await expect(mark(page, 'oasis')).toHaveText('Open now');
     await expect(page.locator('.ui-live')).toHaveText('The ksar oasis is open.');
   });
 
@@ -62,9 +72,12 @@ test.describe('gardens · opening one (ADR 0429)', () => {
     test.setTimeout(120_000);
     await openDev(page);
     await context.setOffline(true);
+    await openGardens(page);
     await card(page, 'coast').click();
     await expect(label(page)).toHaveText('You’re offline, so the Greek coast couldn’t be opened.', { timeout: 30_000 });
-    await expect(card(page, 'coast').locator('.garden-mark')).toHaveText('Couldn’t open. Try again');
+    await expect(mark(page, 'coast')).toHaveText('Try again');
+    await expect(card(page, 'coast')).toContainText('You’re offline, so the Greek coast couldn’t be opened.');
+    await expect(panel(page)).toBeVisible();
     await expect(card(page, 'japanese-garden')).toHaveAttribute('aria-pressed', 'true');
     await settled(page);
     expect(await viewed(page)).toBe('japanese-garden');
@@ -74,8 +87,8 @@ test.describe('gardens · opening one (ADR 0429)', () => {
 
     await context.setOffline(false);
     await card(page, 'coast').click();
-    await expect(card(page, 'coast').locator('.garden-mark')).toHaveText('On view', { timeout: 60_000 });
-    await expect(label(page)).toBeHidden();
+    await expect(mark(page, 'coast')).toHaveText('Open now', { timeout: 60_000 });
+    await expect(panel(page)).toBeHidden();
     errors.length = 0;
   });
 
@@ -84,6 +97,7 @@ test.describe('gardens · opening one (ADR 0429)', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openDev(page);
     await context.setOffline(true);
+    await openGardens(page);
     await card(page, 'coast').click();
     await expect(label(page)).toHaveAttribute('data-phase', 'offline', { timeout: 30_000 });
     const gaps = await label(page).evaluate((el) => {

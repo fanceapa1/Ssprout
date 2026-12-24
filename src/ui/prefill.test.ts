@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { recommendPlans } from '../core/plans';
 import { startPrefill } from '../core/schedule';
-import { applyPrefill, clearPrefill } from './planting-sheet';
+import { applyPrefill, clearPrefill } from './start-panel';
 import type { PlantingDraft } from './types';
 
 /** The waiting card's one-tap Start: what the planting draft is prefilled with (ADR 0173). */

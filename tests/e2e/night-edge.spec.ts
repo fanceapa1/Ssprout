@@ -3,7 +3,8 @@ import { expect, openAt, openDev, test, waitFrames } from './fixtures';
 
 /**
  * The night edge's canvases are freed by day and built again on idle, in parts, before the
- * evening needs them (ADR 0350). At night the frame is pixel for pixel a fresh load's.
+ * evening needs them (ADR 0350). At night the frame is pixel for pixel a fresh load's. The app fills the
+ * window and runs without the edge (ADR 0440): `?dev&edge=paper` brings it back for these tests.
  */
 
 const edge = (page: Page) => page.evaluate(() => window.sprout!.ambience()!.nightEdge);
@@ -40,12 +41,12 @@ test.describe('ambience · the night edge by day (ADR 0350)', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.addInitScript(openAt);
     // a first visit fills the paint cache, so both loads below draw from it
-    await openDev(page, 'e2eat=13:00');
+    await openDev(page, 'edge=paper&e2eat=13:00');
     await nightHash(page);
     await page.evaluate(() => window.sprout!.paintCache.settle());
 
     // a load at noon never builds the edge
-    await openDev(page, 'e2eat=13:00');
+    await openDev(page, 'edge=paper&e2eat=13:00');
     await waitFrames(page, 2);
     expect(await edge(page)).toMatchObject({ bytes: 0, sizes: [], building: false, last: null });
     const first = await nightHash(page);
@@ -59,15 +60,42 @@ test.describe('ambience · the night edge by day (ADR 0350)', () => {
     // night again: built again, the same frame as before, and a fresh load's
     expect(await nightHash(page)).toBe(first);
     expect((await edge(page)).bytes).toBeGreaterThan(0);
-    await openDev(page, 'e2eat=13:00');
+    await openDev(page, 'edge=paper&e2eat=13:00');
     expect(await nightHash(page)).toBe(first);
+  });
+
+  test('the app’s stage fills the window: at night the light runs to all four sides, with no edge built', async ({ page }) => {
+    /** the palest mean brightness (0..255) of the canvas's four outermost strips, 6 px wide */
+    const palestSide = () =>
+      page.evaluate(async () => {
+        const s = window.sprout!;
+        s.setTime('night');
+        await s.camera.settle();
+        s.settleAmbience();
+        await s.scenePainted();
+        await s.freeze();
+        const c = document.querySelector<HTMLCanvasElement>('#garden')!;
+        const { width: w, height: h } = c;
+        const mean = (x: number, y: number, sw: number, sh: number) => {
+          const { data } = c.getContext('2d')!.getImageData(x, y, sw, sh);
+          let sum = 0;
+          for (let i = 0; i < data.length; i += 4) sum += ((data[i]! + data[i + 1]! + data[i + 2]!) / 3 / 255) * data[i + 3]! + 255 - data[i + 3]!;
+          return sum / (data.length / 4);
+        };
+        return Math.max(mean(0, 0, w, 6), mean(0, h - 6, w, 6), mean(0, 0, 6, h), mean(w - 6, 0, 6, h));
+      });
+    await openDev(page, 'edge=paper');
+    expect(await palestSide()).toBeGreaterThan(215);
+    await openDev(page);
+    expect(await palestSide()).toBeLessThan(180);
+    expect((await edge(page)).bytes).toBe(0);
   });
 
   test.describe('at DPR 2', () => {
     test.use({ deviceScaleFactor: 2 });
 
     test('before the evening blend the edge is built on idle, so the evening builds nothing at once', async ({ page }) => {
-      await openDev(page);
+      await openDev(page, 'edge=paper');
       await page.evaluate(() => window.sprout!.setTime('noon'));
       await waitFrames(page, 2);
       expect((await edge(page)).bytes).toBe(0);

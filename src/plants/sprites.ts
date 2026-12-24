@@ -1,5 +1,6 @@
 import { createRng } from '../core/rng';
 import { createPainter, makeCanvas } from '../paint';
+import { PAINTED_ON } from '../paint/canvas';
 import { sealed } from '../paint/seal';
 import { loadPainter, painterReady } from './painter';
 import type { SpeciesDef } from './types';
@@ -246,7 +247,8 @@ function layBodyTwice(canvas: HTMLCanvasElement | OffscreenCanvas): void {
   } catch {
     return;
   }
-  const cctx = copy.getContext('2d') as AnyCtx | null;
+  // in main memory like the sprite: a worker does not wait for a busy GPU
+  const cctx = copy.getContext('2d', PAINTED_ON) as AnyCtx | null;
   const ctx = canvas.getContext('2d') as AnyCtx | null;
   if (!cctx || !ctx) return;
   cctx.drawImage(canvas as CanvasImageSource, 0, 0);
@@ -384,10 +386,10 @@ export class SpriteLru {
 export const PRIORITY = {
   /** the growing plant's current stages */
   now: 0,
-  /** the growing plant's next stage */
-  next: 1,
   /** visible finished plants, ghost preview */
-  visible: 2,
+  visible: 1,
+  /** the growing plant's next stage, minutes away: when it is due it is asked for as `now` */
+  next: 2,
   /** re-render at a new resolution (an older one is still shown) */
   rescale: 3,
   /** pre-render further ahead */
@@ -416,7 +418,7 @@ export interface SpriteCacheOptions {
   budgetBytes?: number;
   /** worker factory; return null for none. Default: module workers when OffscreenCanvas exists. */
   createWorker?: (() => WorkerLike | null) | null;
-  /** number of workers (default min(2, cores − 1), at least 1) */
+  /** number of workers (default 4 from 6 cores on, else min(2, cores − 1), at least 1) */
   workers?: number;
   /** main-thread fallback scheduling (default requestIdleCallback / setTimeout) */
   scheduleIdle?: (cb: (d: IdleDeadlineLike) => void) => void;
@@ -444,8 +446,8 @@ export interface SpriteCache {
   /** this instance+step at any resolution, closest to `w` */
   best(speciesId: string, seed: number, step: number, w: number): Sprite | undefined;
   has(spec: SpriteSpec): boolean;
-  /** queue a render if missing (raises the priority of an already queued one) */
-  request(spec: SpriteSpec, priority: number): void;
+  /** queue a render if missing (raises the priority of an already queued one; `exact` lowers it too) */
+  request(spec: SpriteSpec, priority: number, exact?: boolean): void;
   /** true while the sprite is queued or being painted */
   pending(spec: SpriteSpec): boolean;
   /**
@@ -540,7 +542,7 @@ export function createSpriteCache(opts: SpriteCacheOptions): SpriteCache {
 
   const factory = opts.createWorker === undefined ? defaultWorkerFactory : opts.createWorker;
   const cores = typeof navigator !== 'undefined' && navigator.hardwareConcurrency ? navigator.hardwareConcurrency : 2;
-  const wanted = factory ? Math.max(1, opts.workers ?? Math.min(2, cores - 1)) : 0;
+  const wanted = factory ? Math.max(1, opts.workers ?? (cores >= 6 ? 4 : Math.min(2, cores - 1))) : 0;
   const slots: WorkerSlot[] = [];
   let spawned = false;
   function spawnWorkers(): void {
@@ -716,7 +718,7 @@ export function createSpriteCache(opts: SpriteCacheOptions): SpriteCache {
     get: (spec) => lru.get(spriteKey(spec)),
     best: (speciesId, seed, step, w) => lru.best(speciesId, seed, step, w),
     has: (spec) => lru.has(spriteKey(spec)),
-    request(spec, priority) {
+    request(spec, priority, exact = false) {
       if (disposed) return;
       const key = spriteKey(spec);
       if (lru.has(key) || failedKeys.has(key)) return;
@@ -725,7 +727,7 @@ export function createSpriteCache(opts: SpriteCacheOptions): SpriteCache {
         if (priority < q.priority) {
           q.priority = priority;
           pump(); // a held prewarm may run now
-        }
+        } else if (exact) q.priority = priority;
         return;
       }
       if (isPending(key)) {

@@ -5,8 +5,8 @@
   --line: rgba(74, 68, 60, 0.18);
   --accent: #d0694a;
   --stage: var(--paper);
-  font-family: 'Cormorant Garamond', Georgia, serif;
-  font-size: 17px;
+  font: 500 15px 'Zen Kaku Gothic New', sans-serif;
+  font-synthesis: none;
   color: var(--ink);
 }
 

@@ -6,7 +6,8 @@ import { createDefaultState, createStore, reducer, type GardenState } from '../.
 import { T0, makePlant, makeSession } from '../../core/testing';
 import type { AccountShell } from '../account/shell';
 import type { GuestGarden, UIContext } from '../context';
-import { createDock } from '../dock';
+import { createLayout } from '../shell/layout';
+import { createPanels } from '../shell/panels';
 import type { VisitDriver } from './driver';
 import { attachVisit } from './index';
 
@@ -28,10 +29,8 @@ function setup(opts: { own?: Partial<GardenState>; gardens?: ReturnType<VisitDri
   const account = root.querySelector('button')!;
   account.getClientRects = () => [{}] as unknown as DOMRectList; // jsdom has no layout
   const dialog = root.querySelector('dialog')!;
-  const dock = createDock();
-  root.append(dock.el);
-  for (const id of ['session', 'plant', 'calendar', 'tools']) dock.addSection({ id, title: id, mount: () => {} });
-  dock.addSection({ id: 'later', title: 'nothing yet' });
+  const panels = createPanels({ root, layout: createLayout(root) });
+  panels.add({ id: 'calendar', title: 'Calendar', size: 'wide', mount: () => {} });
 
   const store = createStore({ ...createDefaultState(T0), ...opts.own }, reducer);
   const bus = createEventBus();
@@ -69,7 +68,7 @@ function setup(opts: { own?: Partial<GardenState>; gardens?: ReturnType<VisitDri
   let signedIn = true;
   const watchers: Array<() => void> = [];
   const shell = {
-    host: { ctx, root, dock },
+    host: { ctx, root, panels },
     toast: (t: (typeof toasts)[number]) => toasts.push(t),
     user: () => ({ signedIn }),
     onUser: (fn: () => void) => watchers.push(fn),
@@ -77,16 +76,14 @@ function setup(opts: { own?: Partial<GardenState>; gardens?: ReturnType<VisitDri
   } as unknown as AccountShell;
   const visits = attachVisit(shell, driver);
   const bar = root.querySelector<HTMLElement>('[data-ui="visit-bar"]')!;
-  const shown = () => dock.sections().filter((s) => s.visible).map((s) => s.id);
   const logOut = () => {
     signedIn = false;
     for (const fn of watchers) fn();
   };
-  return { changed: (visiting: boolean) => changed(visiting), root, account, dialog, dock, store, bus, said, toasts, ctx, driver, visits, bar, shown, logOut };
+  return { changed: (visiting: boolean) => changed(visiting), root, account, dialog, panels, store, bus, said, toasts, ctx, driver, visits, bar, logOut };
 }
 
 beforeEach(() => {
-  window.scrollTo = vi.fn() as never;
   globalThis.IntersectionObserver ??= class {
     observe() {}
     disconnect() {}
@@ -133,26 +130,28 @@ describe('arriving', () => {
     await t.visits.leave();
   });
 
-  it("shows their gardens and hides your sections; Study stays only while a session runs", async () => {
+  it('closes your panel, and the name opens their gardens', async () => {
     const t = setup();
+    t.panels.open('calendar');
     await t.visits.visit(MIKA);
-    expect(t.shown()).toEqual(['visit']);
-    const cards = [...t.dock.get('visit')!.body.querySelectorAll('.garden-card')];
+    expect(t.panels.current()).toBeNull();
+    t.bar.querySelector<HTMLElement>('.visit-bar-name')!.click();
+    expect(t.panels.current()).toEqual({ id: 'visit', views: [] });
+    const cards = [...t.panels.get('visit')!.body.querySelectorAll('.garden-card')];
     expect(cards.map((c) => c.querySelector('.garden-blurb')!.textContent)).toEqual(['3 plants', '1 plant']);
     (cards[1] as HTMLElement).click();
     expect(t.driver.show).toHaveBeenCalledWith('oasis');
     expect(cards.map((c) => c.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
     expect(t.store.get().scenery, 'your own garden on view is yours').toBe('japanese-garden');
-    t.store.dispatch({ type: 'state/replace', state: { ...t.store.get(), session: makeSession() } });
-    expect(t.shown()).toEqual(['visit', 'session']);
     await t.visits.leave();
-    expect(t.shown()).toEqual(['session', 'plant', 'calendar', 'tools']);
+    expect(t.panels.get('visit')).toBeNull();
   });
 
   it('says so when nothing grows there', async () => {
     const t = setup({ gardens: [] });
     await t.visits.visit(MIKA);
-    expect(t.dock.get('visit')!.body.textContent).toBe('No plants here yet.');
+    t.panels.open('visit');
+    expect(t.panels.get('visit')!.body.textContent).toBe('No plants here yet.');
     await t.visits.leave();
   });
 });
@@ -170,7 +169,7 @@ describe('going home', () => {
     const t = setup();
     await t.visits.visit(MIKA);
     expect(history.state).toEqual({ visit: true });
-    t.bar.querySelector('button')!.click();
+    t.bar.querySelector<HTMLElement>('.visit-home')!.click();
     await settle();
     home(t);
     expect(history.state).toBeNull();

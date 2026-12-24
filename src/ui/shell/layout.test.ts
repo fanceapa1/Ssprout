@@ -1,0 +1,57 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createLayout, layoutModeFor } from './layout';
+
+const size = (w: number, h: number): void => {
+  vi.stubGlobal('innerWidth', w);
+  vi.stubGlobal('innerHeight', h);
+};
+afterEach(() => vi.unstubAllGlobals());
+
+describe('layoutModeFor', () => {
+  it.each([
+    [1440, 900, 'desk'],
+    [1280, 720, 'desk'],
+    [1920, 1080, 'desk'],
+    [820, 1180, 'desk'],
+    [720, 500, 'desk'],
+    [390, 844, 'phone'],
+    [360, 740, 'phone'],
+    [719, 500, 'phone'],
+    // an on-screen keyboard is up
+    [390, 420, 'phone'],
+    [559, 499, 'phone'],
+    [844, 390, 'rail'],
+    [667, 375, 'rail'],
+    [560, 499, 'rail'],
+    [1440, 499, 'rail'],
+  ])('%i×%i is %s', (w, h, mode) => expect(layoutModeFor(w, h)).toBe(mode));
+});
+
+describe('createLayout', () => {
+  it('keeps data-layout at the window, and says so only when the mode changes', () => {
+    size(390, 844);
+    const root = document.createElement('div');
+    const layout = createLayout(root);
+    const seen = vi.fn();
+    const off = layout.onChange(seen);
+    expect([layout.mode(), root.dataset.layout]).toEqual(['phone', 'phone']);
+
+    size(390, 700);
+    window.dispatchEvent(new Event('resize'));
+    expect(seen).not.toHaveBeenCalled();
+    size(844, 390);
+    window.dispatchEvent(new Event('resize'));
+    expect(seen.mock.calls).toEqual([['rail']]);
+    expect([layout.mode(), root.dataset.layout]).toEqual(['rail', 'rail']);
+
+    off();
+    size(1440, 900);
+    window.dispatchEvent(new Event('resize'));
+    expect(seen).toHaveBeenCalledTimes(1);
+    layout.dispose();
+    size(390, 844);
+    window.dispatchEvent(new Event('resize'));
+    expect(root.dataset.layout).toBe('desk');
+  });
+});

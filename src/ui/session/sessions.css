@@ -1,0 +1,92 @@
+/* The Sessions panel, and the timer on a phone's pages (docs/systems/ui.md › The timer block). */
+.session-rows .picture {
+  width: 44px;
+  height: 44px;
+}
+.session-rows .list-row {
+  gap: 8px;
+  min-height: 58px;
+}
+.session-rows .list-text {
+  margin-left: 4px;
+  overflow-wrap: anywhere;
+}
+.session-fold,
+.session-rows .rename {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 0 0 10px 56px;
+}
+.session-fold p {
+  flex: 1 0 100%;
+  margin: 0;
+}
+.session-rows .rename-hint,
+.session-limit {
+  color: var(--ink-2);
+}
+.session-another,
+.session-limit {
+  margin: 10px 0 0;
+}
+
+.session-strip {
+  position: fixed;
+  z-index: var(--z-nav);
+  right: 0;
+  bottom: var(--nav-h, 52px);
+  left: 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  height: 52px;
+  padding: 0 calc(6px + var(--safe-r, 0px)) 0 var(--safe-l, 0px);
+  background: var(--leaf-soft);
+}
+.session-strip[hidden] {
+  display: none;
+}
+.session-strip[data-look='paused'] {
+  background: var(--well);
+}
+.session-strip[data-look='break'] {
+  background: var(--break);
+  color: var(--on-break);
+}
+.ui.session-strip .btn {
+  color: inherit;
+}
+.ui.session-strip :focus-visible {
+  outline-color: currentColor;
+  outline-offset: -4px;
+}
+.session-strip .strip-open {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0 8px 0 20px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  font-size: var(--t-body);
+  text-align: start;
+  cursor: pointer;
+}
+.strip-digits {
+  font-family: var(--font-digits);
+  font-size: 1.1875rem;
+  font-weight: 500;
+  font-feature-settings: 'tnum';
+}
+.strip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

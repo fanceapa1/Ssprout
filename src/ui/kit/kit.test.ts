@@ -19,7 +19,7 @@ describe('createDialog', () => {
   it('focuses the first empty field, closes on its button, and gives the focus back', () => {
     const host = fakeHost();
     const opener = document.createElement('button');
-    host.stageLayer.append(opener);
+    host.topEnd.append(opener);
     opener.focus();
     const onClose = vi.fn();
     const d = createDialog(host, { name: 'log-in', title: 'Log in', width: 460, onClose });

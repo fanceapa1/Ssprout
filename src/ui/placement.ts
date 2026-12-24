@@ -1,19 +1,17 @@
 import type { CompatibleSlot } from '../core/placement';
+import type { Pt, Viewport } from '../render/viewport';
 import type { Slot } from '../scene/geometry';
 import { GARDEN_HABITAT_WORDS } from '../scenery/japanese-garden/flora';
 import type { UIContext } from './context';
-import { clear, fragment, h, setText } from './dom';
+import { clear, h, setText } from './dom';
 import { slotPlace } from './format';
-import { ICONS } from './icons';
+import { createPlantPicture } from './previews';
 import type { PlacementHighlight, PlantingDraft } from './types';
 
 /**
- * Placement mode (SPEC §3 Placement): the rest of the UI steps back, compatible slots for the
- * draft's species appear as DOM markers over the canvas (`button[data-slot-id]`, positioned with
- * the renderer's viewport and re-positioned whenever it changes). Empty slots are glowing seed
- * dabs; occupied ones a swap marker ("Replace <name>? It will be pressed into your herbarium.").
- * Choosing a marker selects the spot; "Begin" starts the session. A tiny observable
- * (`highlight`) lets the renderer draw an in-canvas highlight if it wants to.
+ * Choosing a spot (docs/systems/ui.md › Choosing a spot): the draft's species' slots as markers over
+ * the garden (`button[data-slot-id]`), circles for free ones and squares for taken ones, and a bar
+ * with *Back* and *Begin*. `highlight` tells the renderer what is on offer.
  */
 export interface Placement {
   readonly bar: HTMLElement;
@@ -37,6 +35,33 @@ export interface PlacementActions {
   back(): void;
 }
 
+/** how far the garden is zoomed when some spots lie outside the whole view; from 1.25 a drag reaches all of it */
+export const SPOT_ZOOM = 1.3;
+/** half a marker's target, in CSS px */
+const REACH = 22;
+
+export interface BarBox {
+  w: number;
+  h: number;
+  /** from the window's edge */
+  margin: number;
+}
+
+/**
+ * How the garden is shown for these spots: the bar goes where it covers the fewest, and the view
+ * comes closer, so that it can be moved, when a spot is still covered or lies outside.
+ */
+export function spotFrame(base: Viewport, spots: readonly Pt[], bar: BarBox): { side: 'top' | 'bottom'; closer: boolean } {
+  const at = spots.map((s) => base.worldToScreen(s));
+  const seen = at.filter((p) => p.x >= 8 && p.y >= 8 && p.x <= base.cssW - 8 && p.y <= base.cssH - 8);
+  const covered = (side: 'top' | 'bottom'): number =>
+    seen.filter((p) => Math.abs(p.x - base.cssW / 2) < bar.w / 2 + REACH && (side === 'top' ? p.y : base.cssH - p.y) < bar.margin + bar.h + REACH).length;
+  const [top, bottom] = [covered('top'), covered('bottom')];
+  return { side: top < bottom ? 'top' : 'bottom', closer: seen.length < at.length || Math.min(top, bottom) > 0 };
+}
+
+const sentence = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
+
 const EMPTY: PlacementHighlight = { active: false, speciesId: null, slots: [], focused: null, selected: null };
 
 export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: PlacementActions): Placement {
@@ -47,19 +72,32 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
   let focused: string | null = null;
   let lastViewport: unknown = null;
   let raf: number | null = null;
+  /** the view was brought closer for the spots, and goes back with them */
+  let closer = false;
+  /** the window size the bar was placed for */
+  let seated = '';
   const listeners = new Set<(h: PlacementHighlight) => void>();
   const buttons = new Map<string, HTMLButtonElement>();
 
-  const prompt = h('p.placement-prompt');
-  const back = h(
-    'button.quiet.placement-back',
-    { type: 'button', onclick: () => actions.back(), 'aria-label': 'Back to planting' },
-    fragment(ICONS.back),
-    h('span', {}, 'Back'),
+  const picture = createPlantPicture(ctx.previews);
+  const plant = h('strong.placement-plant');
+  const prompt = h('span.placement-prompt');
+  const back = h('button.btn.placement-back', { type: 'button', onclick: () => actions.back() }, 'Back');
+  const begin = h('button.btn.btn-main.begin', { type: 'button', onclick: () => tryBegin() }, 'Begin');
+  const bar = h(
+    'div.ui.placement-bar',
+    { role: 'region', 'aria-label': 'Choose a spot', 'data-ui': 'placement', hidden: true },
+    picture.el,
+    h('p.placement-text', { 'aria-live': 'polite' }, plant, prompt),
+    back,
+    begin,
   );
-  const begin = h('button.seal.begin', { type: 'button', disabled: true, onclick: () => actions.begin() }, 'Begin');
-  const bar = h('div.placement-bar.slip', { role: 'region', 'aria-label': 'Choose a spot', 'data-ui': 'placement', hidden: true }, back, prompt, begin);
-  const layer = h('div.markers', { 'aria-label': 'Places to plant', role: 'group', hidden: true });
+  const layer = h('div.ui.markers', { 'aria-label': 'Places to plant', role: 'group', hidden: true });
+
+  const chosen = (): CompatibleSlot<Slot> | undefined => options.find((o) => o.slot.id === draft.slotId);
+  function tryBegin(): void {
+    if (chosen()) actions.begin();
+  }
 
   const onKey = (e: KeyboardEvent) => {
     if (open && e.key === 'Escape') {
@@ -99,7 +137,7 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
   function marker(o: CompatibleSlot<Slot>): HTMLButtonElement {
     const where = slotPlace(o.slot, words());
     const name = occupantName(o);
-    const label = o.occupiedBy ? `Replace ${name}, ${where}. It will be pressed into your herbarium.` : `Plant here, ${where}`;
+    const label = o.occupiedBy ? `Replace ${name}, ${where}` : `Plant here, ${where}`;
     return h(
       'button.marker',
       {
@@ -109,7 +147,6 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
         'data-occupied': o.occupiedBy ? 'true' : 'false',
         'aria-label': label,
         'aria-pressed': String(draft.slotId === o.slot.id),
-        style: { '--d': String((o.slot.x * 7 + o.slot.y * 3) % 2000) },
         onclick: () => select(o),
         ondblclick: () => {
           select(o);
@@ -120,11 +157,7 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
         onpointerenter: () => setFocused(o.slot.id),
         onpointerleave: () => setFocused(null),
       },
-      h('span.dab', { 'aria-hidden': 'true' }),
-      o.occupiedBy ? fragment(ICONS.swap) : h('span.seed', { 'aria-hidden': 'true' }),
-      o.occupiedBy
-        ? h('span.marker-note', { 'aria-hidden': 'true' }, `Replace ${name}?`, h('em', {}, ' It will be pressed into your herbarium.'))
-        : null,
+      h('span.marker-dot', { 'aria-hidden': 'true' }),
     );
   }
 
@@ -151,27 +184,66 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
     raf = null;
     if (!open) return;
     if (ctx.deps.viewport() !== lastViewport) {
+      const { cssW, cssH } = lastViewport as Viewport;
       position();
+      if (`${cssW}x${cssH}` !== seated) seat();
       notify();
     }
     raf = requestAnimationFrame(watch);
   }
 
   function renderPrompt(): void {
-    const def = draft.speciesId ? getSpecies(draft.speciesId) : undefined;
-    const name = def?.name ?? 'your plant';
-    clear(prompt);
-    const chosen = options.find((o) => o.slot.id === draft.slotId);
-    if (options.length === 0) {
-      setText(prompt, `There is no spot where ${name} can grow just now.`);
-    } else if (!chosen) {
-      prompt.append('Choose a softly glowing spot for ', h('strong', {}, name), '.');
-    } else if (chosen.occupiedBy) {
-      prompt.append(h('strong', {}, name), ` will take the place of ${occupantName(chosen)}.`);
-    } else {
-      prompt.append(h('strong', {}, name), ` will grow ${slotPlace(chosen.slot, words())}.`);
-    }
-    begin.disabled = !chosen;
+    const c = chosen();
+    const name = draft.speciesId ? getSpecies(draft.speciesId)?.name : undefined;
+    picture.show(draft.speciesId);
+    setText(plant, name ?? 'Your plant');
+    setText(begin, `Begin ${draft.goalMinutes} min`);
+    if (c) begin.removeAttribute('aria-disabled');
+    else begin.setAttribute('aria-disabled', 'true');
+    if (options.length === 0) setText(prompt, 'There is no spot for it just now.');
+    else if (!c) setText(prompt, 'Choose a spot');
+    else if (c.occupiedBy) setText(prompt, `Replaces ${occupantName(c)}. It will be pressed and kept.`);
+    else setText(prompt, `${sentence(slotPlace(c.slot, words()))} Pick another circle to move it.`);
+  }
+
+  const onPhone = (): boolean => ctx.deps.root.dataset.layout === 'phone';
+
+  /** the bar's side in this window; whether a spot lies outside the whole view */
+  function seat(): boolean {
+    const base = ctx.deps.camera?.camera.base() ?? ctx.deps.viewport();
+    seated = `${base.cssW}x${base.cssH}`;
+    const fit = spotFrame(base, options.map((o) => o.slot), { w: bar.offsetWidth, h: bar.offsetHeight, margin: 24 });
+    bar.dataset.at = onPhone() ? 'bottom' : fit.side;
+    return fit.closer;
+  }
+
+  /** every spot can be reached: the bar covers none if it can, and one finger pans to the rest */
+  function frame(): void {
+    const outside = seat();
+    const phone = onPhone();
+    const camera = ctx.deps.camera?.camera;
+    if (!camera || options.length === 0 || !(phone || outside)) return;
+    const base = camera.base();
+    const spots = options.map((o) => o.slot);
+    closer = true;
+    // the sheet lies over the painting's lower edge: what is under it can be pulled up
+    const covered = phone ? bar.offsetHeight : 0;
+    if (covered) camera.setInset({ bottom: covered });
+    const free = options.filter((o) => !o.occupiedBy).map((o) => o.slot);
+    const mid = { x: base.visible.x + base.visible.w / 2, y: base.visible.y + base.visible.h / 2 };
+    const far = (s: Pt): number => Math.hypot(s.x - mid.x, s.y - mid.y);
+    const to = chosen()?.slot ?? [...(free.length ? free : spots)].sort((a, b) => far(a) - far(b))[0]!;
+    camera.glideTo({ zoom: SPOT_ZOOM, x: to.x, y: to.y + covered / 2 / (base.scale * SPOT_ZOOM) }, { reason: 'placement' });
+  }
+
+  /** back to the whole garden, unless a session has taken the view to its plant */
+  function unframe(): void {
+    const camera = ctx.deps.camera?.camera;
+    if (!closer || !camera) return;
+    closer = false;
+    const { reason } = camera.state();
+    if (reason !== 'session' && reason !== 'switch') camera.overview({ reason: 'placement' });
+    camera.setInset(null);
   }
 
   function build(): void {
@@ -205,7 +277,9 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
         layer.querySelector<HTMLButtonElement>('button.marker[aria-pressed="true"]:not([hidden])') ??
         layer.querySelector<HTMLButtonElement>('button.marker:not([hidden])');
       (first ?? back).focus({ preventScroll: true });
+      // after the camera's own answer to `highlight`, the whole garden
       notify();
+      frame();
     },
     close() {
       if (!open) return;
@@ -221,6 +295,7 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
       if (raf !== null) cancelAnimationFrame(raf);
       raf = null;
       notify();
+      unframe();
     },
     isOpen: () => open,
     markers: () => [...buttons.keys()],

@@ -32,12 +32,13 @@ Look at it: studio → **Scene · painted garden** (`npm run shots -- --studio s
 | `water.ts` | `createWaterSurface`: shimmer bands, ripple rings, glints following the sun (per frame); `strength` (the scenery's `pondSurface`, ADR 0302) scales them, 0 turns them off |
 | `paint-sky.ts` | the four painted daylight skies and their mirrored water plates (ADR 0145); `GARDEN_SKY`, the Japanese garden's `ScenerySky` |
 | `sky-light.ts` | `createSkyLight`: phase plates blended, sun and moon punched out; sky + water composites |
+| `run-on.ts` | what a tall phone sees past the world’s top and bottom (ADR 0432): `drawRunOn` (the painting’s last rows bleed out into paper), `drawSkyOn` (the sky above its own top), `runOnFade`, `pastWorld`, `onPixelRows` |
 | `daylight.studio.ts` | studio section `daylight`: each phase and blend over the garden, each plate, the moon |
 | `overlay.ts` | `drawSlotOverlay` (dev) |
 | `system.ts` | `createSceneSystem` (background + entities + water + overlay; paintings looked up in the paint cache first, ADR 0228; `prepaint` of a garden not on view, ADR 0339), `createPaperSystem`, `paintViewFor`, `canReuse`, `CUT_FADE` |
 | `debug.ts` | `?dev` hooks: `sprout.slots()`, `sprout.sceneStats()`, `sprout.scenePainted()`, `sprout.skyStats()`, `sprout.sceneDetail()` |
 | `scene.studio.ts` | studio section `scene` |
-| `close-view.studio.ts` | studio section `close-view`: overview vs detail for the meadow, the margin and a trunk |
+| `close-view.studio.ts` | studio section `close-view`: overview vs detail for the meadow, the margin and a trunk; the world's bottom as a tall phone shows it |
 | `camera-detail.studio.ts` | studio section `camera-detail`: what a close view's detail adds to the sky (moon, stars) and the light plate (a shrub's sunset shadow), overview vs detail at 3× (ADR 0163) |
 
 ## Composition map (world 1600 × 1000)
@@ -260,6 +261,8 @@ ADR 0227; docs/systems/paint.md › Persistence):
   the paper grain stays crisp because the paper layer is full resolution).
 - On resize: if the scale changed ≤ 10 % and the visible rect is inside the painted rect, the
   bitmap is just rescaled (`stats.rescales++`); otherwise a repaint starts.
+- A view past the world’s top or bottom (tall phones) gets a strip made once from the finished painting’s last rows
+  (`run-on.ts`, ADR 0432), in the cached background layer. Studio `close-view/run-on`.
 - The **first** paint blocks `init` (so `sprout.ready()` means painted). Meanwhile the paper layer
   already shows (no blank flash). Later repaints run in the background with the old painting on
   screen, then cross-fade in (1.2 s). A frame with `dt = 0` (freeze/renderOnce) or reduced motion
@@ -402,6 +405,8 @@ the detail repaint from 49–52 ms (water) to 11–14 ms. At 4× CPU throttle: 3
 - `sky-light.test.ts`: blend order (exact convex mix), recompose key, sky band, water opacity.
 - `sky-settled.test.ts`: a sky drawn while its plate is looked up loads no painters; a miss loads
   them and a still frame waits; a hit recomposes on the next update (devlog 159).
+- `run-on.test.ts`: the wash past the world whole at the edge, gone at its reach, no step on the way; the sky mirrored only
+  where a view sees past it. `tests/e2e/tall-screens.spec.ts`: no step across the world's ends, all gardens.
 - `tests/e2e/scene.spec.ts`: painted (a pale clear midday sky, celadon pond, many colours), 50–60
   slots across all habitats, `?dev&slots` overlay, rescale vs repaint on resize; paints in parts
   (the big tree, pavilion and stones each longest part under half the step, ADR 0226), at load and in a

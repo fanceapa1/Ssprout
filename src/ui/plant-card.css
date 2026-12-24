@@ -1,0 +1,216 @@
+/* What stands on the garden for the camera: the zoom, a plant's name under the mouse, a plant's card. */
+/* the layer over the painting, above the paused veil: the visible window, which a phone's address bar resizes */
+.stage-ui {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: var(--z-veil);
+  height: 100vh;
+  height: 100dvh;
+  pointer-events: none;
+}
+
+/* − and + with a mouse, "Whole garden" while zoomed in: bars like the others (spec §10) */
+.zoom {
+  position: absolute;
+  right: calc(var(--bar-side) + var(--safe-r));
+  bottom: calc(16px + var(--safe-b));
+  z-index: var(--z-bar);
+  display: flex;
+  gap: 8px;
+  pointer-events: auto;
+  transition: opacity var(--m-fade);
+}
+.zoom .zoom-all {
+  height: var(--bar);
+  padding: 0 14px 0 12px;
+  border: 0;
+  font-size: var(--t-label);
+}
+.zoom .zoom-steps {
+  display: flex;
+  padding: 2px;
+}
+#ui:not([data-layout='desk']) .zoom .zoom-all {
+  width: var(--bar);
+  padding: 0;
+}
+#ui:not([data-layout='desk']) .zoom-all span {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+#ui[data-layout='phone'] .zoom {
+  top: calc(var(--bar-top) + var(--bar) + 8px);
+  bottom: auto;
+}
+#ui[data-layout='rail'] .zoom {
+  right: calc(var(--rail-w) + var(--bar-side));
+  bottom: calc(12px + var(--safe-b));
+}
+#ui:not([data-layout='desk']) .zoom-steps {
+  display: none;
+}
+#ui[data-quiet='faded'] .zoom,
+#ui:not([data-layout='desk']).has-plant-story .zoom {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ── a finished plant's name, under the mouse ── */
+.plant-label.plant-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin: 0;
+  padding: 5px 11px;
+  border-radius: var(--r-picture);
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  background: color-mix(in srgb, var(--surface) 95%, transparent);
+  box-shadow: var(--shadow);
+  font-size: var(--t-small);
+  line-height: 18px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none !important;
+  transition: opacity var(--m-fast);
+}
+.plant-label.is-in {
+  opacity: 1;
+}
+.has-plant-story .plant-label.plant-label {
+  opacity: 0;
+}
+
+/* ── the plant card: beside the plant, on a phone a sheet over the navigation ── */
+.stage-ui .plant-story {
+  position: absolute;
+  z-index: var(--z-panel);
+  top: calc(var(--bar-top) + var(--bar) + 12px);
+  right: calc(var(--bar-side) + var(--safe-r));
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 300px;
+  /* above the zoom buttons */
+  max-height: calc(100% - var(--bar-top) - var(--bar) - 88px - var(--safe-b));
+  overflow: hidden;
+  outline: 1px solid transparent;
+  border-radius: var(--r-panel);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  animation: plant-story-in var(--m-panel);
+}
+.stage-ui .plant-story[data-placement='left'] {
+  right: auto;
+  left: calc(var(--bar-side) + var(--safe-l));
+  /* above the timer */
+  max-height: calc(100% - var(--bar-top) - var(--bar) - 24px - var(--timer-rise, 220px) - var(--safe-b));
+}
+#ui[data-layout='rail'] .stage-ui .plant-story {
+  top: var(--bar-top);
+  right: calc(var(--rail-w) + var(--bar-side));
+  max-height: calc(100% - 2 * var(--bar-top));
+}
+#ui[data-layout='phone'] .stage-ui .plant-story {
+  top: auto;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: auto;
+  max-height: 60%;
+  padding-bottom: var(--safe-b);
+  border-radius: var(--r-panel) var(--r-panel) 0 0;
+}
+/* the sheet takes the place of the timer and the navigation */
+#ui[data-layout='phone'].has-plant-story :is(.timer, .shell-nav) {
+  visibility: hidden;
+}
+@keyframes plant-story-in {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+.plant-story:focus {
+  outline: none;
+}
+.plant-story :is(p, h2, ul) {
+  margin: 0;
+}
+.plant-story-head {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 8px 8px 20px;
+}
+.plant-story-titles {
+  flex: 1;
+  min-width: 0;
+  padding-top: 8px;
+}
+.plant-story-name {
+  overflow-wrap: anywhere;
+  font: 400 var(--t-title) / 28px var(--font-display);
+}
+.plant-story-native {
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  line-height: 18px;
+}
+.plant-story-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  min-height: 0;
+  padding: 0 20px 20px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--edge) transparent;
+  scrollbar-width: thin;
+}
+.plant-story-body > * {
+  flex: none;
+}
+.plant-story .plant-story-body:focus-visible {
+  outline-offset: -3px;
+}
+.plant-story-rows p {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 0;
+}
+.plant-story-rows p + p {
+  border-top: 1px solid var(--line);
+}
+.plant-story-rows span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.plant-story-rows span:last-child {
+  flex: none;
+}
+.plant-story-facts {
+  padding: 0;
+  list-style: none;
+}
+.plant-story :is(.plant-story-note, .plant-story-replaced) {
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  line-height: 20px;
+}
+.plant-story .plant-story-rename {
+  align-self: flex-start;
+}
+.plant-story-edit-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}

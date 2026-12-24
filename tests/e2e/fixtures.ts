@@ -110,8 +110,8 @@ export async function openDev(page: Page, query = ''): Promise<void> {
 /**
  * Wait for `n` rendered garden frames (the renderer's own frame counter, `sprout.frameStats()`),
  * instead of sleeping for a wall-clock time: on a loaded machine frames simply arrive later.
- * While the stage is scrolled out of view the garden draws nothing (ADR 0224): then `n` browser
- * frames count instead.
+ * While a phone page covers the garden it draws nothing (ADR 0224): then `n` browser frames count
+ * instead.
  */
 export async function waitFrames(page: Page, n: number): Promise<void> {
   await page.evaluate(() => window.sprout!.resetFrameStats());

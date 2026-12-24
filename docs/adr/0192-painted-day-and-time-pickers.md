@@ -1,6 +1,6 @@
 # ADR 0192 — Painted day and time pickers in the calendar's formats
 
-- Status: accepted
+- Status: accepted; amended by ADR 0440 (a popover or a view, plain controls)
 - Date: 2026-10-23
 - Amends: ADR 0177 (the schedule editor)
 

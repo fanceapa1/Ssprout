@@ -2,7 +2,6 @@ import './visit.css';
 import type { SceneryId } from '../../core/sceneries';
 import type { AccountShell, VisitHandler } from '../account/shell';
 import type { GuestGarden } from '../context';
-import type { DockSection } from '../dock';
 import { h, setText } from '../dom';
 import { createGardensSection, type GardensSection } from '../gardens-section';
 import { accountButton, createAvatar } from '../kit';
@@ -10,21 +9,20 @@ import type { VisitDriver } from './driver';
 import { arrivedText, bloomedText, EMPTY_TEXT, finishedText, gardenIn, gardenTitle, HOME_LABEL, HOME_TEXT, loadProblem, plantCount, type VisitFriend } from './model';
 
 /**
- * Visiting a friend's garden (docs/systems/ui.md › Visits, ADR 0419): the bar, the ways home, their
- * gardens in the dock, and what of your own page steps aside. The garden itself is the driver's.
+ * Visiting a friend's garden (docs/systems/ui.md › Visits, ADR 0419): the bar in place of your own
+ * top row, the ways home, and the panel with their gardens. The garden itself is the driver's.
  */
 
-const SECTION = 'visit';
+const PANEL = 'visit';
 const POP_WAIT_MS = 1_000;
 
 export function attachVisit(shell: AccountShell, driver: VisitDriver): VisitHandler {
-  const { ctx, root, dock } = shell.host;
-  const { store, bus, clock, getSpecies } = ctx.deps;
+  const { ctx, root, panels } = shell.host;
+  const { bus, clock, getSpecies } = ctx.deps;
   let friend: VisitFriend | null = null;
   /** a newer visit, or going home, drops the answer of an older one */
   let turn = 0;
   let gardens: GardensSection | null = null;
-  let aside: DockSection[] = [];
   let ownLabels: Array<[Element, string | null]> = [];
   /** settles once the browser has dropped the visit's history entry */
   let popped: Promise<void> = Promise.resolve();
@@ -32,7 +30,8 @@ export function attachVisit(shell: AccountShell, driver: VisitDriver): VisitHand
 
   // ── the bar ──────────────────────────────────────────────────────────────────────────────
   const avatar = createAvatar({ size: 32 });
-  const name = h('span.visit-bar-name');
+  // their gardens open from the name, as yours do
+  const name: HTMLButtonElement = h('button.visit-bar-name', { type: 'button', 'aria-haspopup': 'dialog', onclick: () => panels.toggle(PANEL, name) });
   const home = h('button.seal.visit-home', { type: 'button', onclick: () => void leave() }, HOME_LABEL);
   const bar = h(
     'div.visit-bar',
@@ -50,11 +49,6 @@ export function attachVisit(shell: AccountShell, driver: VisitDriver): VisitHand
   };
 
   // ── the page around the garden ───────────────────────────────────────────────────────────
-  const syncStudy = (): void => dock.get('session')?.setHidden(friend !== null && store.get().session === null);
-  store.subscribe(() => {
-    if (friend) syncStudy();
-  });
-
   function relabel(f: VisitFriend): void {
     const stage = root.querySelector('.stage');
     const canvas = stage?.querySelector('canvas');
@@ -71,7 +65,7 @@ export function attachVisit(shell: AccountShell, driver: VisitDriver): VisitHand
   function dropGardens(): void {
     gardens?.dispose();
     gardens = null;
-    if (dock.get(SECTION)) dock.removeSection(SECTION);
+    if (panels.get(PANEL)) panels.remove(PANEL);
   }
 
   function showGardens(f: VisitFriend): void {
@@ -83,7 +77,7 @@ export function attachVisit(shell: AccountShell, driver: VisitDriver): VisitHand
     });
     const list = choices.length > 0 ? createGardensSection(ctx, choices, { viewed: () => driver.state().scenery, choose, draw: (target) => driver.draw(target) }) : null;
     gardens = list;
-    dock.addSection({ id: SECTION, title: gardenTitle(f), order: 5, span: 'full', mount: (body) => void body.append(list?.el ?? h('p.visit-empty', {}, EMPTY_TEXT)) });
+    panels.add({ id: PANEL, title: gardenTitle(f), size: 'narrow', side: 'garden', phone: 'full', mount: (body) => void body.append(list?.el ?? h('p.visit-empty', {}, EMPTY_TEXT)) });
     list?.start();
   }
 
@@ -97,26 +91,16 @@ export function attachVisit(shell: AccountShell, driver: VisitDriver): VisitHand
   function setPage(f: VisitFriend | null): void {
     if (f) {
       root.dataset.visiting = f.id;
-      document.documentElement.style.scrollPaddingTop = 'var(--visit-bar-h)';
-      for (const s of dock.sections()) {
-        if (!s.visible || s.id === 'session' || s.id === SECTION) continue;
-        const section = dock.get(s.id)!;
-        section.setHidden(true);
-        aside.push(section);
-      }
+      panels.close({ restoreFocus: false });
       avatar.set({ name: f.displayName, seed: f.id });
       setText(name, gardenIn(f));
       relabel(f);
     } else {
       delete root.dataset.visiting;
-      document.documentElement.style.scrollPaddingTop = '';
-      for (const section of aside.splice(0)) section.setHidden(false);
       for (const [el, label] of ownLabels.splice(0)) if (label !== null) el.setAttribute('aria-label', label);
       dropGardens();
     }
     bar.hidden = f === null;
-    syncStudy();
-    window.scrollTo(0, 0);
   }
 
   /** Closes what is open; resolves once it has left and given its focus back. */

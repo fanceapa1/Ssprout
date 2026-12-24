@@ -1,75 +1,93 @@
+import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { openUi, plantSession, reloadUi, setMinutes } from './ui-helpers';
 
 /**
- * The planting sheet's details from SPEC §2 "Planting a session", steps 1, 2 and 4:
- * the task name, the total time control and what each plant card shows.
- * Flows run on the dev fixture species (`?fixtures`, ADR 0055) next to the real ones.
+ * Starting a session (SPEC §2 "Planting a session", docs/research/ui-revamp.md §6.2): the start
+ * panel, its always visible footer, and choosing a spot on the garden, in every layout. Flows run
+ * on the dev fixture species (`?fixtures`, ADR 0055) next to the real ones.
  */
+const timer = (page: Page): Locator => page.locator('[data-ui="timer"]');
+const panel = (page: Page): Locator => page.locator('section[data-panel-id="start"]');
+const plant = (page: Page, id: string): Locator => panel(page).locator(`[data-species-id="${id}"]`);
+const spots = (page: Page): Locator => page.locator('button.marker[data-slot-id]');
+const bar = (page: Page): Locator => page.locator('[data-ui="placement"]');
+
+async function openStart(page: Page): Promise<void> {
+  await timer(page).locator('[data-act="start"]').click();
+  await expect(panel(page)).toBeVisible();
+}
+
+async function insideWindow(page: Page, el: Locator): Promise<void> {
+  const box = (await el.boundingBox())!;
+  const { width, height } = page.viewportSize()!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(width);
+  expect(box.y + box.height).toBeLessThanOrEqual(height);
+}
+
 test.describe('ui · start flow details', () => {
   test('an empty task name plants a “Study session”; the field suggests a task', async ({ page }) => {
     await openUi(page);
-    await page.locator('.panel').getByRole('button', { name: 'Start studying' }).click();
-    const sheet = page.locator('dialog[data-dialog="planting"]');
-    const task = sheet.getByLabel('What are you studying?');
+    await openStart(page);
+    const task = panel(page).getByLabel('What are you studying?');
     await expect(task).toHaveValue('');
-    expect((await task.getAttribute('placeholder'))?.trim().length ?? 0).toBeGreaterThan(0);
+    await expect(task).toBeFocused();
+    await expect(task).toHaveAttribute('placeholder', 'Biology ch. 4');
+    await expect(task).toHaveAttribute('maxlength', '40');
     await page.keyboard.press('Escape');
+    await expect(panel(page)).toBeHidden();
 
     await plantSession(page, { task: '   ', minutes: 25, species: 'fx-violet' });
     expect(await page.evaluate(() => window.sprout!.state().session?.taskName)).toBe('Study session');
-    await expect(page.locator('.panel .task-name')).toHaveText('Study session');
   });
 
   test('total time: a 10–180 slider in 5-minute steps with quick picks 25/50/90', async ({ page }) => {
     await openUi(page);
-    await page.locator('.panel').getByRole('button', { name: 'Start studying' }).click();
-    const sheet = page.locator('dialog[data-dialog="planting"]');
-    const slider = sheet.locator('input.duration');
+    await openStart(page);
+    const slider = panel(page).locator('input.duration');
     await expect(slider).toHaveAttribute('min', '10');
     await expect(slider).toHaveAttribute('max', '180');
     await expect(slider).toHaveAttribute('step', '5');
-    const picks = await sheet.locator('button.preset').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.minutes));
+    const picks = await panel(page).locator('button[data-minutes]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.minutes));
     expect(picks).toEqual(['25', '50', '90']);
-    await sheet.getByRole('button', { name: '50 minutes' }).click();
+    await panel(page).getByRole('button', { name: '50 minutes' }).click();
     await expect(slider).toHaveValue('50');
-    await expect(sheet.getByRole('button', { name: '50 minutes' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(panel(page).getByRole('button', { name: '50 minutes' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('the last total is remembered for the next session, also after a reload', async ({ page }) => {
     await openUi(page);
-    const slider = page.locator('dialog[data-dialog="planting"] input.duration');
-    // a session of 65 minutes: the sheet opens on 65 next time, also after a reload
+    const slider = panel(page).locator('input.duration');
     await plantSession(page, { minutes: 65, species: 'fx-violet' });
     expect(await page.evaluate(() => window.sprout!.state().settings.lastGoalMinutes)).toBe(65);
-    await page.locator('.panel').getByRole('button', { name: 'End', exact: true }).click();
-    await page.locator('.panel .confirm-cancel').getByRole('button', { name: 'End' }).click();
-    await expect(page.locator('.panel')).toHaveAttribute('data-view', 'idle');
-    await page.locator('.panel').getByRole('button', { name: 'Start studying' }).click();
+    await page.evaluate(() => {
+      window.sprout!.cancel();
+      window.sprout!.ui.refresh();
+    });
+    await openStart(page);
     await expect(slider).toHaveValue('65');
     await page.keyboard.press('Escape');
 
     await page.evaluate(() => window.sprout!.flush());
     await reloadUi(page);
-    await page.locator('.panel').getByRole('button', { name: 'Start studying' }).click();
-    await expect(page.locator('dialog[data-dialog="planting"] input.duration')).toHaveValue('65');
+    await openStart(page);
+    await expect(slider).toHaveValue('65');
   });
 
-  test('plant cards: painted preview, name, native name, poetic line and habitat; locked ones say what they need', async ({ page }) => {
+  test('plants: a painted preview, name and native name; the footer says the rest; one that needs longer offers the time', async ({ page }) => {
     await openUi(page);
-    await page.locator('.panel').getByRole('button', { name: 'Start studying' }).click();
+    await openStart(page);
     await setMinutes(page, 25);
-    const sheet = page.locator('dialog[data-dialog="planting"]');
-
-    const iris = sheet.locator('.plant-card[data-species-id="fx-iris"]');
-    await expect(iris.locator('.plant-name')).toHaveText('Japanese Iris');
-    await expect(iris.locator('.plant-native')).toHaveText('Hanashōbu');
-    await expect(iris.locator('.plant-desc')).toHaveText('Violet sails unfurled where the water meets the bank.');
-    await expect(iris.locator('.plant-habitat')).not.toBeEmpty();
-    // the sheet opens at once and its previews fill in as they land (ADR 0222)
+    const iris = plant(page, 'fx-iris');
+    await expect(iris).toContainText('Japanese Iris');
+    await expect(iris).toContainText('Hanashōbu');
+    await expect(iris).toHaveAccessibleDescription(/^Violet sails unfurled where the water meets the bank\. Grows /);
+    // the panel opens at once and its previews fill in as they land (ADR 0222)
     await page.evaluate(() => window.sprout!.ui.previewsReady());
-    await expect(iris.locator('.plant-art')).not.toHaveAttribute('data-preview', 'pending');
-    const inked = await iris.locator('canvas.plant-preview').evaluate((c) => {
+    await expect(iris.locator('[data-preview]')).not.toHaveAttribute('data-preview', 'pending');
+    const inked = await iris.locator('canvas').evaluate((c) => {
       const canvas = c as HTMLCanvasElement;
       const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
       let n = 0;
@@ -78,20 +96,126 @@ test.describe('ui · start flow details', () => {
     });
     expect(inked, 'the preview is painted').toBeGreaterThan(0.02);
 
-    // every real species card has the same parts (names come from the species files)
-    const real = sheet.locator('.plant-card[data-locked="false"]:not([data-species-id^="fx-"])');
-    expect(await real.count()).toBeGreaterThan(0);
-    for (const card of await real.all()) {
-      await expect(card.locator('.plant-name')).not.toBeEmpty();
-      await expect(card.locator('.plant-desc')).not.toBeEmpty();
-      await expect(card.locator('.plant-habitat')).not.toBeEmpty();
-    }
+    const main = panel(page).locator('.shell-foot .btn-main');
+    await expect(panel(page).locator('.shell-foot')).toContainText('Choose a plant to go on');
+    await expect(main).toHaveAttribute('aria-disabled', 'true');
+    await iris.click();
+    await expect(panel(page).locator('.shell-foot')).toContainText('Violet sails unfurled');
+    await expect(main).toHaveText('Choose a spot');
 
-    // a locked card keeps its name and preview but shows the minutes it needs instead
-    const peony = sheet.locator('.plant-card[data-species-id="fx-peony"]');
+    const peony = plant(page, 'fx-peony');
     await expect(peony).toHaveAttribute('data-locked', 'true');
-    await expect(peony.locator('.plant-name')).toHaveText('Tree Peony');
-    await expect(peony.locator('.plant-desc')).toHaveText('Needs 50 min+');
-    await expect(peony.locator('.plant-habitat')).toHaveCount(0);
+    await peony.click({ force: true }); // pressable, though Playwright waits for `aria-disabled` to go
+    await expect(panel(page).locator('.shell-foot')).toContainText('Tree Peony needs 50 min or more.');
+    await main.click();
+    await expect(panel(page).locator('input.duration')).toHaveValue('50');
+    await expect(peony).toHaveAttribute('aria-pressed', 'true');
+  });
+});
+
+for (const [name, width, height] of [
+  ['desk', 1440, 900],
+  ['a small laptop', 1280, 720],
+  ['a phone on its side', 844, 390],
+  ['a phone', 390, 844],
+] as const) {
+  test.describe(`ui · start flow on ${name}`, () => {
+    test.use({ viewport: { width, height } });
+
+    test('the next button is always in the window, and nothing has to be scrolled', async ({ page }) => {
+      await openUi(page);
+      await openStart(page);
+      const main = panel(page).locator('.shell-foot .btn-main');
+      await insideWindow(page, main);
+      if (width < 720) {
+        await main.click();
+        await insideWindow(page, main);
+      }
+      // the first plant of the first group, the best this session can grow, is there to press
+      const first = panel(page).locator('[data-species-id]').first();
+      const [card, foot] = [(await first.boundingBox())!, (await panel(page).locator('.shell-foot').boundingBox())!];
+      expect(card.y + card.height).toBeLessThanOrEqual(foot.y + 1);
+      await first.click();
+      await insideWindow(page, main);
+      await main.click();
+      await expect(panel(page)).toBeHidden();
+      await expect(spots(page).first()).toBeAttached();
+      await insideWindow(page, bar(page).locator('.begin'));
+    });
+  });
+}
+
+test('five presses begin a session, and Begin answers at once', async ({ page }) => {
+  await openUi(page);
+  let presses = 0;
+  const press = async (el: Locator): Promise<void> => {
+    presses++;
+    await el.click();
+  };
+  await press(timer(page).locator('[data-act="start"]'));
+  await press(panel(page).locator('[data-species-id]').first());
+  await press(panel(page).getByRole('button', { name: 'Choose a spot' }));
+  await press(spots(page).first());
+  await page.evaluate(() => {
+    const w = window as unknown as { beginMs?: number };
+    let t = 0;
+    window.addEventListener('click', () => (t = performance.now()), { capture: true, once: true });
+    window.addEventListener('click', () => (w.beginMs = performance.now() - t), { once: true });
+  });
+  await press(bar(page).locator('.begin'));
+  await expect(timer(page)).toHaveAttribute('data-state', 'focus');
+  expect(presses).toBe(5);
+  expect(await page.evaluate(() => (window as unknown as { beginMs: number }).beginMs)).toBeLessThan(100);
+});
+
+test('Back and Esc go one step back and keep every choice', async ({ page }) => {
+  await openUi(page);
+  await openStart(page);
+  await panel(page).getByLabel('What are you studying?').fill('Essay draft');
+  await plant(page, 'fx-violet').click();
+  await panel(page).getByRole('button', { name: 'Choose a spot' }).click();
+  await spots(page).first().click();
+  await bar(page).getByRole('button', { name: 'Back' }).click();
+  await expect(panel(page).getByLabel('What are you studying?')).toHaveValue('Essay draft');
+  await expect(plant(page, 'fx-violet')).toHaveAttribute('aria-pressed', 'true');
+  await panel(page).getByRole('button', { name: 'Choose a spot' }).click();
+  await expect(spots(page).and(page.locator('[aria-pressed="true"]'))).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(panel(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(panel(page)).toBeHidden();
+  await expect(timer(page)).toHaveAttribute('data-state', /first|idle/);
+});
+
+test.describe('ui · choosing a spot on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test('one finger pans to every free spot', async ({ page }) => {
+    await openUi(page);
+    await openStart(page);
+    await panel(page).getByRole('button', { name: 'Choose a plant' }).click();
+    await plant(page, 'fx-violet').click();
+    await panel(page).getByRole('button', { name: 'Choose a spot' }).click();
+    await page.evaluate(() => window.sprout!.camera.settle());
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: string, x: number, y: number) => cdp.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    const sheet = (await bar(page).boundingBox())!;
+    const free = (at: { x: number; y: number }): boolean => at.x >= 8 && at.x <= 382 && at.y >= 8 && at.y <= sheet.y - 11;
+    const ids = await page.locator('button.marker[data-occupied="false"]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.slotId!));
+    expect(ids.length).toBeGreaterThan(5);
+    for (const id of ids) {
+      const where = () => page.evaluate((slot) => window.sprout!.ui.slotScreen(slot)!, id);
+      for (let i = 0; i < 6 && !free(await where()); i++) {
+        const at = await where();
+        const clamp = (v: number, m: number): number => Math.max(-m, Math.min(m, v));
+        const [dx, dy] = [clamp(195 - at.x, 170), clamp(340 - at.y, 250)];
+        await touch('touchStart', 195 - dx / 2, 330 - dy / 2);
+        for (let k = 1; k <= 4; k++) await touch('touchMove', 195 - dx / 2 + (dx * k) / 4, 330 - dy / 2 + (dy * k) / 4);
+        await touch('touchEnd', 0, 0);
+      }
+      expect(free(await where()), id).toBe(true);
+    }
+    await page.locator(`button.marker[data-slot-id="${ids.at(-1)}"]`).tap();
+    await expect(bar(page)).toContainText('Pick another circle to move it.');
   });
 });

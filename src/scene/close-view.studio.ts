@@ -5,10 +5,11 @@
  * (2.8 px per unit). Both come from the same seeded marks, so the right is the left resolved, not
  * a different painting.
  */
-import type { Rect } from '../render/viewport';
+import { WORLD_H, type Rect } from '../render/viewport';
 import type { StudioSection } from '../studio/types';
 import { GARDEN_ART, paintSceneSync, type ElementId, type PaintResult } from './background';
 import { TREES } from './layout';
+import { drawRunOn } from './run-on';
 
 const PANEL = 300;
 const OVERVIEW_SCALE = 1.5;
@@ -48,6 +49,8 @@ const pairOf = (key: string, rect: Rect, only: readonly ElementId[]) => {
   if (!p) cache.set(key, (p = pair(rect, only)));
   return p;
 };
+
+let ground: PaintResult | null = null;
 
 const section: StudioSection = {
   id: 'close-view',
@@ -102,6 +105,30 @@ const section: StudioSection = {
         const [o, d] = pairOf(`trunk:${tree.id}`, rect, ['trees', 'banks']);
         panel(ctx, 0, pixelRatio, rect, o);
         panel(ctx, PANEL + 10, pixelRatio, rect, d);
+      },
+    },
+    {
+      id: 'run-on',
+      label: 'the world’s bottom as a tall phone shows it: cut off | the wash runs on into paper (ADR 0432)',
+      w: PANEL * 2 + 10,
+      h: PANEL,
+      render(canvas, { pixelRatio }) {
+        const ctx = canvas.getContext('2d')!;
+        const rect = { x: 560, y: WORLD_H - 160, w: 300, h: 300 };
+        const res = (ground ??= paintSceneSync(GARDEN_ART, { rect: { ...rect, h: 160 }, scale: OVERVIEW_SCALE }, { only: ['banks', 'path', 'margins'], sprites: false }));
+        panel(ctx, 0, pixelRatio, rect, res);
+        panel(ctx, PANEL + 10, pixelRatio, rect, res);
+        const k = (PANEL * pixelRatio) / rect.w;
+        ctx.save();
+        ctx.setTransform(k, 0, 0, k, (PANEL + 10) * pixelRatio - rect.x * k, -rect.y * k);
+        // the studio's panel is white, not empty: `lighter` would add to it
+        const wash = document.createElement('canvas');
+        wash.width = wash.height = PANEL * pixelRatio;
+        const w = wash.getContext('2d')!;
+        w.setTransform(k, 0, 0, k, -rect.x * k, -rect.y * k);
+        drawRunOn(w, res, rect, 1);
+        ctx.drawImage(wash, rect.x, rect.y, rect.w, rect.h);
+        ctx.restore();
       },
     },
   ],

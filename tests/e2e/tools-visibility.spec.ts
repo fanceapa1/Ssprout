@@ -1,16 +1,16 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from './fixtures';
+import { expect, test, waitBrowserFrames } from './fixtures';
 import { openUi } from './ui-helpers';
 
 /**
- * The tools on the painting stay clearly visible while they rest (ADR 0180, owner request 6 of
- * ADR 0005: the icons were "not at all intuitive or easily visible"). In each of the four daylight
- * phases, with a session resting the controls, every corner chip and zoom chip is measured from the
- * real rendered pixels: its ink must stand at ≥ 3:1 against its own paper (WCAG 1.4.11 for
- * graphical objects).
+ * The controls on the painting read clearly while they are shown (owner request 6 of ADR 0005: the
+ * icons were "not at all intuitive or easily visible"). In each of the four daylight phases, with a
+ * session running, every button of the bars and the zoom is measured from the real rendered pixels:
+ * its ink must stand at ≥ 3:1 against its own surface (WCAG 1.4.11 for graphical objects). While
+ * studying they fade altogether (ADR 0440, timer.spec.ts and shell.spec.ts).
  */
 
-/** Contrast of the ink against the chip's paper, from an element screenshot decoded in the page. */
+/** Contrast of the ink against the button's surface, from an element screenshot decoded in the page. */
 async function inkContrast(page: Page, png: Buffer): Promise<number> {
   return page.evaluate(async (b64) => {
     const img = new Image();
@@ -21,7 +21,7 @@ async function inkContrast(page: Page, png: Buffer): Promise<number> {
     c.height = img.height;
     const g = c.getContext('2d')!;
     g.drawImage(img, 0, 0);
-    // the middle of the chip: the icon and the paper around it (the chip's torn rim is left out)
+    // the middle of the button: the icon and the surface around it (its rounded rim is left out)
     const m = Math.round(Math.min(img.width, img.height) * 0.2);
     const d = g.getImageData(m, m, img.width - 2 * m, img.height - 2 * m).data;
     const lin = (v: number) => {
@@ -31,27 +31,24 @@ async function inkContrast(page: Page, png: Buffer): Promise<number> {
     const lum: number[] = [];
     for (let i = 0; i < d.length; i += 4) lum.push(0.2126 * lin(d[i]!) + 0.7152 * lin(d[i + 1]!) + 0.0722 * lin(d[i + 2]!));
     lum.sort((a, b) => a - b);
-    const ink = lum[Math.floor(lum.length * 0.02)]!;
-    const paper = lum[Math.floor(lum.length * 0.7)]!;
-    return (paper + 0.05) / (ink + 0.05);
+    // dark ink on a light surface by day, light on dark by night: whichever end stands off the middle
+    const at = (q: number) => lum[Math.floor((lum.length - 1) * q)]! + 0.05;
+    return Math.max(at(0.5) / at(0.02), at(0.98) / at(0.5));
   }, png.toString('base64'));
 }
 
-test.describe('tools · visible at rest', () => {
+test.describe('controls · visible on the painting', () => {
   test.slow();
 
-  test('corner tools and zoom chips read clearly while resting, in all four lights', async ({ page }) => {
+  test('the bars and the zoom read clearly in all four lights, and are gone while they are faded', async ({ page }) => {
     await openUi(page);
     await page.evaluate(async () => {
       window.sprout!.addPlants(12);
       window.sprout!.start(25);
       await window.sprout!.plantsReady();
-      window.sprout!.ui.setTimeScale(0.01);
-      (document.activeElement as HTMLElement | null)?.blur();
+      await window.sprout!.camera.settle();
     });
-    await page.mouse.move(700, 420);
-    await expect.poll(() => page.evaluate(() => window.sprout!.ui.state().resting)).toBe(true);
-    const chips = page.locator('.menu .menu-item, .zoom-controls .zoom-btn:not(:disabled)');
+    const chips = page.locator('[data-ui="nav"] button:visible, [data-ui="garden-name"], [data-ui="zoom"] button:visible:not(:disabled)');
     expect(await chips.count()).toBeGreaterThanOrEqual(6);
 
     const report: string[] = [];
@@ -61,16 +58,18 @@ test.describe('tools · visible at rest', () => {
         window.sprout!.settleAmbience();
         await window.sprout!.freeze();
       }, phase);
-      expect(await page.evaluate(() => window.sprout!.ui.state().resting)).toBe(true);
-      await expect(page.locator('.menu')).toHaveCSS('opacity', '0.88');
+      await waitBrowserFrames(page, 4); // the tone follows the light
       for (let i = 0; i < (await chips.count()); i++) {
         const chip = chips.nth(i);
         const ratio = await inkContrast(page, await chip.screenshot({ animations: 'disabled' }));
-        const name = (await chip.getAttribute('aria-label')) ?? `chip ${i}`;
+        const name = (await chip.getAttribute('aria-label')) ?? ((await chip.textContent()) || `button ${i}`);
         if (ratio < 3) report.push(`${phase} · ${name}: ${ratio.toFixed(2)}:1`);
       }
       await page.evaluate(() => window.sprout!.unfreeze());
     }
     expect(report).toEqual([]);
+
+    await page.evaluate(() => window.sprout!.ui.quiet('faded'));
+    for (const bar of ['[data-ui="nav"]', '[data-ui="garden-name"]', '[data-ui="zoom"]']) await expect(page.locator(bar)).toHaveCSS('opacity', '0');
   });
 });

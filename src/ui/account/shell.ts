@@ -192,7 +192,7 @@ export function createShell(host: AccountHost, deps: AccountDeps, dialogs: (shel
     const line = statusLine({ account: accounts.status(), sync: sync.status(), localOnly: deps.localOnly(), now: clock.now() });
     const state = who.signedIn ? 'user' : 'guest';
     cluster.dataset.state = state;
-    host.root.dataset.account = state; // the room beside the tools (room.ts)
+    host.root.dataset.account = state; // the room in the top row (room.ts)
     const attention = items.some((i) => i.visible() && i.attention?.());
     const waiting = who.signedIn ? requests : 0;
     const name = who.displayName ?? who.username;
@@ -270,7 +270,7 @@ export function createShell(host: AccountHost, deps: AccountDeps, dialogs: (shel
   sync.subscribe(render);
   ready = true;
   render();
-  host.stageLayer.append(cluster);
+  host.topEnd.append(cluster);
   host.ctx.changed(); // the tips look for their controls again
   return shell;
 }
