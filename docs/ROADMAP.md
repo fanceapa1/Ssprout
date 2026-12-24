@@ -443,7 +443,7 @@ Art refresh (owner: "revisit older gardens and make their artwork better and mor
 | AJ5 | Japanese garden: ground, moss and path (after AJ3) | `scene/paint-garden-ground.ts` | queued |
 | AJ6 | Japanese garden: borrowed scenery | `scene/paint-hills.ts` | queued |
 | AJ7 | Japanese garden: small things (after AJ1–AJ6) | `scene/paint-garden-things.ts` | queued |
-| AW1 | Waterfall: cliff, buttress and ledges | `waterfall/paint-rocks.ts` | in progress |
+| AW1 | Waterfall: cliff, buttress and ledges | `waterfall/paint-rocks.ts` | done 2026-12-24 (devlog 279): the cliff as columns of jointed blocks, wet and dark by the falls, broken ledge slabs; paints in about half the time. Merge `a004a1c3`. Pictures: `artifacts/art-refresh/AW1-{before,after}-{noon,night}.png`. Left: the staircase edge at the top left is the sky plate's (AW3), the woods and falls are still to do |
 | AW2 | Waterfall: woods, overhang and ferns | `waterfall/paint-woods.ts` | queued |
 | AW3 | Waterfall: banks, meadow edge, distance (after AW2 and AJ5) | `waterfall/{paint-veg,sky,paint-trail}.ts` | queued |
 | AW4 | Waterfall: falls, plunge and pool | `waterfall/paint-water.ts` | queued |
