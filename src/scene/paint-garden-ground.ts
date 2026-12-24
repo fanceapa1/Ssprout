@@ -109,7 +109,7 @@ function mossTable(): Uint8Array {
 
 /** Grid spacing (layer pixels) of the ground's field, and the rows painted in one part. */
 const STEP = 4;
-const BAND = 16;
+const BAND = 10;
 
 /**
  * The banks: one continuous moss ground whose tone is the light field, so the mounds are modelled
