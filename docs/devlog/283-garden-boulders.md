@@ -24,7 +24,8 @@ pointed ends; a chalk line along every lip; moss dabs as large as leaves; pepper
 ## Cost
 CPU ms on the overview at 1.84 px per unit, median of 4, old and new interleaved, alone on the machine, both with
 AJ1 to AJ3 in: the `sprites` step (boulders and foreground tufts) **217 → 178** (longest part 5 → 6), the whole
-garden 1642 → 1597. The background painting is untouched; the boulders are held in the sprite atlas, whose boxes are the same.
+garden 1642 → 1597. The background painting is untouched; the boulders are held in the sprite atlas, whose boxes are the same
+(their PNGs together 551 → 487 kB).
 
 ## Tests
 `paint-boulder.test.ts` (new), `paint-slices.test.ts` (three hashes re-recorded), docs/TESTING.md AR4.
