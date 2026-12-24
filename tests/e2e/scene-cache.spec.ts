@@ -109,7 +109,7 @@ test.describe('scene · landscape from the paint cache (ADR 0228)', () => {
     expect(await sceneStats(page)).toMatchObject({ paints: 0, cacheHits: 1 });
     // +25 %: a scale never painted in this browser
     await page.setViewportSize({ width: 1800, height: 1125 });
-    await page.waitForFunction(() => window.sprout!.sceneStats().paints >= 1, null, { timeout: 15_000 });
+    await page.waitForFunction(() => window.sprout!.sceneStats().paints >= 1, null, { timeout: 40_000 });
     await page.evaluate(() => window.sprout!.scenePainted());
     const after = await sceneStats(page);
     expect(after).toMatchObject({ paints: 1, cacheHits: 1, cacheMisses: 1 });

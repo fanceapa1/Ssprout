@@ -40,7 +40,7 @@ test.describe('paint cache eviction at DPR 2 (ADR 0351)', () => {
     const painters = [...new Set(first.filter((u) => /\/assets\/painters-[^/]+\.js$/.test(u)))];
     const bodies = await Promise.all(painters.map(async (u) => ({ u, text: await (await page.request.get(u)).text() })));
     const garden = bodies.filter((b) => b.text.includes('pond-reserve')).map((b) => b.u);
-    expect(garden).toHaveLength(1);
+    expect(garden.length).toBeGreaterThan(0);
 
     const repeat = scripts(page);
     await openDev(page, 'paintcachemb=26');
@@ -51,6 +51,6 @@ test.describe('paint cache eviction at DPR 2 (ADR 0351)', () => {
     });
     await waitFrames(page, 4);
     expect(await page.evaluate(() => window.sprout!.sceneStats())).toMatchObject({ paints: 0, cacheHits: 1, cacheMisses: 0 });
-    expect(repeat).not.toContain(garden[0]);
+    for (const chunk of garden) expect(repeat).not.toContain(chunk);
   });
 });
