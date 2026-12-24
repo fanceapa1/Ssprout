@@ -19,9 +19,8 @@ The three painters moved from `paint-veg.ts` to the new `waterfall/paint-woods.t
 - Moss at the ledges' ends is gone from this step: the ledges paint their own since AW1.
 
 ## Rounds
-Five in an offline preview over AW1's cliff, then two in the app: the second made the
-greens quieter and the ferns smaller, so the plants stay the brightest. Wrong on the way: a hedge of one thickness along
-the lip; ferns like dark palms; Christmas-tree firs; roots all the same wishbone; a zigzag shade under the lip;
+Five in an offline preview over AW1's cliff, then two in the app: the second made the greens quieter and the
+ferns smaller, so the plants stay the brightest. Wrong on the way: a hedge of one thickness along the lip; ferns like dark palms; Christmas-tree firs; roots all the same wishbone; a zigzag shade under the lip;
 pine pads as flat plates.
 
 ## Cost
@@ -37,10 +36,12 @@ the new cliff:
 | the overview as PNG | 8.32 MB | 8.40 MB |
 
 About 40 ms of the garden's gain shows in the stepping stones' step, which nobody changed: a step also pays for
-canvas calls queued before it.
+canvas calls queued before it. Measured before the paint workers (P1) merged, and not repeated after.
 
 ## Tests
-`paint-woods.test.ts` (new); `veg.test.ts` pins re-recorded; docs/TESTING.md AW2.1.
+`paint-woods.test.ts` (new); `veg.test.ts` pins re-recorded; docs/TESTING.md AW2.1. On `main` with the paint
+workers: full unit suite, and e2e `prepaint`, `fauna-waterfall`, `lazy-painters`, `paint-workers` (the workers
+paint the woods pixel for pixel like the main thread). Looked at again there: noon, sunset, night, close, 15 plants.
 
 ## Left / for others
 - At sunset the crowns turn copper under the sky plate while the turf under the skyline stays green. It was so
