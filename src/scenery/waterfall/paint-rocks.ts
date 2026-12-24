@@ -1,121 +1,63 @@
 /**
- * The waterfall's rock forms: the upper gorge behind the lip, the cliff mass with its strata, the
- * buttress beside the falls and the mossy ledges. Painted on white in world units, in parts
- * (ADR 0226, 0238). docs/systems/scenery.md › Waterfall › Painting.
+ * The waterfall's rock: the upper gorge behind the lip, the cliff and the buttress as columns of
+ * jointed blocks (`cliff-form.ts`), the ledges with their moss. Painted on white in world units, in
+ * parts, many marks to one wet layer. docs/systems/scenery.md › Waterfall › Painting.
  */
 import type { Rng } from '../../core/rng';
-import {
-  PAPER_WHITE,
-  PIGMENTS,
-  bounds,
-  closedResample,
-  createSimplex2D,
-  lighten,
-  mix,
-  rgba,
-  shade,
-  smoothPath,
-  type Painter,
-  type Pigment,
-} from '../../paint';
+import { PIGMENTS, blob, bounds, lighten, mix, ribbon, shade, type Painter, type Pigment } from '../../paint';
 import type { Pt } from '../../render/viewport';
 import type { Strokes } from '../../scene/paint-land';
+import { band, box, clipTo, fillUnder, liftBatch, mixBatch, rough, settle, streak, type Mark, type Wash } from './rock-marks';
+import {
+  BUTTRESS_FACE, LEFT_FACE, ROCK_NOISE, buttressShape, cliffBody, depthAt, facet, footAt, jointAt, ledgeLine, noise01, rimAt, wetAt,
+  type Column, type Face, type Joint,
+} from './cliff-form';
 import { FALLS } from './geometry';
 import { CLIFF, LEDGES, SKYLINE, skylineAt, type Ledge } from './layout';
 
 /** Where the light comes from on the rock: the upper right, where the sun sets and rises. */
 export const ROCK_LIGHT = -0.95;
 
-/** The cliff's stone: a warm grey lit, a cool blue-grey in shadow. */
-export const CLIFF_LIT: Pigment = lighten(mix(PIGMENTS.stone, PIGMENTS.stoneWarm, 0.55), 0.06);
-export const CLIFF_SHADOW: Pigment = mix(PIGMENTS.stoneDark, PIGMENTS.bellflower, 0.18);
 /** wet rock: darker, cooler, a little green */
 export const WET_ROCK: Pigment = mix(shade(PIGMENTS.stoneDark, 0.3), PIGMENTS.celadonDeep, 0.18);
-const RECESS: Pigment = mix(shade(PIGMENTS.stoneDark, 0.35), PIGMENTS.indigo, 0.12);
-const WARM_LIGHT: Pigment = lighten(mix(PIGMENTS.stoneWarm, PIGMENTS.ochre, 0.3), 0.15);
+
+/** Volcanic stone: warm grey where it is dry and lit, blue-grey in shade, near black in the clefts. */
+const STONE = {
+  under: '#ece4d5',
+  dry: '#cbb698',
+  body: '#b6afa2',
+  cool: '#9a9ea6',
+  shade: '#7f8096',
+  recess: '#565467',
+  lit: '#f6eedd',
+  tread: '#e9dec7',
+  rust: '#b98b62',
+  wet: '#4b5552',
+  slime: '#5c6b48',
+} satisfies Record<string, Pigment>;
+
 const MOSS = {
   light: lighten(PIGMENTS.sap, 0.08),
   mid: mix(PIGMENTS.sap, PIGMENTS.sage, 0.5),
   shadow: mix(PIGMENTS.olive, PIGMENTS.sage, 0.4),
   dark: mix(PIGMENTS.olive, PIGMENTS.sumi, 0.3),
 };
-
-/** The gorge glimpse's lower edge (the rock in front of it): down to the lip and up the buttress. */
-const GORGE_FLOOR: readonly Pt[] = [
-  { x: 540, y: 268 },
-  { x: 566, y: 296 },
-  { x: 612, y: 291 },
-  { x: 658, y: 296 },
-  { x: 690, y: 258 },
-];
-
-/** The cliff's face with the notch cut down to the lip, so the gorge shows through it. */
-export function cliffBody(): Pt[] {
-  const out: Pt[] = [];
-  for (const q of CLIFF) {
-    if (q.x > 530 && q.x < 700 && q.y < 300) {
-      if (!out.some((o) => o === GORGE_FLOOR[0])) out.push(...GORGE_FLOOR);
-      continue;
-    }
-    out.push(q);
-  }
-  return out;
-}
-
-/** The buttress right of the falls, skyline to foot. */
-export function buttressShape(): Pt[] {
-  const end = CLIFF.findIndex((c) => c.x === 1010) + 1;
-  const top = CLIFF.slice(0, end).filter((q) => q.x >= 700);
-  const foot = CLIFF.slice(end).filter((q) => q.x >= 690);
-  return [{ x: 690, y: 258 }, ...top, ...foot, { x: 690, y: 600 }, { x: 676, y: 420 }];
-}
-
-/**
- * A hand-cut outline: resampled every 4 units and nudged by noise. Washes smooth their outline at
- * a spacing set by its size, so the rock is reserved and clipped to this instead (keeps its steps).
- */
-function roughOutline(poly: readonly Pt[], rng: Rng, amp = 1.6): Pt[] {
-  const noise = createSimplex2D(rng.fork('rough'));
-  return closedResample(poly, 4).map((q) => ({ x: q.x + noise(q.x / 16, q.y / 16) * amp, y: q.y + noise(q.y / 16 + 40, q.x / 16) * amp }));
-}
+const CLIFF_LIT: Pigment = lighten(mix(PIGMENTS.stone, PIGMENTS.stoneWarm, 0.55), 0.06);
+const CLIFF_SHADOW: Pigment = mix(PIGMENTS.stoneDark, PIGMENTS.bellflower, 0.18);
+const RECESS: Pigment = mix(shade(PIGMENTS.stoneDark, 0.35), PIGMENTS.indigo, 0.12);
 
 /** A rectangle a little larger than `b`, for washes whose edge a clip decides. */
-function around(b: { x: number; y: number; w: number; h: number }, pad = 24): Pt[] {
-  return [
-    { x: b.x - pad, y: b.y - pad },
-    { x: b.x + b.w + pad, y: b.y - pad },
-    { x: b.x + b.w + pad, y: b.y + b.h + pad },
-    { x: b.x - pad, y: b.y + b.h + pad },
-  ];
-}
-
-/** Paper over `shape`: a full reserve, so nothing painted earlier shows through it. */
-function fillPaper(p: Painter, shape: readonly Pt[]): void {
-  const { ctx } = p;
-  ctx.save();
-  ctx.beginPath();
-  shape.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
-  ctx.closePath();
-  ctx.fillStyle = rgba(PAPER_WHITE);
-  ctx.fill();
-  ctx.restore();
-}
-
-function clipTo(p: Painter, shape: readonly Pt[]): void {
-  const { ctx } = p;
-  ctx.save();
-  ctx.beginPath();
-  shape.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
-  ctx.closePath();
-  ctx.clip();
-}
+const around = (b: { x: number; y: number; w: number; h: number }, pad = 24): Pt[] => box(b.x - pad, b.y - pad, b.x + b.w + pad, b.y + b.h + pad);
 
 /**
  * The upper gorge behind the lip, seen from below: spurs of rock overlapping from either side,
  * each farther one paler and cooler, with mist between them (deep distance), and a few far trees.
  */
 export function* paintGorge(p: Painter, rng: Rng): Strokes {
+  yield* settle(p);
   const haze = lighten(mix(CLIFF_SHADOW, PIGMENTS.bellflower, 0.4), 0.1);
+  // kept under the notch's skyline: above it the sky plate darkened the haze into a hard blue band
+  clipTo(p, [{ x: 528, y: 306 }, ...SKYLINE.filter((q) => q.x >= 530 && q.x <= 700), { x: 702, y: 306 }]);
   const far: Pt[] = [{ x: 532, y: 248 }, { x: 700, y: 240 }, { x: 684, y: 302 }, { x: 548, y: 302 }];
   yield* p.parts.wash(far, haze, { rng, deform: 0.05, opacity: 0.3, edge: 0.1, granules: 0.2, fade: { angle: Math.PI / 2, start: 0.4, amount: 0.7 } });
   yield;
@@ -126,7 +68,7 @@ export function* paintGorge(p: Painter, rng: Rng): Strokes {
     [[{ x: 524, y: 250 }, { x: 552, y: 255 }, { x: 560, y: 262 }, { x: 580, y: 266 }, { x: 588, y: 276 }, { x: 600, y: 282 }, { x: 600, y: 302 }, { x: 524, y: 302 }], mix(CLIFF_LIT, haze, 0.2), 0.52],
   ];
   for (const [shape, pig, opacity] of spurs) {
-    const cut = roughOutline(shape, rng, 0.8);
+    const cut = rough(shape, 0.8);
     clipTo(p, cut);
     yield* p.parts.wash(around(bounds(cut), 8), pig, { rng, deform: 0.06, spread: 0.08, opacity, edge: 0.5, edgeWidth: 2, sharpness: 0.65, granules: 0.45, fade: { angle: Math.PI / 2, start: 0.3, amount: 0.8, ragged: 0.7 } });
     p.ctx.restore();
@@ -159,395 +101,414 @@ export function* paintGorge(p: Painter, rng: Rng): Strokes {
     yield* p.parts.foliageClump({ x: x + rng.range(-3, 3), y }, rng.range(5, 8), palette, { rng, light: ROCK_LIGHT, flatness: 0.8, density: 0.7, dabSize: 0.35, gaps: 0.3, shadow: 0.4, opacity: 0.5 });
     yield;
   }
-}
-
-/** One crack line down the face: a few broken, tapered sumi segments. */
-function crack(rng: Rng, x: number, y: number, len: number): Pt[] {
-  const pts: Pt[] = [];
-  let cx = x;
-  const lean = rng.range(-0.25, 0.25);
-  for (let t = 0; t <= len; t += len / 2) {
-    pts.push({ x: cx, y: y + t });
-    cx += lean * (len / 2) + rng.range(-2, 2);
-  }
-  return pts;
-}
-
-/** The cliff: the mass, its strata and cracks, the recess behind the falls, the lit faces and the wet streaks. */
-export function* paintCliff(p: Painter, rng: Rng): Strokes {
-  const body = roughOutline(cliffBody(), rng);
-  const b = bounds(body);
-  // reserve the cliff's paper so it stands opaque over whatever lies behind it, to its exact edge
-  fillPaper(p, body);
-  yield;
-  clipTo(p, body);
-  yield* p.parts.wetInWet(around(b), CLIFF_LIT, CLIFF_SHADOW, {
-    rng,
-    angle: Math.PI / 2 + 0.25,
-    split: 0.42,
-    softness: 0.6,
-    fingers: 0.7,
-    deform: 0.06,
-    spread: 0.08,
-    opacity: 0.36,
-    edge: 0.4,
-    edgeWidth: 3,
-    centreLift: 0.2,
-    granulation: 0.3,
-    granules: 0.3,
-    flow: 0.6,
-    flowScale: 140,
-    fade: { angle: 0.15, start: 0.82, amount: 0.85, ragged: 0.7 },
-  });
-  yield;
-
-  // strata: broken blocks dipping gently left, a lit top (paper lifted) over a crisp shadow that dies downward
-  const noise = createSimplex2D(rng.fork('strata'));
-  for (let y0 = 256; y0 < 620; y0 += rng.range(30, 58)) {
-    const dip = rng.range(0.02, 0.07);
-    for (let x0 = b.x + rng.range(-60, 80); x0 < b.x + b.w; ) {
-      const len = rng.range(90, 300);
-      if (rng.chance(0.3)) {
-        x0 += len;
-        continue;
-      }
-      const thick = rng.range(10, 30);
-      const top: Pt[] = [];
-      for (let x = x0; x <= x0 + len; x += 14) top.push({ x, y: y0 + (600 - x) * dip + noise(x / 70, y0 / 40) * 7 });
-      const under = top.map((q) => ({ x: q.x, y: q.y + thick * (0.6 + 0.4 * noise(q.x / 40, y0)) })).reverse();
-      const lit = top.map((q) => ({ x: q.x, y: q.y - rng.range(3, 6) }));
-      yield* p.parts.lift([...lit, ...top.slice().reverse()], { rng, amount: 0.3, deform: 0.2, layers: 4, sharpness: 0.4 });
-      yield;
-      const dark = rng.chance(0.3);
-      yield* p.parts.wash([...top, ...under], dark ? RECESS : mix(CLIFF_SHADOW, PIGMENTS.stoneDark, 0.4), {
-        rng,
-        deform: 0.12,
-        spread: 0.14,
-        layers: 8,
-        opacity: dark ? 0.32 : 0.2,
-        edge: 0.5,
-        sharpness: 0.7,
-        granules: 0.35,
-        fade: { angle: Math.PI / 2, start: 0.15, amount: 1, ragged: 0.7 },
-      });
-      yield;
-      // joints under the bed, each with the block's shaded side turning away from the light
-      for (let xj = x0 + rng.range(30, 90); xj < x0 + len - 20; xj += rng.range(60, 140)) {
-        const yj = y0 + (600 - xj) * dip + thick * 0.7;
-        const h = rng.range(22, 46);
-        const lean = rng.range(-4, 4);
-        const w = rng.range(6, 22);
-        if (rng.chance(0.55)) yield* p.parts.wash([{ x: xj - w, y: yj }, { x: xj, y: yj }, { x: xj + lean, y: yj + h }, { x: xj + lean - w * rng.range(0.1, 0.5), y: yj + h * rng.range(0.5, 0.9) }], CLIFF_SHADOW, {
-          rng,
-          deform: 0.2,
-          layers: 6,
-          opacity: 0.16,
-          edge: 0.4,
-          sharpness: 0.6,
-          fade: { angle: Math.PI, start: 0.3, amount: 1, ragged: 0.7 },
-        });
-        p.inkLine([{ x: xj, y: yj }, { x: xj + lean * 0.5, y: yj + h * 0.5 }, { x: xj + lean, y: yj + h }], { rng, width: 1, pigment: mix(PIGMENTS.sumi, CLIFF_SHADOW, 0.5), breaks: 0.5, opacity: 0.3, taper: [0.1, 0.6] });
-        yield;
-      }
-      x0 += len + rng.range(30, 160);
-    }
-  }
-  // texture: a few dry-brush scumbles along the bedding
-  for (let i = 0; i < 12; i++) {
-    const x = rng.range(-40, 480);
-    const y = rng.range(250, 600);
-    const len = rng.range(50, 130);
-    p.dryBrush([{ x, y }, { x: x + len * 0.5, y: y - len * 0.02 + rng.range(-3, 3) }, { x: x + len, y: y - len * 0.04 }], {
-      rng,
-      pigment: CLIFF_SHADOW,
-      width: rng.range(6, 12),
-      opacity: 0.22,
-    });
-    yield;
-  }
   p.ctx.restore();
-
-  // the alcove behind the falls: deep, cool and wet
-  const alcove: Pt[] = [{ x: 556, y: 300 }, { x: 668, y: 300 }, { x: 684, y: 460 }, { x: 690, y: 600 }, { x: 540, y: 600 }, { x: 548, y: 460 }];
-  yield* p.parts.glaze(alcove, RECESS, { rng, opacity: 0.4, deform: 0.2, spread: 0.3, fade: { angle: Math.PI / 2, start: 0.7, amount: 0.4 } });
-  yield;
-  // cool shade low on the left face and on the buttress's face toward the falls
-  yield* p.parts.glaze({ cx: 330, cy: 590, rx: 300, ry: 60 }, CLIFF_SHADOW, { rng, opacity: 0.32, fade: { angle: -Math.PI / 2, start: 0.4, amount: 1 } });
-  yield;
-  // warm light on the faces turned to the sun
-  for (const [cx, cy, rx, ry] of [
-    [300, 300, 200, 60],
-    [140, 400, 150, 50],
-    [430, 470, 90, 40],
-  ] as const) {
-    yield* p.parts.glaze({ cx, cy, rx, ry }, WARM_LIGHT, { rng, opacity: 0.22, fade: { angle: Math.PI + 0.3, start: 0.2, amount: 0.9 } });
-    yield;
-  }
-
-  // cracks: sparse vertical joints between the strata
-  for (let i = 0; i < 10; i++) {
-    const x = rng.range(-40, 520);
-    const y = rng.range(Math.max(240, 300 - x * 0.1), 590);
-    p.inkLine(crack(rng, x, y, rng.range(20, 50)), { rng, width: rng.range(0.9, 1.5), pigment: mix(PIGMENTS.sumi, CLIFF_SHADOW, 0.5), breaks: 0.4, wobble: 0.15, opacity: 0.35 });
-    yield;
-  }
-
-  yield* paintWetStreaks(p, rng);
 }
 
-/** Dark wet rock beside the falls: streaks running down from the lip, and seeps under the ledges. */
-function* paintWetStreaks(p: Painter, rng: Rng): Strokes {
-  const [l, r] = [FALLS.outline[0]!.x, FALLS.outline[1]!.x];
-  for (const [x0, x1] of [
-    [l - 34, l + 6],
-    [r - 6, r + 34],
-  ] as const) {
-    for (let i = 0; i < 5; i++) {
-      const x = rng.range(x0, x1);
-      const y = 296 + rng.range(0, 20);
-      const len = rng.range(110, 290);
-      const path = smoothPath([{ x, y }, { x: x + rng.range(-6, 6), y: y + len * 0.5 }, { x: x + rng.range(-10, 10), y: y + len }], 8);
-      p.stroke(path, { rng, pigment: WET_ROCK, width: rng.range(8, 18), taper: [0.05, 0.8], wobble: 0.4, wetness: 0.95, edge: 0.25, sharpness: 0.35, opacity: rng.range(0.16, 0.28) });
-      yield;
+/** The strip along a joint from y0 to y1, `d0` to `d1` units off it (− left), its outer edge uneven by `rag`. */
+function strip(j: Joint, y0: number, y1: number, d0: number, d1: number, rag: number): Pt[] {
+  const inner: Pt[] = [];
+  const outer: Pt[] = [];
+  for (let y = y0; ; y = Math.min(y1, y + 5)) {
+    const x = jointAt(j, y);
+    inner.push({ x: x + d0, y });
+    outer.push({ x: x + d1 * (1 + rag * (2 * facet(y / 27, j.seed + d1) - 1)), y });
+    if (y >= y1) break;
+  }
+  return [...inner, ...outer.reverse()];
+}
+
+/** A line along a joint, a brush's pressure thick: heavy at its middle, gone at its ends. */
+function crackLine(j: Joint, y0: number, y1: number, w: number): Pt[] {
+  const left: Pt[] = [];
+  const right: Pt[] = [];
+  const n = Math.max(3, Math.round((y1 - y0) / 6));
+  for (let i = 0; i <= n; i++) {
+    const y = y0 + ((y1 - y0) * i) / n;
+    const hw = w * (0.15 + 0.85 * Math.sin(Math.PI * Math.min(1, i / n + 0.12))) * (0.6 + 0.8 * noise01(y / 15, j.seed));
+    const x = jointAt(j, y);
+    left.push({ x: x - hw * 0.4, y });
+    right.push({ x: x + hw * 0.6, y });
+  }
+  return [...left, ...right.reverse()];
+}
+
+/** A block of a column between two heights, cut to its joints. */
+function blockPoly(c: Column, y0: (x: number) => number, y1: (x: number) => number): Pt[] {
+  const m = (c.a.x + c.b.x) / 2;
+  const [t, l] = [y0(m), y1(m)];
+  const [xa, xb] = [jointAt(c.a, t), jointAt(c.b, t)];
+  const [ya, yb] = [jointAt(c.a, l), jointAt(c.b, l)];
+  const out: Pt[] = [];
+  for (let k = 0; k <= 6; k++) out.push({ x: xa + ((xb - xa) * k) / 6, y: y0(xa + ((xb - xa) * k) / 6) });
+  for (let y = t + 6; y < l - 4; y += 6) out.push({ x: jointAt(c.b, y), y });
+  for (let k = 6; k >= 0; k--) out.push({ x: ya + ((yb - ya) * k) / 6, y: y1(ya + ((yb - ya) * k) / 6) });
+  for (let y = l - 6; y > t + 4; y -= 6) out.push({ x: jointAt(c.a, y), y });
+  return out;
+}
+
+/** The stone's pigment at a place: warm where it is dry, greyer by its tone, dark and greenish in the spray. */
+function stoneAt(x: number, y: number, tone: number): Pigment {
+  const dry = Math.min(1, Math.max(0, x < 612 ? (330 - x) / 330 : (x - 820) / 180));
+  const own = tone < 0.4 ? mix(STONE.body, STONE.dry, 0.5 + 0.5 * dry) : tone < 0.72 ? mix(STONE.body, STONE.dry, 0.35 * dry) : mix(STONE.cool, STONE.body, 0.5 * dry);
+  return mix(own, STONE.wet, wetAt(x, y) * 0.85);
+}
+
+/**
+ * One face of columns. The light is upper right: where a block stands out, its left side and the
+ * rock left of and under it are in shade, its right side and its top are lit.
+ */
+function* paintFace(p: Painter, rng: Rng, f: Face): Strokes {
+  const tones: Wash[] = [];
+  const shades: Wash[] = [];
+  const lit: Mark[] = [];
+  const lines: Wash[] = [];
+  const add = (to: Wash[], poly: Pt[], pigment: Pigment, alpha: number) => to.push({ poly, pigment, alpha });
+  for (const [i, c] of f.columns.entries()) {
+    yield;
+    const m = (c.a.x + c.b.x) / 2;
+    const w = c.b.x - c.a.x;
+    for (const [n, r] of c.rows.entries()) {
+      const [t, l] = [r.y0(m), r.y1(m)];
+      const mid = (t + l) / 2;
+      const wet = wetAt(m, mid);
+      const pig = stoneAt(m, mid, r.tone);
+      const back = Math.max(0, 0.5 - r.depth) * 2;
+      add(tones, blockPoly(c, r.y0, r.y1), mix(pig, STONE.shade, back * 0.7), 0.1 + 0.16 * rng.next() + 0.4 * wet + back * 0.34);
+      // the block grades darker toward its foot, lost upward
+      if (l - t > 30) for (const k of [0.5, 0.22]) add(tones, blockPoly(c, (x) => l - (l - t) * k * (0.5 + noise01(x / 30, t + k)), r.y1), mix(pig, STONE.shade, 0.6), 0.1);
+      // a proud, dry block keeps its light on the right
+      if (r.depth > 0.5 && !r.slab && l - t > 16) lit.push({ poly: strip(c.b, t + 2, l - 3, -1.5, -w * rng.range(0.25, 0.6), 0.5), alpha: 0.34 * (r.depth - 0.3) * (1 - wet) });
+      const next = c.rows[n + 1];
+      if (next) {
+        const d = next.depth - r.depth;
+        const [x0, x1] = [jointAt(c.a, l) + 0.5, jointAt(c.b, l) - 0.5];
+        const at = r.y1;
+        if (d > 0.1 && !next.slab) {
+          const h = 1 + d * 8;
+          lit.push({ poly: rough(band(x0 + rng.range(0, w * 0.3), x1, (x) => at(x) - h * (0.4 + 0.6 * facet(x / 15, l)), at, 4), 0.3, 4), alpha: 0.6 * (1 - wet * 0.6) });
+        } else if (d < -0.08 && !r.slab) {
+          const h = 1.5 - d * 14;
+          const deep = (k: number) => (x: number) => at(x) + h * k * (0.3 + facet(x / 16, l + k));
+          add(shades, band(x0, x1, at, deep(1), 5), STONE.recess, 0.55);
+          add(shades, band(x0, x1 - w * 0.15, at, deep(2.8), 6), STONE.shade, 0.3);
+        }
+        // the bed itself: a broken line, not one from joint to joint
+        if (Math.abs(d) > 0.05 || rng.chance(0.4)) {
+          const e0 = x0 + rng.range(0, w * 0.45);
+          add(lines, band(e0, Math.max(e0 + 4, x1 - rng.range(0, w * 0.35)), at, (x) => at(x) + 1.3 * noise01(x / 9, l), 4), STONE.recess, rng.range(0.3, 0.6));
+        }
+      }
+      if (r.slab || l - t < 18) continue;
+      // a corner broken off the block: a small plane of its own
+      if (w > 18 && l - t > 34 && rng.chance(0.3)) {
+        const right = rng.chance(0.5);
+        const top = rng.chance(0.6);
+        const [cy, dir] = top ? [t + 1, 1] : [l - 1, -1];
+        const j = right ? c.b : c.a;
+        const [dx, dy] = [rng.range(0.25, 0.6) * w * (right ? -1 : 1), rng.range(0.25, 0.7) * Math.min(46, l - t) * dir];
+        const chip = [{ x: jointAt(j, cy), y: cy }, { x: jointAt(j, cy) + dx, y: cy }, { x: jointAt(j, cy) + dx * 0.45, y: cy + dy * 0.45 }, { x: jointAt(j, cy + dy), y: cy + dy }];
+        if (right && top && r.depth > 0.4) lit.push({ poly: chip, alpha: 0.4 * (1 - wet) });
+        else add(shades, chip, STONE.shade, rng.range(0.24, 0.42));
+        add(lines, ribbon(chip.slice(1), (v) => 0.2 + 0.7 * Math.sin(Math.PI * v)), STONE.recess, 0.4);
+      }
+      // cooling joints: finer columns within the block, most running part way
+      const k = Math.round(w / rng.range(9, 17));
+      for (let q = 1; q < k; q++) {
+        if (rng.chance(0.3)) continue;
+        const u = (q + rng.range(-0.3, 0.3)) / k;
+        const j: Joint = { x: c.a.x + w * u, lean: c.a.lean * (1 - u) + c.b.lean * u, seed: c.a.seed + q * 7, weight: 0, kinks: c.a.kinks.map((g, z) => g * (1 - u) + c.b.kinks[z]! * u) };
+        const len = (l - t) * (rng.chance(0.25) ? 0.95 : rng.range(0.2, 0.65));
+        const top = rng.chance(0.5) ? t + 1 : l - len - 1;
+        add(lines, crackLine(j, top, top + len, rng.range(0.4, 1)), STONE.recess, rng.range(0.18, 0.46));
+        if (rng.chance(0.5)) add(shades, strip(j, top, top + len, 0, rng.range(3, 8), 0.5), STONE.shade, rng.range(0.1, 0.24));
+      }
+    }
+    // the joint on its right, by how far the blocks either side of it stand out
+    const right = f.columns[i + 1];
+    if (!right) break;
+    const j = c.b;
+    const foot = Math.min(footAt(j.x), 650);
+    const cuts = [rimAt(j.x) - 8, ...[...c.rows, ...right.rows].map((r) => r.y1(j.x)).filter((y) => y > rimAt(j.x) && y < foot), foot + 6].sort((a, b) => a - b);
+    for (let n = 1; n < cuts.length; n++) {
+      const [y0, y1] = [cuts[n - 1]!, cuts[n]!];
+      if (y1 - y0 < 3) continue;
+      const y = (y0 + y1) / 2;
+      const d = depthAt(right, j.x, y) - depthAt(c, j.x, y);
+      const wet = wetAt(j.x, y);
+      // two blocks nearly flush: the joint closes and the stone runs on
+      if (Math.abs(d) < 0.1 && j.weight < 0.6 && rng.chance(0.6)) continue;
+      const k = 0.5 + j.weight;
+      if (d > 0.05) {
+        add(shades, strip(j, y0, y1, 0, 2 + d * 14, 0.4), STONE.shade, 0.46);
+        add(shades, strip(j, y0, y1, 0, -(3 + d * 34), 0.5), STONE.shade, 0.34);
+        add(shades, strip(j, y0, y1, 0, -(1 + d * 9 * k), 0.6), STONE.recess, 0.5);
+      } else {
+        if (d < -0.12) lit.push({ poly: strip(j, y0 + 1, y1 - 1, -0.6, -(1 - d * 7), 0.7), alpha: 0.6 * (1 - wet * 0.8) });
+        add(shades, strip(j, y0, y1, 0, 1.5 - d * 6, 0.5), STONE.shade, 0.32);
+      }
+      if (j.weight > 0.6) add(shades, strip(j, y0, y1, -1, 1.5 + 3.5 * j.weight, 0.9), STONE.recess, 0.4);
+      for (let y2 = y0; y2 < y1 - 3; ) {
+        const e = Math.min(y1, y2 + rng.range(18, 60));
+        if (rng.chance(0.55 + 0.4 * j.weight)) add(lines, crackLine(j, y2, e, rng.range(0.9, 1.5) * (0.6 + 1.3 * j.weight)), STONE.recess, rng.range(0.4, 0.75));
+        y2 = e + rng.range(1, 9);
+      }
     }
   }
-  // seeps: thin dark-green runs below a few ledges
-  for (const ledge of LEDGES) {
-    if (!rng.chance(0.6)) continue;
-    const [a, b] = ledge.edge;
-    const x = rng.range(a.x + 20, b.x - 20);
-    const y = a.y + ((b.y - a.y) * (x - a.x)) / (b.x - a.x) + 14;
-    p.stroke([{ x, y }, { x: x + rng.range(-4, 4), y: y + rng.range(40, 80) }], {
-      rng,
-      pigment: mix(WET_ROCK, PIGMENTS.olive, 0.3),
-      width: rng.range(4, 8),
-      taper: [0.05, 0.8],
-      wetness: 0.8,
-      opacity: 0.3,
-    });
-    yield;
+  // the stone's own variety, across the blocks: iron-stained and weathered blue-grey passages
+  const [xa, xb] = [f.joints[0]!.x, f.joints.at(-1)!.x];
+  for (let i = (xb - xa) / 42; i > 0; i--) {
+    const x = rng.range(xa, xb);
+    const y = rng.range(rimAt(x) + 20, footAt(x) - 20);
+    const dry = 1 - wetAt(x, y);
+    add(tones, blob(x, y, rng.range(24, 70), rng.range(16, 44), rng, { irregularity: 0.5, points: 24 }), rng.chance(0.55) ? mix(STONE.rust, STONE.dry, 0.35) : STONE.shade, rng.range(0.1, 0.22) * dry);
+  }
+  yield;
+  yield* mixBatch(p, tones, { edge: 0.12, edgeWidth: 2, sharpness: 0.45, granulation: 0.55, granules: 0.2, flow: 0.55, flowScale: 50 });
+  yield* liftBatch(p, lit, STONE.lit, { edge: 0.05, sharpness: 0.45 });
+  yield* mixBatch(p, shades, { edge: 0.14, edgeWidth: 1.6, sharpness: 0.42, granulation: 0.5, granules: 0.15, flow: 0.45, flowScale: 40 });
+  yield* mixBatch(p, lines, { edge: 0.2, edgeWidth: 1, sharpness: 0.7, granulation: 0.35 });
+}
+
+/** What water and weather leave on the face: dark seeps from the beds, wet runs by the falls, rust, moss creeping down. */
+function* paintStains(p: Painter, rng: Rng, f: Face, x0: number, x1: number): Strokes {
+  const marks: Wash[] = [];
+  const tops: Mark[] = [];
+  const add = (poly: Pt[], pigment: Pigment, alpha: number) => marks.push({ poly, pigment, alpha });
+  const n = (x1 - x0) / 9;
+  for (let i = 0; i < n; i++) {
+    const c = rng.pick(f.columns);
+    const x = rng.range(c.a.x, c.b.x);
+    if (x < x0 || x > x1) continue;
+    const from = rng.chance(0.3) ? rimAt(x) + 2 : rng.pick(c.rows).y1(x) + 2;
+    const wet = wetAt(x, from + 30);
+    const room = footAt(x) - from - 6;
+    if (room < 16) continue;
+    const len = Math.min(room, rng.range(18, 60) + wet * 110);
+    const s = streak({ x, y: from }, { x: x + rng.range(-3, 3), y: from + len }, rng.range(2.5, 8) + wet * 5, rng);
+    const r = rng.next();
+    if (wet > 0.25) add(s, r < 0.7 ? STONE.wet : STONE.slime, rng.range(0.24, 0.42));
+    else add(s, r < 0.4 ? mix(STONE.wet, STONE.shade, 0.4) : r < 0.62 ? STONE.rust : STONE.cool, rng.range(0.13, 0.26));
+  }
+  // moss gathers where a bed holds the damp: cushions on it, tongues hanging from it
+  for (const c of f.columns) {
+    for (const r of c.rows) {
+      const m = (c.a.x + c.b.x) / 2;
+      const y = r.y1(m);
+      const wet = wetAt(m, y);
+      if (r.slab || y > footAt(m) - 4 || !rng.chance(0.16 + wet * 0.7)) continue;
+      mossRun(rng, marks, tops, jointAt(c.a, y) + rng.range(0, 8), jointAt(c.b, y) - rng.range(0, 12), r.y1, 0.6 + wet * 0.5);
+    }
+  }
+  yield* mixBatch(p, marks, { edge: 0.12, edgeWidth: 1.2, sharpness: 0.45, granulation: 0.5, granules: 0.2 });
+  yield* liftBatch(p, tops, MOSS_TOP, { edge: 0.05, sharpness: 0.4, granulation: 0.3 });
+}
+
+const MOSS_TOP: Pigment = mix(MOSS.light, '#dfe0ae', 0.2);
+
+/** A run of moss along a lip: cushions of uneven size, dark at the foot, light stippled on top, tongues hanging down the rock. */
+function mossRun(rng: Rng, marks: Wash[], tops: Mark[], x0: number, x1: number, at: (x: number) => number, k: number): void {
+  for (let x = x0; x < x1; ) {
+    const r = rng.range(1.8, 5) * k * (0.5 + 0.8 * Math.sin((Math.PI * (x - x0 + 4)) / (x1 - x0 + 8)));
+    const y = at(x);
+    marks.push({ poly: blob(x, y - r * 0.3, r * 1.25, r * 0.8, rng, { irregularity: 0.3, points: 18 }), pigment: rng.chance(0.5) ? MOSS.mid : MOSS.shadow, alpha: rng.range(0.5, 0.75) });
+    marks.push({ poly: blob(x + rng.range(-1, 1), y + r * 0.3, r * 1.1, r * 0.4, rng, { irregularity: 0.3, points: 14 }), pigment: MOSS.dark, alpha: 0.5 });
+    for (let q = rng.int(2, 5); q > 0; q--) tops.push({ poly: blob(x + rng.range(-0.8, 0.9) * r, y - r * rng.range(0.4, 0.95), rng.range(0.5, 1.1) * k, rng.range(0.35, 0.7) * k, rng, { irregularity: 0.3, points: 8 }), alpha: rng.range(0.3, 0.65) });
+    if (rng.chance(0.35)) marks.push({ poly: streak({ x, y }, { x: x + rng.range(-2, 2), y: y + r * rng.range(2, 7) }, r * rng.range(0.7, 1.4), rng), pigment: MOSS.shadow, alpha: rng.range(0.35, 0.6) });
+    x += r * rng.range(0.9, 1.9);
   }
 }
 
-/** The corners at the foot of each riser on the buttress's stepped skyline, where a joint runs down. */
-export function buttressSteps(): Pt[] {
-  const out: Pt[] = [];
-  for (let i = 1; i < SKYLINE.length; i++) {
-    const [a, b] = [SKYLINE[i - 1]!, SKYLINE[i]!];
-    if (b.x >= 700 && b.x <= 1010 && b.x - a.x <= 16 && Math.abs(b.y - a.y) >= 10) out.push(a.y > b.y ? a : b);
+/** The dark, rooty lip the woods stand on: earth and moss hanging over the rock's top edge. */
+function crownLip(rng: Rng, x0: number, x1: number): Wash[] {
+  const out: Wash[] = [];
+  const deep = (k: number) => (x: number) => skylineAt(x) + k * (4 + 11 * noise01(x / 19, 3) + 5 * noise01(x / 6, 9));
+  for (const [k, a] of [[1, 0.6], [1.7, 0.3], [2.6, 0.16]] as const) out.push({ poly: band(x0, x1, (x) => skylineAt(x) - 8, deep(k), 3), pigment: k === 1 ? MOSS.dark : mix(MOSS.dark, STONE.shade, 0.5), alpha: a });
+  for (let x = x0; x < x1; x += rng.range(5, 17)) {
+    const y = deep(0.8)(x);
+    out.push({ poly: streak({ x, y }, { x: x + rng.range(-3, 3), y: y + rng.range(6, 30) }, rng.range(1.2, 5), rng), pigment: rng.chance(0.6) ? MOSS.shadow : MOSS.dark, alpha: rng.range(0.35, 0.6) });
   }
   return out;
 }
 
-/** The buttress: the tallest rock beside the falls, jointed blocks stepping down a lit right flank. */
-export function* paintButtress(p: Painter, rng: Rng): Strokes {
-  const shape = roughOutline(buttressShape(), rng);
-  clipTo(p, shape);
-  yield* p.parts.wetInWet(around(bounds(shape)), lighten(CLIFF_LIT, 0.02), RECESS, {
-    rng,
-    angle: Math.PI + 0.2,
-    split: 0.55,
-    softness: 0.45,
-    fingers: 0.6,
-    deform: 0.06,
-    spread: 0.05,
-    opacity: 0.34,
-    edge: 0.5,
-    edgeWidth: 3,
-    centreLift: 0.15,
-    granulation: 0.4,
-    granules: 0.4,
-    flow: 0.55,
-    flowScale: 110,
-    fade: { angle: Math.PI / 2, start: 0.85, amount: 0.35, ragged: 0.7 },
+/** The cliff left of the falls and the alcove behind them, opaque to its exact edge. */
+export function* paintCliff(p: Painter, rng: Rng): Strokes {
+  yield* settle(p);
+  const body = rough(cliffBody(), 1.5);
+  fillUnder(p, body, STONE.under);
+  clipTo(p, body);
+  yield* settle(p);
+  yield* p.parts.wetInWet(box(-90, 190, 712, 660), mix(STONE.dry, STONE.body, 0.35), mix(STONE.cool, STONE.body, 0.3), {
+    rng, layers: 8, angle: 0.35, split: 0.45, softness: 0.8, deform: 0.03, spread: 0.03, opacity: 0.34, edge: 0, granulation: 0.55, granules: 0.18, flow: 0.6, flowScale: 90,
   });
-  yield;
-  // the blocks between the joints: alternate cool and warm planes, each dying downward
-  const steps = buttressSteps();
-  const xs = [700, ...steps.map((q) => q.x), 1040];
-  for (let i = 0; i + 1 < xs.length; i++) {
-    const [x0, x1] = [xs[i]!, xs[i + 1]!];
-    if (x1 - x0 < 14) continue;
-    const top = skylineAt((x0 + x1) / 2);
-    const depth = rng.range(150, 260);
-    const block: Pt[] = [
-      { x: x0 + 2, y: top - 10 },
-      { x: x1, y: top - 10 },
-      { x: x1 + rng.range(-6, 6), y: top + depth * rng.range(0.6, 0.9) },
-      { x: x0 + rng.range(-4, 8), y: top + depth },
-    ];
-    const cool = i % 2 === 0;
-    yield* p.parts.wash(block, cool ? mix(CLIFF_SHADOW, PIGMENTS.bellflower, 0.15) : WARM_LIGHT, {
-      rng,
-      deform: 0.06,
-      spread: 0.08,
-      layers: 8,
-      opacity: cool ? 0.22 : 0.2,
-      edge: 0.45,
-      sharpness: 0.6,
-      granules: 0.45,
-      fade: { angle: Math.PI / 2, start: 0.25, amount: 1, ragged: 0.8 },
-    });
-    yield;
-  }
-  // a dark rim under each tread, so the lit top has a thickness
-  for (let x = 846; x < 1010; x += 5) {
-    const y = skylineAt(x);
-    if (rng.chance(0.3)) continue;
-    p.stroke([{ x, y: y + 6 }, { x: x + 6, y: y + 6 + rng.range(-1, 1) }], { rng, pigment: CLIFF_SHADOW, width: rng.range(4, 7), taper: [0.2, 0.4], wetness: 0.7, opacity: 0.16 });
-  }
-  yield;
+  yield* settle(p);
+  yield* paintFace(p, rng.fork('face'), LEFT_FACE);
+  yield* paintStains(p, rng.fork('stains'), LEFT_FACE, -20, 566);
+  yield* mixBatch(p, crownLip(rng.fork('lip'), -30, 536), { edge: 0.12, sharpness: 0.45, granulation: 0.5 });
+  yield* paintFoot(p, rng.fork('foot'), -80, 700);
+  // paler under the sheet: through its thin edges the dark rock read as a grey frame round the water
+  yield* liftBatch(p, [{ poly: FALLS.outline, alpha: 0.62 }], STONE.under, { edge: 0, sharpness: 0.3 });
   p.ctx.restore();
-  // the found edge against the sky: a broken sumi contour down the stepped flank, lost at its foot
-  const end = CLIFF.findIndex((c) => c.x === 1010);
-  const rim = CLIFF.slice(0, end + 6).filter((q) => q.x >= 846);
-  p.inkLine(rim, {
-    rng,
-    width: 1.4,
-    pigment: mix(PIGMENTS.sumi, RECESS, 0.4),
-    breaks: 0.5,
-    wobble: 0.2,
-    opacity: 0.32,
-    pressure: [0.4, 1, 1.1, 0.9, 0.3],
+  yield* paintTalus(p, rng.fork('talus'), TALUS_LEFT);
+}
+
+/** The face's foot: a cool shade low down, darker and wet along the pool. */
+function* paintFoot(p: Painter, rng: Rng, x0: number, x1: number): Strokes {
+  const marks: Wash[] = [];
+  const rise = (h: number, k: number) => (x: number) => footAt(x) - h * (0.5 + noise01(x / 34, k));
+  marks.push({ poly: rough(band(x0, x1, rise(56, 1), (x) => footAt(x) + 10, 8), 3, 6), pigment: STONE.shade, alpha: 0.2 });
+  marks.push({ poly: rough(band(x0, x1, rise(26, 2), (x) => footAt(x) + 10, 6), 2, 5), pigment: STONE.shade, alpha: 0.24 });
+  marks.push({ poly: rough(band(Math.max(x0, 440), x1, rise(9, 3), (x) => footAt(x) + 10, 4), 0.8, 4), pigment: STONE.wet, alpha: 0.6 });
+  yield* mixBatch(p, marks, { edge: 0.08, sharpness: 0.35, granulation: 0.6, granules: 0.2 });
+}
+
+/** The buttress: the tallest rock beside the falls, wet and dark at the water, dry and sunlit down its stepped flank. */
+export function* paintButtress(p: Painter, rng: Rng): Strokes {
+  const shape = rough(buttressShape(), 1.5);
+  clipTo(p, shape);
+  yield* p.parts.wetInWet(around(bounds(shape)), mix(STONE.cool, STONE.wet, 0.35), mix(STONE.dry, STONE.body, 0.25), {
+    rng, layers: 8, angle: -0.15, split: 0.42, softness: 0.8, deform: 0.03, spread: 0.03, opacity: 0.42, edge: 0, granulation: 0.55, granules: 0.22, flow: 0.55, flowScale: 80,
   });
-  yield;
-  // joints: a crack down from each riser's foot on the flank, cut by axe strokes on its shade side
-  for (const q of steps.filter((s) => s.x > 840)) {
-    const len = rng.range(40, 110);
-    p.inkLine(crack(rng, q.x, q.y + 2, len), { rng, width: 1.3, pigment: mix(PIGMENTS.sumi, RECESS, 0.4), breaks: 0.45, wobble: 0.15, opacity: 0.4, taper: [0.05, 0.6] });
-    yield;
-    for (let k = 0; k < 4; k++) {
-      const y = q.y + rng.range(8, len * 0.8);
-      const x = q.x - rng.range(2, 10);
-      const l = rng.range(14, 26);
-      p.dryBrush([{ x, y }, { x: x - l * 0.45, y: y + l }], { rng, pigment: mix(CLIFF_SHADOW, PIGMENTS.sumi, 0.25), width: rng.range(4, 7), opacity: 0.26 });
-    }
-    yield;
+  yield* settle(p);
+  yield* paintFace(p, rng.fork('face'), BUTTRESS_FACE);
+  yield* paintStains(p, rng.fork('stains'), BUTTRESS_FACE, 684, 1040);
+  // the flank turns under toward its foot, so the rock stands on the ground and is not a loaf
+  const turn: Wash[] = [];
+  const edge = shape.filter((q) => q.x > 850 && q.y > 440);
+  for (const [d, a] of [[62, 0.16], [36, 0.2], [14, 0.24]] as const) {
+    turn.push({ poly: rough([...edge, ...edge.slice().reverse().map((q) => ({ x: q.x - d * Math.min(1, (q.y - 440) / 70), y: q.y - d * 0.55 * Math.min(1, (q.y - 440) / 70) }))], 2.5, 6), pigment: STONE.shade, alpha: a });
   }
-  // a crisp fissure splitting the crest from the flank
-  p.inkLine(
-    [
-      { x: 786, y: 222 },
-      { x: 800, y: 300 },
-      { x: 812, y: 380 },
-      { x: 806, y: 470 },
-      { x: 820, y: 560 },
-    ],
-    { rng, width: 1.6, pigment: mix(PIGMENTS.sumi, RECESS, 0.3), breaks: 0.35, opacity: 0.5, pressure: [1.2, 1, 0.6] },
-  );
+  yield* mixBatch(p, [...crownLip(rng.fork('lip'), 690, 872), ...turn], { edge: 0.12, sharpness: 0.45, granulation: 0.5 });
+  yield* paintFoot(p, rng.fork('foot'), 690, 960);
+  // the treads of the stepped flank catch the sun
+  const treads: Mark[] = [];
+  for (let x = 852; x < 1010; ) {
+    const e = Math.min(1012, x + rng.range(8, 26));
+    if (rng.chance(0.8)) treads.push({ poly: rough(band(x, e, (q) => skylineAt(q) - 1, (q) => skylineAt(q) + 1.5 + 4 * noise01(q / 9, 4), 3), 0.4, 3), alpha: 0.6 });
+    x = e + rng.range(1, 6);
+  }
+  yield* liftBatch(p, treads, STONE.lit, { edge: 0.05, sharpness: 0.6 });
+  p.ctx.restore();
+  yield* paintFlankFoot(p, rng.fork('ground'));
+  yield* paintTalus(p, rng.fork('talus'), TALUS_RIGHT);
+}
+
+/** Where the flank meets the grass: shade and moss over the rock's clean edge, a few blades up against it. */
+function* paintFlankFoot(p: Painter, rng: Rng): Strokes {
+  const line = CLIFF.filter((q) => q.x > 925 && q.y > 480);
+  const marks: Wash[] = [];
+  const edge = (i: number, t: number): Pt => ({ x: line[i]!.x + (line[i + 1]!.x - line[i]!.x) * t, y: line[i]!.y + (line[i + 1]!.y - line[i]!.y) * t });
+  for (let i = 0; i + 1 < line.length; i++) {
+    const n = Math.max(2, Math.round(Math.hypot(line[i + 1]!.x - line[i]!.x, line[i + 1]!.y - line[i]!.y) / 7));
+    for (let k = 0; k < n; k++) {
+      const q = edge(i, (k + rng.next()) / n);
+      const r = rng.range(4, 9);
+      marks.push({ poly: blob(q.x + 3, q.y + 2, r * 1.7, r * 0.7, rng, { irregularity: 0.35, points: 16, rotation: -0.5 }), pigment: mix(MOSS.shadow, STONE.shade, 0.4), alpha: 0.2 });
+      if (rng.chance(0.55)) marks.push({ poly: blob(q.x, q.y, r * 0.7, r * 0.45, rng, { irregularity: 0.35, points: 14, rotation: -0.5 }), pigment: rng.chance(0.5) ? MOSS.shadow : MOSS.mid, alpha: rng.range(0.3, 0.55) });
+      if (rng.chance(0.6)) marks.push({ poly: streak({ x: q.x + 2, y: q.y + 3 }, { x: q.x + rng.range(-4, 7), y: q.y - rng.range(6, 15) }, 1.8, rng), pigment: MOSS.shadow, alpha: rng.range(0.4, 0.65) });
+    }
+  }
+  yield* mixBatch(p, marks, { edge: 0.12, edgeWidth: 1, sharpness: 0.45, granulation: 0.4 });
+}
+
+type Block = readonly [x: number, y: number, w: number, h: number];
+
+/** Blocks fallen from the face, where it meets the grass (x, y of the foot, size), far to near. Clear of the slots and the ferns. */
+const TALUS_LEFT: readonly Block[] = [
+  [38, 648, 26, 15], [14, 651, 34, 18], [54, 653, 16, 8], [196, 649, 22, 13], [132, 651, 38, 20], [153, 655, 20, 9], [250, 649, 30, 15], [372, 647, 22, 12], [402, 646, 30, 17], [390, 650, 14, 7],
+];
+const TALUS_RIGHT: readonly Block[] = [
+  [962, 611, 34, 20], [940, 622, 26, 13], [975, 616, 15, 8], [1040, 545, 28, 17], [1052, 551, 15, 8],
+];
+
+/** Fallen blocks: opaque and angular, a lit top, a shaded side left and low, sunk in the grass. */
+function* paintTalus(p: Painter, rng: Rng, stones: readonly Block[]): Strokes {
+  const cast: Wash[] = [];
+  const marks: Wash[] = [];
+  const tops: Mark[] = [];
+  const bodies: [Pt[], Pigment][] = [];
+  for (const [x, y, w, h] of stones) {
+    const at = (u: number, v: number): Pt => ({ x: x + w * (u + rng.range(-0.05, 0.05)), y: y - h * (v + rng.range(-0.06, 0.06)) });
+    // the outline round from the left foot; `brow` runs along the front of its top, left to right
+    const [foot0, l0, l1, t0, t1, r1, foot1] = [at(-0.5, 0.02), at(-0.56, 0.34), at(-0.42, 0.7), at(-0.2, 0.96), at(0.24, 0.88), at(0.5, 0.52), at(0.54, 0.02)] as const;
+    const brow = [l1, at(-0.14, 0.7), at(0.16, 0.6), r1];
+    const tone = mix(STONE.cool, STONE.body, rng.next());
+    cast.push({ poly: blob(x - w * 0.1, y + 1, w * 0.7, Math.max(1.6, h * 0.2), rng, { irregularity: 0.25, points: 16 }), pigment: mix(MOSS.dark, STONE.shade, 0.5), alpha: 0.42 });
+    bodies.push([[foot0, l0, l1, t0, t1, r1, foot1], mix(STONE.under, STONE.body, 0.6)]);
+    marks.push({ poly: [foot0, l0, ...brow, foot1], pigment: tone, alpha: 0.6 });
+    marks.push({ poly: [foot0, l0, l1, brow[1]!, at(-0.1, 0.36), at(-0.18, 0)], pigment: STONE.shade, alpha: 0.42 });
+    marks.push({ poly: [foot0, foot1, at(0.5, 0.2), at(0, 0.3), at(-0.5, 0.26)], pigment: STONE.recess, alpha: 0.3 });
+    marks.push({ poly: ribbon([brow[1]!, at(-0.1, 0.36), at(-0.16, 0.1)], (v) => 0.6 * (1 - v)), pigment: STONE.recess, alpha: 0.5 });
+    if (w > 21 && rng.chance(0.7)) mossRun(rng, marks, tops, t0.x, t1.x, (q) => t0.y + ((t1.y - t0.y) * (q - t0.x)) / (t1.x - t0.x) + 2.2, 0.36);
+    marks.push({ poly: rough(band(foot0.x - 1, foot1.x + 1, (q) => y - 0.8 - 2.6 * noise01(q / 3, x), () => y + 1.4, 1.5), 0.3, 2), pigment: MOSS.shadow, alpha: 0.55 });
+  }
+  yield* mixBatch(p, cast, { edge: 0.05, sharpness: 0.3 });
+  for (const [poly, pigment] of bodies) fillUnder(p, poly, pigment);
   yield;
-  const flank: Pt[] = [{ x: 812, y: 236 }, { x: 900, y: 290 }, { x: 1000, y: 380 }, { x: 1010, y: 500 }, { x: 940, y: 590 }, { x: 830, y: 560 }, { x: 812, y: 400 }];
-  yield* p.parts.glaze(flank, WARM_LIGHT, { rng, opacity: 0.22, deform: 0.1, fade: { angle: Math.PI, start: 0.4, amount: 0.9 } });
-  yield;
-  yield* p.parts.glaze({ cx: 724, cy: 430, rx: 46, ry: 170 }, RECESS, { rng, opacity: 0.4, fade: { angle: 0, start: 0.3, amount: 1 } });
+  yield* mixBatch(p, marks, { edge: 0.18, edgeWidth: 1, sharpness: 0.55, granulation: 0.5, granules: 0.2 });
+  yield* liftBatch(p, tops, MOSS_TOP, { edge: 0.05, sharpness: 0.4 });
 }
 
-function ledgeY(l: Ledge, x: number): number {
-  const [a, b] = l.edge;
-  return a.y + ((b.y - a.y) * (x - a.x)) / (b.x - a.x);
+/** One ledge's marks: a hard slab broken into blocks, its lit tread, the undercut and the moss on it. */
+function ledgeMarks(rng: Rng, l: Ledge, into: { tread: Mark[]; dark: Wash[]; lines: Wash[]; lip: Mark[]; moss: Wash[]; tops: Mark[] }): void {
+  const s = l.scale;
+  const [x0, x1] = [l.edge[0].x, l.edge[1].x];
+  const id = l.edge[0].y;
+  const at = (x: number) => ledgeLine(l, x) + ROCK_NOISE(x / 8, id) * 0.9;
+  // the slab pinches out at both ends, into the bed that runs on
+  const pinch = (x: number) => Math.min(1, Math.max(0, Math.min(x - x0 + 5, x1 + 5 - x) / 20));
+  const back = (x: number) => at(x) - s * (6 + 9 * facet(x / 21, id + 5)) * pinch(x);
+  into.tread.push({ poly: rough(band(x0 - 5, x1 + 5, back, at, 4), 0.5, 3), alpha: 0.72 });
+  // where the wall meets the tread: a thin shade, broken
+  for (let x = x0 + 4; x < x1 - 6; ) {
+    const e = Math.min(x1 - 2, x + rng.range(10, 34));
+    if (rng.chance(0.75)) into.dark.push({ poly: rough(band(x, e, (q) => back(q) - 1.1, (q) => back(q) + 0.5, 4), 0.3, 3), pigment: STONE.recess, alpha: rng.range(0.2, 0.45) });
+    x = e + rng.range(2, 16);
+  }
+  for (let x = x0 - 4; x < x1 + 2; ) {
+    const e = Math.min(x1 + 4, x + rng.range(13, 46));
+    const m = (x + e) / 2;
+    const wet = wetAt(m, id);
+    const lost = rng.chance(0.14);
+    const th = s * (lost ? rng.range(4, 7) : rng.range(13, 23)) * (0.35 + 0.65 * pinch(m));
+    const dy = rng.range(-0.6, 0.9);
+    const low = (q: number) => at(q) + th * (0.9 + 0.2 * noise01(q / 6, id));
+    const front = band(x, e, (q) => at(q) + dy, low, 4);
+    into.dark.push({ poly: rough(front, 0.5, 3), pigment: mix(stoneAt(m, id, rng.next()), STONE.shade, 0.3), alpha: rng.range(0.3, 0.55) + wet * 0.2 });
+    // its left side turned from the light
+    into.dark.push({ poly: rough(band(x, x + Math.min(e - x, rng.range(3, 8)), (q) => at(q) + dy, low, 2), 0.4, 2), pigment: STONE.recess, alpha: 0.3 });
+    // the undercut, deep in places and gone in others, then its shade lost down the face
+    const u = s * (lost ? 2 : 3 + 34 * noise01(m / 38, id + 8) ** 2);
+    const under = (k: number) => (q: number) => low(q) + u * k * (0.45 + 0.85 * facet(q / 13, id + k));
+    into.dark.push({ poly: band(x + 0.5, e, low, under(1), 5), pigment: STONE.recess, alpha: 0.62 });
+    into.dark.push({ poly: band(x - 4, e - 3, low, under(2.4), 6), pigment: STONE.shade, alpha: 0.34 });
+    if (rng.chance(0.75)) into.lip.push({ poly: rough(band(x + 1, e - rng.range(1, 5), (q) => at(q) + dy - 0.4, (q) => at(q) + dy + 1.5, 4), 0.35, 3), alpha: 0.75 * (1 - wet * 0.4) });
+    into.lines.push({ poly: streak({ x: e, y: at(e) }, { x: e + rng.range(-2, 2), y: low(e) + 3 }, rng.range(1.2, 2.6), rng), pigment: STONE.recess, alpha: 0.75 });
+    x = e + 0.5;
+  }
+  // moss in uneven runs, thickest toward the falls, bare rock between
+  const fall = x0 < 612 ? 1 : 0;
+  for (let x = x0 + rng.range(0, 14); x < x1 - 8; ) {
+    const u = (x - x0) / (x1 - x0);
+    const k = 0.55 + 0.75 * (fall ? u : 1 - u);
+    const e = Math.min(x1 + 2, x + rng.range(10, 30) * (0.6 + k));
+    if (rng.chance(0.35 + 0.4 * k)) mossRun(rng, into.moss, into.tops, x, e, (q) => at(q) + 0.8, k * 1.05);
+    x = e + rng.range(8, 34);
+  }
 }
 
-/** A ledge's lip, left → right: its edge, nudged a little up and down so it reads as broken rock. */
-function lipLine(rng: Rng, l: Ledge, x0: number, x1: number): Pt[] {
-  const pts: Pt[] = [];
-  for (let x = x0; x <= x1 + 0.1; x += (x1 - x0) / 9) pts.push({ x, y: ledgeY(l, x) + (x > x0 && x < x1 ? rng.range(-2, 2.5) : 0) });
-  return pts;
-}
-
-/**
- * The ledges: each the outcrop of a bed. A lit top, a front face in a few blocks, an undercut
- * that dies into the face, the bed running on into the cliff either side, and moss in clusters.
- */
+/** The ledges, left of the falls and right of them: each side's marks wet together. */
 export function* paintLedges(p: Painter, rng: Rng): Strokes {
-  const ink = mix(PIGMENTS.sumi, RECESS, 0.4);
-  for (const l of LEDGES) {
-    const [a, b] = l.edge;
-    const s = l.scale;
-    const w = b.x - a.x;
-    const lip = lipLine(rng, l, a.x - 4, b.x + 4);
-    // the bed carries on into the face either side, thinning out
-    for (const side of [-1, 1] as const) {
-      const from = side < 0 ? a : b;
-      const len = rng.range(50, 110);
-      const bed: Pt[] = [];
-      for (let t = 0; t <= 1.001; t += 0.25) bed.push({ x: from.x + side * len * t, y: from.y + 4 * s + side * len * t * 0.03 + rng.range(-1.5, 1.5) });
-      p.stroke(bed, { rng, pigment: mix(CLIFF_SHADOW, RECESS, 0.3), width: 9 * s, taper: side < 0 ? [0.8, 0.05] : [0.05, 0.8], wetness: 0.75, wobble: 0.3, opacity: 0.2 });
+  for (const left of [true, false]) {
+    const m = { tread: [] as Mark[], dark: [] as Wash[], lines: [] as Wash[], lip: [] as Mark[], moss: [] as Wash[], tops: [] as Mark[] };
+    for (const l of LEDGES.filter((q) => q.edge[0].x < 612 === left)) {
+      ledgeMarks(rng.fork(l.id), l, m);
       yield;
     }
-    // the top: lit paper, thickest in the middle, ragged toward the face behind
-    const top: Pt[] = [
-      ...lip.map((q) => ({ x: q.x, y: q.y + 1 })),
-      ...lip
-        .slice()
-        .reverse()
-        .map((q, i, all) => ({ x: q.x, y: q.y - (8 + 10 * Math.sin((Math.PI * i) / (all.length - 1))) * s - rng.range(0, 3) })),
-    ];
-    yield* p.parts.lift(top, { rng, amount: 0.75, deform: 0.15, layers: 6, sharpness: 0.6 });
-    yield;
-    yield* p.parts.wash(top, WARM_LIGHT, { rng, deform: 0.12, layers: 6, opacity: 0.16, edge: 0.2, fade: { angle: Math.PI, start: 0.4, amount: 0.8 } });
-    yield;
-    // the front face: a band of shaded rock under the lip, broken into blocks by short joints
-    const thick = rng.range(9, 13) * s;
-    const face = [...lip, ...lip.slice().reverse().map((q) => ({ x: q.x, y: q.y + thick * rng.range(0.7, 1.2) }))];
-    yield* p.parts.wash(face, CLIFF_SHADOW, { rng, deform: 0.1, spread: 0.1, layers: 8, opacity: 0.3, edge: 0.45, sharpness: 0.6, granules: 0.4, fade: { angle: 0, start: 0.55, amount: 0.6, ragged: 0.6 } });
-    yield;
-    for (let x = a.x + rng.range(20, 40); x < b.x - 14; x += rng.range(34, 70)) {
-      const y = ledgeY(l, x);
-      p.inkLine([{ x, y: y + 1 }, { x: x + rng.range(-2, 2), y: y + thick * rng.range(0.7, 1) }], { rng, width: 1, pigment: ink, opacity: 0.3, breaks: 0, taper: [0.1, 0.5] });
-    }
-    yield;
-    // the undercut: dark right under the face, dying into the cliff below in two or three soft pools
-    const pools = rng.int(2, 3);
-    for (let i = 0; i < pools; i++) {
-      const u0 = a.x + (w * i) / pools + rng.range(-6, 10);
-      const u1 = a.x + (w * (i + 1)) / pools + rng.range(-10, 6);
-      const deep = rng.range(26, 44) * s;
-      const y0 = (x: number) => ledgeY(l, x) + thick * 0.8;
-      const under: Pt[] = [
-        { x: u0, y: y0(u0) },
-        { x: u1, y: y0(u1) },
-        { x: u1 - rng.range(4, 14), y: y0(u1) + deep * 0.5 },
-        { x: (u0 + u1) / 2, y: y0((u0 + u1) / 2) + deep },
-        { x: u0 + rng.range(4, 14), y: y0(u0) + deep * 0.6 },
-      ];
-      yield* p.parts.wash(under, RECESS, {
-        rng,
-        deform: 0.3,
-        spread: 0.35,
-        layers: 10,
-        opacity: 0.34,
-        edge: 0,
-        sharpness: 0.1,
-        granules: 0.3,
-        fade: { angle: Math.PI / 2, start: 0, amount: 1, ragged: 0.9 },
-      });
-      yield;
-    }
-    // the lip's ink: broken, heavier on the shaded left, lost toward the lit end
-    p.inkLine(lip, { rng, width: 1.2, pigment: ink, breaks: 0.6, opacity: 0.36, pressure: [1, 0.9, 0.6, 0.3] });
-    yield;
-    // moss in clusters along the lip, a few strands spilling over the face
-    const n = Math.max(3, Math.round(w / 30));
-    for (let i = 0; i < n; i++) {
-      if (rng.chance(0.25)) continue;
-      const x = a.x + ((i + rng.range(0.1, 0.9)) / n) * w;
-      const r = rng.range(10, 28) * s;
-      yield* p.parts.foliageClump({ x, y: ledgeY(l, x) - r * 0.15 }, r, MOSS, {
-        rng,
-        light: ROCK_LIGHT,
-        flatness: 0.42,
-        density: 0.8,
-        dabSize: 0.3,
-        gaps: 0.2,
-        shadow: 0.5,
-        opacity: 0.72,
-      });
-      yield;
-      if (rng.chance(0.4)) {
-        const y = ledgeY(l, x) + 2;
-        p.stroke([{ x, y }, { x: x + rng.range(-3, 3), y: y + rng.range(10, 22) * s }], { rng, pigment: MOSS.shadow, width: rng.range(3, 5) * s, taper: [0.1, 0.9], wetness: 0.6, opacity: 0.45 });
-        yield;
-      }
-    }
+    yield* liftBatch(p, m.tread, STONE.tread, { edge: 0.1, sharpness: 0.6, granulation: 0.25 });
+    yield* mixBatch(p, m.dark, { edge: 0.16, edgeWidth: 1.4, sharpness: 0.55, granulation: 0.5, granules: 0.18 });
+    yield* mixBatch(p, m.lines, { edge: 0.2, edgeWidth: 1, sharpness: 0.8, granulation: 0.3 });
+    yield* liftBatch(p, m.lip, STONE.lit, { edge: 0.05, sharpness: 0.75 });
+    yield* mixBatch(p, m.moss, { edge: 0.16, edgeWidth: 1, sharpness: 0.5, granulation: 0.45, granules: 0.2 });
+    yield* liftBatch(p, m.tops, MOSS_TOP, { edge: 0.05, sharpness: 0.4, granulation: 0.3 });
   }
 }
