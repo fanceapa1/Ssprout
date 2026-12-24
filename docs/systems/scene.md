@@ -15,9 +15,10 @@ Look at it: studio → **Scene · painted garden** (`npm run shots -- --studio s
 | `geometry.ts` | `SceneGeometry` contract types (ADR 0241) and `gardenScene`, the Japanese garden's: `POND`, `ROCKS`, `PATH`, `PAVILION` (→ `structure` + the `lantern` light), `EAVE`, `WATERLINE`, sky band; `pavilionOf(scene)` |
 | `slots.ts` | `GARDEN_SLOTS` (52), `perspectiveScale(y)`, `PLANT_SIZES` (canonical plant sizes), `GARDEN_PLANT_SCALE` / `plantScale(slot)` |
 | `layout.ts` | painting-only composition: trees, shrubs, tufts, foreground tufts, hill ridges (not a contract) |
-| `paint-land.ts` | sky, hills, far tree line, banks, path (`PATH_GROUND`), stepping stones, background tufts, pond reserve, paper margins (`marginField`, `MARGIN`) |
+| `paint-land.ts` | sky, hills, far tree line, banks, path (`PATH_GROUND`), stepping stones, background tufts, paper margins (`marginField`, `MARGIN`) |
 | `paint-ground.ts` | the meadow's close-up texture: wet-in-wet patches with back-runs and granulation, sparse grass strokes, from a world-anchored cell grid (ADR 0186) |
-| `paint-pond.ts` | water body, static reflections, water detail (sky band, ripples, far-shore ink) |
+| `paint-pond.ts` | the water: body, static reflections, water detail (shadow under the bank, bed stones, wind ripples); `waterEdge` (the hand-cut waterline), `EDGE_STONES`, `PEBBLE_BEACH`; `rockOutline` |
+| `paint-shore-garden.ts` | the shore: pond reserve, moss bank and its overhanging lip, edge stones, sedge, the pebble beach |
 | `paint-trees.ts` | trees (leaf sprays, limbs, turned trunks, roots on a mossy rise) and clipped shrubs (AJ1, see *Trees*) |
 | `paint-pavilion.ts` | the engawa: bark roof, eave and beam, posts, plaster wall, shoji, deck, shoe stone, tea tray, lantern (› The engawa); `pavilionFrame`, `pavilionSolids`, `shojiPanes` |
 | `pavilion-kit.ts` | the engawa painter's shape and layer helpers (a copy: importing the coast's kit would load that garden's chunk on every page) |
@@ -77,7 +78,7 @@ y    0 ┌───────────────────────�
 - **Depth**: far things are paler, cooler and smaller (`atmos(pigment, distance)` lightens and
   mixes toward a blue-grey haze); near banks are warmer; detail (ink, granulation) is spent on
   stones, trunks and the pavilion.
-- **Value structure**: lightest = paper (sky, path, pond rim, margins); darkest = small accents —
+- **Value structure**: lightest = paper (sky, path, margins); darkest = small accents —
   boulder contact shadows, trunk shadow lines, the eave line.
 - **Close up** (ADRs 0185, 0186): the camera rests at up to 3× for whole sessions, so the painting
   carries marks that resolve when you lean in, painted into the overview and the detail alike:
@@ -122,17 +123,27 @@ unchanged, because the reflections (`foliageFor`), the cast shadows and the crow
 | `paper` | `createPaperSystem`: `paperTexture(pixelW, pixelH)` multiplied over the frame (ADR 0040) |
 
 Paint order of the background (`backgroundSteps`): sky → hills (+ far tree line) → banks → meadow
-→ grass → far trees → pond reserve (thin rim far, wider near) → water → reflections → water detail → path →
-shrubs → near trees → tufts → margins → stones → pavilion (after the margins so the stones and the
+→ grass → far trees → pond reserve (to the waterline) → water → reflections → water detail → path →
+shore → shrubs → near trees → tufts → margins → stones → pavilion (after the margins so the stones and the
 engawa stay crisp). Sky, hills, banks and margins are painted with a `draft` painter (soft washes:
 no visible difference, about half the cost).
 
-**Reflections** (static, in the background): the far-bank green band, tree pads and stems (about
-their shore line `reflectAbout`; a mirrored stem wavers and breaks into pieces with depth, ADR 0185 —
-straight-sided bands read as seams down the pond close up), the near shrub, boulders (their own silhouette — seeded by rock
-id via `rockOutline`, so sprite and reflection agree — flipped about the base and foreshortened
-×0.72); the pavilion stands on the bank and casts none. All in one soft clipped wet layer,
-then broken by ~26 horizontal lifted strokes.
+### Pond
+The water is one wet layer (devlog 278): dark green under the far bank, sky-pale in the middle, the warm bed rising
+toward the front edge, thinning to nothing over the beach. Still water mirrors at a low angle (the far side) and
+shows its bed at a steep one (the near side).
+
+**Reflections** (static, in the background, one clipped wet layer) are level strokes stacked down from the shore
+(`mirrorInto`): close and true at the edge, then swaying, ragged and gapped. What stands beyond the water is mirrored
+shorter than it is (`SQUEEZE`: trees ×0.62, stones ×0.78), so the crowns of both groups lie on the pond. The far bank's
+green, tree pads and stems (about `reflectAbout`), the near shrub, boulders (`rockOutline`, so sprite and reflection
+agree) and the edge stones are mirrored, each duller than the thing. A boulder with its base below y 580 stands in
+front of its own reflection; the pavilion stands on the bank and casts none. Loose flights of pale slivers break them.
+
+**Shore**: the grass meets the water at `waterEdge`, with no pale rim. On the far side and the ends a moss lip hangs
+over it with a dark line below; low stones (`EDGE_STONES`) and sedge (`SEDGE`) stand between the boulders, clear of
+every slot; where the path arrives lies a pebble beach (*suhama*), wet at the water and dry above. The lip and the
+stones have an opaque underlayer. Koi swim over the pale middle and the low-contrast bed.
 
 ## Slots
 52 slots, all with `scale = perspectiveScale(y)` = linear from **0.55 at y 400** to **1.15 at y 960**.

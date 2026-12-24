@@ -475,20 +475,3 @@ export function marginField(noise: (x: number, y: number) => number): (x: number
     return Math.min(MARGIN.maxLift, 1 - 0.8 ** (9 * e));
   };
 }
-
-/** The pale rim between grass and water: lift the pond (slightly outset) back to paper. */
-export function* reservePond(p: Painter, rng: Rng, pond: readonly Pt[]): Strokes {
-  // the rim is a thin line at the far side and widens toward the viewer (perspective)
-  const rim = outsetBy(pond, (q) => 3 + 9 * Math.min(1, Math.max(0, (q.y - 460) / 240)));
-  yield* p.parts.lift(rim, { rng, amount: 0.92, deform: 0.03, spread: 0.08, layers: 10, sharpness: 0.5 });
-}
-
-/** Offset a polygon outward by a per-vertex distance (averaged edge normals). */
-function outsetBy(poly: readonly Pt[], d: (q: Pt) => number): Pt[] {
-  const unit = insetPolygon(poly, -1);
-  return poly.map((q, i) => {
-    const u = unit[i]!;
-    const k = d(q);
-    return { x: q.x + (u.x - q.x) * k, y: q.y + (u.y - q.y) * k };
-  });
-}
