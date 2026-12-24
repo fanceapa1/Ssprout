@@ -61,11 +61,12 @@ describe('scene paint slices (ADR 0226)', () => {
   // the close view still hash '4df9684b' and '09d5c8b9', and in Chromium every pixel is the same.
   // Those were exact hashes on arm64; since devlog 59 the same paintings are pinned quantised, so
   // the pins hold on every platform (docs/TESTING.md).
+  // Repaints re-record them (ADR 0430), last for the engawa (devlog 277).
   it('paints exactly the marks it painted before the steps were split (overview and close views)', () => {
     expect({ overview: runs.overview!.hash, detail: runs.detail!.hash, trunk: runs.trunk!.hash }).toEqual({
-      overview: 'a6950d3a',
-      detail: '5935f9c0',
-      trunk: '58fc7f20',
+      overview: 'a050ea33',
+      detail: 'b068f71e',
+      trunk: '96752b2e',
     });
   });
 
