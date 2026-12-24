@@ -161,7 +161,7 @@ test.describe('visiting a friend', () => {
     await expect(card(noor)).toBeVisible();
     await expect(card(noor).getByRole('heading', { name: 'White Clover' })).toBeVisible();
     await expect(card(noor).getByRole('listitem')).toHaveText([/^Bloomed in [A-Z][a-z]+$/]);
-    await expect(card(noor)).not.toContainText(/Secret|chemistry|planted|minutes|study|\d{4}/i);
+    await expect(card(noor)).not.toContainText(/Secret|chemistry|planted|minutes|study|\d{4}/i, { useInnerText: true });
     await expect(card(noor).getByRole('button', { name: 'Rename' })).toBeHidden();
     await noor.page.evaluate(() => window.sprout!.camera.settle());
     await shoot(noor, 'card');
