@@ -8,10 +8,12 @@ import { paintMargins } from '../../scene/paint-land';
 import type { GardenPainters } from '../types';
 import { OASIS_ELEMENTS } from './index';
 import { OASIS_LIGHT } from './light';
-import { paintDunes, paintFootpath, paintForeground, paintGround, paintPlots, paintRanges, paintTerraces, paintWalls } from './paint-land';
+import { paintDunes, paintFootpath, paintForeground, paintGround, paintRanges } from './paint-land';
+import { paintPlots, paintTerraces } from './paint-plots';
 import { paintBluff, paintKsar } from './paint-rocks';
 import { paintBasin, paintOued, paintSeguia } from './paint-water';
 import { paintBigPalms, paintGrove } from './paint-veg';
+import { paintWalls } from './paint-walls';
 import { OASIS_SKY_PAINTERS } from './sky';
 
 type Element = keyof typeof OASIS_ELEMENTS;
