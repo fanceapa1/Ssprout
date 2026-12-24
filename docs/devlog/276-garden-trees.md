@@ -26,7 +26,16 @@ in the moss; a rim line round the shrubs.
 ## Cost
 CPU ms per step on the overview at 1.84 px per unit, median of 5, old and new interleaved on a quiet machine:
 
-@@COST@@
+| | before | after |
+|---|---|---|
+| the four trees | 308 (longest part 5) | 150 (5) |
+| the four shrubs | 38 (4) | 20 (3) |
+| the whole garden | 1792 | 1566 |
+| the overview as PNG | 8.51 MB | 8.59 MB |
+
+The review's 402 ms and 137 ms part for the big tree were one reading on a loaded machine; here it was 175 ms, now 84.
+About 40 ms of the garden's gain shows in the pavilion's step, which nobody changed: a step also pays for canvas
+calls queued before it.
 
 ## Tests
 `paint-trees.test.ts` (new), `paint-slices.test.ts` (three hashes re-recorded), docs/TESTING.md 1.2a.
