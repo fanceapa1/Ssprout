@@ -140,7 +140,10 @@ function drawFlower(L: WetLayer, rng: Rng, f: VioletFlower, i: number, g: number
   if (!visible(grow)) return;
   const budK = ease(g, f.bud[0], f.bud[1]);
   const openK = smooth(ease(g, f.open[0], f.open[1]));
-  const pts = stemPoints(f.stem, grow, lerp(0.15, 1, budK));
+  // a flower that would leave the box leans in a little
+  const reach = Math.abs(stemPoints(f.stem, 1).at(-1)!.x);
+  const inside = Math.min(1, (33 - f.size) / Math.max(1, reach));
+  const pts = stemPoints(f.stem, grow, lerp(0.15, 1, budK)).map((q) => ({ x: q.x * inside, y: q.y }));
   const tip = pointAt(pts, 1);
   const size = f.size;
   // the stalk crooks over just behind the flower, so the head hangs from it
