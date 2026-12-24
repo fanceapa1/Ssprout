@@ -113,7 +113,7 @@ soon as the field changes. The rules are today's `nameProblem` and `passwordProb
 | taken · reserved | *That username is taken. Try another.* · *That username isn't available. Try another.* | username |
 | short · long | *Use at least 8 characters.* · *Use 128 characters or fewer.* | password |
 | contains the name · common | *Don't use your username as your password.* · *That password is too common. Try three unrelated words.* | password |
-| wrong login · reset | *Wrong username or password.* (one message for both) · *That username and recovery code don't match.* | form |
+| wrong login · reset | *Wrong username or password.* (one message for both; the password is selected, so typing replaces it) · *That username and recovery code don't match.* | form |
 | wrong password when logged in | *That password isn't right.* | password |
 | too many tries | *Too many attempts. Try again in 4 minutes.* (`retryAfterSeconds`, rounded up; without it *in a few minutes*) | form |
 | unreachable · anything else | *Can't connect. Check your internet connection and try again.* · *Something went wrong. Please try again.* | form |
@@ -162,7 +162,7 @@ This browser has a garden and so does your account. Which do you want to keep?
   this garden.* with the action *Download backup* (`lifecycle.backupFile`); it stays until closed.
 
 ## 5. Settings, log out, delete (owner: account; Profile tab: friends)
-One 680 px dialog with four tabs.
+One 680 px dialog with four tabs. It hangs from the top, like Friends: the tabs do not move when a panel is taller.
 ```
 Settings                                                       ×
  Profile   Account   Devices   Data
@@ -173,7 +173,8 @@ Profile   (M)  Display name [Mika__________] [ Save ]
 Account   Username        mika.study    Usernames can't be changed.
           Sync            Saved · 2 minutes ago              [Sync now]
           Password        [Change password]
-          Recovery code   [Get a new code]
+          Recovery code   We can't show your code again.     [Get a new code]
+                          If you've lost it, get a new one.
           ─────
           Delete account  Permanently deletes your account.  [Delete account…]
 Devices   Chrome on Mac   This device
@@ -186,7 +187,8 @@ Data      [Export garden]  [Import garden…]                  (as Garden data)
   Password: *New password*, and *Current password* above it only once the server asks (`current_password_required`:
   *Enter your current password to continue.*); button *Change password*; then back on the tab, inline *Password changed. 2 other devices were
   logged out.* (a toast would wait behind the dialog) New code: *Your old code will stop working.*, *Password*, button *Get new code*, then the recovery code
-  dialog.
+  dialog; after it the tab again, inline *You have a new recovery code. The old one doesn't work any more.*
+  Closed without the tick, the code waits behind the account button's *!*, as after sign-up.
 - **Devices:** loading *Loading devices…*; error with *Try again*. *Log out* on a row acts at once and the row leaves
   (*Safari on iPhone was logged out.*, inline status). All others asks inline: *Log out of 3 other devices?* · *Log out*
   · *Cancel*. The seam for pairing (stopped, ROADMAP U10) is a row here.
@@ -201,7 +203,7 @@ they'll be missing from your other devices.* — *Cancel* (focused) · *Download
 
 **Delete account:** *Delete your account?* — *This deletes your account, your saved garden and your friends list for
 good. You can't undo it.* — *Password* (link *Use my recovery code instead*) — checkbox *Also remove the garden from
-this browser* (off) — *Delete account* (danger) · *Cancel*. Toast *Your account was deleted.*, plus *Your garden is
+this browser* (off) — *Delete account* (danger) · *Cancel*, which goes back to Settings. Toast *Your account was deleted.*, plus *Your garden is
 still in this browser.* when kept. Backup is then off, as today.
 
 ## 6. Someone who never signed up (owner: account)
@@ -262,7 +264,8 @@ Add friend  Friend's code  [________________]  [ Send request ]
   They'll be removed and can't send you requests. They won't be told.* — *Block* · *Report this name? You'll stop seeing
   it, and we'll review it.* — *Report*. A received request has the same menu without *Remove friend*.
 - **States:** *No friends yet. Share your code or send an invite link.* + *Add friend* · *No requests.* · *Loading
-  friends…* (a refresh keeps the last list) · *Can't load your friends. Check your internet connection.* + *Try again*.
+  friends…* (a refresh keeps the last list) · *Can't load your friends. Check your internet connection.* + *Try again*; above lists
+  that are already here *Can't update this list. Check your internet connection.* + *Try again*.
   A null name reads *A gardener*.
 - **Sent requests:** the server gives only an id and a time; keep the typed code per request id in
   `studysprout:sent-codes` (this browser; cleared on log out), else *Friend request*. A decline is never shown.

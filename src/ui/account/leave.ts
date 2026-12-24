@@ -105,8 +105,9 @@ export function createLogOut(shell: AccountShell, deps: AccountDeps): (opener: H
 }
 
 /** "Delete your account?": the password or the recovery code, and what happens to this browser's garden. */
-export function createDeleteAccount(shell: AccountShell, deps: AccountDeps): (opener?: HTMLElement) => void {
+export function createDeleteAccount(shell: AccountShell, deps: AccountDeps): (opener: HTMLElement | undefined, back: () => void) => void {
   const { api, accounts } = deps;
+  let back: () => void = () => undefined;
   const password = createField({ label: 'Password', name: 'current-password', type: 'password', autocomplete: 'current-password', reveal: true });
   const code = createField({ label: 'Recovery code', name: 'recovery-code', autocomplete: 'off', hint: "Six words. Capitals don't matter." });
   const user = h('input.visually-hidden', { type: 'text', name: 'username', autocomplete: 'username', tabindex: -1, 'aria-hidden': 'true', readonly: true });
@@ -144,7 +145,8 @@ export function createDeleteAccount(shell: AccountShell, deps: AccountDeps): (op
     onClose: () => {
       password.value = '';
       code.value = '';
-      focusGuest(shell);
+      if (shell.user().signedIn) back(); // nothing was deleted: Settings again
+      else focusGuest(shell);
     },
   });
   dialog.body.append(h('p', {}, "This deletes your account, your saved garden and your friends list for good. You can't undo it."), form.el);
@@ -157,7 +159,8 @@ export function createDeleteAccount(shell: AccountShell, deps: AccountDeps): (op
     if (focus) (on ? code : password).input.focus();
   }
 
-  return (opener) => {
+  return (opener, whenKept) => {
+    back = whenKept;
     user.value = shell.user().username ?? '';
     clear.checked = false;
     useCode(false);

@@ -19,6 +19,8 @@ export const NAME_REFUSED = "That name can't be used. Try letters, numbers and s
 export const LOADING = 'Loading friends…';
 export const LOADING_PROFILE = 'Loading your profile…';
 export const CANT_LOAD = "Can't load your friends. Check your internet connection.";
+/** a failed refresh above lists that are here */
+export const CANT_REFRESH = "Can't update this list. Check your internet connection.";
 export const NO_FRIENDS = 'No friends yet. Share your code or send an invite link.';
 export const NO_REQUESTS = 'No requests.';
 export const CODE_EMPTY = "Enter your friend's code.";
@@ -66,8 +68,8 @@ export interface Problem {
   action: 'retry' | 'reload' | null;
 }
 
-export function loadProblem(error: ApiFailure): Problem {
-  if (error.kind === 'unreachable') return { text: CANT_LOAD, action: 'retry' };
+export function loadProblem(error: ApiFailure, shown = false): Problem {
+  if (error.kind === 'unreachable') return { text: shown ? CANT_REFRESH : CANT_LOAD, action: 'retry' };
   if (error.kind === 'outdated' && error.side === 'client') return { text: UPDATED, action: 'reload' };
   return { text: failureText(error), action: 'retry' };
 }

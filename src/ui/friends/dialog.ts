@@ -80,7 +80,7 @@ export function createFriendsDialog(deps: FriendsUiDeps & { editProfile(opener: 
       setText(seenAs, seenAsText(state.me?.displayName ?? null));
       tabs.setCount('friends', state.friends.length);
       tabs.setCount('requests', state.incoming.length);
-      const problem = state.error && !state.refreshing ? loadProblem(state.error) : null;
+      const problem = state.error && !state.refreshing ? loadProblem(state.error, true) : null;
       show(stale, problem !== null);
       if (problem) {
         setText(staleText, problem.text);

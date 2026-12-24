@@ -8,7 +8,7 @@ import { createManualClock } from '../../core/clock';
 import type { AccountDeps, AccountShell, AuthOptions, SettingsTab, ShellMenuItem, VisitHandler } from '../account/shell';
 import type { UIContext } from '../context';
 import { attachFriends } from '.';
-import { CANT_CONNECT, CANT_LOAD, LOADING, NAME_EMPTY, NO_FRIENDS } from './model';
+import { CANT_CONNECT, CANT_LOAD, CANT_REFRESH, LOADING, NAME_EMPTY, NO_FRIENDS } from './model';
 
 /**
  * The Friends dialogs over the real store and a scripted client: what shows in which state, what
@@ -300,7 +300,23 @@ describe('the Friends dialog', () => {
     t.net.offline = true;
     await t.friends.refresh();
     expect(t.text('friends')).toContain('Friends since 3 December');
-    expect(t.text('friends')).toContain(CANT_LOAD);
+    expect(t.text('friends')).toContain(CANT_REFRESH);
+    expect(t.text('friends')).not.toContain(CANT_LOAD);
+  });
+
+  it('forgets what it said and what was typed when it opens again', async () => {
+    const t = await setup({ server: lists({ friends: [MIKA] }) });
+    t.shell.visit.register({ visit: async () => ({ ok: false, text: "Mika's garden is private right now." }), active: () => false, leave: async () => undefined });
+    await t.open();
+    await t.press('Visit Mika');
+    expect(t.text('friends')).toContain('private right now');
+    t.dialog('friends').querySelector<HTMLElement>('[data-tab="add"]')!.click();
+    const form = await t.type('friend-code', 'hello');
+    t.button('Close').click();
+    await t.open();
+    expect(t.text('friends')).not.toContain('private right now');
+    expect(form.querySelector('input')!.value).toBe('');
+    expect(form.querySelector('.kit-error:not([hidden])')).toBeNull();
   });
 
   it('sends a code: wrong ones at the field, the rest above the button', async () => {

@@ -41,6 +41,12 @@ export function keyedRows<T extends { id: string }>(list: HTMLElement, make: (it
   };
 }
 
+/** What rows said or were asking when the dialog was last open. */
+export function hushRows(list: ParentNode): void {
+  for (const note of list.querySelectorAll<HTMLElement>('.friends-below > .friends-note')) setText(note, '');
+  for (const ask of list.querySelectorAll('.friends-below > .kit-confirm')) ask.remove();
+}
+
 export interface RowParts {
   readonly el: HTMLElement;
   readonly actions: HTMLElement;

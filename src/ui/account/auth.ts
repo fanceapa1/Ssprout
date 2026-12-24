@@ -108,7 +108,12 @@ export function createAuth(shell: AccountShell, deps: AccountDeps, parts: { code
     onSubmit: async () => {
       if (!inReady()) return;
       const r = await api.signIn(inName.value, { password: inPassword.value }, deps.deviceName);
-      if (r.kind !== 'ok') return showProblem(inForm, {}, r, 'log-in', deps.reload);
+      if (r.kind !== 'ok') {
+        showProblem(inForm, {}, r, 'log-in', deps.reload);
+        if (r.kind !== 'error' || r.code !== 'bad_credentials') return;
+        inPassword.input.focus(); // the likely slip: typing replaces it
+        return inPassword.input.select();
+      }
       await adopt(r.value);
       logIn.close();
       finish(`Welcome back, ${r.value.username}.`);
@@ -189,6 +194,7 @@ export function createAuth(shell: AccountShell, deps: AccountDeps, parts: { code
     };
     const state = sync.status().state;
     if (choiceWaiting(accounts.status(), sync.status())) return parts.garden.open(options.opener, after);
+    if (then) return after(); // what comes next says enough; the toast would wait behind it and speak too late
     shell.toast({ text: state === 'offline' || state === 'error' ? "You're logged in. Your garden will load when you're back online." : text });
     after();
   }

@@ -71,7 +71,7 @@ test.describe('friends', () => {
     await openFriends(a);
     await sendCode(a, 'moss-moss-moss-00');
     await expect(friends(a).locator('.kit-error:visible')).toHaveText('No one has that code. Check it and try again.');
-    await sendCode(a, code.toUpperCase());
+    await sendCode(a, ` ${code.toUpperCase().replaceAll('-', ' ')} `);
     await expect(friends(a)).toContainText('Request sent.');
     await tab(a, 'requests').click();
     await expect(friends(a).locator('[data-request-id]')).toContainText(`${code} · today`);
@@ -235,7 +235,7 @@ test.describe('friends', () => {
     await member(a, newUser(), 'Mika');
     await a.page.route(`${apiUrl()}/**`, (route) => route.abort('internetdisconnected'));
     await openFriends(a);
-    await expect(friends(a)).toContainText("Can't load your friends. Check your internet connection.");
+    await expect(friends(a)).toContainText("Can't update this list. Check your internet connection.");
     await sendCode(a, 'moss-moss-moss-00');
     await expect(friends(a).locator('.kit-form-error:visible')).toContainText("Can't connect. Check your internet connection and try again.");
     await a.page.unroute(`${apiUrl()}/**`);

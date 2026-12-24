@@ -1,5 +1,5 @@
 import './account.css';
-import type { AccountStore } from '../../account/account-store';
+import type { AccountStatus, AccountStore } from '../../account/account-store';
 import type { Api } from '../../account/api';
 import type { Friends } from '../../account/friends';
 import type { Lifecycle } from '../../account/lifecycle';
@@ -28,6 +28,8 @@ export interface AccountDeps {
   /** drops the sync engine's saved base for an account that left this device */
   forget(accountId: string): Promise<void>;
   deviceName: string;
+  /** who was logged in when the page opened: the server may refuse the device before the UI is here */
+  startedAs: AccountStatus;
   reload(): void;
   copy(text: string): Promise<boolean>;
   download(name: string, text: string): void;

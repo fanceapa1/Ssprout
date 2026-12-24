@@ -1080,7 +1080,7 @@ Legend: unit tests as `folder/file › test`, under `src/` (`.test.ts` omitted).
 | FC1.3 | Remove, block, unblock and report show at once; an unreachable or refused change is rolled back; `no_such_friend` reads the lists again; a read answered before a change is read again; `offline` and `error` phases | account/friends | — | ✔ |
 | FC1.4 | Loads on visible only, one read at a time, again only after 5 minutes or a failure; log out empties the store, the sent codes and the waiting invite, and drops an answer in flight | account/friends | — | ✔ |
 | FC2.1 | `?friend=` leaves the address bar with the other parameters as typed; the invite is kept in memory across sign-up and log-in; redeemed, spent (`invite_gone`, `own_invite`) and dismissed invites go, an unreachable one stays | account/friends (invite links) | accounts-friends-store | ✔ |
-| FC3.1 | Against the real route: the list's summary; a friend's garden read, kept 10 minutes, shared in flight, dropped with the friendship; `resting` and another shape are not kept | account/friends (a friend's garden) | — | ✔ |
+| FC3.1 | Against the real route: the list's summary; a friend's garden asked at every visit, shared in flight; `resting` at once when it goes private or the friendship ends; another shape is unreachable | account/friends (a friend's garden) | — | ✔ |
 
 ### Account harness (phase 16, U8, `tests/e2e/accounts-harness.spec.ts`, § Account specs)
 | ID | Behaviour | Unit | E2E | Status |
@@ -1101,16 +1101,16 @@ Unit names are under `ui/account/`.
 |---|---|---|---|---|
 | AS1.2 | **Accounts off, Garden data and the corner are as they were**: the default build, and the accounts build without `?accounts` | — | default-build-no-accounts, accounts-settings | ✔ |
 | AS2.1 | Signing up: the server's rules shown and checked before sending (the real validators over a table and 2,000 seeded strings each), on leaving a field and on submit; each refusal at its field, focused, nothing typed lost; the garden kept as it is | model, dialogs | accounts-auth | ✔ |
-| AS2.2 | The recovery code: six words, *Copy*, *Download* (`study-sprout-recovery-code.txt`), the box to tick; closed too soon it waits behind the *!* and the menu's row; the code then opens the account elsewhere in any case and with dashes | dialogs | accounts-auth | ✔ |
+| AS2.2 | The recovery code: six words, *Copy*, *Download* (`study-sprout-recovery-code.txt`), the box to tick; closed too soon it waits behind the *!* and the menu's row; the code then opens the account elsewhere in any case and with dashes; Settings says why it is not shown again, and a new one comes back to Settings | dialogs | accounts-auth, accounts-settings | ✔ |
 | AS2.3 | Signing up with the keyboard alone; focus ends on the avatar | — | accounts-auth | ✔ |
-| AS3.1 | A second device logs in: one line for a wrong username or password, the garden there when the dialog closes, *Welcome back*; the dialogs swap in place with the username carried and the password forgotten | dialogs | accounts-auth | ✔ |
+| AS3.1 | A second device logs in: one line for a wrong username or password and the password ready to retype, the garden there when the dialog closes, *Welcome back*; the dialogs swap in place with the username carried and the password forgotten | dialogs | accounts-auth | ✔ |
 | AS3.3 | Forgot password: the code and a new password, a new code, the old one refused, the other device logged out | dialogs | accounts-auth | ✔ |
-| AS4.1 | Changing the password logs the other device out; that one is told once, not while studying, with *Log in* and its username filled in; its garden stays; the current password is asked only when the server wants it | dialogs | accounts-settings, accounts-auth | ✔ |
+| AS4.1 | Changing the password logs the other device out; that one is told once, not while studying, with *Log in* and its username filled in, also when the page is opened afterwards; its garden stays; the current password is asked only when the server wants it | dialogs | accounts-settings, accounts-auth | ✔ |
 | AS4.2 | Logging out: one question; the garden, its record and its backups leave the browser, and come back with the next login; a visit is left first | dialogs | accounts-settings | ✔ |
 | AS4.3 | Logging out with study time not saved: asked once more with *Cancel* focused, *Download a copy*; going anyway keeps one backup holding that session | dialogs | accounts-settings | ✔ |
-| AS4.4 | Deleting the account with the password or the recovery code; the garden stays unless asked otherwise; the username opens nothing | dialogs | accounts-settings | ✔ |
+| AS4.4 | Deleting the account with the password or the recovery code, *Cancel* back to Settings; the garden stays unless asked otherwise; the username opens nothing | dialogs | accounts-settings | ✔ |
 | AS4.5 | Automatic backup: off after a question (the copy online is erased), on again; nothing sent before the first session; gone once there is an account | dialogs | accounts-settings | ✔ |
-| AS4.6 | Devices: listed with this one marked, one logged out in place with focus on the next, the others after a question, *Try again* after a failure | dialogs | accounts-settings | ✔ |
+| AS4.6 | The Settings tabs stay in place as panels change height. Devices: listed with this one marked, one logged out in place with focus on the next, the others after a question, *Try again* after a failure | dialogs | accounts-settings | ✔ |
 | AS4.7 | Settings takes tabs from other features in order; *Download my account data* | dialogs | accounts-settings (the download) | ✔ |
 | AS5.1 | The sync line follows the engine: offline and a 503 say *Offline. …* in the live region too, the timer still starts, and back online it is *Saved* | status | accounts-auth | ✔ |
 | AS5.2 | Every answer the client can get has the UI's own words, no old names, no exclamation mark, server text never shown; how long to wait after too many tries | model, dialogs | — | ✔ |
@@ -1203,9 +1203,9 @@ daylight › plantsReady waits for plants added just before it…).
 |---|---|---|---|---|
 | FU1.1 | Copy and rules: display-name rules agree with the server's validator, every friends error code has its own line and server text is never shown, waits rounded up, calendar days with the year when it is another, a missing name reads *A gardener*, the questions before remove, block and report | friends/model | — | ✔ |
 | FU1.2 | Loading, a failed load with *Try again*, a failed refresh that keeps the last lists, the display name first; opens on Requests, Add friend or Friends | friends/friends | accounts-friends | ✔ |
-| FU2.1 | A request by code (wrong codes at the field, the rest above the button), its badge and *Requests, 1*, accepting; both see each other | friends/friends | accounts-friends | ✔ |
+| FU2.1 | A request by code, typed with capitals and spaces (in the list as codes are written) (wrong codes at the field, the rest above the button), its badge and *Requests, 1*, accepting; both see each other | friends/friends | accounts-friends | ✔ |
 | FU2.2 | Declining: gone for the receiver, unchanged for the sender, who can cancel it | — | accounts-friends | ✔ |
-| FU2.3 | A refused change comes back with the reason in its row | friends/friends | — | ✔ |
+| FU2.3 | A refused change comes back with the reason in its row; reopening the dialog clears such lines and the code field | friends/friends | — | ✔ |
 | FU3.1 | An invite link: made, copied, dropped once used; opened by a guest it leaves the address bar, comes back by itself after signing up and is accepted; closed or while studying it waits as *!* and a menu row; a used link says so | friends/friends | accounts-friends | ✔ |
 | FU4.1 | Remove, block and unblock: asked in the row with *Cancel* focused, the next row gets the focus, a blocked person's request looks sent and never arrives | friends/friends | accounts-friends | ✔ |
 | FU5.1 | Settings › Profile, also reached from the Friends dialog: the name (checked on leaving the field), which friends then see, and who can visit; a refused choice goes back; what was not saved goes when the dialog closes | friends/friends | accounts-friends | ✔ |

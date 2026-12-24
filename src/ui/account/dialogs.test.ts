@@ -24,12 +24,17 @@ const planted = (): GardenState => {
   return { ...g, plants: [{ id: 'p' } as GardenState['plants'][number]], stats: { ...g.stats, completed: 1, totalMinutes: 50 } };
 };
 
-function setup(opts: { garden?: GardenState; signedIn?: 'unnamed' | 'named'; sync?: Partial<SyncStatus> } = {}) {
+function setup(opts: { garden?: GardenState; signedIn?: 'unnamed' | 'named'; sync?: Partial<SyncStatus>; refused?: boolean } = {}) {
   const clock = createManualClock(T0);
   const store = createStore(opts.garden ?? createDefaultState(T0), reducer);
   const accounts = createAccountStore(null, { clock });
   if (opts.signedIn) accounts.set({ accountId: 'acc-1', deviceId: 'dev-1', token: 't'.repeat(43), claimed: opts.signedIn === 'named', ...(opts.signedIn === 'named' ? { username: 'mika' } : {}) });
   let status = { state: 'idle', reason: null, leader: true, lastSyncedAt: T0 - 60_000, nextAttemptAt: null, unsynced: false, skewMs: 0, notes: [], ...opts.sync } as SyncStatus;
+  const startedAs = accounts.status();
+  if (opts.refused) {
+    accounts.clear();
+    status = { ...status, state: 'paused', reason: 'device-removed' };
+  }
   const listeners = new Set<(s: SyncStatus) => void>();
   const sync = { status: () => status, subscribe: (fn: (s: SyncStatus) => void) => (listeners.add(fn), () => void listeners.delete(fn)), sync: vi.fn(async () => status) };
   const setSync = (patch: Partial<SyncStatus>) => {
@@ -89,6 +94,7 @@ function setup(opts: { garden?: GardenState; signedIn?: 'unnamed' | 'named'; syn
     setLocalOnly: (on: boolean) => void (localOnly = on),
     forget: vi.fn(async () => undefined),
     deviceName: 'Chrome on Mac',
+    startedAs,
     reload: vi.fn(),
     copy: vi.fn(async () => true),
     download: (name: string, text: string) => void downloads.push([name, text]),
@@ -141,8 +147,7 @@ describe('signing up', () => {
 
   it('makes the account, then keeps the code in reach until it is saved', async () => {
     const t = setup({ garden: planted() });
-    const then = vi.fn();
-    t.shell.openAuth('sign-up', { then });
+    t.shell.openAuth('sign-up');
     expect(t.dialog('sign-up').textContent).toContain('Your garden is saved to your new account as it is.');
     await t.submit('sign-up', { username: 'mika', password: 'lantern pond willow' });
     expect(t.api.createAccount).toHaveBeenCalledWith('Chrome on Mac');
@@ -155,10 +160,8 @@ describe('signing up', () => {
     expect(t.downloads[0]![1]).toContain(`Username: mika\nRecovery code: ${CODE}`);
     await t.submit('recovery-code');
     expect(code.textContent).toContain("Tick the box once you've saved your code.");
-    expect(then).not.toHaveBeenCalled();
     t.button(code, 'Close').click();
     await vi.waitFor(() => expect(t.toast()).toBe('Account created. Your garden is now saved to your account.'));
-    expect(then).toHaveBeenCalledOnce();
     const cluster = t.host.root.querySelector<HTMLElement>('[data-ui="account"]')!;
     expect(cluster.dataset.mark).toBe('attention');
     cluster.querySelector<HTMLButtonElement>('.account-round')!.click();
@@ -167,7 +170,17 @@ describe('signing up', () => {
     await t.keepCode();
     expect(cluster.dataset.mark).toBe('none');
     expect(code.querySelector('.account-code')!.textContent).toBe('');
+  });
+
+  it('goes on to what asked for the account, and leaves no message behind it', async () => {
+    const t = setup();
+    const then = vi.fn();
+    t.shell.openAuth('sign-up', { then });
+    await t.submit('sign-up', { username: 'mika', password: 'lantern pond willow' });
+    expect(then).not.toHaveBeenCalled();
+    await t.keepCode();
     expect(then).toHaveBeenCalledOnce();
+    expect(t.toast()).toBeNull();
   });
 
   it.each([
@@ -215,9 +228,8 @@ describe('logging in', () => {
 
   it('one line for a wrong username or password, then in with a welcome', async () => {
     const t = setup();
-    const then = vi.fn();
     t.api.signIn.mockResolvedValueOnce(err('bad_credentials', 401));
-    t.shell.openAuth('log-in', { then });
+    t.shell.openAuth('log-in');
     await t.submit('log-in', { username: 'mika', password: 'nope nope nope' });
     expect(t.formError('log-in')).toBe('Wrong username or password.');
     await t.submit('log-in', { password: 'lantern pond willow' });
@@ -225,7 +237,6 @@ describe('logging in', () => {
     expect(t.lifecycle.signedIn).toHaveBeenCalledWith({ accountId: 'acc-2', deviceId: 'dev-2', token: 's'.repeat(43), claimed: true, username: 'mika' });
     expect(t.openNow()).toEqual([]);
     await vi.waitFor(() => expect(t.toast()).toBe('Welcome back, mika.'));
-    expect(then).toHaveBeenCalledOnce();
   });
 
   it('says so when the garden could not load yet', async () => {
@@ -363,6 +374,27 @@ describe('settings', () => {
     expect(t.errorAt('new-code', 'current-password')).toBe("That password isn't right.");
     await t.submit('new-code');
     expect(t.openNow()).toEqual(['recovery-code']);
+    await t.keepCode();
+    expect(t.openNow()).toEqual(['settings']);
+    const settings = t.dialog('settings');
+    expect(settings.querySelector('[data-form="new-code"]')).toBeNull();
+    expect(settings.querySelector('.settings-result')!.textContent).toBe("You have a new recovery code. The old one doesn't work any more.");
+  });
+
+  it('a new code closed before it is saved waits behind the account button, not under Settings', async () => {
+    const t = setup({ signedIn: 'named' });
+    t.shell.openSettings();
+    t.button(t.dialog('settings'), 'Get a new code').click();
+    await t.submit('new-code', { 'current-password': 'lantern pond willow' });
+    t.button(t.dialog('recovery-code'), 'Close').click();
+    expect(t.openNow()).toEqual([]);
+    expect(t.host.root.querySelector<HTMLElement>('[data-ui="account"]')!.dataset.mark).toBe('attention');
+  });
+
+  it('says why the recovery code is not shown again', () => {
+    const t = setup({ signedIn: 'named' });
+    t.shell.openSettings('account');
+    expect(t.dialog('settings').querySelector('[data-row="recovery-code"]')!.textContent).toContain("We can't show your code again. If you've lost it, get a new one.");
   });
 
   it('lists the devices, logs one out in place, and the others after a question', async () => {
@@ -452,6 +484,8 @@ describe('leaving', () => {
       return t.dialog('delete-account');
     };
     t.api.deleteAccount.mockResolvedValueOnce(err('bad_credentials', 401));
+    t.button(ask(), 'Cancel').click();
+    expect(t.openNow()).toEqual(['settings']);
     ask();
     await t.submit('delete-account', { 'current-password': 'wrong one here' });
     expect(t.errorAt('delete-account', 'current-password')).toBe("That password isn't right.");
@@ -459,6 +493,7 @@ describe('leaving', () => {
     await t.submit('delete-account', { 'recovery-code': CODE });
     expect(t.api.deleteAccount).toHaveBeenLastCalledWith({ gardenKey: CODE });
     await vi.waitFor(() => expect(t.toast()).toBe('Your account was deleted. Your garden is still in this browser.'));
+    expect(t.openNow()).toEqual([]);
     expect(t.isLocal()).toBe(true);
     expect(t.store.get().plants).toHaveLength(1);
   });
@@ -490,6 +525,13 @@ describe('a guest', () => {
     t.button(row(t), 'Automatic backup').click();
     expect(t.isLocal()).toBe(false);
     expect(t.api.createAccount).not.toHaveBeenCalled();
+  });
+
+  it('is told of being logged out elsewhere when the server refused the device before the UI was here', () => {
+    const t = setup({ signedIn: 'named', refused: true });
+    expect(t.toast()).toBe('You were logged out on this device. Log in to keep your garden in sync.');
+    t.button(t.host.root.querySelector('[data-ui="toast"]')!, 'Log in').click();
+    expect(t.dialog('log-in').querySelector<HTMLInputElement>('[name="username"]')!.value).toBe('mika');
   });
 
   it('is told of being logged out elsewhere once, and not while studying', async () => {

@@ -104,6 +104,7 @@ test.describe('signing up and logging in', () => {
     await form.getByLabel('Password', { exact: true }).fill('not the password at all');
     await form.getByRole('button', { name: 'Log in' }).click();
     await expect(form.getByRole('alert').filter({ hasText: 'Wrong' })).toHaveText('Wrong username or password.');
+    await expect(form.getByLabel('Password', { exact: true })).toBeFocused();
     await look(b, 'log-in-wrong');
     await form.getByLabel('Password', { exact: true }).fill(user.password);
     await form.getByRole('button', { name: 'Log in' }).click();
@@ -155,8 +156,8 @@ test.describe('signing up and logging in', () => {
     const user = newUser();
     const a = await device();
     await namedWithGarden(a, user);
-    // the studied session moved this device's dev clock 25 minutes on
-    await expect(await a.syncLine()).toHaveText("Saved, but this device's clock is 25 minutes fast. Correct it to keep your times right.");
+    // the studied session moved the dev clock 25 minutes on: not this device's clock, so no word about it
+    await expect(await a.syncLine()).toHaveText(/^Saved · /);
     await a.page.route(`${apiUrl()}/**`, (route) => route.abort('internetdisconnected'));
     await a.sync();
     expect(await a.settled()).toMatchObject({ state: 'offline', reason: 'network' });

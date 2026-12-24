@@ -77,7 +77,9 @@ export function start({ store, clock, dev, stage }: StartDeps): AccountLayer {
   const base = apiBase(location);
   const fetchFn = globalThis.fetch.bind(globalThis);
   let sync: SyncEngine | null = null;
-  const api = createApi({ base, token: accounts.token, fetch: observeServerDate(fetchFn, (date) => sync?.noteServerDate(date)) });
+  // `?dev`'s clock runs or jumps as told: comparing it with the server's says nothing about the device
+  const noteDate = (date: string | null): void => (dev ? undefined : sync?.noteServerDate(date));
+  const api = createApi({ base, token: accounts.token, fetch: observeServerDate(fetchFn, noteDate) });
   const meta = openSyncMeta(typeof indexedDB === 'undefined' ? null : indexedDB, () => console.warn('[sync] no IndexedDB: the base lasts for this page only'));
   const locks = typeof navigator !== 'undefined' && navigator.locks ? navigator.locks : null;
   const webLocks = locks && { request: (name: string, fn: () => Promise<void>) => locks.request(name, fn) };
@@ -96,6 +98,7 @@ export function start({ store, clock, dev, stage }: StartDeps): AccountLayer {
     send: fetchFn,
   });
   const engine = sync;
+  const startedAs = accounts.status();
   const friends = createFriends({
     api,
     accounts,
@@ -183,6 +186,7 @@ export function start({ store, clock, dev, stage }: StartDeps): AccountLayer {
     clock,
     storage,
     deviceName,
+    startedAs,
     reload: () => location.reload(),
     copy: async (text: string) => {
       try {
