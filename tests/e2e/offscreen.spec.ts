@@ -40,12 +40,13 @@ test.describe('off-screen stage', () => {
     await expect.poll(() => stageVisible(page)).toBe(false);
     await page.evaluate(() => window.sprout!.resetFrameStats());
     await page.evaluate(() => window.sprout!.freeze());
-    expect(await frames(page)).toBe(1);
+    // the still frame, then twice more with what the paint workers were still painting (ADR 0426)
+    expect(await frames(page)).toBe(3);
     await page.evaluate(() => window.sprout!.unfreeze());
     await page.evaluate(() => window.sprout!.camera.settle());
-    expect(await frames(page)).toBe(2);
+    expect(await frames(page)).toBe(4);
     await waitBrowserFrames(page, 10);
-    expect(await frames(page)).toBe(2);
+    expect(await frames(page)).toBe(4);
   });
 
   test('a running session keeps counting while the garden is scrolled away', async ({ page }) => {
