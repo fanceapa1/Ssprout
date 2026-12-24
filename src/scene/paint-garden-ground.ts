@@ -16,11 +16,11 @@ import { perspectiveScale } from './slots';
 
 /** Moss from the deepest hollow to a sunny crest. */
 const MOSS: readonly Pigment[] = [
-  mix(PIGMENTS.olive, PIGMENTS.celadonDeep, 0.42),
-  mix(mix(PIGMENTS.olive, PIGMENTS.sage, 0.5), PIGMENTS.celadonMid, 0.26),
+  mix(PIGMENTS.olive, PIGMENTS.celadonDeep, 0.27),
+  mix(mix(PIGMENTS.olive, PIGMENTS.sage, 0.5), PIGMENTS.celadonMid, 0.15),
   mix(PIGMENTS.sage, PIGMENTS.sap, 0.4),
   mix(PIGMENTS.sap, PIGMENTS.sageLight, 0.45),
-  mix(PIGMENTS.sageLight, PIGMENTS.washiDeep, 0.3),
+  mix(mix(PIGMENTS.sageLight, PIGMENTS.gold, 0.12), PIGMENTS.washiDeep, 0.22),
 ];
 const EARTH = {
   dust: mix(PIGMENTS.washiDeep, PIGMENTS.stoneWarm, 0.45),
@@ -139,7 +139,7 @@ export function* paintBanks(p: Painter, rng: Rng): Strokes {
       out[gx * 4] = table[i]!;
       out[gx * 4 + 1] = table[i + 1]!;
       out[gx * 4 + 2] = table[i + 2]!;
-      out[gx * 4 + 3] = (1 - 0.5 * v) * (0.68 + 0.32 * near) * smooth(0, 7, y - lip) * (1 - 0.94 * bareAt(x, y));
+      out[gx * 4 + 3] = (1 - 0.5 * v) * (0.68 + 0.32 * near) * smooth(-1, 16, y - lip) * (1 - 0.94 * bareAt(x, y));
     }
     return out;
   };
@@ -188,7 +188,7 @@ export function* paintMoss(p: Painter, rng: Rng, scene: SceneGeometry): Strokes 
     for (const { i, j } of row) {
       const r = rng.fork(`m${i},${j}`);
       const near = nearness(GROUND_TOP + j * h);
-      const n = near > 0.25 ? 6 : 4;
+      const n = near > 0.25 ? 9 : 5;
       for (let q = 0; q < n; q++) {
         const x = (i + r.next()) * w;
         const y = GROUND_TOP + (j + r.next()) * h;
@@ -203,7 +203,7 @@ export function* paintMoss(p: Painter, rng: Rng, scene: SceneGeometry): Strokes 
         // the pile: a shaded dab low, a lit one on its shoulder
         const lit = tone > 0.1 && v > 0.42;
         const pig = moss(lit ? v + 0.3 : v - 0.2 - 0.14 * d, y);
-        L.fill(dab(x, y, 4 * k, 1.3 * k, turn), pig, (lit ? 0.6 : 0.5) * (1 - 0.55 * calm) * (0.55 + 0.45 * near));
+        L.fill(dab(x, y, 3 * k, 1.05 * k, turn), pig, (lit ? 0.55 : 0.4) * (1 - 0.55 * calm) * (0.55 + 0.45 * near));
       }
     }
     L.flush();
@@ -239,8 +239,11 @@ export function* paintSprigs(p: Painter, rng: Rng, scene: SceneGeometry): Stroke
       const v = lightAt(x, y);
       const d = drift(x / 120, y / 46);
       if (pick < (0.05 + 0.3 * near) * smooth(-0.1, 0.7, d) && calm < 0.35 && bare < 0.3) {
-        const n = r.int(3, 6);
-        for (let q = 0; q < n; q++) L.fill(blade(x + r.range(-5, 5) * k, y + r.range(-1, 1) * k, r.range(4, 11) * k, r.range(0.8, 1.2) * k, r.gaussian(0, 0.4), r.gaussian(0, 0.3)), moss(v - 0.34 - r.range(0, 0.16), y), r.range(0.5, 0.8));
+        const n = r.int(6, 11);
+        for (let q = 0; q < n; q++) {
+          const u = r.gaussian(0, 0.5);
+          L.fill(blade(x + u * 5 * k, y + r.range(-1, 1) * k, r.range(4, 10) * k * (1 - 0.3 * Math.min(1, Math.abs(u))), r.range(0.7, 1.1) * k, u * 0.8, u * r.range(0, 0.6)), moss(v - 0.22 - r.range(0, 0.2), y), r.range(0.4, 0.7));
+        }
       } else if (pick > 0.55 && near > 0.35 && bare < 0.5 && drift(x / 70 + 30, y / 28) > 0.2) {
         // hair-cap moss: tiny stars, seen close
         const n = r.int(2, 5);
@@ -248,7 +251,7 @@ export function* paintSprigs(p: Painter, rng: Rng, scene: SceneGeometry): Stroke
           const [cx, cy, s] = [x + r.range(-13, 13), y + r.range(-6, 6), r.range(1.1, 1.9) * k];
           for (let b = 0; b < 6; b++) {
             const a = (b / 6) * Math.PI * 2 + s;
-            L.fill([{ x: cx - Math.sin(a) * 0.22 * s, y: cy + Math.cos(a) * 0.14 * s }, { x: cx + Math.cos(a) * s, y: cy + Math.sin(a) * s * 0.62 }, { x: cx + Math.sin(a) * 0.22 * s, y: cy - Math.cos(a) * 0.14 * s }], moss(v - 0.3, y), 0.55);
+            L.fill([{ x: cx - Math.sin(a) * 0.22 * s, y: cy + Math.cos(a) * 0.14 * s }, { x: cx + Math.cos(a) * s, y: cy + Math.sin(a) * s * 0.62 }, { x: cx + Math.sin(a) * 0.22 * s, y: cy - Math.cos(a) * 0.14 * s }], moss(v - 0.2, y), 0.4);
           }
         }
       } else if (pick > 0.5 && pick < 0.55 && near > 0.3 && calm < 0.5) {
@@ -471,14 +474,17 @@ function creepInto(L: WetLayer, { top, thick, at }: StepStone, rng: Rng, noise: 
 
 /** One tuft's blades: a dark heart, light arching blades outside, a few bent over. */
 export function tuftInto(L: WetLayer, t: TuftSpec, rng: Rng, far = 0): void {
-  const n = 12 + Math.round(t.h / 3);
+  const n = 11 + Math.round(t.h / 2.5);
+  const lean = rng.range(-0.25, 0.25);
   for (let q = 0; q < 5; q++) L.fill(dab(t.x + rng.range(-0.2, 0.2) * t.h, t.y, t.h * rng.range(0.1, 0.2), t.h * 0.05, 0, 9), atmos(MOSS[0]!, far), 0.24);
+  // moss gathered at its foot
+  for (let q = 0; q < t.h * 0.9; q++) L.fill(dab(t.x + rng.gaussian(0, 0.22) * t.h, t.y + rng.range(-0.03, 0.08) * t.h, t.h * 0.05, t.h * 0.025, 0), atmos(mix(MOSS[1]!, MOSS[3]!, rng.next()), far), 0.5);
   for (let q = 0; q < n; q++) {
-    const u = rng.gaussian(0, 0.42);
+    const u = rng.gaussian(lean, 0.5);
     const outer = Math.min(1, Math.abs(u));
     const h = t.h * rng.range(0.55, 1.08) * (1 - 0.3 * outer);
-    const pig = mix(MOSS[outer > 0.45 ? 2 : 1]!, MOSS[0]!, rng.range(0, 0.7));
-    L.fill(blade(t.x + u * t.h * 0.22, t.y + rng.range(-0.02, 0.03) * t.h, h, Math.max(0.8, t.h * 0.05) * rng.range(0.7, 1.2), u * 0.75, u * rng.range(0.1, 0.7)), atmos(pig, far), rng.range(0.55, 0.85));
+    const pig = mix(MOSS[outer > 0.4 ? 3 : 2]!, MOSS[0]!, rng.range(0, 0.75));
+    L.fill(blade(t.x + u * t.h * 0.3, t.y + rng.range(-0.05, 0.05) * t.h, h, Math.max(0.8, t.h * 0.042) * rng.range(0.7, 1.2), u * 0.75, u * rng.range(0.1, 0.7)), atmos(pig, far), rng.range(0.55, 0.85));
   }
 }
 

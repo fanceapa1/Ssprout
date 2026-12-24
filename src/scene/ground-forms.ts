@@ -4,7 +4,7 @@
  * functions; `paint-garden-ground.ts` paints from them. docs/systems/scene.md › Ground.
  */
 import { createRng } from '../core/rng';
-import { createSimplex2D, smoothPolygon } from '../paint';
+import { closedResample, createSimplex2D, smoothPolygon } from '../paint';
 import type { Pt } from '../render/viewport';
 import { GARDEN_SLOTS } from './slots';
 import { PATH, type Stone } from './geometry';
@@ -33,9 +33,10 @@ export const MOUNDS: readonly Mound[] = [
   { x: 1250, y: 440, rx: 330, drop: 14, fall: 34, k: 0.6 },
   { x: 330, y: 462, rx: 210, drop: 26, fall: 44, k: 0.8 },
   { x: 120, y: 540, rx: 400, drop: 34, fall: 84, k: 0.75 },
-  { x: 1420, y: 566, rx: 300, drop: 26, fall: 70, k: 0.6 },
+  { x: 780, y: 424, rx: 420, drop: 8, fall: 26, k: 0.5 },
+  { x: 1400, y: 520, rx: 300, drop: 22, fall: 60, k: 0.85 },
   { x: 290, y: 632, rx: 330, drop: 44, fall: 100, k: 0.8 },
-  { x: 1400, y: 676, rx: 330, drop: 34, fall: 92, k: 0.8 },
+  { x: 1400, y: 668, rx: 330, drop: 34, fall: 92, k: 1 },
   { x: 90, y: 716, rx: 320, drop: 40, fall: 110, k: 0.7 },
   { x: 470, y: 752, rx: 250, drop: 48, fall: 120, k: 0.95 },
   { x: 1150, y: 748, rx: 270, drop: 50, fall: 120, k: 0.95 },
@@ -63,7 +64,7 @@ export function crestAt(m: Mound, x: number): number {
 }
 
 /** The far bank's lip at world x. */
-export const lipAt = (x: number): number => GROUND_TOP + 3 * noise(x / 120, 3) + 1.4 * noise(x / 24, 5);
+export const lipAt = (x: number): number => GROUND_TOP + 8 * noise(x / 230, 3) + 3 * noise(x / 60, 9) + 1.2 * noise(x / 14, 5);
 
 /** How much light the moss holds at (x, y): 0 in a deep hollow … 1 on a sunny crest. */
 export function lightAt(x: number, y: number): number {
@@ -146,7 +147,7 @@ export function stepStones(path: readonly Stone[]): StepStone[] {
   return path.map((s, i) => {
     const thick = 2 + s.ry * 0.18;
     const cut = CUTS[i % CUTS.length]!;
-    const corners = cut.map(([a, r]) => ({ x: s.x + Math.cos(a * Math.PI * 2) * s.rx * r * 0.95, y: s.y - thick * 0.45 + Math.sin(a * Math.PI * 2) * s.ry * r * 0.9 }));
-    return { at: s, thick, granite: i % 3 !== 1, top: smoothPolygon(corners, 2).map((q) => ({ x: q.x + noise(q.x / 7, i) * 0.7, y: q.y + noise(q.y / 5, i + 20) * 0.5 })) };
+    const corners = cut.map(([a, r]) => ({ x: s.x + Math.cos(a * Math.PI * 2) * s.rx * r * 0.93, y: s.y - thick * 0.45 + Math.sin(a * Math.PI * 2) * s.ry * r * 0.88 }));
+    return { at: s, thick, granite: i % 3 !== 1, top: closedResample(smoothPolygon(corners, 1), 3).map((q) => ({ x: q.x + noise(q.x / 9, q.y / 9 + i) * 1.5, y: q.y + noise(q.x / 9 + 30, q.y / 9 + i) * 0.9 })) };
   });
 }

@@ -2,15 +2,23 @@ import { describe, expect, it } from 'vitest';
 import { gardenScene } from '../scene/geometry';
 import { GARDEN_SKY_LAYOUT } from '../scenery/japanese-garden/sky';
 import { WATERFALL } from '../scenery/waterfall';
-import { blendWeights, only, pinnedState } from './daylight';
+import { only, pinnedState } from './daylight';
 import { rockShadow } from './cast';
-import { castShadow, type CastShadow, type SunSide } from './sky-layout';
+import { castShadow, type SunSide } from './sky-layout';
 
 const state = (p: Parameters<typeof only>[0]) => pinnedState(only(p));
 const sided = (s: 1 | -1) => ({ ...GARDEN_SKY_LAYOUT, sunSide: { sunrise: s, sunset: s } satisfies SunSide });
 const LOW = ['sunrise', 'sunset'] as const;
 const ROCKS = [...gardenScene.rocks, ...WATERFALL.geometry.rocks];
 const ALTITUDES = [-4, 0, 3, 9, 20];
+
+/** Where a shadow lies: its box, and its lowest point on each side of the boulder. */
+const reachOf = (shape: readonly { x: number; y: number }[]) => ({
+  x0: Math.min(...shape.map((q) => q.x)),
+  x1: Math.max(...shape.map((q) => q.x)),
+  y0: Math.min(...shape.map((q) => q.y)),
+  y1: Math.max(...shape.map((q) => q.y)),
+});
 
 describe('boulder shadows (S10c)', () => {
   it('with the sun on the other side, a boulder casts the exact mirror of its shadow', () => {
@@ -24,42 +32,44 @@ describe('boulder shadows (S10c)', () => {
         for (const r of ROCKS) {
           const l = rockShadow(r, left);
           const g = rockShadow(r, right);
-          expect(l.cx - r.x).toBeCloseTo(-(g.cx - r.x), 9);
-          expect([l.cy, l.rx, l.ry]).toEqual([g.cy, g.rx, g.ry]);
-          expect(l.rotation).toBe(-g.rotation);
+          l.shape.forEach((q, i) => {
+            expect(q.x - r.x).toBeCloseTo(-(g.shape[i]!.x - r.x), 9);
+            expect(q.y).toBe(g.shape[i]!.y);
+          });
           expect(l.fade).toBe(Math.PI - g.fade!);
         }
       }
     }
   });
 
-  it('lies almost flat, tilting a little toward the viewer away from the sun, on either side', () => {
+  it('starts under the stone and reaches away from a low sun, almost flat', () => {
     for (const p of LOW) {
       for (const sh of [castShadow(state(p), sided(1)), castShadow(state(p), sided(-1))]) {
-        const o = rockShadow(ROCKS[0]!, sh);
-        expect(Math.abs(o.rotation)).toBeLessThan(0.05);
-        // the far end (away from the sun) dips toward the viewer: its tilt has the shadow's sign
-        expect(Math.sign(o.rotation)).toBe(Math.sign(sh.dx));
+        for (const r of ROCKS) {
+          const { x0, x1, y0, y1 } = reachOf(rockShadow(r, sh).shape);
+          const [away, behind] = sh.dx > 0 ? [x1 - r.x, r.x - x0] : [r.x - x0, x1 - r.x];
+          expect(away).toBeGreaterThan(r.w / 2);
+          expect(behind).toBeGreaterThan(r.w * 0.4);
+          expect(behind).toBeLessThan(r.w / 2);
+          expect(y1 - y0).toBeLessThan(r.h * 0.5);
+        }
       }
     }
   });
 
-  it("keeps the right-falling shadow as it was, to the bit (the garden's sunset)", () => {
-    const shadows: CastShadow[] = [state('sunset'), pinnedState(blendWeights('midday', 'sunset', 0.3)), pinnedState(blendWeights('sunset', 'night', 0.6))].map((s) => castShadow(s));
-    for (const sh of shadows) {
-      expect(sh.dx).toBeGreaterThan(0);
-      const long = Math.abs(sh.dx) > 0.6;
-      for (const r of gardenScene.rocks) {
-        // the pre-S10c tilt: `angle * 0.15`, angle = atan2(dy, dx)
-        expect(rockShadow(r, sh).rotation).toBe(long ? Math.atan2(sh.dy, sh.dx) * 0.15 : 0);
-      }
-    }
-  });
-
-  it('a short shadow (midday, night) is an untilted pool with no fade', () => {
+  // it was an ellipse beside the stone, lying loose on the lawn (AJ5)
+  it('a short shadow (midday, night) is a pool under the stone with no fade', () => {
     for (const p of ['midday', 'night'] as const) {
-      const o = rockShadow(ROCKS[0]!, castShadow(state(p)));
-      expect([o.rotation, o.fade]).toEqual([0, null]);
+      const sh = castShadow(state(p));
+      for (const r of ROCKS) {
+        const o = rockShadow(r, sh);
+        expect(o.fade).toBeNull();
+        const { x0, x1, y0, y1 } = reachOf(o.shape);
+        expect(x0).toBeGreaterThan(r.x - r.w * 0.72);
+        expect(x1).toBeLessThan(r.x + r.w * 0.58);
+        expect(y0).toBeLessThan(r.y);
+        expect(y1).toBeLessThan(r.y + r.h * 0.3);
+      }
     }
   });
 });
