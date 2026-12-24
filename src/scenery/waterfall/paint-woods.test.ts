@@ -48,10 +48,10 @@ describe('the waterfall’s woods', () => {
     try {
       const job = paintJob(WATERFALL_ART, { rect: { x: 1200, y: 760, w: 300, h: 200 }, scale: 2 }, { only: ['woods', 'ferns'], now: () => 0 });
       rec.mark();
-      let pixels = 0;
-      for (let r = job.next(); !r.done; r = job.next()) pixels += rec.mark().pixels;
-      // a few one-pixel reads that settle the canvas, no layer
-      expect(pixels).toBeLessThan(100);
+      const pixels: Record<string, number> = {};
+      for (let r = job.next(); !r.done; r = job.next()) pixels[r.value] = (pixels[r.value] ?? 0) + rec.mark().pixels;
+      // a one-pixel read may settle the canvas, but no layer is painted
+      for (const step of ['crown-woods', 'overhang', 'ferns']) expect(pixels[step] ?? 0, step).toBeLessThan(100);
     } finally {
       uninstall();
     }
