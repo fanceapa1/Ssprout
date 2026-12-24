@@ -1,9 +1,11 @@
 import type { Rng } from '../../core/rng';
-import { PIGMENTS, jitter, lighten, mix, shade, type Painter, type Pigment, type Pt } from '../../paint';
-import { ease, lerp, smooth, stagger, visible } from '../lib/small-growth';
-import { INK_GREEN, dabAxis, groundShadow, paintBud, paintStem, plantFrame, seedMound } from '../lib/small-paint';
+import { PIGMENTS, jitter, mix, saturate, shade, type Pigment, type WetLayer } from '../../paint';
+import { dandelionBud, dandelionClock, dandelionHead, dandelionLeaf } from '../lib/dandelion-paint';
+import { ease, easeOut, lerp, smooth, stagger, visible } from '../lib/small-growth';
+import { plantFrame, seedMound } from '../lib/small-paint';
 import { SMALL_DESIGN, SMALL_SIZE } from '../lib/small-size';
-import { UP, makeStem, pointAt, projectDir, stemPoints, type StemPlan } from '../lib/small-structure';
+import { UP, makeStem, pointAt, stemPoints, type StemPlan } from '../lib/small-structure';
+import { GREENS, PETALS, foot, leafTones, paintBlade, paintStalk, settle } from '../lib/wildflower-paint';
 import type { SpeciesDef } from '../types';
 
 /**
@@ -100,97 +102,58 @@ export function planDandelion(rng: Rng): DandelionPlan {
   return { leaves, heads, gold };
 }
 
-function drawFlowerHead(p: Painter, rng: Rng, h: Head, c: Pt, openK: number, gold: Pigment) {
-  const view = { tilt: lerp(0.25, h.tilt, openK), roll: h.roll };
-  // reflexed green bracts under the head
-  const bl = p.layer({ x: c.x - h.size * 1.5, y: c.y - h.size * 1.5, w: h.size * 3, h: h.size * 3 });
-  for (let j = 0; j < 7; j++) {
-    const a = h.roll + Math.PI + (j - 3) * 0.32;
-    p.dabInto(bl, c, PIGMENTS.sage, { rng: rng.fork(`br-${j}`), variant: 'blade', angle: a, length: h.size * 0.55 * lerp(0.5, 1, openK), width: 0.9, pool: 0.3, layers: 2 });
-  }
-  bl.dry({ opacity: 0.7 * smooth(openK / 0.3), edge: 0.4, edgeWidth: 0.3, sharpness: 0.7, flowScale: 4 });
-  // three rings of ray florets, each merged wet-in-wet, glazed outer → inner (paler → deeper)
-  h.rings.forEach((ring, ri) => {
-    const pig = ri === 0 ? lighten(gold, 0.2) : ri === 1 ? gold : mix(gold, PIGMENTS.vermilion, 0.06);
-    const R = h.size * 1.3;
-    const L = p.layer({ x: c.x - R, y: c.y - R, w: R * 2, h: R * 2 });
-    const o = smooth(ease(openK, ri * 0.12, 0.7 + ri * 0.1));
-    ring.forEach((f, j) => {
-      const d = projectDir(f.a, view);
-      const reach = Math.hypot(d.x, d.y);
-      // closed: florets gather upward along the face direction
-      const ang = Math.atan2(d.y, d.x);
-      const closedAng = h.roll + Math.cos(f.a) * 0.25;
-      const angle = closedAng + (((ang - closedAng + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * o;
-      const len = h.size * f.len * lerp(0.4, 1, o) * lerp(0.5, Math.max(0.3, reach), o);
-      p.dabInto(L, c, jitter(pig, rng.fork(`fj-${ri}-${j}`), 0.03), { rng: rng.fork(`f-${ri}-${j}`), variant: 'petal', angle, length: len, width: Math.max(0.5, h.size * 0.21 * f.len), pool: 0.25, basePool: 0.25, layers: 2 });
-    });
-    L.dry({ opacity: 0.86 * smooth(openK / 0.35), edge: 0.38, edgeWidth: 0.3, sharpness: 0.75, centreLift: 0.2, granulation: 0.06, flow: 0.35, flowScale: h.size, darken: 0.3 });
-  });
+const STEM = mix(PIGMENTS.sap, PIGMENTS.sakura, 0.18);
+const STALK = { lit: mix(STEM, '#f0e6c0', 0.55), body: STEM, deep: mix(shade(STEM, 0.36), '#8a5a50', 0.3) };
+
+function drawLeaf(L: WetLayer, rng: Rng, l: Leaf, back: number, g: number) {
+  const k = ease(g, l.window[0], l.window[1]);
+  if (!visible(k)) return;
+  const held = rng.fork('held');
+  const e = smooth(k);
+  const near = held.chance(0.5);
+  const turned = held.range(0.55, 1);
+  const t = leafTones(mix(saturate(l.tone, 1.28), '#3f6547', 0.28 * back));
+  paintBlade(
+    L,
+    rng.fork('blade'),
+    dandelionLeaf(rng.fork('form'), l.teeth),
+    {
+      at: { x: 0, y: -0.3 },
+      angle: lerp(UP, l.angle, e),
+      length: l.length * 1.06 * e,
+      width: l.width * 1.7 * lerp(0.3, 1, e) * e,
+      curve: (l.curve + held.range(-0.1, 0.1)) * e,
+      lit: near ? 1 : turned,
+      dark: near ? turned : 1,
+    },
+    { ...t, vein: mix(t.vein, '#e9b7a4', 0.35) },
+    { alpha: smooth(k * 5), midrib: 1.7, veins: l.teeth, sweep: 0.05, veinSpan: [0.26, 0.76], cast: 0.1 },
+  );
 }
 
-function drawClock(p: Painter, rng: Rng, h: Head, c: Pt, openK: number) {
-  const R = h.size * 1.45 * lerp(0.4, 1, openK);
-  // a barely-there sphere glaze, then fine silk lines from the centre with tiny tufts
-  p.glaze({ cx: c.x, cy: c.y, rx: R * 0.95, ry: R * 0.92 }, PIGMENTS.petalShade, { rng: rng.fork('sphere'), opacity: 0.12 * openK, edge: 0 });
-  const L = p.layer({ x: c.x - R * 1.3, y: c.y - R * 1.3, w: R * 2.6, h: R * 2.6 });
-  const ctx = L.ctx;
-  ctx.lineCap = 'round';
-  const sorted = h.silk.map((s, i) => ({ s, i })).sort((a, b) => a.s.z - b.s.z);
-  for (const { s, i } of sorted) {
-    const k = smooth(ease(openK, (i % 7) * 0.04, 0.6 + (i % 7) * 0.05));
-    const len = R * s.len * k;
-    const ex = c.x + s.u * len;
-    const ey = c.y - s.h * len;
-    ctx.strokeStyle = `rgba(122,118,128,${0.16 + 0.14 * (s.z + 1) * 0.5})`;
-    ctx.lineWidth = 0.18;
-    ctx.beginPath();
-    ctx.moveTo(c.x + s.u * len * 0.12, c.y - s.h * len * 0.12);
-    ctx.lineTo(ex, ey);
-    ctx.stroke();
-    const rr = rng.fork(`tuft-${i}`);
-    ctx.strokeStyle = `rgba(150,146,156,${0.22 * k})`;
-    for (let t = 0; t < 5; t++) {
-      const a = Math.atan2(-s.h, s.u) + rr.range(-1, 1);
-      ctx.beginPath();
-      ctx.moveTo(ex, ey);
-      ctx.lineTo(ex + Math.cos(a) * R * 0.1, ey + Math.sin(a) * R * 0.1);
-      ctx.lineWidth = 0.12;
-      ctx.stroke();
-    }
-  }
-  L.dry({ opacity: 0.85, edge: 0, edgeWidth: 0.2, sharpness: 0.2, centreLift: 0, granulation: 0.05, flow: 0.4, flowScale: 3, darken: 0 });
-  p.dab(c, mix(PIGMENTS.woodLight, PIGMENTS.stoneWarm, 0.5), { rng: rng.fork('receptacle'), variant: 'round', angle: 0, length: h.size * 0.28 * openK, width: h.size * 0.24 * openK, opacity: 0.6, edge: 0.3 });
-}
-
-function drawHead(p: Painter, rng: Rng, h: Head, plan: DandelionPlan, g: number) {
+function drawHead(L: WetLayer, rng: Rng, h: Head, plan: DandelionPlan, g: number) {
   const grow = ease(g, h.bud[0] - 0.16, h.open[0] + 0.05);
   if (!visible(grow)) return;
   const budK = ease(g, h.bud[0], h.bud[1]);
   const openK = smooth(ease(g, h.open[0], h.open[1]));
   const pts = stemPoints(h.stem, grow, 1);
   // hollow, pale stalks with a blush toward the base
-  paintStem(p, rng.fork('stalk'), pts, { width: 0.8, opacity: 0.6, pigment: mix(PIGMENTS.sap, PIGMENTS.sakura, 0.15), wetness: 0.6 });
+  paintStalk(L, pts, 1.05, STALK, { alpha: smooth(grow * 4), tip: 0.82 });
   if (!visible(budK)) return;
   const tip = pointAt(pts, 1);
   const c = { x: tip.x, y: tip.y };
-  const fade = 1 - smooth(openK / 0.45);
-  if (visible(fade)) {
-    paintBud(p, rng.fork('bud'), c, {
-      angle: tip.angle,
-      length: h.size * 0.95,
-      width: h.size * 0.6,
-      k: budK,
-      colour: h.clock ? 0.15 : ease(g, h.bud[1] - 0.1, h.open[0] + 0.05) * 0.5,
-      pigment: h.clock ? PIGMENTS.petalShade : plan.gold,
-      sepals: 4,
-      sepalLen: 0.8,
-      opacity: 0.85 * fade,
-    });
-  }
+  dandelionBud(L, {
+    at: c,
+    angle: tip.angle,
+    size: h.size * 0.98 * easeOut(budK),
+    tuft: h.clock ? '#e9e5e2' : plan.gold,
+    show: ease(g, h.bud[1] - 0.12, h.open[0] + 0.08),
+    alpha: smooth(budK * 5) * (1 - smooth(openK / 0.35)),
+  });
   if (!visible(openK)) return;
-  if (h.clock) drawClock(p, rng.fork('clock'), h, c, openK);
-  else drawFlowerHead(p, rng.fork('head'), h, c, openK, plan.gold);
+  const view = { tilt: lerp(0.25, h.tilt, openK), roll: h.roll };
+  if (h.clock) dandelionClock(L, rng.fork('clock'), { c, size: h.size, open: openK, silk: h.silk, view });
+  else dandelionHead(L, rng.fork('head'), { c, view, size: h.size, open: openK, rings: h.rings, gold: saturate(plan.gold, 1.08) });
 }
 
 const dandelion: SpeciesDef = {
@@ -214,57 +177,23 @@ const dandelion: SpeciesDef = {
     const end = plantFrame(p, this, opts, SMALL_DESIGN);
     try {
       const r = rng.fork('paint');
-      groundShadow(p, r, { rx: 17, k: ease(g, 0.08, 0.6) });
+      foot(p, r, { rx: 16, k: ease(g, 0.08, 0.6) });
       seedMound(p, r, g, { rx: 6 });
-      plan.leaves.forEach((l, i) => {
-        const k = ease(g, l.window[0], l.window[1]);
-        if (!visible(k)) return;
-        const e = smooth(k);
-        runcinateLeaf(p, r.fork(`leaf-${i}`), { angle: lerpTo(UP, l.angle, e), length: l.length * e, width: l.width * lerp(0.3, 1, e), curve: l.curve * e }, l, e);
-      });
-      plan.heads.forEach((h, i) => drawHead(p, r.fork(`head-${i}`), h, plan, g));
+      const box = { x: -35, y: -61, w: 70, h: 69 };
+      // the upright leaves stand behind, those lying out to the sides in front
+      const order = plan.leaves.map((l, i) => ({ l, i })).sort((a, b) => Math.abs(a.l.angle - UP) - Math.abs(b.l.angle - UP));
+      const greens = p.layer(box);
+      order.forEach(({ l, i }, d) => drawLeaf(greens, r.fork(`leaf-${i}`), l, 1 - d / order.length, g));
+      greens.dry(GREENS.dry);
+      settle(p, box, { amount: 0.8 });
+      const heads = p.layer(box);
+      plan.heads.forEach((h, i) => drawHead(heads, r.fork(`head-${i}`), h, plan, g));
+      heads.dry(PETALS.dry);
+      settle(p, box, { amount: 0.3 });
     } finally {
       end();
     }
   },
 };
-
-/**
- * A runcinate leaf: a narrow midrib blade with lobes that point back toward the base, growing
- * larger toward the tip and ending in a broad arrow-shaped lobe — all in one wet layer.
- */
-function runcinateLeaf(p: Painter, rng: Rng, pose: { angle: number; length: number; width: number; curve: number }, l: Leaf, e: number) {
-  const { angle, length, width, curve } = pose;
-  if (length < 0.8) return;
-  const r = length * 1.25;
-  const L = p.layer({ x: -r, y: -r, w: r * 2, h: r * 2 });
-  const axis = dabAxis({ x: 0, y: 0 }, angle, length, curve, 20);
-  p.dabInto(L, { x: 0, y: 0 }, l.tone, { rng: rng.fork('rib'), variant: 'blade', angle, length, width: width * 0.42, curve, pool: 0.4, basePool: 0.3, layers: 3 });
-  for (let i = 0; i < l.teeth; i++) {
-    const t = 0.3 + (0.5 * (i + 0.5)) / l.teeth;
-    const q = axis[Math.round(t * 20)]!;
-    const q2 = axis[Math.round(t * 20) + 1]!;
-    const ta = Math.atan2(q2.y - q.y, q2.x - q.x);
-    const size = width * lerp(0.55, 0.85, t) * (0.9 + ((i * 37) % 10) / 50);
-    for (const sgn of [-1, 1]) {
-      // lobes sweep back toward the base (runcinate), alternating a little along the rib
-      const off = sgn * 0.04 * length;
-      const at = { x: q.x + Math.cos(ta) * off, y: q.y + Math.sin(ta) * off };
-      p.dabInto(L, at, l.tone, { rng: rng.fork(`lobe-${i}-${sgn}`), variant: 'leaf', angle: ta + sgn * 2.05, length: size, width: size * 0.62, curve: sgn * 0.15, pool: 0.35, basePool: 0.2, layers: 3 });
-    }
-  }
-  // the broad terminal lobe
-  const tq = axis[14]!;
-  p.dabInto(L, tq, l.tone, { rng: rng.fork('tip'), variant: 'leaf', angle: angle + curve * 0.6, length: length * 0.32, width: width * 0.85, pool: 0.4, basePool: 0.2, layers: 3 });
-  p.dabInto(L, { x: 0, y: 0 }, shade(l.tone, 0.18), { rng: rng.fork('mid'), variant: 'blade', angle, length: length * 0.88, width: width * 0.12, curve, pool: 0, basePool: 0.3, layers: 2 });
-  L.dry({ opacity: 0.8 * lerp(0.6, 1, e), edge: 0.55, edgeWidth: Math.max(0.25, width * 0.07), sharpness: 0.72, centreLift: 0.28, granulation: 0.1, flow: 0.35, flowScale: Math.max(3, length * 0.5) });
-  if (length > 6) {
-    p.inkLine(dabAxis({ x: 0, y: 0 }, angle, length, curve, 6, 0.7), { rng: rng.fork('vein'), width: 0.25, pigment: INK_GREEN, opacity: 0.25 * e, breaks: 0.4, wobble: 0.2, taper: [0.05, 0.6] });
-  }
-}
-
-function lerpTo(a: number, b: number, t: number) {
-  return a + (b - a) * t;
-}
 
 export default dandelion;
