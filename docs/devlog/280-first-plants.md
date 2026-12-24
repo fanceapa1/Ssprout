@@ -36,10 +36,32 @@ windows. Size, anchor, bloom colour and stages are the same. Mean painted size o
   hang. Same fronds, same places, same bronze young one.
 
 ## Paint cost
-PENDING
+Median of 9 seeds at growth 1 and 1.6×, best of 3 runs, old and new in the same headless Chrome on a busy
+laptop. The budget is 1.5×.
+
+| species | before | after | ratio |
+|---|---|---|---|
+| violet | 12.7 ms | 12.1 ms | 0.95 |
+| white clover | 22.9 ms | 18.0 ms | 0.79 |
+| maidenhair fern | 13.9 ms | 16.7 ms | 1.20 |
+| wild strawberry | 16.8 ms | 13.9 ms | 0.83 |
+| forget-me-not | 23.1 ms | 12.3 ms | 0.53 |
+| dandelion | 13.8 ms | 14.0 ms | 1.01 |
+
+## Tests
+`src/plants/lib/wildflower-paint.test.ts`: every mark inside the box (40 seeds), an outline that never jumps
+over 100 growths, and the leaf forms. `smallSuite` follows marks by their rng, which plain fills do not have,
+so this covers them as a whole outline, not one by one. The recorder (`small-recorder.ts`, tests only) copies
+outlines directly now: these plants record five to six times as much as before.
 
 ## Looked at
-PENDING
+Growth strips (10 steps, 2 seeds) and 10 to 13 seeds of each species on sheets, against the old drawing. In
+the Japanese garden with 15 plants: noon, sunset and night at 1470×752 DPR 2, three close views at noon and
+one at night, noon at 390×844, and the six pressed flowers. The drawing rounds used a small software canvas
+in node, checked against Chrome on the old violet and fern.
 
 ## Left
-PENDING
+- The violet's petals show faint straight facets at the closest zoom.
+- The clover's crescents are lost at overview size, and its pale heads stay quiet on pale paper.
+- Two clocks or flowers planned at the same spot still overlap; moving them would change the plan.
+- Not looked at: rain and mist, the waterfall garden (violet, strawberry and fern also grow there).

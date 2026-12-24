@@ -164,12 +164,6 @@ Headless Chromium (Apple M-series), 300×400 px canvas, `quality: 'normal'`, med
 
 | species | growth 1 | growth 0.55 |
 |---|---|---|
-| violet | 13.9 (16.4) | 6.9 |
-| white-clover | 16.6 (26.6) | 14.2 |
-| forget-me-not | 15.2 (21.2) | 13.8 |
-| wild-strawberry | 17.9 (19.1) | 10.7 |
-| dandelion | 13.3 (17.8) | 7.6 |
-| maidenhair-fern | 26.8 (35.9) | 26.5 |
 | japanese-iris | 13.9 (19.5) | 11.2 |
 | anemone | 25.7 (28.2) | 12.5 |
 | balloon-flower | 24.8 (26.8) | 13.0 |
@@ -177,6 +171,8 @@ Headless Chromium (Apple M-series), 300×400 px canvas, `quality: 'normal'`, med
 | spider-lily | 14.9 (20.3) | 5.6 |
 | water-lily | 21.5 (35.4) | 17.9 |
 | susuki-grass | 34.1 (39.3) | 27.7 |
+
+The six repainted tier 1 plants take 12–18 ms at growth 1 (devlog 280).
 
 All under the 40 ms target; cost is dominated by the number of drying passes (one per petal /
 leaf layer), so batch tiny marks into one `layer()`.
