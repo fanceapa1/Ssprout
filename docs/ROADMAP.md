@@ -436,7 +436,7 @@ Art refresh (owner: "revisit older gardens and make their artwork better and mor
 
 | # | Task | Owns | Status |
 |---|---|---|---|
-| AJ1 | Japanese garden: trees and shrubs | `src/scene/paint-trees.ts` | in progress |
+| AJ1 | Japanese garden: trees and shrubs | `src/scene/paint-trees.ts` | done 2026-12-24 (devlog 276): opaque leaf sprays, bark, roots, clipped azaleas; the garden paints faster than before. Merge `b9941f8e`. Pictures: `artifacts/art-refresh/AJ1-{before,after}-noon-{over,tl}.png` |
 | AJ2 | Japanese garden: the engawa | `scene/paint-pavilion.ts`, `scene/paint-sky.ts`, `scenery/japanese-garden/sky.ts` | in progress |
 | AJ3 | Japanese garden: pond, reflections and shore | `scene/paint-pond.ts`, `scene/paint-shore-garden.ts` | in progress |
 | AJ4 | Japanese garden: boulders | `scene/sprites.ts`, `scene/paint-boulder.ts` | queued |
