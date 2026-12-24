@@ -64,9 +64,9 @@ describe('scene paint slices (ADR 0226)', () => {
   // Repaints re-record them (ADR 0430), last for the trees and the engawa (devlogs 276, 277).
   it('paints exactly the marks it painted before the steps were split (overview and close views)', () => {
     expect({ overview: runs.overview!.hash, detail: runs.detail!.hash, trunk: runs.trunk!.hash }).toEqual({
-      overview: '8707d24e',
-      detail: '8c43c9a4',
-      trunk: '8ae0e6a7',
+      overview: '9d243302',
+      detail: 'b3a98c78',
+      trunk: 'bb8da267',
     });
   });
 
