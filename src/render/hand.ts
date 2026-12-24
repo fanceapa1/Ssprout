@@ -10,10 +10,10 @@ import type { Pt, Viewport } from './viewport';
 export const FLING_TAU = 0.5;
 /** The spring back to the limits, critically damped (rad/s). */
 export const SPRING = 14;
-/** The furthest a drag can pull the painting past an edge, as a share of the stage. */
-export const EDGE_GIVE = 0.3;
+/** The furthest a drag can pull the painting past an edge, as a share of the stage: there is only paper beside it. */
+export const EDGE_GIVE = 0.15;
 /** The furthest a pinch can pull past the zoom limits (natural log of the factor). */
-export const ZOOM_GIVE = { out: 0.12, in: 0.3 };
+export const ZOOM_GIVE = { out: 0.06, in: 0.3 };
 /** The share of a pull that is followed right past a limit (iOS's 0.55). */
 const FIRST = 0.55;
 /** Slower than this (CSS px/s) the view stands still; a faster fling than the second is held to it. */

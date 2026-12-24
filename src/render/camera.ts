@@ -106,6 +106,8 @@ export function centreRange(base: Viewport, zoom: number, slack: Inset = {}): { 
   const r = v.x + v.w + (slack.right ?? 0) * k;
   const t = v.y - (slack.top ?? 0) * k;
   const b = v.y + v.h + Math.max(0, (slack.bottom ?? 0) - under) * k;
+  // pinched out past the whole garden: it shrinks about its middle
+  if (r - l < 2 * hw && under > 0) return { x0: (l + r) / 2, x1: (l + r) / 2, y0: t + hh, y1: Math.max(t + hh, b - hh) };
   return { x0: l + hw, x1: Math.max(l + hw, r - hw), y0: t + hh, y1: Math.max(t + hh, b - hh) };
 }
 

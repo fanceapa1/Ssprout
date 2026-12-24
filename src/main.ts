@@ -26,6 +26,7 @@ import { setPlantViewSpecies } from './plants/view';
 import { createFauna, installFaunaDebug, prefetchCreatures } from './fauna';
 import { createRenderer } from './render/renderer';
 import { createGardenView } from './render/view-store';
+import { REST_W, uprightPhone, WORLD_W } from './render/viewport';
 import { getScenery, hasScenery, sceneries } from './scenery/registry';
 import { createSceneryHost } from './scenery/host';
 import { installSceneryDebug } from './dev/scenery-debug';
@@ -141,7 +142,9 @@ async function boot(): Promise<void> {
   const sceneryHost = createSceneryHost({ store, view, renderer, getScenery: pickScenery });
   // one daylight for every system that paints or behaves with it (docs/systems/daylight.md)
   const daylight = createDaylightSource();
-  const sceneSystem = createSceneSystem({ art: initialScenery.art, invalidate: (layer) => renderer.invalidate(layer), showSlots: dev && params.has('slots'), daylight, draft: !(dev && params.has('nodraft')) });
+  // a phone paints the whole width at once: a drag or a pinch shows the sides at any moment (ADR 0444)
+  const wide = uprightPhone(window.innerWidth, window.innerHeight);
+  const sceneSystem = createSceneSystem({ art: initialScenery.art, invalidate: (layer) => renderer.invalidate(layer), showSlots: dev && params.has('slots'), daylight, draft: !(dev && params.has('nodraft')), ...(wide ? { margin: WORLD_W - REST_W } : {}) });
   void renderer.add(createPaperSystem());
   void renderer.add(sceneSystem);
   renderer.start();
