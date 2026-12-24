@@ -4,15 +4,16 @@
  * parts, many marks to one wet layer. docs/systems/scenery.md › Waterfall › Painting.
  */
 import type { Rng } from '../../core/rng';
-import { PIGMENTS, blob, bounds, lighten, mix, shade, type Painter, type Pigment } from '../../paint';
+import { PIGMENTS, blob, bounds, lighten, mix, ribbon, shade, type Painter, type Pigment } from '../../paint';
 import type { Pt } from '../../render/viewport';
 import type { Strokes } from '../../scene/paint-land';
 import { band, box, clipTo, fillUnder, liftBatch, mixBatch, rough, streak, type Mark, type Wash } from './rock-marks';
 import {
-  BUTTRESS_FACE, LEFT_FACE, ROCK_NOISE, buttressShape, cliffBody, depthAt, footAt, jointAt, ledgeLine, noise01, rimAt, wetAt,
+  BUTTRESS_FACE, LEFT_FACE, ROCK_NOISE, buttressShape, cliffBody, depthAt, facet, footAt, jointAt, ledgeLine, noise01, rimAt, wetAt,
   type Column, type Face, type Joint,
 } from './cliff-form';
-import { LEDGES, SKYLINE, skylineAt, type Ledge } from './layout';
+import { FALLS } from './geometry';
+import { CLIFF, LEDGES, SKYLINE, skylineAt, type Ledge } from './layout';
 
 /** Where the light comes from on the rock: the upper right, where the sun sets and rises. */
 export const ROCK_LIGHT = -0.95;
@@ -109,7 +110,7 @@ function strip(j: Joint, y0: number, y1: number, d0: number, d1: number, rag: nu
   for (let y = y0; ; y = Math.min(y1, y + 5)) {
     const x = jointAt(j, y);
     inner.push({ x: x + d0, y });
-    outer.push({ x: x + d1 * (1 + rag * ROCK_NOISE(y / 34, j.seed + d1)), y });
+    outer.push({ x: x + d1 * (1 + rag * (2 * facet(y / 27, j.seed + d1) - 1)), y });
     if (y >= y1) break;
   }
   return [...inner, ...outer.reverse()];
@@ -161,7 +162,8 @@ function* paintFace(p: Painter, rng: Rng, f: Face): Strokes {
   const lit: Mark[] = [];
   const lines: Wash[] = [];
   const add = (to: Wash[], poly: Pt[], pigment: Pigment, alpha: number) => to.push({ poly, pigment, alpha });
-  f.columns.forEach((c, i) => {
+  for (const [i, c] of f.columns.entries()) {
+    yield;
     const m = (c.a.x + c.b.x) / 2;
     const w = c.b.x - c.a.x;
     for (const [n, r] of c.rows.entries()) {
@@ -182,10 +184,10 @@ function* paintFace(p: Painter, rng: Rng, f: Face): Strokes {
         const at = r.y1;
         if (d > 0.1 && !next.slab) {
           const h = 1 + d * 8;
-          lit.push({ poly: rough(band(x0 + rng.range(0, w * 0.3), x1, (x) => at(x) - h * (0.4 + 0.6 * noise01(x / 24, l)), at, 5), 0.4, 4), alpha: 0.6 * (1 - wet * 0.6) });
+          lit.push({ poly: rough(band(x0 + rng.range(0, w * 0.3), x1, (x) => at(x) - h * (0.4 + 0.6 * facet(x / 15, l)), at, 4), 0.3, 4), alpha: 0.6 * (1 - wet * 0.6) });
         } else if (d < -0.08 && !r.slab) {
           const h = 1.5 - d * 14;
-          const deep = (k: number) => (x: number) => at(x) + h * k * (0.35 + noise01(x / 28, l + k));
+          const deep = (k: number) => (x: number) => at(x) + h * k * (0.3 + facet(x / 16, l + k));
           add(shades, band(x0, x1, at, deep(1), 5), STONE.recess, 0.55);
           add(shades, band(x0, x1 - w * 0.15, at, deep(2.8), 6), STONE.shade, 0.3);
         }
@@ -197,7 +199,7 @@ function* paintFace(p: Painter, rng: Rng, f: Face): Strokes {
       }
       if (r.slab || l - t < 18) continue;
       // a corner broken off the block: a small plane of its own
-      if (w > 18 && rng.chance(0.4)) {
+      if (w > 18 && l - t > 34 && rng.chance(0.3)) {
         const right = rng.chance(0.5);
         const top = rng.chance(0.6);
         const [cy, dir] = top ? [t + 1, 1] : [l - 1, -1];
@@ -206,7 +208,7 @@ function* paintFace(p: Painter, rng: Rng, f: Face): Strokes {
         const chip = [{ x: jointAt(j, cy), y: cy }, { x: jointAt(j, cy) + dx, y: cy }, { x: jointAt(j, cy) + dx * 0.45, y: cy + dy * 0.45 }, { x: jointAt(j, cy + dy), y: cy + dy }];
         if (right && top && r.depth > 0.4) lit.push({ poly: chip, alpha: 0.4 * (1 - wet) });
         else add(shades, chip, STONE.shade, rng.range(0.24, 0.42));
-        add(lines, streak(chip[1]!, chip[3]!, rng.range(0.9, 1.6), rng), STONE.recess, 0.45);
+        add(lines, ribbon(chip.slice(1), (v) => 0.2 + 0.7 * Math.sin(Math.PI * v)), STONE.recess, 0.4);
       }
       // cooling joints: finer columns within the block, most running part way
       const k = Math.round(w / rng.range(9, 17));
@@ -222,7 +224,7 @@ function* paintFace(p: Painter, rng: Rng, f: Face): Strokes {
     }
     // the joint on its right, by how far the blocks either side of it stand out
     const right = f.columns[i + 1];
-    if (!right) return;
+    if (!right) break;
     const j = c.b;
     const foot = Math.min(footAt(j.x), 650);
     const cuts = [rimAt(j.x) - 8, ...[...c.rows, ...right.rows].map((r) => r.y1(j.x)).filter((y) => y > rimAt(j.x) && y < foot), foot + 6].sort((a, b) => a - b);
@@ -250,7 +252,7 @@ function* paintFace(p: Painter, rng: Rng, f: Face): Strokes {
         y2 = e + rng.range(1, 9);
       }
     }
-  });
+  }
   yield;
   yield* mixBatch(p, tones, { edge: 0.12, edgeWidth: 2, sharpness: 0.45, granulation: 0.55, granules: 0.2, flow: 0.55, flowScale: 50 });
   yield* liftBatch(p, lit, STONE.lit, { edge: 0.05, sharpness: 0.45 });
@@ -333,6 +335,8 @@ export function* paintCliff(p: Painter, rng: Rng): Strokes {
   yield* paintStains(p, rng.fork('stains'), LEFT_FACE, -20, 566);
   yield* mixBatch(p, crownLip(rng.fork('lip'), -30, 536), { edge: 0.12, sharpness: 0.45, granulation: 0.5 });
   yield* paintFoot(p, rng.fork('foot'), -80, 700);
+  // paler under the sheet: through its thin edges the dark rock read as a grey frame round the water
+  yield* liftBatch(p, [{ poly: FALLS.outline, alpha: 0.62 }], STONE.under, { edge: 0, sharpness: 0.3 });
   p.ctx.restore();
   yield* paintTalus(p, rng.fork('talus'), TALUS_LEFT);
 }
@@ -374,45 +378,63 @@ export function* paintButtress(p: Painter, rng: Rng): Strokes {
   }
   yield* liftBatch(p, treads, STONE.lit, { edge: 0.05, sharpness: 0.6 });
   p.ctx.restore();
+  yield* paintFlankFoot(p, rng.fork('ground'));
   yield* paintTalus(p, rng.fork('talus'), TALUS_RIGHT);
 }
 
-/** Blocks fallen from the face, where it meets the grass: [x, y of the foot, width, height]. Clear of the slots and the ferns. */
-const TALUS_LEFT: readonly (readonly [number, number, number, number])[] = [
-  [6, 650, 24, 13], [28, 653, 13, 7], [48, 649, 18, 9], [126, 651, 30, 17], [148, 655, 12, 7], [186, 650, 20, 10], [204, 652, 11, 6], [246, 649, 26, 12], [364, 648, 15, 8], [398, 645, 22, 13], [414, 649, 10, 6],
+/** Where the flank meets the grass: shade and moss over the rock's clean edge, a few blades up against it. */
+function* paintFlankFoot(p: Painter, rng: Rng): Strokes {
+  const line = CLIFF.filter((q) => q.x > 925 && q.y > 480);
+  const marks: Wash[] = [];
+  const edge = (i: number, t: number): Pt => ({ x: line[i]!.x + (line[i + 1]!.x - line[i]!.x) * t, y: line[i]!.y + (line[i + 1]!.y - line[i]!.y) * t });
+  for (let i = 0; i + 1 < line.length; i++) {
+    const n = Math.max(2, Math.round(Math.hypot(line[i + 1]!.x - line[i]!.x, line[i + 1]!.y - line[i]!.y) / 7));
+    for (let k = 0; k < n; k++) {
+      const q = edge(i, (k + rng.next()) / n);
+      const r = rng.range(4, 9);
+      marks.push({ poly: blob(q.x + 3, q.y + 2, r * 1.7, r * 0.7, rng, { irregularity: 0.35, points: 16, rotation: -0.5 }), pigment: mix(MOSS.shadow, STONE.shade, 0.4), alpha: 0.2 });
+      if (rng.chance(0.55)) marks.push({ poly: blob(q.x, q.y, r * 0.7, r * 0.45, rng, { irregularity: 0.35, points: 14, rotation: -0.5 }), pigment: rng.chance(0.5) ? MOSS.shadow : MOSS.mid, alpha: rng.range(0.3, 0.55) });
+      if (rng.chance(0.6)) marks.push({ poly: streak({ x: q.x + 2, y: q.y + 3 }, { x: q.x + rng.range(-4, 7), y: q.y - rng.range(6, 15) }, 1.8, rng), pigment: MOSS.shadow, alpha: rng.range(0.4, 0.65) });
+    }
+  }
+  yield* mixBatch(p, marks, { edge: 0.12, edgeWidth: 1, sharpness: 0.45, granulation: 0.4 });
+}
+
+type Block = readonly [x: number, y: number, w: number, h: number];
+
+/** Blocks fallen from the face, where it meets the grass (x, y of the foot, size), far to near. Clear of the slots and the ferns. */
+const TALUS_LEFT: readonly Block[] = [
+  [38, 648, 26, 15], [14, 651, 34, 18], [54, 653, 16, 8], [196, 649, 22, 13], [132, 651, 38, 20], [153, 655, 20, 9], [250, 649, 30, 15], [372, 647, 22, 12], [402, 646, 30, 17], [390, 650, 14, 7],
 ];
-const TALUS_RIGHT: readonly (readonly [number, number, number, number])[] = [
-  [918, 628, 22, 13], [936, 624, 14, 8], [956, 612, 24, 15], [972, 607, 11, 7], [1026, 548, 20, 13], [1040, 540, 11, 7], [1046, 512, 14, 9],
+const TALUS_RIGHT: readonly Block[] = [
+  [962, 611, 34, 20], [940, 622, 26, 13], [975, 616, 15, 8], [1040, 545, 28, 17], [1052, 551, 15, 8],
 ];
 
-/** Fallen blocks: opaque, a lit top and right, a shaded left and foot, their shade on the ground. */
-function* paintTalus(p: Painter, rng: Rng, stones: typeof TALUS_LEFT): Strokes {
+/** Fallen blocks: opaque and angular, a lit top, a shaded side left and low, sunk in the grass. */
+function* paintTalus(p: Painter, rng: Rng, stones: readonly Block[]): Strokes {
   const cast: Wash[] = [];
-  const body: Wash[] = [];
   const marks: Wash[] = [];
   const tops: Mark[] = [];
-  const shapes = stones.map(([x, y, w, h]) => {
-    const u = (k: number) => rng.range(-k, k);
-    const [bl, br, r1, r2, l2, l1] = [
-      { x: x - w / 2, y: y + u(1) }, { x: x + w / 2, y: y + u(1) }, { x: x + w * (0.52 + u(0.06)), y: y - h * 0.5 },
-      { x: x + w * (0.22 + u(0.12)), y: y - h * (0.95 + u(0.1)) }, { x: x - w * (0.24 + u(0.12)), y: y - h * (0.9 + u(0.15)) }, { x: x - w * (0.54 + u(0.05)), y: y - h * 0.42 },
-    ] as const;
-    const ridge = { x: x + w * u(0.12), y: y - h * (0.5 + u(0.1)) };
-    const tone = stoneAt(x, y - 60, rng.next());
-    cast.push({ poly: blob(x - w * 0.12, y + 1, w * 0.68, Math.max(1.6, h * 0.2), rng, { irregularity: 0.25, points: 16 }), pigment: mix(MOSS.dark, STONE.shade, 0.5), alpha: 0.42 });
-    body.push({ poly: [bl, br, r1, r2, l2, l1], pigment: mix(STONE.under, tone, 0.45), alpha: 1 });
-    marks.push({ poly: [bl, { x: x + w * 0.05, y }, ridge, l2, l1], pigment: STONE.shade, alpha: 0.42 });
-    marks.push({ poly: [bl, br, { x: br.x, y: y - h * 0.22 }, { x: bl.x, y: y - h * 0.3 }], pigment: STONE.recess, alpha: 0.28 });
-    marks.push({ poly: streak(ridge, { x: x + w * 0.05, y }, 1, rng), pigment: STONE.recess, alpha: 0.5 });
-    if (rng.chance(0.6)) mossRun(rng, marks, tops, l2.x, r2.x, (q) => l2.y + ((r2.y - l2.y) * (q - l2.x)) / (r2.x - l2.x || 1) + 0.6, 0.5);
-    // it sits in the grass
-    marks.push({ poly: rough(band(bl.x - 1, br.x + 1, (q) => y - 0.6 - 2 * noise01(q / 4, x), () => y + 1.4, 2), 0.3, 2), pigment: MOSS.shadow, alpha: 0.5 });
-    return [bl, br, r1, r2, l2, l1];
-  });
+  const bodies: [Pt[], Pigment][] = [];
+  for (const [x, y, w, h] of stones) {
+    const at = (u: number, v: number): Pt => ({ x: x + w * (u + rng.range(-0.05, 0.05)), y: y - h * (v + rng.range(-0.06, 0.06)) });
+    // the outline round from the left foot; `brow` runs along the front of its top, left to right
+    const [foot0, l0, l1, t0, t1, r1, foot1] = [at(-0.5, 0.02), at(-0.56, 0.34), at(-0.42, 0.7), at(-0.2, 0.96), at(0.24, 0.88), at(0.5, 0.52), at(0.54, 0.02)] as const;
+    const brow = [l1, at(-0.14, 0.7), at(0.16, 0.6), r1];
+    const tone = mix(STONE.cool, STONE.body, rng.next());
+    cast.push({ poly: blob(x - w * 0.1, y + 1, w * 0.7, Math.max(1.6, h * 0.2), rng, { irregularity: 0.25, points: 16 }), pigment: mix(MOSS.dark, STONE.shade, 0.5), alpha: 0.42 });
+    bodies.push([[foot0, l0, l1, t0, t1, r1, foot1], mix(STONE.under, STONE.body, 0.25)]);
+    marks.push({ poly: [foot0, l0, ...brow, foot1], pigment: tone, alpha: 0.6 });
+    marks.push({ poly: [foot0, l0, l1, brow[1]!, at(-0.1, 0.36), at(-0.18, 0)], pigment: STONE.shade, alpha: 0.42 });
+    marks.push({ poly: [foot0, foot1, at(0.5, 0.2), at(0, 0.3), at(-0.5, 0.26)], pigment: STONE.recess, alpha: 0.3 });
+    marks.push({ poly: ribbon([brow[1]!, at(-0.1, 0.36), at(-0.16, 0.1)], (v) => 0.6 * (1 - v)), pigment: STONE.recess, alpha: 0.5 });
+    if (w > 21 && rng.chance(0.7)) mossRun(rng, marks, tops, t0.x, t1.x, (q) => t0.y + ((t1.y - t0.y) * (q - t0.x)) / (t1.x - t0.x) + 1.4, 0.42);
+    marks.push({ poly: rough(band(foot0.x - 1, foot1.x + 1, (q) => y - 0.8 - 2.6 * noise01(q / 3, x), () => y + 1.4, 1.5), 0.3, 2), pigment: MOSS.shadow, alpha: 0.55 });
+  }
   yield* mixBatch(p, cast, { edge: 0.05, sharpness: 0.3 });
-  shapes.forEach((q, i) => fillUnder(p, q, body[i]!.pigment));
+  for (const [poly, pigment] of bodies) fillUnder(p, poly, pigment);
   yield;
-  yield* mixBatch(p, marks, { edge: 0.2, edgeWidth: 1, sharpness: 0.6, granulation: 0.5, granules: 0.2 });
+  yield* mixBatch(p, marks, { edge: 0.18, edgeWidth: 1, sharpness: 0.55, granulation: 0.5, granules: 0.2 });
   yield* liftBatch(p, tops, MOSS_TOP, { edge: 0.05, sharpness: 0.4 });
 }
 
@@ -424,13 +446,13 @@ function ledgeMarks(rng: Rng, l: Ledge, into: { tread: Mark[]; dark: Wash[]; lin
   const at = (x: number) => ledgeLine(l, x) + ROCK_NOISE(x / 8, id) * 0.9;
   // the slab pinches out at both ends, into the bed that runs on
   const pinch = (x: number) => Math.min(1, Math.max(0, Math.min(x - x0 + 5, x1 + 5 - x) / 20));
-  const back = (x: number) => at(x) - s * (6 + 3 * Math.round(3 * noise01(x / 30, id + 5))) * pinch(x);
+  const back = (x: number) => at(x) - s * (6 + 9 * facet(x / 21, id + 5)) * pinch(x);
   into.tread.push({ poly: rough(band(x0 - 5, x1 + 5, back, at, 4), 0.5, 3), alpha: 0.72 });
   // where the wall meets the tread: a thin shade, broken
   for (let x = x0 + 4; x < x1 - 6; ) {
     const e = Math.min(x1 - 2, x + rng.range(10, 34));
-    if (rng.chance(0.75)) into.dark.push({ poly: rough(band(x, e, (q) => back(q) - 2.6, (q) => back(q) + 0.6, 4), 0.5, 3), pigment: STONE.shade, alpha: 0.5 });
-    x = e + rng.range(2, 10);
+    if (rng.chance(0.75)) into.dark.push({ poly: rough(band(x, e, (q) => back(q) - 1.1, (q) => back(q) + 0.5, 4), 0.3, 3), pigment: STONE.recess, alpha: rng.range(0.2, 0.45) });
+    x = e + rng.range(2, 16);
   }
   for (let x = x0 - 4; x < x1 + 2; ) {
     const e = Math.min(x1 + 4, x + rng.range(13, 46));
@@ -446,7 +468,7 @@ function ledgeMarks(rng: Rng, l: Ledge, into: { tread: Mark[]; dark: Wash[]; lin
     into.dark.push({ poly: rough(band(x, x + Math.min(e - x, rng.range(3, 8)), (q) => at(q) + dy, low, 2), 0.4, 2), pigment: STONE.recess, alpha: 0.3 });
     // the undercut, deep in places and gone in others, then its shade lost down the face
     const u = s * (lost ? 2 : 3 + 34 * noise01(m / 38, id + 8) ** 2);
-    const under = (k: number) => (q: number) => low(q) + u * k * (0.6 + 0.6 * noise01(q / 30, id + k));
+    const under = (k: number) => (q: number) => low(q) + u * k * (0.45 + 0.85 * facet(q / 13, id + k));
     into.dark.push({ poly: band(x + 0.5, e, low, under(1), 5), pigment: STONE.recess, alpha: 0.62 });
     into.dark.push({ poly: band(x - 4, e - 3, low, under(2.4), 6), pigment: STONE.shade, alpha: 0.34 });
     if (rng.chance(0.75)) into.lip.push({ poly: rough(band(x + 1, e - rng.range(1, 5), (q) => at(q) + dy - 0.4, (q) => at(q) + dy + 1.5, 4), 0.35, 3), alpha: 0.75 * (1 - wet * 0.4) });
@@ -468,8 +490,10 @@ function ledgeMarks(rng: Rng, l: Ledge, into: { tread: Mark[]; dark: Wash[]; lin
 export function* paintLedges(p: Painter, rng: Rng): Strokes {
   for (const left of [true, false]) {
     const m = { tread: [] as Mark[], dark: [] as Wash[], lines: [] as Wash[], lip: [] as Mark[], moss: [] as Wash[], tops: [] as Mark[] };
-    for (const l of LEDGES) if (l.edge[0].x < 612 === left) ledgeMarks(rng.fork(l.id), l, m);
-    yield;
+    for (const l of LEDGES.filter((q) => q.edge[0].x < 612 === left)) {
+      ledgeMarks(rng.fork(l.id), l, m);
+      yield;
+    }
     yield* liftBatch(p, m.tread, STONE.tread, { edge: 0.1, sharpness: 0.6, granulation: 0.25 });
     yield* mixBatch(p, m.dark, { edge: 0.16, edgeWidth: 1.4, sharpness: 0.55, granulation: 0.5, granules: 0.18 });
     yield* mixBatch(p, m.lines, { edge: 0.2, edgeWidth: 1, sharpness: 0.8, granulation: 0.3 });

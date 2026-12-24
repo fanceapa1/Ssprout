@@ -13,6 +13,14 @@ export const ROCK_NOISE = createSimplex2D(createRng('waterfall-cliff-noise'));
 /** The same, 0..1. */
 export const noise01 = (x: number, y: number): number => 0.5 + 0.5 * ROCK_NOISE(x, y);
 
+/** Broken-rock noise, 0..1: straight runs between uneven knots one unit apart, where `noise01` would undulate. */
+export function facet(t: number, seed: number): number {
+  const i = Math.floor(t);
+  const knot = (k: number) => noise01(k * 1.73, seed * 3.1 + 11);
+  const u = Math.min(1, (t - i) * (1 + 2 * knot(i + 500)));
+  return knot(i) + (knot(i + 1) - knot(i)) * u;
+}
+
 /** The gorge glimpse's lower edge (the rock in front of it): down to the lip and up the buttress. */
 export const GORGE_FLOOR: readonly Pt[] = [
   { x: 540, y: 268 },
