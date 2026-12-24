@@ -47,7 +47,7 @@ export function createSettings(
     row('Username', h('div', {}, username, h('p.account-note', {}, "Usernames can't be changed.")), null, 'username'),
     row('Sync', syncText, syncNow, 'sync'),
     row('Password', '', passwordBtn, 'password'),
-    row('Recovery code', '', codeBtn, 'recovery-code'),
+    row('Recovery code', h('p.account-note', {}, "We can't show your code again. If you've lost it, get a new one."), codeBtn, 'recovery-code'),
     accountNote,
     row('Delete account', h('p', {}, 'Permanently deletes your account.'), button('Delete account…', () => parts.deleteAccount(opener), true), 'delete'),
   );
@@ -135,7 +135,8 @@ export function createSettings(
         if (password.value === '') return password.setError(PASSWORD_TEXT.empty);
         const r = await api.newGardenKey(password.value);
         if (r.kind !== 'ok') return showProblem(form, { password }, r, 'new-code', deps.reload);
-        parts.code.show(r.value.gardenKey, opener, () => undefined);
+        leaveView(true); // the code shows over the tab it came from
+        parts.code.show(r.value.gardenKey, codeBtn, () => setText(accountNote, "You have a new recovery code. The old one doesn't work any more."));
       },
     });
     openView('Get a new recovery code', codeBtn, h('p', {}, 'Your old code will stop working.'), form.el);

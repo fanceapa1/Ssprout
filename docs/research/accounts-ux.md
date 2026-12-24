@@ -173,7 +173,8 @@ Profile   (M)  Display name [Mika__________] [ Save ]
 Account   Username        mika.study    Usernames can't be changed.
           Sync            Saved · 2 minutes ago              [Sync now]
           Password        [Change password]
-          Recovery code   [Get a new code]
+          Recovery code   We can't show your code again.     [Get a new code]
+                          If you've lost it, get a new one.
           ─────
           Delete account  Permanently deletes your account.  [Delete account…]
 Devices   Chrome on Mac   This device
@@ -186,7 +187,7 @@ Data      [Export garden]  [Import garden…]                  (as Garden data)
   Password: *New password*, and *Current password* above it only once the server asks (`current_password_required`:
   *Enter your current password to continue.*); button *Change password*; then back on the tab, inline *Password changed. 2 other devices were
   logged out.* (a toast would wait behind the dialog) New code: *Your old code will stop working.*, *Password*, button *Get new code*, then the recovery code
-  dialog.
+  dialog; after it the tab again, inline *You have a new recovery code. The old one doesn't work any more.*
 - **Devices:** loading *Loading devices…*; error with *Try again*. *Log out* on a row acts at once and the row leaves
   (*Safari on iPhone was logged out.*, inline status). All others asks inline: *Log out of 3 other devices?* · *Log out*
   · *Cancel*. The seam for pairing (stopped, ROADMAP U10) is a row here.

@@ -363,6 +363,18 @@ describe('settings', () => {
     expect(t.errorAt('new-code', 'current-password')).toBe("That password isn't right.");
     await t.submit('new-code');
     expect(t.openNow()).toEqual(['recovery-code']);
+    // the password form is gone: Settings is back on its tab, with the answer
+    const settings = t.dialog('settings');
+    expect(settings.querySelector('[data-form="new-code"]')).toBeNull();
+    t.dialog('recovery-code').querySelector<HTMLInputElement>('[name="saved"]')!.checked = true;
+    await t.submit('recovery-code');
+    expect(settings.querySelector('.settings-result')!.textContent).toBe("You have a new recovery code. The old one doesn't work any more.");
+  });
+
+  it('says why the recovery code is not shown again', () => {
+    const t = setup({ signedIn: 'named' });
+    t.shell.openSettings('account');
+    expect(t.dialog('settings').querySelector('[data-row="recovery-code"]')!.textContent).toContain("We can't show your code again. If you've lost it, get a new one.");
   });
 
   it('lists the devices, logs one out in place, and the others after a question', async () => {
