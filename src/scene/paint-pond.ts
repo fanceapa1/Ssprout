@@ -134,13 +134,15 @@ export function* paintWater(p: Painter, rng: Rng, pond: readonly Pt[]): Strokes 
   const xs = Array.from({ length: Math.ceil((b.w + 40) / 16) + 1 }, (_, i) => b.x - 20 + i * 16);
   L.fill([{ x: b.x - 9, y: b.y - 9 }, { x: b.x + b.w + 9, y: b.y - 9 }, { x: b.x + b.w + 9, y: b.y + b.h + 9 }, { x: b.x - 9, y: b.y + b.h + 9 }], WATER.pale, 0.62);
   // the open sky lying on the middle of the water
-  for (let k = 0; k < 4; k++) L.fill(blob(b.x + b.w * 0.5 + rng.range(-20, 20), b.y + b.h * 0.5, b.w * (0.42 - k * 0.07), b.h * (0.25 - k * 0.04), rng, { irregularity: 0.25, points: 26 }), WATER.sky, 0.14);
+  for (let k = 0; k < 9; k++) L.fill(blob(b.x + b.w * 0.5 + rng.range(-20, 20), b.y + b.h * 0.5, b.w * (0.44 - k * 0.035), b.h * (0.27 - k * 0.022), rng, { irregularity: 0.12, points: 48 }), WATER.sky, 0.065);
+  L.flush();
   yield;
   // the far side mirrors the bank and the woods behind it: deep under the edge, lost forward
   for (let k = 0; k < 10; k++) {
     const d = 12 + 1.15 * k * k;
     L.fill([...back.map((q) => ({ x: q.x, y: q.y - 8 })), ...xs.slice().reverse().map((x) => ({ x, y: lineAt(back, x) + d * (1 + 0.3 * wander(x / 170, k * 0.5)) }))], k < 3 ? WATER.dark : WATER.deep, k < 3 ? 0.17 : 0.13);
   }
+  L.flush();
   yield;
   // the near side is seen into: the warm bed rises toward the front edge
   for (let k = 0; k < 8; k++) {
@@ -270,16 +272,16 @@ export function* paintReflections(p: Painter, rng: Rng, input: ReflectionInput):
     const about = t.reflectAbout;
     const down = (y: number) => about + (about - y) * SQUEEZE.tree;
     const up = (y: number) => about - (y - about) / SQUEEZE.tree;
-    const leaf = mix(mix(foliageFor(t.distance).mid, PIGMENTS.olive, 0.35), PIGMENTS.celadonDeep, 0.35);
+    const leaf = mix(mix(foliageFor(t.distance).mid, PIGMENTS.olive, 0.3), PIGMENTS.celadonDeep, 0.5);
     // a crown on the water: loose level dabs, thick in the middle of each pad and thinning out of it
     for (const [cx, cy, r] of t.pads) {
       const y = down(cy);
       const ry = r * 0.66 * SQUEEZE.tree;
-      for (let i = 0; i < r * 1.9; i++) {
-        const [u, v] = [rng.gaussian(0, 0.42), rng.gaussian(0, 0.42)];
-        const w = r * rng.range(0.16, 0.7) * Math.max(0.35, 1 - 0.55 * Math.hypot(u, v));
+      for (let i = 0; i < r * 1.7; i++) {
+        const [u, v] = [rng.gaussian(0, 0.4), rng.gaussian(0, 0.46)];
+        const w = 9 + r * rng.range(0.15, 0.85) * Math.max(0.2, 1 - 0.6 * Math.hypot(u, v));
         const x = cx + u * r + Math.sin(y * 0.2 + v * 4) * 2;
-        L.fill(sliver(x - w / 2, x + w / 2, y + v * ry, rng.range(1.8, 5), rng.range(-0.8, 0.8)), leaf, rng.range(0.2, 0.4));
+        L.fill(sliver(x - w / 2, x + w / 2, y + v * ry, rng.range(1.2, 4.2), rng.range(-0.8, 0.8)), leaf, rng.range(0.12, 0.27));
       }
     }
     const bark = mix(atmos(PIGMENTS.wood, t.distance), WATER.dark, 0.5);
@@ -370,6 +372,7 @@ export function* paintWaterDetail(p: Painter, rng: Rng, pond: readonly Pt[]): St
       x += w + rng.range(-8, 14);
     }
   }
+  L.flush();
   yield;
 
   // the bed: flat stones and gravel, clearest over the beach, gone a few paces out
@@ -381,6 +384,7 @@ export function* paintWaterDetail(p: Painter, rng: Rng, pond: readonly Pt[]): St
     const pig = rng.pick([WATER.bedDark, WATER.bedDark, PIGMENTS.stoneDark, mix(PIGMENTS.stoneWarm, PIGMENTS.wood, 0.4)]);
     L.fill(blob(x, y, r * 1.5, r * 0.52, rng, { points: 14, irregularity: 0.14 }), pig, rng.range(0.2, 0.5) * (1 - 0.8 * out));
   }
+  L.flush();
   yield;
 
   // a breath of wind: short dark ripples in two loose drifts, none ruled

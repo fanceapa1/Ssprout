@@ -124,15 +124,15 @@ export function* paintShore(p: Painter, rng: Rng, pond: readonly Pt[]): Strokes 
 function* paintGround(p: Painter, rng: Rng, edge: readonly EdgePoint[], front: readonly Pt[]): Strokes {
   const L = p.layer(padRect(bounds(edge), 34));
   const noise = createSimplex2D(rng.fork('skirt'));
-  for (let k = 0; k < 6; k++) {
-    const d = 3 + k * 5;
+  for (let k = 0; k < 10; k++) {
+    const d = 2 + k * 3.1;
     const skirt = edge.map((q, i) => {
       const near = 1 + 0.5 * Math.max(0, Math.min(1, (q.y - 480) / 220));
       const bare = q.ny > 0.3 ? beachAt(q.x) : 0;
       const out = d * near * (1 + 0.6 * noise(Math.cos((i / edge.length) * Math.PI * 2) * 5 + k * 3, Math.sin((i / edge.length) * Math.PI * 2) * 5)) * (1 - bare) - 6 * bare;
       return { x: q.x + q.nx * out, y: q.y + q.ny * out * 0.8 };
     });
-    L.fill(skirt, k === 0 ? SHORE.mossShade : k < 3 ? SHORE.moss : SHORE.mossLit, k === 0 ? 0.3 : 0.17);
+    L.fill(skirt, k < 2 ? SHORE.mossShade : k < 5 ? SHORE.moss : SHORE.mossLit, k < 2 ? 0.16 : 0.1);
   }
   L.lift(edge, 1);
   const xs = Array.from({ length: 90 }, (_, i) => PEBBLE_BEACH.x0 + ((PEBBLE_BEACH.x1 - PEBBLE_BEACH.x0) * i) / 89);
@@ -165,12 +165,12 @@ function lipShapes(rng: Rng, edge: readonly EdgePoint[]): Lip[] {
     const run = Array.from({ length: n + 1 }, (_, k) => edge[(start + i + k) % edge.length]!);
     i += n + (rng.chance(0.35) ? rng.int(2, 6) : 0);
     if (run.some((q) => hangs(q) === 0)) continue;
+    const swell = (k: number) => Math.max(0, Math.sin((Math.PI * k) / n)) ** 0.45;
     const drop = (q: EdgePoint, k: number) => {
-      const swell = Math.sin(Math.PI * Math.min(1, Math.max(0.03, k / n))) ** 0.45;
       const cushions = 0.5 + 0.5 * Math.abs(noise(q.x / 15, q.y / 15)) + 0.35 * noise(q.x / 5, q.y / 5);
-      return (1.6 + 6.5 * cushions) * swell * hangs(q) * (0.8 + Math.max(0, (q.y - 450) / 260));
+      return (1.6 + 6.5 * cushions) * swell(k) * hangs(q) * (0.8 + Math.max(0, (q.y - 450) / 260));
     };
-    const top = run.map((q) => ({ x: q.x + q.nx * 2.5, y: q.y + q.ny * 2.5 }));
+    const top = run.map((q, k) => ({ x: q.x + q.nx * 2.5 * swell(k), y: q.y + q.ny * 2.5 * swell(k) }));
     const hem = run.map((q, k) => ({ x: q.x - q.nx * drop(q, k) * 0.35, y: q.y - q.ny * drop(q, k) * 0.35 + drop(q, k) * 0.7 }));
     const mid = run.map((q, k) => ({ x: (top[k]!.x + hem[k]!.x * 2) / 3, y: (top[k]!.y + hem[k]!.y * 2) / 3 + rng.range(-0.4, 0.4) }));
     out.push({ body: [...top, ...hem.slice().reverse()], under: [...mid, ...hem.slice().reverse()] });
@@ -206,7 +206,7 @@ function stonesInto(body: WetLayer, lit: WetLayer, rng: Rng): void {
     body.fill(sliver2(s.x - s.w * 0.6, s.x + s.w * 0.6, s.y, s.h * 0.42), SHORE.earth, 0.7);
     if (rng.chance(0.6)) body.fill(blob(s.x - s.w * 0.3, s.y - s.h * 0.75, s.w * 0.24, s.h * 0.24, rng, { points: 9, irregularity: 0.4 }), SHORE.moss, 0.6);
     body.ctx.restore();
-    lit.fill(blob(s.x - s.w * 0.1, s.y - s.h * 0.78, s.w * 0.25, s.h * 0.13, rng, { points: 10, irregularity: 0.3 }), PAPER_WHITE, 0.8);
+    lit.fill(blob(s.x - s.w * 0.1, s.y - s.h * 0.78, s.w * 0.27, s.h * 0.12, rng, { points: 16, irregularity: 0.2 }), PAPER_WHITE, 0.55);
   });
 }
 
