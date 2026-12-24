@@ -19,7 +19,7 @@ The three painters moved from `paint-veg.ts` to the new `waterfall/paint-woods.t
 - Moss at the ledges' ends is gone from this step: the ledges paint their own since AW1.
 
 ## Rounds
-Five in an offline preview over AW1's cliff (its branch, not merged yet), then two in the app: the second made the
+Five in an offline preview over AW1's cliff, then two in the app: the second made the
 greens quieter and the ferns smaller, so the plants stay the brightest. Wrong on the way: a hedge of one thickness along
 the lip; ferns like dark palms; Christmas-tree firs; roots all the same wishbone; a zigzag shade under the lip;
 pine pads as flat plates.

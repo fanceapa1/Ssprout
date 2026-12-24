@@ -9,6 +9,7 @@ import { pathNormals } from '../../paint/geometry';
 import type { Pt, Rect } from '../../render/viewport';
 import { atmos, type Strokes } from '../../scene/paint-land';
 import { LEDGES, skylineAt } from './layout';
+import { settle } from './rock-marks';
 
 /** Leaf tones, inner dark to sunlit. Light and yellow: the sky plate is multiplied over what stands above the skyline. */
 const CONIFER: readonly Pigment[] = ['#404d40', '#57654b', '#748252', '#98a261', '#bcbe76', '#dbd695'];
@@ -103,10 +104,7 @@ function* wetLayer(p: Painter, area: Rect, dry: DryOptions, lay: (L: WetLayer) =
   }
   yield* L.dryParts(dry);
   yield;
-  if (L.empty) return;
-  // pay for laying it on the painting now: the browser would save several up for one long part
-  p.ctx.getImageData(0, 0, 1, 1);
-  yield;
+  if (!L.empty) yield* settle(p);
 }
 
 // ── wood ─────────────────────────────────────────────────────────────────────────────────
