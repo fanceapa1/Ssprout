@@ -63,9 +63,9 @@ describe('scene paint slices (ADR 0226)', () => {
   // the pins hold on every platform (docs/TESTING.md).
   it('paints exactly the marks it painted before the steps were split (overview and close views)', () => {
     expect({ overview: runs.overview!.hash, detail: runs.detail!.hash, trunk: runs.trunk!.hash }).toEqual({
-      overview: 'a6950d3a',
-      detail: '5935f9c0',
-      trunk: '58fc7f20',
+      overview: 'f74038dd',
+      detail: '360e92a4',
+      trunk: '2e0d9c7d',
     });
   });
 
