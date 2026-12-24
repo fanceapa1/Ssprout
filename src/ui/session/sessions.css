@@ -17,7 +17,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 0 0 10px 56px;
+  padding: 4px 0 10px 56px;
 }
 .session-fold p {
   flex: 1 0 100%;

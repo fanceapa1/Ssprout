@@ -70,6 +70,14 @@ export function createQuietLine(ctx: UIContext): QuietLine {
     el.style.translate = `${Math.round(at.left)}px ${Math.round(at.top)}px`;
   }
 
+  /** the timer grew, or the window turned, under the message on screen: it moves clear of them */
+  function keepClear(): void {
+    if (!current) return;
+    const a = el.getBoundingClientRect();
+    if (a.right > window.innerWidth || standing(ctx).some((b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top)) place();
+  }
+  window.addEventListener('resize', keepClear);
+
   const record = (sceneryId: SceneryId, id: string) => {
     if (faunaSeenIn(store.get(), sceneryId, id)) return;
     announcing = faunaSeenKey(sceneryId, id);
@@ -124,6 +132,7 @@ export function createQuietLine(ctx: UIContext): QuietLine {
   return {
     el,
     check() {
+      keepClear();
       next();
     },
     say(t, kind = 'note') {
@@ -136,6 +145,7 @@ export function createQuietLine(ctx: UIContext): QuietLine {
     current: () => current?.text ?? null,
     dispose() {
       offBus();
+      window.removeEventListener('resize', keepClear);
       for (const t of timers) clearTimeout(t);
     },
   };

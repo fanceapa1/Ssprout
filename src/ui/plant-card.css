@@ -192,6 +192,7 @@
 }
 .plant-story-rows span:first-child {
   min-width: 0;
+  text-wrap: balance;
   overflow-wrap: anywhere;
 }
 .plant-story-rows span:last-child {

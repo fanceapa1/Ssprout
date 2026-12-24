@@ -117,21 +117,14 @@
 }
 .tip .tip-x.tip-x {
   position: absolute;
-  top: 0;
-  right: 0;
+  /* over the note's border: 44 px to press */
+  top: -1px;
+  right: -1px;
   z-index: 1;
-  width: 42px;
-  min-width: 42px;
-  height: 42px;
-  min-height: 42px;
+  width: 44px;
+  height: 44px;
   color: var(--ink-2);
   pointer-events: none;
-}
-.tip .tip-x::after {
-  /* 44 px to press */
-  content: '';
-  position: absolute;
-  inset: -1px;
 }
 .tip.is-in .tip-x.tip-x {
   pointer-events: auto;

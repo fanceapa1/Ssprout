@@ -476,7 +476,10 @@
   z-index: 1;
   /* 12 px over the panel's own 20 px of padding */
   bottom: -8px;
-  box-shadow: 0 12px 0 12px var(--surface);
+  /* 12 px clear above it too: a row going under ends there, not at the button's edge */
+  box-shadow:
+    0 -4px 0 8px var(--surface),
+    0 12px 0 12px var(--surface);
 }
 
 /* ── the month ── */
