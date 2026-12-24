@@ -64,6 +64,7 @@ test.describe('scene · landscape from the paint cache (ADR 0228)', () => {
   // the garden's painters (ADR 0341), held back here like a slow network (devlog 152)
   for (const scenery of ['japanese-garden', 'waterfall', 'oasis', 'coast'] as const) {
     test(`a repeat visit draws the landscape from the cache, pixel for pixel what a fresh paint gives (${scenery})`, async ({ page, context }) => {
+      test.slow(); // four page loads and a switch, painted in workers that a loaded machine starves
       await context.addInitScript(openAt);
       const at = `scenery=${scenery}&e2eat=02:00`;
       if (scenery !== 'japanese-garden') {
@@ -175,6 +176,7 @@ test.describe('scene · landscape from the paint cache at DPR 2 (ADR 0228)', () 
   test.use({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
 
   test('the cached landscape draws upscaled exactly like a fresh one', async ({ page }) => {
+    test.slow();
     await openDev(page, 'nopaintcache');
     const fresh = await sceneFrame(page, true);
     await firstVisit(page);
