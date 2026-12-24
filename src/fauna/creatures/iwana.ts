@@ -4,7 +4,7 @@
  * sculling; it darts aside, now and then rises to sip at the surface, and drops back.
  */
 import { hashString, type Rng } from '../../core/rng';
-import { blob, jitter, lighten, mix, PIGMENTS, shade, smoothPolygon, type Painter, type Pigment } from '../../paint';
+import { blob, drain, jitter, lighten, mix, PIGMENTS, shade, smoothPolygon, type Painter, type PaintParts, type Pigment } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt } from '../../render/viewport';
 import {
@@ -24,7 +24,7 @@ import {
   toWorld,
   turnToward,
 } from '../math';
-import { deepCopy, drawSprite, paintSprite, type Sprite } from '../sprite';
+import { deepCopy, drawSprite, paintSprite, paintSpriteParts, type Sprite } from '../sprite';
 import { BaseCreature, type Ctx, type FaunaWorld } from '../types';
 import type { CreatureDef } from './lib/def';
 
@@ -92,14 +92,14 @@ function bodyPolygon(len: number): Pt[] {
   return [...top, ...bottom.reverse()];
 }
 
-function paintBody(p: Painter, rng: Rng, len: number, v: IwanaVariant): void {
+function* paintBody(p: Painter, rng: Rng, len: number, v: IwanaVariant): PaintParts {
   const lb = len * BODY;
   const hw = len * HALF_W;
   const poly = bodyPolygon(len);
   const pal = PALETTE[v];
   const area = { x: -3, y: -hw - 3, w: lb + 6, h: hw * 2 + 6 };
   // the flank (iwana: the warm buff belly showing at the edges; yamame: silver)
-  p.wash(poly, pal.flank, { rng, blend: 'source-over', opacity: 0.93, deform: 0.03, spread: 0.03, edge: 0.04, edgeWidth: 0.4, sharpness: 0.25, centreLift: 0.08, granulation: 0.1, flow: 0.4, flowScale: 5 });
+  yield* p.parts.wash(poly, pal.flank, { rng, blend: 'source-over', opacity: 0.93, deform: 0.03, spread: 0.03, edge: 0.04, edgeWidth: 0.4, sharpness: 0.25, centreLift: 0.08, granulation: 0.1, flow: 0.4, flowScale: 5 });
 
   // the dark back bled wet-in-wet into the flank, darkest over the head
   const back = p.layer(area);
@@ -111,11 +111,11 @@ function paintBody(p: Painter, rng: Rng, len: number, v: IwanaVariant): void {
   }
   back.fill(blob(lb * 0.12, 0, lb * 0.12, hw * 0.5, rng, { irregularity: 0.2 }), shade(pal.back, 0.25), 0.35);
   back.fill(blob(lb * 0.42, 0, lb * 0.3, hw * 0.25, rng, { irregularity: 0.3 }), shade(pal.back, 0.3), 0.25);
-  back.dry({ opacity: 0.95, edge: 0.22, edgeWidth: 0.7, sharpness: 0.18, centreLift: 0.12, granulation: 0.3, flow: 0.7, flowScale: 4, blend: 'source-over' });
+  yield* back.dryParts({ opacity: 0.95, edge: 0.22, edgeWidth: 0.7, sharpness: 0.18, centreLift: 0.12, granulation: 0.3, flow: 0.7, flowScale: 4, blend: 'source-over' });
 
   if (v === 'yamame') {
     // a pale silver sheen between back and flank
-    for (const side of [-1, 1]) p.glaze(blob(lb * 0.5, side * hw * 0.55, lb * 0.36, hw * 0.16, rng), lighten(pal.flank, 0.35), { rng, opacity: 0.4, blend: 'source-over', sharpness: 0.2, edge: 0.1 });
+    for (const side of [-1, 1]) yield* p.parts.glaze(blob(lb * 0.5, side * hw * 0.55, lb * 0.36, hw * 0.16, rng), lighten(pal.flank, 0.35), { rng, opacity: 0.4, blend: 'source-over', sharpness: 0.2, edge: 0.1 });
     // parr marks: a row of dark thumbprints along each flank, bleeding a little
     const parr = p.layer(area);
     parr.clip(poly);
@@ -128,7 +128,7 @@ function paintBody(p: Painter, rng: Rng, len: number, v: IwanaVariant): void {
         for (let k = 0; k < 3; k++) parr.fill(shape, jitter(mix(pal.spot, pal.back, 0.3), rng, 0.04), 0.22);
       }
     }
-    parr.dry({ opacity: 0.75, edge: 0.3, edgeWidth: 0.45, sharpness: 0.15, centreLift: 0.25, flow: 0.6, flowScale: 3, blend: 'multiply' });
+    yield* parr.dryParts({ opacity: 0.75, edge: 0.3, edgeWidth: 0.45, sharpness: 0.15, centreLift: 0.25, flow: 0.6, flowScale: 3, blend: 'multiply' });
     // tiny black dots over the back
     for (let i = 0; i < rng.int(9, 13); i++) {
       const s = rng.range(0.2, 0.75);
@@ -145,7 +145,7 @@ function paintBody(p: Painter, rng: Rng, len: number, v: IwanaVariant): void {
       const shape = blob(s * lb, dy * hw * iwanaProfile(s) * 0.82, r, r * 0.9, rng, { irregularity: 0.2, points: 10 });
       for (let k = 0; k < 2; k++) spots.fill(shape, jitter(pal.spot, rng, 0.03), 0.45);
     }
-    spots.dry({ opacity: 0.8, edge: 0.1, edgeWidth: 0.3, sharpness: 0.45, centreLift: 0, flow: 0.4, flowScale: 3, blend: 'source-over' });
+    yield* spots.dryParts({ opacity: 0.8, edge: 0.1, edgeWidth: 0.3, sharpness: 0.45, centreLift: 0, flow: 0.4, flowScale: 3, blend: 'source-over' });
   }
 
   // dorsal fin seen edge-on along the back, and the little adipose fin
@@ -182,17 +182,18 @@ function paintFin(p: Painter, rng: Rng, L: number, v: IwanaVariant): void {
   }
 }
 
-/** Paint one fish's parts and their deep-water copies. */
-export function paintIwana(res: number, seed: number, v: IwanaVariant, len: number): IwanaParts {
+/** Paint one fish's parts and their deep-water copies, pausing between and inside them (ADR 0427). */
+export function* paintIwanaParts(res: number, seed: number, v: IwanaVariant, len: number): PaintParts<IwanaParts> {
   const lb = len * BODY;
   const hw = len * HALF_W;
   const pal = PALETTE[v];
   const pad = 3;
-  const body = paintSprite(res, { w: lb + pad + len * 0.04, h: hw * 2 + pad * 2, ox: len * 0.04, oy: hw + pad }, seed, (p, rng) => paintBody(p, rng, len, v));
+  const body = yield* paintSpriteParts(res, { w: lb + pad + len * 0.04, h: hw * 2 + pad * 2, ox: len * 0.04, oy: hw + pad }, seed, (p, rng) => paintBody(p, rng, len, v));
 
   // caudal fin: square-ish on the char, forked on the yamame, a darker trailing edge
   const tl = len * 0.19;
-  const tail = paintSprite(res, { w: tl + 4, h: tl * 1.2 + 4, ox: 1.5, oy: tl * 0.6 + 2 }, seed + 1, (p, rng) => {
+  yield;
+  const tail = yield* paintSpriteParts(res, { w: tl + 4, h: tl * 1.2 + 4, ox: 1.5, oy: tl * 0.6 + 2 }, seed + 1, function* (p, rng) {
     const fork = tl * (v === 'yamame' ? 0.26 : 0.1);
     const r0 = hw * 0.22;
     const fan = smoothPolygon(
@@ -207,38 +208,39 @@ export function paintIwana(res: number, seed: number, v: IwanaVariant, len: numb
       ],
       2,
     );
-    p.wash(fan, mix(pal.fin, pal.back, 0.45), { rng, blend: 'source-over', opacity: 0.62, deform: 0.05, edge: 0.4, edgeWidth: 0.5, sharpness: 0.4, centreLift: 0.2, fade: Math.PI, flow: 0.5, flowScale: 4 });
+    yield* p.parts.wash(fan, mix(pal.fin, pal.back, 0.45), { rng, blend: 'source-over', opacity: 0.62, deform: 0.05, edge: 0.4, edgeWidth: 0.5, sharpness: 0.4, centreLift: 0.2, fade: Math.PI, flow: 0.5, flowScale: 4 });
     for (const f of [-0.3, 0.05, 0.32]) {
       const y = f * tl * 0.8 + rng.range(-0.5, 0.5);
       p.stroke([{ x: 0.5, y: y * 0.15 }, { x: tl * 0.85, y }], { rng, pigment: shade(pal.back, 0.2), width: 0.28, wetness: 0.7, opacity: 0.14 });
     }
   });
 
+  yield;
   const pl = len * 0.13;
   const pec = paintSprite(res, { w: pl + 3, h: pl * 0.9 + 2, ox: 1, oy: pl * 0.45 + 1 }, seed + 2, (p, rng) => paintFin(p, rng, pl, v));
+  yield;
   const ql = len * 0.095;
   const pel = paintSprite(res, { w: ql + 3, h: ql * 0.9 + 2, ox: 1, oy: ql * 0.45 + 1 }, seed + 3, (p, rng) => paintFin(p, rng, ql, v));
 
+  yield;
+
   // the shadow on the bed: the silhouette in one cool wash, blurred well
-  const sh = paintSprite(res, { w: len * 1.05 + 6, h: hw * 2 + 8, ox: len * 0.04 + 3, oy: hw + 4 }, seed + 4, (p, rng) => {
+  const sh = yield* paintSpriteParts(res, { w: len * 1.05 + 6, h: hw * 2 + 8, ox: len * 0.04 + 3, oy: hw + 4 }, seed + 4, function* (p, rng) {
     const poly = bodyPolygon(len);
     poly.splice(31, 0, { x: lb + tl * 0.9, y: -tl * 0.35 }, { x: lb + tl * 0.8, y: 0 }, { x: lb + tl * 0.9, y: tl * 0.35 });
-    p.wash(poly, mix(PIGMENTS.indigo, PIGMENTS.stoneDark, 0.6), { rng, blend: 'source-over', opacity: 0.9, edge: 0, centreLift: 0, sharpness: 0.1, granulation: 0.2 });
+    yield* p.parts.wash(poly, mix(PIGMENTS.indigo, PIGMENTS.stoneDark, 0.6), { rng, blend: 'source-over', opacity: 0.9, edge: 0, centreLift: 0, sharpness: 0.1, granulation: 0.2 });
   });
+  yield;
   const cool = PIGMENTS.celadonDeep;
-  return {
-    len,
-    variant: v,
-    body,
-    bodyDeep: deepCopy(body, res, cool, 0.3, 3),
-    tail,
-    tailDeep: deepCopy(tail, res, cool, 0.3, 3),
-    pec,
-    pecDeep: deepCopy(pec, res, cool, 0.3, 3),
-    pel,
-    pelDeep: deepCopy(pel, res, cool, 0.3, 3),
-    shadow: deepCopy(deepCopy(sh, res, cool, 0.2, 4), res, cool, 0, 4),
-  };
+  const bodyDeep = deepCopy(body, res, cool, 0.3, 3);
+  yield;
+  const tailDeep = deepCopy(tail, res, cool, 0.3, 3);
+  yield;
+  const pecDeep = deepCopy(pec, res, cool, 0.3, 3);
+  const pelDeep = deepCopy(pel, res, cool, 0.3, 3);
+  yield;
+  const shadow = deepCopy(deepCopy(sh, res, cool, 0.2, 4), res, cool, 0, 4);
+  return { len, variant: v, body, bodyDeep, tail, tailDeep, pec, pecDeep, pel, pelDeep, shadow };
 }
 
 /** The fish laid out straight (snout at x, tail to the right), for the studio. */
@@ -642,7 +644,8 @@ export class Iwana extends BaseCreature {
   private picture(w: FaunaWorld) {
     const a = lerp(0.95, 0.62, this.deep) * this.alpha;
     if (a < 0.01) return null;
-    const parts = w.art.get(`iwana:${this.seed}:${this.variant}:${this.len.toFixed(1)}`, (res) => paintIwana(res, this.seed, this.variant, this.len));
+    const parts = w.art.getPartsSoon(`iwana:${this.seed}:${this.variant}:${this.len.toFixed(1)}`, (res) => paintIwanaParts(res, this.seed, this.variant, this.len));
+    if (!parts) return null;
     const near = 1 - smoothstep((this.deep - 0.3) / 0.8);
     const ps = w.perspective(this.y, this.x);
     const pts = this.spine(w.t);
@@ -763,8 +766,8 @@ const iwana: CreatureDef = {
     w: 640,
     h: 170,
     make(res, seed) {
-      const a = paintIwana(res, seed, 'iwana', 40);
-      const b = paintIwana(res, seed + 5, 'yamame', 35);
+      const a = drain(paintIwanaParts(res, seed, 'iwana', 40));
+      const b = drain(paintIwanaParts(res, seed + 5, 'yamame', 35));
       return [a.body, a.tail, a.pec, a.bodyDeep, b.body, b.tail, b.pec, b.bodyDeep];
     },
   },

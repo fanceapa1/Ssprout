@@ -1,11 +1,11 @@
 /** Short-beaked common dolphins (Delphinus delphis): a small pod crossing the coast's bay far out, rolling up to breathe.
  * docs/devlog/197-dolphins.md; docs/systems/fauna.md › Creatures and behaviour. */
 import type { Rng } from '../../core/rng';
-import { mix, PIGMENTS, smoothPolygon, type Painter } from '../../paint';
+import { mix, PIGMENTS, smoothPolygon, drain, type Painter, type PaintParts } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt } from '../../render/viewport';
 import { clamp, lerp, polygonBounds, smoothstep } from '../math';
-import { paintSprite, type Sprite } from '../sprite';
+import { paintSprite, paintSet, paintSpriteParts, type Sprite } from '../sprite';
 import { regionScale, type Region } from '../targets';
 import { BaseCreature, type Ctx, type FaunaWorld } from '../types';
 import type { CreatureDef } from './lib/def';
@@ -110,19 +110,19 @@ const COLOURS = {
   ring: mix('#1f5f8e', '#1d7891', 0.4),
 };
 
-function paintBody(p: Painter): void {
+function* paintBody(p: Painter): PaintParts {
   const rng = p.rng;
   const c = COLOURS;
   const body = smoothPolygon(BODY, 2);
   // the pale ground, opaque: the sea must not show through where it is out
-  p.wash(body, c.belly, { rng, opacity: 1, edge: 0, darken: 0, deform: 0.02, spread: 0.01, layers: 4, blend: 'source-over' });
-  p.glaze(body, c.shade, { rng, opacity: 0.3, edge: 0, darken: 0, deform: 0.1, fade: { angle: -Math.PI / 2, start: 0.45, amount: 1, ragged: 0.6 } });
-  p.glaze(smoothPolygon(REAR, 1), c.grey, { rng, opacity: 0.75, edge: 0.15, deform: 0.12, spread: 0.08 });
-  p.glaze(smoothPolygon(THORAX, 1), c.ochre, { rng, opacity: 0.7, edge: 0.15, deform: 0.12, spread: 0.08 });
+  yield* p.parts.wash(body, c.belly, { rng, opacity: 1, edge: 0, darken: 0, deform: 0.02, spread: 0.01, layers: 4, blend: 'source-over' });
+  yield* p.parts.glaze(body, c.shade, { rng, opacity: 0.3, edge: 0, darken: 0, deform: 0.1, fade: { angle: -Math.PI / 2, start: 0.45, amount: 1, ragged: 0.6 } });
+  yield* p.parts.glaze(smoothPolygon(REAR, 1), c.grey, { rng, opacity: 0.75, edge: 0.15, deform: 0.12, spread: 0.08 });
+  yield* p.parts.glaze(smoothPolygon(THORAX, 1), c.ochre, { rng, opacity: 0.7, edge: 0.15, deform: 0.12, spread: 0.08 });
   // the cape: one wet stroke, darkest along the back
-  p.wetInWet(smoothPolygon(CAPE, 1), c.cape, c.capeSoft, { rng, angle: Math.PI / 2, split: 0.45, softness: 0.6, fingers: 0.3, opacity: 0.96, edge: 0.3, edgeWidth: 0.4, deform: 0.05, granulation: 0.25, blend: 'source-over' });
-  for (const s of [FIN, FLUKES]) p.wash(smoothPolygon(s, 1), c.cape, { rng, opacity: 0.97, edge: 0.3, edgeWidth: 0.4, sharpness: 0.4, deform: 0.03, spread: 0.02, layers: 4, blend: 'source-over' });
-  p.wash(smoothPolygon(FLIPPER, 1), mix(c.cape, c.grey, 0.35), { rng, opacity: 0.92, edge: 0.3, deform: 0.04, layers: 3, blend: 'source-over' });
+  yield* p.parts.wetInWet(smoothPolygon(CAPE, 1), c.cape, c.capeSoft, { rng, angle: Math.PI / 2, split: 0.45, softness: 0.6, fingers: 0.3, opacity: 0.96, edge: 0.3, edgeWidth: 0.4, deform: 0.05, granulation: 0.25, blend: 'source-over' });
+  for (const s of [FIN, FLUKES]) yield* p.parts.wash(smoothPolygon(s, 1), c.cape, { rng, opacity: 0.97, edge: 0.3, edgeWidth: 0.4, sharpness: 0.4, deform: 0.03, spread: 0.02, layers: 4, blend: 'source-over' });
+  yield* p.parts.wash(smoothPolygon(FLIPPER, 1), mix(c.cape, c.grey, 0.35), { rng, opacity: 0.92, edge: 0.3, deform: 0.04, layers: 3, blend: 'source-over' });
   // the eye in its dark stripe to the beak, and the beak's dark top
   p.inkLine(pts([[12.6, -0.4], [15, -0.1], [17.6, 0]]), { rng, width: 0.7 * U, opacity: 0.7, breaks: 0.2, pigment: c.cape, taper: [0.4, 0.3] });
   p.dab(P(12.6, -0.5), c.cape, { rng, variant: 'round', angle: 0, length: 1.2 * U, width: 1 * U, opacity: 0.95, layers: 2 });
@@ -198,16 +198,19 @@ export function waterlineSpan(kind: RollKind, u: number): [number, number] | nul
   return lo < hi ? [lo, hi] : null;
 }
 
-export function paintDolphin(res: number, seed: number): DolphinParts {
-  return {
-    body: paintSprite(res, { w: 44 * U, h: 16.5 * U, ox: 23.2 * U, oy: 11.2 * U }, seed, (p) => paintBody(p)),
-    splash: paintSprite(res, { w: 7, h: 4, ox: 3.5, oy: 3.2 }, seed + 1, (p) => paintSplash(p, false)),
-    bigSplash: paintSprite(res, { w: 11, h: 6, ox: 5.5, oy: 5 }, seed + 2, (p) => paintSplash(p, true)),
-    ring: paintSprite(res, { w: RING_W + 2, h: 4, ox: RING_W / 2 + 1, oy: 2 }, seed + 3, (p, rng) =>
+export const paintDolphin = (res: number, seed: number): DolphinParts => drain(paintDolphinParts(res, seed));
+
+/** `paintDolphin` in pieces: it pauses after each sprite and inside the body's washes. */
+export function* paintDolphinParts(res: number, seed: number): PaintParts<DolphinParts> {
+  return yield* paintSet<DolphinParts>({
+    body: () => paintSpriteParts(res, { w: 44 * U, h: 16.5 * U, ox: 23.2 * U, oy: 11.2 * U }, seed, (p) => paintBody(p)),
+    splash: () => paintSprite(res, { w: 7, h: 4, ox: 3.5, oy: 3.2 }, seed + 1, (p) => paintSplash(p, false)),
+    bigSplash: () => paintSprite(res, { w: 11, h: 6, ox: 5.5, oy: 5 }, seed + 2, (p) => paintSplash(p, true)),
+    ring: () => paintSprite(res, { w: RING_W + 2, h: 4, ox: RING_W / 2 + 1, oy: 2 }, seed + 3, (p, rng) =>
       p.ripple({ x: 0, y: 0 }, { rng, width: RING_W, count: 1, squash: 0.13, pigment: COLOURS.ring, opacity: 0.4, light: 0.8, lineWidth: 0.45 }),
     ),
-    lip: paintSprite(res, { w: LIP_W + 2, h: 2.6, ox: LIP_W / 2 + 1, oy: 0.9 }, seed + 4, paintLip),
-  };
+    lip: () => paintSprite(res, { w: LIP_W + 2, h: 2.6, ox: LIP_W / 2 + 1, oy: 0.9 }, seed + 4, paintLip),
+  });
 }
 
 /** One body in a roll at `u`: its surfacing point `(x, y)` on the water, `L` long, `dir` its heading; clipped at the waterline. */
@@ -577,7 +580,8 @@ export class Pod extends BaseCreature {
 
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     if (layer !== 'waterSurface') return;
-    const parts = w.art.get('dolphin', (res) => paintDolphin(res, 6100));
+    const parts = w.art.getPartsSoon('dolphin', (res) => paintDolphinParts(res, 6100));
+    if (!parts) return;
     const ring = parts.ring;
     for (const m of this.rings) {
       const k = m.age / m.life;

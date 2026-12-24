@@ -3,11 +3,11 @@
  * the air (wings a soft blur), darts again a short way, sometimes dips to touch the surface, and
  * leaves the way it came. Seen from above: long slender abdomen, four glassy wings.
  */
-import { lighten, mix, PIGMENTS, type Painter, type Pigment } from '../../paint';
+import { lighten, mix, PIGMENTS, drain, type Painter, type Pigment, type PaintParts } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt } from '../../render/viewport';
 import { approach, clamp, dist, isOffscreen, offscreenPoint, pointInPolygon, springStep, turnToward } from '../math';
-import { paintSprite, type Sprite } from '../sprite';
+import { paintSprite, paintSpriteParts, type Sprite } from '../sprite';
 import { FAUNA_TUNING, SIZES, VISITS } from '../tuning';
 import { BaseCreature, type Ctx, type FaunaWorld } from '../types';
 import { variantOf, type CreatureDef } from './lib/def';
@@ -30,7 +30,7 @@ export interface DragonflyParts {
 
 const WING_ANGLES = [1.42, 1.78]; // fore / hind, from the heading, per side
 
-function paintWings(p: Painter, L: number, spreadJitter: number, alpha: number, passes: number): void {
+function* paintWings(p: Painter, L: number, spreadJitter: number, alpha: number, passes: number): PaintParts {
   const rng = p.rng;
   const glass = lighten(PIGMENTS.celadon, 0.35);
   for (let k = 0; k < passes; k++) {
@@ -48,10 +48,14 @@ function paintWings(p: Painter, L: number, spreadJitter: number, alpha: number, 
         }
       }
     });
+    yield;
   }
 }
 
-export function paintDragonfly(res: number, seed: number, variant: number): DragonflyParts {
+export const paintDragonfly = (res: number, seed: number, variant: number): DragonflyParts => drain(paintDragonflyParts(res, seed, variant));
+
+/** `paintDragonfly` in pieces: it pauses after each sprite and each pass of the wings' blur. */
+export function* paintDragonflyParts(res: number, seed: number, variant: number): PaintParts<DragonflyParts> {
   const L = SIZES.dragonfly;
   const box = { w: L * 1.3, h: L * 1.1, ox: L * 0.42, oy: L * 0.55 };
   const pig = BODIES[variant % BODIES.length]!;
@@ -71,8 +75,10 @@ export function paintDragonfly(res: number, seed: number, variant: number): Drag
     p.dab({ x: 1.2, y: 0 }, mix(pig, PIGMENTS.sumi, 0.35), { rng, variant: 'round', angle: Math.PI, length: L * 0.15, width: L * 0.085, opacity: 0.9 });
     for (const side of [-1, 1]) p.dab({ x: 0.9, y: side * 0.95 }, mix(PIGMENTS.sumi, pig, 0.3), { rng, variant: 'round', angle: 0, length: 2.1, width: 1.7, opacity: 0.85 });
   });
-  const wings = paintSprite(res, box, seed + 1, (p) => paintWings(p, L, 0, 0.24, 1));
-  const blur = paintSprite(res, box, seed + 2, (p) => paintWings(p, L, 0.55, 0.07, 6));
+  yield;
+  const wings = yield* paintSpriteParts(res, box, seed + 1, (p) => paintWings(p, L, 0, 0.24, 1));
+  yield;
+  const blur = yield* paintSpriteParts(res, box, seed + 2, (p) => paintWings(p, L, 0.55, 0.07, 6));
   return { body, wings, blur };
 }
 
@@ -190,7 +196,8 @@ export class Dragonfly extends BaseCreature {
 
   draw(layer: LayerId, ctx: Ctx, w: FaunaWorld): void {
     if (layer !== 'air') return;
-    const parts = w.art.get(`dragonfly:${this.body}`, (res) => paintDragonfly(res, 400 + this.body, this.body));
+    const parts = w.art.getPartsSoon(`dragonfly:${this.body}`, (res) => paintDragonflyParts(res, 400 + this.body, this.body));
+    if (!parts) return;
     const ps = w.perspective(this.y + 60, this.x);
     ctx.save();
     ctx.translate(this.x, this.y);

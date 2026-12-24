@@ -5,12 +5,12 @@
  * docs/systems/fauna.md › Creatures and behaviour.
  */
 import type { Rng } from '../../core/rng';
-import { blob, drain, mix, smoothPolygon, PIGMENTS, type Painter, type Pigment } from '../../paint';
+import { blob, drain, mix, smoothPolygon, PIGMENTS, type Painter, type Pigment, type PaintParts } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt } from '../../render/viewport';
 import type { Rock } from '../../scene/geometry';
 import { clamp, closestOnPolygon, dist, pointInPolygon, rangeOf } from '../math';
-import { paintSprite, type Sprite } from '../sprite';
+import { paintSprite, paintEach, paintSpriteParts, type Sprite } from '../sprite';
 import { BaseCreature, type Ctx, type FaunaWorld } from '../types';
 import { variantOf, type CreatureDef } from './lib/def';
 
@@ -100,7 +100,7 @@ const RIDE = 3.4;
 const SHOULDER = { x: 2.3, y: 1.1 };
 const EYE = { x: 2.3, y: 1.55 };
 
-function paintCarapace(p: Painter, k: number, c: Colours): void {
+function* paintCarapace(p: Painter, k: number, c: Colours): PaintParts {
   const rng = p.rng;
   const P = (x: number, y: number) => ({ x: x * k, y: y * k });
   // a rounded square seen from the front and a little above: the front margin nearly straight
@@ -109,8 +109,8 @@ function paintCarapace(p: Painter, k: number, c: Colours): void {
     2,
   );
   // the face under the front margin, in shadow, where the claws fold
-  p.wash(blob(0, 2.55 * k, 3.4 * k, 0.85 * k, rng, { irregularity: 0.1 }), c.deep, { rng, opacity: 0.85, edge: 0.3, edgeWidth: 0.3 * k, deform: 0.08, blend: 'source-over' });
-  p.wetInWet(shell, c.light, c.shell, {
+  yield* p.parts.wash(blob(0, 2.55 * k, 3.4 * k, 0.85 * k, rng, { irregularity: 0.1 }), c.deep, { rng, opacity: 0.85, edge: 0.3, edgeWidth: 0.3 * k, deform: 0.08, blend: 'source-over' });
+  yield* p.parts.wetInWet(shell, c.light, c.shell, {
     rng,
     angle: Math.PI / 2 + 0.55,
     split: 0.3,
@@ -132,7 +132,7 @@ function paintCarapace(p: Painter, k: number, c: Colours): void {
   M.fill(blob(-5.2 * k, 0.6 * k, 1.6 * k, 3.2 * k, rng, { rotation: -0.2 }), c.deep, 0.18);
   M.fill(blob(0.4 * k, 2.2 * k, 5.4 * k, 1.3 * k, rng), c.deep, 0.42);
   M.fill(blob(-0.6 * k, -2.0 * k, 3.0 * k, 1.4 * k, rng), c.shell, 0.25);
-  M.dry({ opacity: 0.8, edge: 0, edgeWidth: 0.4 * k, sharpness: 0.1, flow: 0.5, flowScale: 2 * k, granulation: 0.3 });
+  yield* M.dryParts({ opacity: 0.8, edge: 0, edgeWidth: 0.4 * k, sharpness: 0.1, flow: 0.5, flowScale: 2 * k, granulation: 0.3 });
   // wet gloss along the lit back edge
   p.dab(P(-1.6, -2.7), PIGMENTS.petalWhite, { rng, variant: 'leaf', angle: 0.25, length: 1.6 * k, width: 0.4 * k, opacity: 0.3, blend: 'source-over', layers: 3 });
 }
@@ -254,12 +254,12 @@ export function* paintSawaganiParts(res: number, seed: number, morph: SawaganiMo
   const S = SAWAGANI_SIZE;
   const k = S / 10;
   const c = colours(morph);
-  const body = paintSprite(res, { w: 12 * k, h: 9 * k, ox: 6 * k, oy: 4.8 * k }, seed, (p) => paintCarapace(p, k, c));
+  const body = yield* paintSpriteParts(res, { w: 12 * k, h: 9 * k, ox: 6 * k, oy: 4.8 * k }, seed, (p) => paintCarapace(p, k, c));
   yield;
   const eyes = paintSprite(res, { w: 6.5 * k, h: 3.4 * k, ox: 3.25 * k, oy: 0.8 * k + 0.0 }, seed + 1, (p) => paintEyes(p, k, c));
   yield;
   const legBox = { w: 24 * k, h: 10.5 * k, ox: 12 * k, oy: 5.8 * k };
-  const legs = ([0, 1, 2] as const).map((g) => paintSprite(res, legBox, seed + 2 + g, (p) => paintLegs(p, k, c, g))) as SawaganiParts['legs'];
+  const legs = (yield* paintEach([0, 1, 2] as const, (g) => paintSprite(res, legBox, seed + 2 + g, (p) => paintLegs(p, k, c, g)))) as SawaganiParts['legs'];
   yield;
   const clawBox = { w: 6.5 * k, h: 6.2 * k, ox: 3.3 * k, oy: 0.9 * k };
   const claw = paintSprite(res, clawBox, seed + 6, (p) => paintClaw(p, k, c, true, false));

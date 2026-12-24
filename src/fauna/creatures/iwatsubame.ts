@@ -3,11 +3,11 @@
  * cups under the ledges. Plan view, facing right. docs/systems/fauna.md › Creatures and behaviour.
  */
 import type { Rng } from '../../core/rng';
-import { blob, darken, drain, lighten, mix, smoothPolygon, PIGMENTS, type Painter, type Pigment } from '../../paint';
+import { blob, darken, drain, lighten, mix, smoothPolygon, PIGMENTS, type Painter, type PaintParts, type Pigment } from '../../paint';
 import type { LayerId } from '../../render/types';
 import type { Pt, Rect } from '../../render/viewport';
 import { angleDiff, approach, clamp, cubic, cubicLength, cubicTangent, dist, isOffscreen, lerp, offscreenPoint, polygonBounds, rangeOf, TAU } from '../math';
-import { paintSet, paintSprite, type Sprite } from '../sprite';
+import { paintSet, paintSprite, paintSpriteParts, type Sprite } from '../sprite';
 import type { Perch } from '../targets';
 import { FAUNA_TUNING } from '../tuning';
 import { BaseCreature, type Ctx, type FaunaWorld } from '../types';
@@ -138,17 +138,17 @@ function tailShape(): Pt[] {
   return smoothPolygon([P(-3.0, -1.2), P(-5.2, -1.6), P(-7.2, -1.75), P(-6.8, -0.6), P(-6.3, 0), P(-6.8, 0.6), P(-7.2, 1.75), P(-5.2, 1.6), P(-3.0, 1.2)], 1);
 }
 
-function paintWings(p: Painter, c: Colours, pose: Pose, below: boolean): void {
+function* paintWings(p: Painter, c: Colours, pose: Pose, below: boolean): PaintParts {
   const rng = p.rng;
   for (const side of [-1, 1]) {
     const { shape, wrist, tip, hand } = wingGeometry(side, pose);
     const out = Math.atan2(tip.y - wrist.y * 0.5, tip.x);
     if (below) {
       // grey-brown underwing, the flight feathers darker toward the tip, light through them
-      p.wetInWet(shape, c.underwing, c.soot, { rng, angle: out, split: 0.45, softness: 0.55, fingers: 0.5, opacity: 0.86, edge: 0.4, edgeWidth: 0.5, deform: 0.07, granulation: 0.08, flow: 0.4, flowScale: 2, blend: 'source-over' });
+      yield* p.parts.wetInWet(shape, c.underwing, c.soot, { rng, angle: out, split: 0.45, softness: 0.55, fingers: 0.5, opacity: 0.86, edge: 0.4, edgeWidth: 0.5, deform: 0.07, granulation: 0.08, flow: 0.4, flowScale: 2, blend: 'source-over' });
     } else {
       // glossy blue-black coverts on the arm bleeding into sooty flight feathers
-      p.wetInWet(shape, c.sheen, c.soot, { rng, angle: out + side * 0.6, split: 0.4, softness: 0.45, fingers: 0.55, opacity: 0.96, edge: 0.45, edgeWidth: 0.45, deform: 0.07, granulation: 0.1, flow: 0.45, flowScale: 2, blend: 'source-over' });
+      yield* p.parts.wetInWet(shape, c.sheen, c.soot, { rng, angle: out + side * 0.6, split: 0.4, softness: 0.45, fingers: 0.55, opacity: 0.96, edge: 0.45, edgeWidth: 0.45, deform: 0.07, granulation: 0.1, flow: 0.45, flowScale: 2, blend: 'source-over' });
     }
     // two primaries hinted along the hand, broken
     for (let k = 0; k < 2; k++) {
@@ -159,64 +159,64 @@ function paintWings(p: Painter, c: Colours, pose: Pose, below: boolean): void {
   }
 }
 
-function paintBack(p: Painter, c: Colours): void {
+function* paintBack(p: Painter, c: Colours): PaintParts {
   const rng = p.rng;
-  p.wetInWet(tailShape(), c.soot, mix(c.soot, PIGMENTS.sumi, 0.3), { rng, angle: Math.PI, split: 0.55, opacity: 0.94, edge: 0.55, edgeWidth: 0.5, deform: 0.06, blend: 'source-over' });
+  yield* p.parts.wetInWet(tailShape(), c.soot, mix(c.soot, PIGMENTS.sumi, 0.3), { rng, angle: Math.PI, split: 0.55, opacity: 0.94, edge: 0.55, edgeWidth: 0.5, deform: 0.06, blend: 'source-over' });
   const body = bodyShape();
   // the cap and mantle darkest, a bluer sheen on the back
-  p.wetInWet(body, c.back, c.sheen, { rng, angle: Math.PI, split: 0.35, softness: 0.4, fingers: 0.4, opacity: 0.97, edge: 0.3, edgeWidth: 0.6, deform: 0.05, blend: 'source-over' });
+  yield* p.parts.wetInWet(body, c.back, c.sheen, { rng, angle: Math.PI, split: 0.35, softness: 0.4, fingers: 0.4, opacity: 0.97, edge: 0.3, edgeWidth: 0.6, deform: 0.05, blend: 'source-over' });
   // the white rump: a broad saddle over the lower back, spilling onto the flanks
   const rump = smoothPolygon([P(-1.1, -1.85), P(-2.6, -2.1), P(-4.0, -1.6), P(-4.5, 0), P(-4.0, 1.6), P(-2.6, 2.1), P(-1.1, 1.85), P(-1.6, 0)], 2);
-  p.wash(rump, c.rump, { rng, opacity: 1, edge: 0.12, edgeWidth: 0.4, centreLift: 0, deform: 0.1, blend: 'source-over', layers: 7 });
+  yield* p.parts.wash(rump, c.rump, { rng, opacity: 1, edge: 0.12, edgeWidth: 0.4, centreLift: 0, deform: 0.1, blend: 'source-over', layers: 7 });
   // the mantle's blue-black bleeding a little into its front edge, a cool shade toward the tail
-  p.glaze(rump, c.back, { rng, opacity: 0.3, edge: 0.05, deform: 0.12, fade: { angle: Math.PI, start: 0.02, amount: 1, ragged: 0.8 } });
-  p.glaze(rump, PIGMENTS.shadow, { rng, opacity: 0.12, edge: 0.05, deform: 0.08, fade: { angle: 0, start: 0.4 } });
+  yield* p.parts.glaze(rump, c.back, { rng, opacity: 0.3, edge: 0.05, deform: 0.12, fade: { angle: Math.PI, start: 0.02, amount: 1, ragged: 0.8 } });
+  yield* p.parts.glaze(rump, PIGMENTS.shadow, { rng, opacity: 0.12, edge: 0.05, deform: 0.08, fade: { angle: 0, start: 0.4 } });
   // a wet blue gloss lifted along the crown and mantle
   p.dab(P(2.2, -0.3), mix(c.sheen, PIGMENTS.cerulean, 0.35), { rng, variant: 'leaf', angle: Math.PI, length: 4.2 * K, width: 0.9 * K, opacity: 0.4, blend: 'source-over', edge: 0.15 });
 }
 
-function paintBelly(p: Painter, c: Colours): void {
+function* paintBelly(p: Painter, c: Colours): PaintParts {
   const rng = p.rng;
-  p.wetInWet(tailShape(), mix(c.soot, c.underwing, 0.3), c.soot, { rng, angle: Math.PI, split: 0.5, opacity: 0.88, edge: 0.55, edgeWidth: 0.5, deform: 0.06, blend: 'source-over' });
+  yield* p.parts.wetInWet(tailShape(), mix(c.soot, c.underwing, 0.3), c.soot, { rng, angle: Math.PI, split: 0.5, opacity: 0.88, edge: 0.55, edgeWidth: 0.5, deform: 0.06, blend: 'source-over' });
   // from below: a fuller breast, the vent narrowing to the tail
   const body = smoothPolygon([P(5.5, 0), P(5.0, -0.9), P(3.8, -1.5), P(1.8, -2.1), P(-0.6, -1.9), P(-2.8, -1.3), P(-4.0, 0), P(-2.8, 1.3), P(-0.6, 1.9), P(1.8, 2.1), P(3.8, 1.5), P(5.0, 0.9)], 2);
   // dusky white below, greyer on the flanks, the dark cap just showing at the bill
-  p.wetInWet(body, c.under, c.flank, { rng, angle: Math.PI / 2, split: 0.5, softness: 0.6, fingers: 0.4, opacity: 0.96, edge: 0.3, edgeWidth: 0.6, deform: 0.05, blend: 'source-over' });
-  p.glaze(body, c.flank, { rng, opacity: 0.18, edge: 0.1, deform: 0.05, fade: { angle: -Math.PI / 2, start: 0.35 } });
+  yield* p.parts.wetInWet(body, c.under, c.flank, { rng, angle: Math.PI / 2, split: 0.5, softness: 0.6, fingers: 0.4, opacity: 0.96, edge: 0.3, edgeWidth: 0.6, deform: 0.05, blend: 'source-over' });
+  yield* p.parts.glaze(body, c.flank, { rng, opacity: 0.18, edge: 0.1, deform: 0.05, fade: { angle: -Math.PI / 2, start: 0.35 } });
   // the dark cap reaching round the eyes to the bill, lost into the throat
-  p.glaze(blob(5.0 * K, 0, 0.75 * K, 0.95 * K, rng), c.back, { rng, opacity: 0.6, edge: 0.05, deform: 0.1, fade: { angle: Math.PI, start: 0.15, amount: 1, ragged: 0.6 } });
+  yield* p.parts.glaze(blob(5.0 * K, 0, 0.75 * K, 0.95 * K, rng), c.back, { rng, opacity: 0.6, edge: 0.05, deform: 0.1, fade: { angle: Math.PI, start: 0.15, amount: 1, ragged: 0.6 } });
   // the dusky wash across the breast
-  p.glaze(blob(2.0 * K, 0, 1.8 * K, 2.0 * K, rng), c.flank, { rng, opacity: 0.2, edge: 0.05, deform: 0.12, fade: { angle: Math.PI, start: 0.4 } });
+  yield* p.parts.glaze(blob(2.0 * K, 0, 1.8 * K, 2.0 * K, rng), c.flank, { rng, opacity: 0.2, edge: 0.05, deform: 0.12, fade: { angle: Math.PI, start: 0.4 } });
   // whiter undertail coverts, lost into the belly
-  p.glaze(blob(-3.0 * K, 0, 1.3 * K, 1.2 * K, rng), c.rump, { rng, opacity: 0.6, edge: 0.02, deform: 0.15, blend: 'source-over', fade: { angle: 0, start: 0.2 } });
+  yield* p.parts.glaze(blob(-3.0 * K, 0, 1.3 * K, 1.2 * K, rng), c.rump, { rng, opacity: 0.6, edge: 0.02, deform: 0.15, blend: 'source-over', fade: { angle: 0, start: 0.2 } });
 }
 
 /** At the cup, from behind: head up in the entrance (the origin), back and white rump, folded wings and tail below. */
-function paintCling(p: Painter, c: Colours): void {
+function* paintCling(p: Painter, c: Colours): PaintParts {
   const rng = p.rng;
   const Q = (x: number, y: number): Pt => ({ x: x * K, y: y * K });
   // the folded wings, crossing a little below the tail
   for (const side of [-1, 1]) {
     const wing = smoothPolygon([Q(side * 1.2, 2.4), Q(side * 2.4, 3.6), Q(side * 2.2, 7.5), Q(side * 0.9, 11.2), Q(-side * 0.2, 11.6), Q(side * 0.3, 7.5), Q(side * 0.4, 3.4)], 2);
-    p.wetInWet(wing, c.sheen, c.soot, { rng, angle: Math.PI / 2, split: 0.4, opacity: 0.94, edge: 0.6, edgeWidth: 0.45, deform: 0.06, blend: 'source-over' });
+    yield* p.parts.wetInWet(wing, c.sheen, c.soot, { rng, angle: Math.PI / 2, split: 0.4, opacity: 0.94, edge: 0.6, edgeWidth: 0.45, deform: 0.06, blend: 'source-over' });
   }
   const tail = smoothPolygon([Q(-1.1, 7.6), Q(1.1, 7.6), Q(1.5, 10.6), Q(0.4, 10.0), Q(0, 9.4), Q(-0.4, 10.0), Q(-1.5, 10.6)], 1);
-  p.wash(tail, c.soot, { rng, opacity: 0.9, edge: 0.5, deform: 0.05, blend: 'source-over' });
+  yield* p.parts.wash(tail, c.soot, { rng, opacity: 0.9, edge: 0.5, deform: 0.05, blend: 'source-over' });
   const body = smoothPolygon([Q(0, 0.2), Q(1.5, 0.9), Q(2.0, 3.0), Q(1.9, 5.6), Q(1.3, 7.6), Q(0, 8.2), Q(-1.3, 7.6), Q(-1.9, 5.6), Q(-2.0, 3.0), Q(-1.5, 0.9)], 2);
-  p.wetInWet(body, c.back, c.sheen, { rng, angle: Math.PI / 2, split: 0.3, opacity: 0.97, edge: 0.5, edgeWidth: 0.5, deform: 0.05, blend: 'source-over' });
+  yield* p.parts.wetInWet(body, c.back, c.sheen, { rng, angle: Math.PI / 2, split: 0.3, opacity: 0.97, edge: 0.5, edgeWidth: 0.5, deform: 0.05, blend: 'source-over' });
   const rump = smoothPolygon([Q(-2.1, 5.2), Q(0, 4.8), Q(2.1, 5.2), Q(1.8, 7.3), Q(0, 7.9), Q(-1.8, 7.3)], 2);
-  p.wash(rump, c.rump, { rng, opacity: 0.98, edge: 0.25, edgeWidth: 0.35, centreLift: 0.1, deform: 0.08, blend: 'source-over', layers: 6 });
-  p.glaze(rump, PIGMENTS.shadow, { rng, opacity: 0.2, edge: 0.1, deform: 0.08, fade: { angle: -Math.PI / 2, start: 0.5 } });
+  yield* p.parts.wash(rump, c.rump, { rng, opacity: 0.98, edge: 0.25, edgeWidth: 0.35, centreLift: 0.1, deform: 0.08, blend: 'source-over', layers: 6 });
+  yield* p.parts.glaze(rump, PIGMENTS.shadow, { rng, opacity: 0.2, edge: 0.1, deform: 0.08, fade: { angle: -Math.PI / 2, start: 0.5 } });
 }
 
 /** A mud cup under an overhang, hanging from the origin: rows of pellets, the dark entrance on top. */
-function paintCup(p: Painter, c: Colours, rng: Rng): void {
+function* paintCup(p: Painter, c: Colours, rng: Rng): PaintParts {
   // each cup its own lumpy bowl, a little lopsided
   const wd = rng.range(3.8, 4.8);
   const dp = rng.range(4.4, 6.2);
   const lean = rng.range(-0.8, 0.8);
   const cup = smoothPolygon([P(-wd, -0.2), P(wd, -0.2), P(wd * 0.96, dp * 0.34), P(wd * 0.72 + lean * 0.5, dp * 0.74), P(lean, dp), P(-wd * 0.66 + lean * 0.5, dp * 0.78), P(-wd * 0.94, dp * 0.36)], 2);
-  p.wetInWet(cup, c.mud, c.mudDark, { rng, angle: Math.PI / 2 + 0.3, split: 0.55, softness: 0.5, opacity: 0.92, edge: 0.5, edgeWidth: 0.5, deform: 0.22, granulation: 0.5, blend: 'source-over' });
+  yield* p.parts.wetInWet(cup, c.mud, c.mudDark, { rng, angle: Math.PI / 2 + 0.3, split: 0.55, softness: 0.5, opacity: 0.92, edge: 0.5, edgeWidth: 0.5, deform: 0.22, granulation: 0.5, blend: 'source-over' });
   for (let row = 0; row < 4; row++) {
     const y = 0.9 + row * dp * 0.2;
     const half = (wd - 0.7) * (1 - row / 4.2);
@@ -227,7 +227,7 @@ function paintCup(p: Painter, c: Colours, rng: Rng): void {
   // the entrance: a dark slot against the rock above
   p.dab(P(0.4, 0.4), mix(PIGMENTS.sumi, PIGMENTS.indigo, 0.2), { rng, variant: 'round', angle: 0, length: 2.6 * K, width: 0.95 * K, opacity: 0.8 });
   // the shadow it throws on the rock
-  p.glaze(blob(1.0 * K, 3.8 * K, 4.4 * K, 2.8 * K, rng), PIGMENTS.shadow, { rng, opacity: 0.18, edge: 0.05, deform: 0.1, fade: { angle: -Math.PI / 2, start: 0.3 } });
+  yield* p.parts.glaze(blob(1.0 * K, 3.8 * K, 4.4 * K, 2.8 * K, rng), PIGMENTS.shadow, { rng, opacity: 0.18, edge: 0.05, deform: 0.1, fade: { angle: -Math.PI / 2, start: 0.3 } });
 }
 
 export function paintMartin(res: number, seed: number): MartinParts {
@@ -239,14 +239,14 @@ export function* paintMartinParts(res: number, seed: number): Generator<void, Ma
   const c = colours();
   const box = { w: 26 * K, h: 27 * K, ox: 13 * K, oy: 13.5 * K };
   let k = 2;
-  const wing = (pose: Pose, below: boolean) => paintSprite(res, box, seed + k++, (p) => paintWings(p, c, pose, below));
-  const wings = (below: boolean): MartinWings => ({ beat: wing(BEAT, below), glide: wing(GLIDE, below), swept: wing(SWEPT, below) });
+  const wing = (pose: Pose, below: boolean) => paintSpriteParts(res, box, seed + k++, (p) => paintWings(p, c, pose, below));
+  const wings = (below: boolean) => paintSet<MartinWings>({ beat: () => wing(BEAT, below), glide: () => wing(GLIDE, below), swept: () => wing(SWEPT, below) });
   return yield* paintSet<MartinParts>({
-    back: () => paintSprite(res, { w: 14 * K, h: 6 * K, ox: 7.8 * K, oy: 3 * K }, seed, (p) => paintBack(p, c)),
-    belly: () => paintSprite(res, { w: 14 * K, h: 6 * K, ox: 7.8 * K, oy: 3 * K }, seed + 1, (p) => paintBelly(p, c)),
+    back: () => paintSpriteParts(res, { w: 14 * K, h: 6 * K, ox: 7.8 * K, oy: 3 * K }, seed, (p) => paintBack(p, c)),
+    belly: () => paintSpriteParts(res, { w: 14 * K, h: 6 * K, ox: 7.8 * K, oy: 3 * K }, seed + 1, (p) => paintBelly(p, c)),
     backWings: () => wings(false),
     bellyWings: () => wings(true),
-    cling: () => paintSprite(res, { w: 6 * K, h: 13 * K, ox: 3 * K, oy: 0.5 * K }, seed + 5, (p) => paintCling(p, c)),
+    cling: () => paintSpriteParts(res, { w: 6 * K, h: 13 * K, ox: 3 * K, oy: 0.5 * K }, seed + 5, (p) => paintCling(p, c)),
   });
 }
 
@@ -273,7 +273,7 @@ export function* paintCupsParts(res: number, seed: number): Generator<void, Spri
   const c = colours();
   const cups: Sprite[] = [];
   for (const i of [0, 1, 2]) {
-    cups.push(paintSprite(res, { w: 12 * K, h: 9.5 * K, ox: 5.8 * K, oy: 0.8 * K }, seed + i, (p, rng) => paintCup(p, c, rng)));
+    cups.push(yield* paintSpriteParts(res, { w: 12 * K, h: 9.5 * K, ox: 5.8 * K, oy: 0.8 * K }, seed + i, (p, rng) => paintCup(p, c, rng)));
     yield;
   }
   return cups;

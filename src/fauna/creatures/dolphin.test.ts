@@ -305,7 +305,7 @@ describe('cost', () => {
     expect(a.n).toEqual({ drawImage: 1, clip: 1 });
     let most = 0;
     pass(4, (pod, sim) => {
-      (sim.world.art as unknown as { get: () => DolphinParts }).get = () => parts;
+      (sim.world.art as unknown as { getPartsSoon: () => DolphinParts }).getPartsSoon = () => parts;
       const c = counting();
       pod.draw('waterSurface', c.ctx, sim.world);
       most = Math.max(most, c.n.drawImage);

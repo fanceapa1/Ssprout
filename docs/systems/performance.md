@@ -46,8 +46,8 @@ zoom, with the line that made each big canvas; `--profile` adds the main thread'
 - **Read `gpuCpu` and `gpu` for a garden at rest.** Its script is about 1 ms a frame; what makes it lag on a
   busy machine is what the frame asks of the GPU process (ADR 0427).
 - **`drawn`** counts the garden's own frames (600 at most): half of `frames` while everything is calm.
-- `window.sprout.fauna.art().slow` lists the creature pieces that took over 8 ms from the idle queue: what to
-  split next (`paintSpriteParts`).
+- `window.sprout.fauna.art().slow` lists the creature pieces, and sets made in one go, that took over 8 ms from
+  the idle queue: what to split next (`paintSpriteParts`). Ask it before suspecting a creature.
 - The frame interval of a *blank page* measured this way has a p95 of 18.1–18.5 ms: the clock is read
   in the callback, a little late now and then. So 18 is a full 60 a second.
 - `?scenery=<id>` only offers a garden. The script puts it on view with `showScenery` and opens it again.
