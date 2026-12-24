@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from './fixtures';
+import { expect, openDev, test } from './fixtures';
 import { MIN, openUi, reloadUi } from './ui-helpers';
 
 /**
@@ -265,6 +265,46 @@ test.describe('calendar', () => {
     await expect(card).toHaveAttribute('data-mode', 'start');
     await expect(card.getByRole('button', { name: 'Start “Physics”' })).toBeVisible();
   });
+
+  for (const running of [0, 1, 3]) {
+    test(`a visitor who opens the page while planned sessions are due finds the controls and the waiting cards (${running} in progress)`, async ({ page }) => {
+      await openDev(page);
+      await page.evaluate((n) => {
+        const s = window.sprout!;
+        s.reset();
+        if (n) s.startSessions(n, 25);
+        // due since 40 minutes and since a minute ago, by the real clock the visitor's page reads
+        for (const [name, minutes] of [['Essay draft', 40], ['Kanji', 1]] as const) {
+          const at = new Date(Date.now() - minutes * 60_000);
+          const two = (v: number) => String(v).padStart(2, '0');
+          const date = `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
+          s.schedule.add({ name, date, time: `${two(at.getHours())}:${two(at.getMinutes())}`, lengthMinutes: 50 });
+        }
+        s.flush();
+      }, running);
+
+      await page.goto('./');
+      const cards = page.locator('[data-section="session"] .due-card');
+      await expect(cards).toHaveCount(2);
+      await expect(cards.first()).toContainText('Essay draft');
+      await expect(cards.first()).toHaveAttribute('data-mode', running === 3 ? 'limit' : 'start');
+      await expect(page.locator('.stage .pill')).toBeAttached();
+      await expect(cal(page)).toBeAttached();
+      await expect(page.locator('.panel')).toHaveAttribute('data-view', running ? 'focus' : 'idle');
+      // written by the pass that runs once the whole page is made
+      await expect(page.locator('[data-section="session"] .dock-helper')).not.toBeEmpty();
+      if (running === 3) return;
+
+      await cards.first().getByRole('button', { name: 'Start “Essay draft”' }).click();
+      const sheet = page.locator('dialog[data-dialog="planting"]');
+      await expect(sheet).toBeVisible();
+      await expect(sheet.getByLabel('What are you studying?')).toHaveValue('Essay draft');
+      await page.keyboard.press('Escape');
+      await expect(sheet).toBeHidden();
+      await cards.first().getByRole('button', { name: 'Not this time' }).click();
+      await expect(cards).toHaveCount(1);
+    });
+  }
 
   test('edit only this one, or this and the following; remove', async ({ page }) => {
     await openCalendar(page);

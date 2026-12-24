@@ -59,6 +59,8 @@ repeat always means "this and following".
 | `started` / `done` / `ended` | linked session in progress / bloomed / ended early |
 
 A closed tab needs nothing: on return the card shows what is due and the calendar what passed.
+The cards are drawn while `createUI` is still putting the page together, so `ctx.changed()` does nothing until
+every part exists; `createUI` calls it once at the end.
 
 ## The scheduler (`createScheduler`)
 `add(input)`, `edit(ref, edit, scope)`, `remove(ref, scope)`, `dismiss(ref)`, `link(ref, sessionId)`,

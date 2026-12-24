@@ -99,6 +99,8 @@ export function createUI(deps: UIDeps): UI {
   const live = h('div.visually-hidden.ui-live', { role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' });
   let liveTimer: ReturnType<typeof setTimeout> | null = null;
   let disposed = false;
+  /** every part exists: a part that reports a change while it is made (a due session) waits for the end */
+  let built = false;
   let guideQueued = false;
 
   const draft: PlantingDraft = {
@@ -136,6 +138,7 @@ export function createUI(deps: UIDeps): UI {
       if (next === 'garden') line.check();
     },
     changed: () => {
+      if (!built) return;
       tips.schedule();
       queueGuide();
     },
@@ -573,6 +576,7 @@ export function createUI(deps: UIDeps): UI {
     window.addEventListener('keydown', unlockOnGesture, true);
   }
 
+  built = true;
   line.check();
   ctx.changed();
 
