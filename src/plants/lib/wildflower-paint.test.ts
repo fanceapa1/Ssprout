@@ -8,7 +8,7 @@ import { blade, leafForm } from './wildflower-paint';
 /** The six first plants (devlog 280). Their marks are plain fills, which `smallSuite` cannot follow one by one. */
 const FIRST = ['violet', 'white-clover', 'maidenhair-fern', 'wild-strawberry', 'forget-me-not', 'dandelion'];
 
-/** What the fills of a plant cover (design units), without the washes laid over the whole box. */
+/** What a plant's marks cover (design units), without its thin ground shade and the washes over the whole box. */
 function extent(id: string, seed: number, growth: number): { x0: number; x1: number; y0: number } {
   const def = getSpecies(id)!;
   const { painter, calls } = recordingPainter(def.size.w, def.size.h);
@@ -16,6 +16,7 @@ function extent(id: string, seed: number, growth: number): { x0: number; x1: num
   const e = { x0: 0, x1: 0, y0: 0 };
   for (const c of calls) {
     if (c.method !== 'layer.fill') continue;
+    if ((c.args[3] as number) < 0.2) continue;
     const poly = c.args[1] as Pt[];
     if (poly.length === 4 && poly[0]!.x === -35 && poly[1]!.x === 35) continue;
     for (const q of poly) {
