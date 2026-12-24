@@ -11,11 +11,12 @@
  * paint cache before it is painted, and stored once painted (ADR 0236).
  */
 import { createRng, type Rng } from '../core/rng';
-import { PIGMENTS, createPainter, drain, makeCanvas, mix, type AnyCanvas, type PaintParts, type Painter, type Pt } from '../paint';
+import { PIGMENTS, createPainter, drain, makeCanvas, mix, type AnyCanvas, type PaintImage, type PaintParts, type Painter, type Pt } from '../paint';
 import { pointInPolygon } from '../paint/geometry';
 import { WORLD_H, WORLD_W } from '../render/viewport';
 import type { SceneGeometry } from '../scene/geometry';
 import type { ShrubSpec, TreeSpec } from '../scene/layout';
+import { URGENCY, paintWorkers, type PaintWorkers } from '../scene/paint-workers';
 import type { PaintCache } from '../paint/persist';
 import { DEFAULT_SCENERY, type SceneryId } from '../scenery/ids';
 import { GARDEN_SKY_LAYOUT } from '../scenery/japanese-garden/sky';
@@ -169,6 +170,17 @@ export function* castPlateParts(p: Painter, rng: Rng, phase: DayPhase, scene: Sc
   if (phase === 'night') for (const s of stars(30, 'stars', sky)) if (s.y > 14) reserveStar(p.ctx, s, 0.9);
 }
 
+/** One phase's light plate and the grade wash under its marks, from nothing but the scenery (a paint job, ADR 0426). */
+export function castPlate(scene: SceneGeometry, art: LightArt, seed: string, phase: DayPhase, field: WashField = washField(scene, `${seed}-wash`, CAST_SCALE)): { plate: AnyCanvas; grade: AnyCanvas } {
+  const plate = gradePlate(art.grades?.[phase] ?? PHASE_GRADES[phase], field);
+  const grade = makeCanvas(plate.width, plate.height);
+  (grade.getContext('2d') as Ctx).drawImage(plate as CanvasImageSource, 0, 0);
+  const p = createPainter(plate, { seed: `${seed}:${phase}` });
+  p.ctx.setTransform(CAST_SCALE, 0, 0, CAST_SCALE, 0, 0);
+  paintCastPlate(p, createRng(`${seed}:${phase}`), phase, scene, art);
+  return { plate, grade };
+}
+
 /**
  * A boulder's shadow ellipse and the direction it fades toward (null: no fade). Mirror-symmetric in
  * the sun's side: the tilt comes from |dx| and turns with the side (ADR 0284).
@@ -307,6 +319,10 @@ export function lightPlatesPending(): boolean {
   return deferring.size > 0;
 }
 
+/** light plates being painted in a worker (ADR 0426) */
+let away = 0;
+export const lightPlatesAway = (): boolean => away > 0;
+
 /** the lights whose last blend lacked a plate, with their `settled` */
 const unsettled = new Map<object, () => Promise<void>>();
 
@@ -326,7 +342,7 @@ export function lightPlateTotals(): { painted: number; cacheHits: number; cacheM
   return { ...totals };
 }
 
-export function createCastLight(scene: SceneGeometry, art: LightArt, seed = 'cast', opts: { cache?: PaintCache | null; scenery?: SceneryId } = {}): CastLight {
+export function createCastLight(scene: SceneGeometry, art: LightArt, seed = 'cast', opts: { cache?: PaintCache | null; scenery?: SceneryId; workers?: PaintWorkers | null } = {}): CastLight {
   const sky = art.sky ?? GARDEN_SKY_LAYOUT;
   const scenery = opts.scenery ?? DEFAULT_SCENERY;
   const phaseGrade = (phase: DayPhase): Grade => art.grades?.[phase] ?? PHASE_GRADES[phase];
@@ -335,9 +351,9 @@ export function createCastLight(scene: SceneGeometry, art: LightArt, seed = 'cas
   const field = () => (washed ??= washField(scene, `${seed}-wash`, CAST_SCALE));
   const w = Math.ceil(WORLD_W * CAST_SCALE);
   const h = Math.ceil(WORLD_H * CAST_SCALE);
-  const plates = new Map<DayPhase, AnyCanvas>();
+  const plates = new Map<DayPhase, PaintImage>();
   /** each phase's grade wash before its marks (the detail plates start from it) */
-  const grades = new Map<DayPhase, AnyCanvas>();
+  const grades = new Map<DayPhase, PaintImage>();
   const canvas = makeCanvas(w, h);
   let lastState: DaylightState | null = null;
   let want: { rect: Rect; scale: number; key: string } | null = null;
@@ -373,6 +389,48 @@ export function createCastLight(scene: SceneGeometry, art: LightArt, seed = 'cas
       },
     ));
 
+  const workers = opts.workers === undefined ? paintWorkers() : opts.workers;
+  /** the paint workers, unless they failed once or this is not the registered scenery's light */
+  let remote = workers?.knows(scenery, art) && workers.knows(scenery, scene) ? workers : null;
+  const painting = new Map<DayPhase, Promise<void>>();
+  /** paint a phase's plate in a worker (ADR 0426); what was composed without it is redone when it lands */
+  const paintAway = (phase: DayPhase, urgency: number): Promise<void> => {
+    const known = painting.get(phase);
+    if (known) return known;
+    away++;
+    const landed = remote!.paint({ kind: 'light', scenery, seed, phase }, { urgency, store: store.enabled }).done.then(
+      ({ images, stored }) => {
+        if (!plates.has(phase)) plates.set(phase, images[0]!);
+        if (!grades.has(phase)) grades.set(phase, images[1]!);
+        painted++;
+        totals.painted++;
+        store.encoded(phase, stored.then(([blob]) => blob ?? null));
+      },
+      () => void (remote = null),
+    );
+    const settledAway = landed.then(() => {
+      away--;
+      painting.delete(phase);
+      if (deferred && !waiting(deferred.state)) flush();
+      if (washOnly.delete(phase)) {
+        last = '';
+        version++;
+      }
+    });
+    painting.set(phase, settledAway);
+    return settledAway;
+  };
+  let blank: AnyCanvas | null = null;
+  /** no light yet: white, which multiplies to nothing */
+  const noLight = (): AnyCanvas => {
+    if (blank) return blank;
+    blank = makeCanvas(w, h);
+    const x = blank.getContext('2d') as Ctx;
+    x.fillStyle = '#ffffff';
+    x.fillRect(0, 0, w, h);
+    return blank;
+  };
+
   let print: string | null = null;
   /** phases composed as their grade wash while their lookup was pending */
   const washOnly = new Set<DayPhase>();
@@ -390,6 +448,10 @@ export function createCastLight(scene: SceneGeometry, art: LightArt, seed = 'cas
       if (hit && washOnly.delete(phase)) last = '';
       if (hit) totals.cacheHits++;
       else totals.cacheMisses++;
+      if (!plates.has(phase) && remote) {
+        const ahead = preparing.delete(phase);
+        return void paintAway(phase, ahead ? URGENCY.ahead : URGENCY.view);
+      }
       // a miss is painted: its painters start loading now (ADR 0341)
       if (!hit && !ready()) void fetchPainters();
       if (preparing.delete(phase) && !plates.has(phase)) {
@@ -400,9 +462,14 @@ export function createCastLight(scene: SceneGeometry, art: LightArt, seed = 'cas
     },
   });
 
-  const plate = (phase: DayPhase): AnyCanvas => {
+  const plate = (phase: DayPhase): PaintImage => {
     const known = plates.get(phase);
     if (known) return known;
+    if (remote || painting.has(phase)) {
+      washOnly.add(phase);
+      if (!store.pending(phase)) void paintAway(phase, URGENCY.view);
+      return noLight();
+    }
     if (!ready()) {
       // until the painters land: the grade wash alone, neither kept nor stored; a plate still
       // being looked up loads them only on a miss (a warm visit never does, ADR 0341)
@@ -411,13 +478,8 @@ export function createCastLight(scene: SceneGeometry, art: LightArt, seed = 'cas
       return gradeOf(phase);
     }
     const t0 = now();
-    const c = gradePlate(phaseGrade(phase), field());
-    const g = makeCanvas(w, h);
-    (g.getContext('2d') as Ctx).drawImage(c as CanvasImageSource, 0, 0);
-    grades.set(phase, g);
-    const p = createPainter(c, { seed: `${seed}:${phase}` });
-    p.ctx.setTransform(CAST_SCALE, 0, 0, CAST_SCALE, 0, 0);
-    paintCastPlate(p, createRng(`${seed}:${phase}`), phase, scene, art);
+    const { plate: c, grade } = castPlate(scene, art, seed, phase, field());
+    grades.set(phase, grade);
     plates.set(phase, c);
     paintMs += now() - t0;
     painted++;
@@ -427,13 +489,13 @@ export function createCastLight(scene: SceneGeometry, art: LightArt, seed = 'cas
   };
 
   /** a phase's grade wash before its marks (kept when its plate was painted here, else made now) */
-  const gradeOf = (phase: DayPhase): AnyCanvas => {
+  const gradeOf = (phase: DayPhase): PaintImage => {
     let g = grades.get(phase);
     if (!g) grades.set(phase, (g = gradePlate(phaseGrade(phase), field())));
     return g;
   };
   /** `gradeOf` in parts: a plate from the paint cache comes without its wash (ADR 0398) */
-  function* gradeParts(phase: DayPhase): PaintParts<AnyCanvas> {
+  function* gradeParts(phase: DayPhase): PaintParts<PaintImage> {
     if (!grades.has(phase)) {
       const f = washed ?? (washed = yield* washFieldParts(scene, `${seed}-wash`, CAST_SCALE));
       const g = yield* gradePlateParts(phaseGrade(phase), f);
@@ -453,7 +515,7 @@ export function createCastLight(scene: SceneGeometry, art: LightArt, seed = 'cas
 
   const phasesOf = (state: DaylightState) => PHASES.filter((p) => state.weights[p] > 0.002).sort((a, b) => state.weights[b] - state.weights[a]);
   /** whether a plate the blend needs is still being looked up */
-  const waiting = (state: DaylightState) => phasesOf(state).some((p) => !plates.has(p) && store.pending(p));
+  const waiting = (state: DaylightState) => phasesOf(state).some((p) => !plates.has(p) && (store.pending(p) || painting.has(p)));
 
   /** a phase's plate repainted for the detail rect: the grade wash upscaled, then its marks at full resolution, in parts */
   const startDetailPlate = (phase: DayPhase, d: { rect: Rect; scale: number; key: string }): DetailJob => ({ phase, key: d.key, parts: detailParts(phase, d) });
@@ -481,7 +543,7 @@ export function createCastLight(scene: SceneGeometry, art: LightArt, seed = 'cas
     state: DaylightState,
     sun: Disc,
     moon: Disc,
-    plateOf: (p: DayPhase) => AnyCanvas,
+    plateOf: (p: DayPhase) => PaintImage,
     t: [number, number, number],
   ) => {
     const list = phasesOf(state);
@@ -515,7 +577,8 @@ export function createCastLight(scene: SceneGeometry, art: LightArt, seed = 'cas
     const missing = phasesOf(lastState).filter((p) => !plates.has(p));
     if (!missing.length) unsettled.delete(self);
     await Promise.all(missing.map((p) => store.whenAnswered(p)));
-    if (missing.some((p) => !plates.has(p)) && !ready()) await fetchPainters();
+    await Promise.all(missing.map((p) => painting.get(p)));
+    if (!remote && missing.some((p) => !plates.has(p)) && !ready()) await fetchPainters();
   };
 
   /** compose a deferred light change now (its missing plates painted) */
@@ -575,7 +638,8 @@ export function createCastLight(scene: SceneGeometry, art: LightArt, seed = 'cas
       lastState = state;
       if (phasesOf(state).some((p) => !plates.has(p))) unsettled.set(self, settled);
       else unsettled.delete(self);
-      if (store.enabled) {
+      if (!store.enabled && remote) for (const p of phasesOf(state)) if (!plates.has(p)) void paintAway(p, URGENCY.view);
+      if (store.enabled || remote) {
         // plates the blend lacks are looked up first; the composite follows their answers, or
         // the first draw, whichever comes first (a draw never shows a stale composite)
         for (const p of phasesOf(state)) if (!plates.has(p)) store.request(p);
@@ -591,14 +655,17 @@ export function createCastLight(scene: SceneGeometry, art: LightArt, seed = 'cas
     prepare(phases) {
       for (const p of phases) {
         if (plates.has(p)) continue;
-        if (!store.enabled) plate(p);
-        else if (!store.pending(p)) {
+        if (!store.enabled) {
+          if (remote) void paintAway(p, URGENCY.ahead);
+          else plate(p);
+        } else if (!store.pending(p)) {
           preparing.add(p);
           store.request(p);
           // asked before: its answer has come (a miss), so paint it now
           if (!store.pending(p)) {
             preparing.delete(p);
-            plate(p);
+            if (remote) void paintAway(p, URGENCY.ahead);
+            else plate(p);
           }
         }
       }
@@ -608,9 +675,10 @@ export function createCastLight(scene: SceneGeometry, art: LightArt, seed = 'cas
     lookup(state) {
       if (store.enabled) for (const p of phasesOf(state)) if (!plates.has(p)) store.request(p);
     },
-    looking: (p) => !plates.has(p) && store.enabled && store.pending(p),
+    looking: (p) => !plates.has(p) && ((store.enabled && store.pending(p)) || painting.has(p)),
     paintPart(p) {
       if (plates.has(p)) return;
+      if (remote) return paintAway(p, URGENCY.view).then(() => true);
       if (!washed) field();
       else if (!ready()) return fetchPainters().then(ready);
       else plate(p);

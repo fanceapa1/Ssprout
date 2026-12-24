@@ -12,6 +12,8 @@ import type { SceneGeometry } from './geometry';
 import type { DaylightState } from '../ambience/daylight';
 
 export interface WaterSurface {
+  /** paint one of its sprites ahead of the first frame that draws them; false once all are there */
+  prepareNext(): boolean;
   /** draw into a world-unit context; `t` = animation seconds */
   draw(ctx: CanvasRenderingContext2D, t: number, light?: DaylightState | null): void;
 }
@@ -50,22 +52,41 @@ export function createWaterSurface(scene: SceneGeometry, opts: WaterOptions = {}
   const strength = Math.max(0, Math.min(1, opts.strength ?? 1));
   const clip = insetPolygon(scene.pond, 8);
   const b: Rect = bounds(clip);
-  let sprites: { light: WaterSprite; dark: WaterSprite; ripple: WaterSprite; glint: WaterSprite } | null = null;
-
+  type Kind = 'light' | 'dark' | 'ripple' | 'glint';
+  let sprites: Record<Kind, WaterSprite> | null = null;
+  const spriteRng = createRng(`${seed}:water-sprites`);
+  /** one after another: they share one rng */
+  const makers: ReadonlyArray<[Kind, () => WaterSprite]> = [
+    ['light', () => sprite(240, 14, res, `${seed}:light`, (p) => p.lift({ cx: 120, cy: 7, rx: 112, ry: 2.6 }, { rng: spriteRng, amount: 0.9, deform: 0.2, spread: 0.35, layers: 5 }))],
+    [
+      'dark',
+      () =>
+        sprite(200, 14, res, `${seed}:dark`, (p) =>
+          p.glaze({ cx: 100, cy: 7, rx: 92, ry: 2.4 }, mix(PIGMENTS.celadonDeep, PIGMENTS.celadonMid, 0.3), { rng: spriteRng, opacity: 0.9, deform: 0.2 }),
+        ),
+    ],
+    ['ripple', () => sprite(90, 30, res, `${seed}:ripple`, (p) => p.ripple({ x: 45, y: 13 }, { rng: spriteRng, width: 76, count: 2, squash: 0.16, opacity: 0.85, light: 0.9, lineWidth: 1 }))],
+    [
+      'glint',
+      () =>
+        sprite(16, 8, res, `${seed}:glint`, (p) =>
+          p.dab({ x: 2, y: 4 }, PAPER_WHITE, { rng: spriteRng, variant: 'round', angle: 0, length: 12, width: 3.2, blend: 'source-over', pool: 0, basePool: 0, opacity: 0.95 }),
+        ),
+    ],
+  ];
+  const made: Partial<Record<Kind, WaterSprite>> = {};
+  let next = 0;
+  /** paint the next sprite; false once all are there */
+  const makeNext = (): boolean => {
+    const maker = makers[next];
+    if (!maker) return false;
+    next++;
+    made[maker[0]] = maker[1]();
+    if (next === makers.length) sprites = made as Record<Kind, WaterSprite>;
+    return next < makers.length;
+  };
   const prepare = () => {
-    const rng = createRng(`${seed}:water-sprites`);
-    sprites = {
-      light: sprite(240, 14, res, `${seed}:light`, (p) => p.lift({ cx: 120, cy: 7, rx: 112, ry: 2.6 }, { rng, amount: 0.9, deform: 0.2, spread: 0.35, layers: 5 })),
-      dark: sprite(200, 14, res, `${seed}:dark`, (p) =>
-        p.glaze({ cx: 100, cy: 7, rx: 92, ry: 2.4 }, mix(PIGMENTS.celadonDeep, PIGMENTS.celadonMid, 0.3), { rng, opacity: 0.9, deform: 0.2 }),
-      ),
-      ripple: sprite(90, 30, res, `${seed}:ripple`, (p) =>
-        p.ripple({ x: 45, y: 13 }, { rng, width: 76, count: 2, squash: 0.16, opacity: 0.85, light: 0.9, lineWidth: 1 }),
-      ),
-      glint: sprite(16, 8, res, `${seed}:glint`, (p) =>
-        p.dab({ x: 2, y: 4 }, PAPER_WHITE, { rng, variant: 'round', angle: 0, length: 12, width: 3.2, blend: 'source-over', pool: 0, basePool: 0, opacity: 0.95 }),
-      ),
-    };
+    while (makeNext());
   };
 
   /** A seeded point well inside the pond for ripple ring `i`. */
@@ -96,6 +117,7 @@ export function createWaterSurface(scene: SceneGeometry, opts: WaterOptions = {}
   });
 
   return {
+    prepareNext: () => strength > 0 && makeNext(),
     draw(ctx, t, light) {
       if (strength === 0) return;
       const w = light?.weights;

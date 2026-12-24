@@ -113,6 +113,26 @@ describe('paint cache keys and versions', () => {
     expect(await cache.stats()).toMatchObject({ enabled: true, off: null, version: 'v1', entries: 1, bytes: 10, hits: 1, misses: 2 });
   });
 
+  it('a picture a worker encodes is queued at once and written when its PNG comes (ADR 0426)', async () => {
+    const { cache, store, encoded } = harness();
+    let come!: (b: Blob | null) => void;
+    const put = cache.putBlob!('scene', 'k1', new Promise((r) => (come = r)));
+    expect(await cache.has!('scene', 'k1')).toBe(true);
+    let settled = false;
+    const done = cache.settle().then(() => (settled = true));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(settled).toBe(false);
+    come(new Blob(['pond']));
+    expect(await put).toBe(true);
+    await done;
+    expect(text(await cache.get('scene', 'k1'))).toBe('pond');
+    expect(encoded).toEqual([]);
+    // one that could not be encoded leaves nothing
+    expect(await cache.putBlob!('scene', 'k2', Promise.resolve(null))).toBe(false);
+    expect(await cache.has!('scene', 'k2')).toBe(false);
+    expect([...store.meta.keys()]).toEqual(['v1:scene:k1']);
+  });
+
   it('entries of another version are dropped when the store opens', async () => {
     const store = memoryStore();
     await harness(store).cache.put('scene', 'k1', canvas(10));

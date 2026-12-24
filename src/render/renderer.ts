@@ -222,7 +222,15 @@ export function createRenderer(opts: RendererOptions): Renderer {
   const initEntry = async (entry: Entry, gen: number): Promise<void> => {
     entry.failed = false;
     try {
-      await entry.system.init?.(systemContext());
+      await entry.system.init?.({
+        ...systemContext(),
+        drawable: () => {
+          if (gen !== generation || entry.ready) return;
+          entry.ready = true;
+          viewCacheDirty = true;
+          for (const l of CACHED_LAYERS) dirty.add(l);
+        },
+      });
       if (gen === generation) entry.ready = true;
     } catch (err) {
       if (gen === generation) entry.failed = true;

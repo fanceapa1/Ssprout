@@ -4,35 +4,25 @@
  * BUILD-TIME ONLY (Node): imported by `vite.config.ts`, which injects the result as
  * `__PAINT_VERSION__` (see `persist.ts`). App code never imports this module.
  *
- * The hashed set is the *import closure* of the painting directories (`PAINT_ROOTS`): every
- * `.ts` file under them (tests and studio entries left out), plus every file they import,
- * transitively, wherever it lives (today `src/dev/debug.ts` and `src/dev/fixture-species.ts`). A new import
- * from a painter is therefore covered without anyone editing a list. The roots err on the side of
- * more: a needless change costs one repaint per visitor after a deploy, a missed one shows stale
- * art. The species, creatures and notes (`UNCACHED_DIRS`) are left out, since no cached painting
- * holds a plant or a creature, unless a cached painter imports them (ADR 0251).
+ * The hashed set is the *import closure* of the modules that paint what the cache keeps
+ * (`PAINT_ROOTS`): each of them and every file it imports, transitively, wherever it lives. A new
+ * import from a painter is therefore covered without anyone editing a list. Only types are left out.
+ * Everything else (the state, the renderer, the plants and creatures drawn live) keeps the version,
+ * so a deploy that changes no painting leaves every visitor's gardens in the cache (ADR 0426).
  */
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 
-/** Directories (relative to the project root) whose code decides what a painting looks like. */
-export const PAINT_ROOTS: readonly string[] = [
-  'src/paint', // the engine, the paper, this cache's own format
-  'src/scene', // the landscape, sky plates, scene sprites
-  'src/scenery', // each scenery's geometry, sky, light and ambience numbers (ADR 0242)
-  'src/ambience', // daylight, light plates, weather sprites
-  'src/plants', // species painters and their lib, sprite cache, the plant view
-  'src/fauna', // creature sprites
-  'src/render', // viewport, camera, layer composition
-  'src/core', // seeded Rng, state shapes the painters read
-];
-
 /**
- * Folders under the roots whose code never reaches a cached painting. Their files are hashed only
- * when the closure of a root that holds none of them (scene, scenery…) imports them.
+ * Where the cached pictures come from (relative to the project root; a file, or a folder and all in it):
+ * the paint jobs (the landscapes, their sprites, the daylight plates), the same painting on the main
+ * thread, the gardens' thumbnails and the cache's own format.
  */
-export const UNCACHED_DIRS: readonly string[] = ['src/plants/species', 'src/plants/lib', 'src/plants/notes', 'src/fauna/creatures'];
+export const PAINT_ROOTS: readonly string[] = ['src/scene/paint-jobs.ts', 'src/scene/background.ts', 'src/scenery/thumbnail.ts', 'src/paint/persist.ts'];
+
+/** Folders under a root whose files are hashed only when something outside them imports them (none now, ADR 0426). */
+export const UNCACHED_DIRS: readonly string[] = [];
 
 /** Files that never reach a painting: unit tests and studio entries. */
 export function isPaintSource(path: string): boolean {
@@ -47,8 +37,10 @@ function listTs(dir: string, out: string[]): void {
   }
 }
 
-/** Relative module specifiers a file imports (static, dynamic, side-effect, worker URLs, globs without wildcards). */
-export function relativeImports(source: string): string[] {
+/** Relative module specifiers a file imports (static but for types, dynamic, side-effect, worker URLs, globs without wildcards). */
+export function relativeImports(text: string): string[] {
+  // a type leaves nothing in the build: it cannot change a pixel
+  const source = text.replace(/\b(?:import|export)\s+type\b[^;]*;/g, '');
   const found = new Set<string>();
   const patterns = [
     /\bfrom\s+['"](\.{1,2}\/[^'"]+)['"]/g,
@@ -77,7 +69,9 @@ export function paintSources(root: string, roots: readonly string[] = PAINT_ROOT
     const out: string[] = [];
     for (const r of dirs) {
       const dir = resolve(root, r);
-      if (existsSync(dir)) listTs(dir, out);
+      if (!existsSync(dir)) continue;
+      if (statSync(dir).isDirectory()) listTs(dir, out);
+      else out.push(dir);
     }
     return out;
   };
@@ -106,9 +100,9 @@ function closure(start: string[], seen: Set<string>, stop: (file: string) => boo
 }
 
 /** The paint version: the first 12 hex digits of a SHA-256 over every paint source's path and bytes. */
-export function computePaintVersion(root: string, roots: readonly string[] = PAINT_ROOTS): string {
+export function computePaintVersion(root: string, roots: readonly string[] = PAINT_ROOTS, uncached: readonly string[] = UNCACHED_DIRS): string {
   const hash = createHash('sha256');
-  for (const file of paintSources(root, roots)) {
+  for (const file of paintSources(root, roots, uncached)) {
     hash.update(file);
     hash.update('\0');
     hash.update(readFileSync(join(root, file)));

@@ -533,11 +533,25 @@ export function besideOf(w: MapWorld, q: Pt): boolean {
   return true;
 }
 
+const boxes = new WeakMap<readonly Pt[], { x0: number; y0: number; x1: number; y1: number }>();
+/** An outline's box, a hair wider than its points. */
+function boxOf(outline: readonly Pt[]) {
+  let b = boxes.get(outline);
+  if (!b) {
+    const xs = outline.map((q) => q.x);
+    const ys = outline.map((q) => q.y);
+    boxes.set(outline, (b = { x0: Math.min(...xs) - 1, y0: Math.min(...ys) - 1, x1: Math.max(...xs) + 1, y1: Math.max(...ys) + 1 }));
+  }
+  return b;
+}
+
 /** A terrace wall's face lies on the way: it cannot climb. */
 export function crossesWall(w: Pick<FaunaWorld, 'walls'>, a: Pt, b: Pt): boolean {
   const n = Math.max(2, Math.ceil(dist(a, b) / 3));
   for (const f of w.walls) {
     if (!f.id.startsWith('wall-')) continue;
+    const box = boxOf(f.outline);
+    if (Math.max(a.x, b.x) < box.x0 || Math.min(a.x, b.x) > box.x1 || Math.max(a.y, b.y) < box.y0 || Math.min(a.y, b.y) > box.y1) continue;
     for (let i = 0; i <= n; i++) if (pointInPolygon(P(lerp(a.x, b.x, i / n), lerp(a.y, b.y, i / n)), f.outline)) return true;
   }
   return false;

@@ -9,6 +9,16 @@ export type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
 /** A canvas the engine can create and draw: OffscreenCanvas when available, else a DOM canvas. */
 export type AnyCanvas = HTMLCanvasElement | OffscreenCanvas;
 
+/** A finished picture, only drawn from: a canvas painted here, or a bitmap a paint worker sent (ADR 0426). */
+export type PaintImage = AnyCanvas | ImageBitmap;
+
+/** Free a finished picture's backing store now; it is never drawn again. */
+export function freeImage(image: PaintImage): void {
+  if ('close' in image) return image.close();
+  image.width = 0;
+  image.height = 0;
+}
+
 /**
  * Create an offscreen canvas of `w × h` pixels (rounded up, at least 1×1).
  * Prefers `OffscreenCanvas`; falls back to `document.createElement('canvas')`.

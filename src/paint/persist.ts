@@ -110,6 +110,11 @@ export interface PaintCache {
    * once written, false when not stored. Never rejects.
    */
   put(kind: string, key: string, canvas: AnyCanvas, opts?: PutOptions): Promise<boolean>;
+  /**
+   * `put` for a picture a paint worker is encoding (ADR 0426): queued at once, so `has` and `settle`
+   * know of it, and written when its PNG comes (null: it could not be encoded).
+   */
+  putBlob?(kind: string, key: string, blob: Promise<Blob | null>): Promise<boolean>;
   /** Remove every entry, of every version. */
   clear(): Promise<void>;
   stats(): Promise<PaintCacheStats>;
@@ -265,6 +270,48 @@ export function createPaintCache(opts: PaintCacheOptions): PaintCache {
     return run;
   };
 
+  /** Queue one put: `encoded` runs in idle time, once the puts before it are written. */
+  const queuePut = (kind: string, key: string, encoded: () => Promise<Blob | null>): Promise<boolean> => {
+    const id = entryId(version, kind, key);
+    const token = {};
+    latest.set(id, token);
+    queued.set(id, (queued.get(id) ?? 0) + 1);
+    return enqueue(async () => {
+      const a = await opened;
+      if (!a) return false;
+      if (latest.get(id) !== token) {
+        counts.skipped++;
+        return false;
+      }
+      await new Promise<void>((done) => idle(done));
+      if (latest.get(id) !== token) {
+        counts.skipped++;
+        return false;
+      }
+      latest.delete(id);
+      const blob = await encoded();
+      if (!blob) return false;
+      if (blob.size > maxBytes) {
+        counts.skipped++;
+        return false;
+      }
+      const meta: EntryMeta = { id, version, kind, key, bytes: blob.size, used: ++seq };
+      if (!(await makeRoom(a, meta))) {
+        counts.skipped++;
+        return false;
+      }
+      await a.write(meta, blob);
+      index.set(id, meta);
+      counts.puts++;
+      return true;
+    }, false).finally(() => {
+      if (latest.get(id) === token) latest.delete(id);
+      const n = (queued.get(id) ?? 1) - 1;
+      if (n > 0) queued.set(id, n);
+      else queued.delete(id);
+    });
+  };
+
   return {
     version,
 
@@ -309,43 +356,11 @@ export function createPaintCache(opts: PaintCacheOptions): PaintCache {
         note(e);
         return Promise.resolve(false);
       }
-      const id = entryId(version, kind, key);
-      const token = {};
-      latest.set(id, token);
-      queued.set(id, (queued.get(id) ?? 0) + 1);
-      return enqueue(async () => {
-        const a = await opened;
-        if (!a) return false;
-        if (latest.get(id) !== token) {
-          counts.skipped++;
-          return false;
-        }
-        await new Promise<void>((done) => idle(done));
-        if (latest.get(id) !== token) {
-          counts.skipped++;
-          return false;
-        }
-        latest.delete(id);
-        const blob = await encode(source);
-        if (blob.size > maxBytes) {
-          counts.skipped++;
-          return false;
-        }
-        const meta: EntryMeta = { id, version, kind, key, bytes: blob.size, used: ++seq };
-        if (!(await makeRoom(a, meta))) {
-          counts.skipped++;
-          return false;
-        }
-        await a.write(meta, blob);
-        index.set(id, meta);
-        counts.puts++;
-        return true;
-      }, false).finally(() => {
-        if (latest.get(id) === token) latest.delete(id);
-        const n = (queued.get(id) ?? 1) - 1;
-        if (n > 0) queued.set(id, n);
-        else queued.delete(id);
-      });
+      return queuePut(kind, key, () => encode(source));
+    },
+
+    putBlob(kind, key, blob) {
+      return off ? Promise.resolve(false) : queuePut(kind, key, () => blob);
     },
 
     clear() {
@@ -387,6 +402,7 @@ export function createNullPaintCache(off: PaintCacheOff, version: string = paint
     get: async () => null,
     has: async () => false,
     put: async () => false,
+    putBlob: async () => false,
     clear: async () => {},
     settle: async () => {},
     stats: async () => ({

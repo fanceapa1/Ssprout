@@ -14,7 +14,7 @@ import { moteEmitters, type Emitter } from './motes';
 import type { Grade } from './timeofday';
 import { atLocalHour, type TimeOverride } from './daylight';
 import { createDaylightSource, type DaylightSource } from './daylight-source';
-import { lightPlatesPending, type LightArt } from './cast';
+import { lightPlatesAway, lightPlatesPending, type LightArt } from './cast';
 import type { SkyLayout } from './sky-layout';
 import { GARDEN_SKY_LAYOUT } from '../scenery/japanese-garden/sky';
 
@@ -51,6 +51,8 @@ export interface AmbienceSystem extends System {
 const LIGHT_REVEAL_S = 1.4;
 /** Longest wait (s) for the light plates' paint-cache lookups before revealing anyway (ADR 0236). */
 const LIGHT_LOOKUP_WAIT_S = 0.3;
+/** The same while a paint worker paints them (ADR 0426): the light waits for its shadows. */
+const LIGHT_PAINT_WAIT_S = 8;
 
 export interface AmbienceSystemOptions {
   seed?: string;
@@ -152,7 +154,7 @@ export function createAmbienceSystem(opts: AmbienceSystemOptions = {}): Ambience
       // update has asked for them), so the first lit frame does not paint a plate the cache is
       // about to give (ADR 0236); a still frame or a slow store does not wait
       if (lightWait >= 0) {
-        if (f.dt === 0 || lightWait >= LIGHT_LOOKUP_WAIT_S || (lightWait > 0 && !lightPlatesPending())) {
+        if (f.dt === 0 || lightWait >= (lightPlatesAway() ? LIGHT_PAINT_WAIT_S : LIGHT_LOOKUP_WAIT_S) || (lightWait > 0 && !lightPlatesPending())) {
           lightWait = -1;
           revealing = true;
         } else lightWait += Math.max(f.dt, 1e-6);
