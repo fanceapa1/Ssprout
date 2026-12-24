@@ -15,6 +15,8 @@ export interface VisitDriver {
   show(id: SceneryId): Promise<void>;
   /** the garden on view, as the garden systems read it */
   state(): GardenState;
+  /** after every change of the garden on view; the engine also ends a visit it cannot paint (ADR 0429) */
+  onChange(fn: (visiting: boolean) => void): () => void;
   /** draw it at the overview framing; false when it cannot be drawn now */
   draw(target: HTMLCanvasElement): boolean;
 }
@@ -54,6 +56,7 @@ export function createVisitDriver({ fetch, world, view, whenReady, draw }: Engin
       return whenReady();
     },
     state: () => view.store.get(),
+    onChange: (fn) => view.visit.subscribe(() => fn(view.visit.isVisiting())),
     draw,
   };
 }

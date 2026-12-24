@@ -55,6 +55,7 @@ function setup(opts: { own?: Partial<GardenState>; gardens?: ReturnType<VisitDri
   } as unknown as UIContext;
 
   const theirs = { ...createDefaultState(T0), scenery: 'coast' as GardenState['scenery'] };
+  let changed!: (visiting: boolean) => void;
   const driver = {
     load: vi.fn<VisitDriver['load']>(async () => ok),
     enter: vi.fn(async () => {}),
@@ -63,6 +64,7 @@ function setup(opts: { own?: Partial<GardenState>; gardens?: ReturnType<VisitDri
     show: vi.fn(async (id: GardenState['scenery']) => void (theirs.scenery = id)),
     state: () => theirs,
     draw: () => true,
+    onChange: (fn: (visiting: boolean) => void) => ((changed = fn), () => {}),
   } satisfies VisitDriver;
   let signedIn = true;
   const watchers: Array<() => void> = [];
@@ -80,7 +82,7 @@ function setup(opts: { own?: Partial<GardenState>; gardens?: ReturnType<VisitDri
     signedIn = false;
     for (const fn of watchers) fn();
   };
-  return { root, account, dialog, dock, store, bus, said, toasts, ctx, driver, visits, bar, shown, logOut };
+  return { changed: (visiting: boolean) => changed(visiting), root, account, dialog, dock, store, bus, said, toasts, ctx, driver, visits, bar, shown, logOut };
 }
 
 beforeEach(() => {
@@ -103,6 +105,7 @@ describe('arriving', () => {
     expect([t.dialog.open, t.bar.hidden, t.visits.active()]).toEqual([true, true, false]);
     answer(ok);
     expect(await going).toEqual({ ok: true });
+    await settle();
     expect([t.dialog.open, t.bar.hidden, t.visits.active()]).toEqual([false, false, true]);
     expect(t.bar.textContent).toContain("You're visiting Mika's garden");
     expect(document.activeElement).toBe(t.bar);
@@ -208,6 +211,14 @@ describe('going home', () => {
     await settle();
     expect(t.visits.active(), 'the old entry leaving does not end the new visit').toBe(true);
     await t.visits.leave();
+  });
+
+  it('when the engine could not paint their garden', async () => {
+    const t = setup();
+    await t.visits.visit(MIKA);
+    t.changed(false);
+    await settle();
+    expect([t.visits.active(), t.bar.hidden, t.ctx.guest]).toEqual([false, true, null]);
   });
 
   it('when the account leaves this device', async () => {

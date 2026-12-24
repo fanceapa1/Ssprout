@@ -33,44 +33,45 @@ const painted = (d: Device) =>
     await window.sprout!.ready();
     await window.sprout!.plantsReady();
     await window.sprout!.plants.settle();
+    while (window.sprout!.scenery().fade > 0) await new Promise((r) => requestAnimationFrame(r));
   });
 const onStage = async (d: Device) => {
   await painted(d);
   return d.page.evaluate(() => window.sprout!.plants.state().finished.map((p) => p.id));
 };
-/** The visitor's own garden, as it is saved. */
+/** The visitor's own garden as it is saved, but for the creatures seen and the tips learned at home. */
 const saved = (d: Device) =>
   d.page.evaluate(() => {
     window.sprout!.flush();
-    return localStorage.getItem('studysprout:v1');
+    const { plants, pressed, session, waiting, log, stats, scenery } = JSON.parse(localStorage.getItem('studysprout:v1')!);
+    return JSON.stringify({ plants, pressed, session, waiting, log, stats, scenery });
   });
 
-async function named(d: Device, user: { name: string; password: string }, displayName: string): Promise<{ id: string; code: string }> {
-  const { accountId } = ok(await d.create());
+async function named(d: Device, user: { name: string; password: string }, displayName: string): Promise<string> {
+  ok(await d.create());
   ok(await d.claim(user));
   const me = ok(await d.page.evaluate((n) => window.sprout!.account!.friends!.setName(n), displayName));
-  return { id: accountId, code: me.friendCode! };
+  return me.friendCode!;
 }
 
 interface Pair {
   mika: Device;
   noor: Device;
-  mikaId: string;
 }
 
 /** Mika, with two gardens planted, and Noor, with one plant of her own: friends. */
-async function friends(device: (o?: { label?: string }) => Promise<Device>, newUser: () => { name: string; password: string }): Promise<Pair> {
+async function friends(device: (o?: { label?: string }) => Promise<Device>, newUser: () => { name: string; password: string }, planted = true): Promise<Pair> {
   const mika = await device({ label: 'Mika' });
-  const { id: mikaId, code } = await named(mika, newUser(), 'Mika');
-  await mika.page.evaluate(() => {
+  const code = await named(mika, newUser(), 'Mika');
+  if (planted) await mika.page.evaluate(() => {
     const s = window.sprout!;
     s.start(25, { speciesId: 'white-clover', slotId: s.placementOptions('white-clover')[0]!.id, taskName: 'Secret chemistry' });
     s.completeSession();
     s.addPlants(6, undefined, 'japanese-garden');
     s.addPlants(3, undefined, 'waterfall');
   });
-  await mika.sync();
-  expect(await mika.settled()).toMatchObject({ state: 'idle', unsynced: false });
+  // a creature first seen meanwhile is saved a moment later, so `unsynced` may be true again
+  expect(await mika.sync()).toMatchObject({ state: 'idle' });
 
   const noor = await device({ label: 'Noor' });
   await named(noor, newUser(), 'Noor');
@@ -81,26 +82,51 @@ async function friends(device: (o?: { label?: string }) => Promise<Device>, newU
   await noor.page.evaluate(() => window.sprout!.account!.friends!.refresh());
   await noor.sync();
   await noor.page.evaluate(() => window.sprout!.plants.settle());
-  return { mika, noor, mikaId };
+  return { mika, noor };
 }
 
-/** What the Friends dialog's *Visit* calls. */
-const visit = async (d: Device, id: string, displayName = 'Mika') => {
-  await d.page.waitForFunction(() => window.sprout?.account?.visits !== undefined);
-  return d.page.evaluate((f) => window.sprout!.account!.visits!.visit(f), { id, displayName });
-};
+const list = (d: Device) => d.dialog('friends');
+const row = (d: Device) => list(d).locator('[data-friend-id]');
+
+/** Menu, Friends, *Visit*. */
+async function press(d: Device): Promise<void> {
+  if (!(await list(d).isVisible())) await d.choose('friends');
+  await row(d).getByRole('button', { name: 'Visit Mika' }).click();
+}
+async function visit(d: Device): Promise<void> {
+  await press(d);
+  await expect(list(d)).toBeHidden();
+  await expect(bar(d)).toBeFocused();
+}
+/** A press that leads nowhere: the reason is in the row, and the garden stays. */
+async function refused(d: Device, text: string, shot: string): Promise<void> {
+  await press(d);
+  await expect(row(d)).toContainText(text);
+  await expect(list(d)).toBeVisible();
+  await shoot(d, shot);
+  await d.page.keyboard.press('Escape');
+  await expect(list(d)).toBeHidden();
+}
 
 test.describe('visiting a friend', () => {
-  test.describe.configure({ timeout: 60_000 });
+  test.describe.configure({ timeout: shots ? 180_000 : 90_000 });
 
   test('their plants, their other garden and a plant card; the button goes home', async ({ device, newUser }) => {
-    const { noor, mikaId } = await friends(device, newUser);
+    const { noor } = await friends(device, newUser);
     const mine = await saved(noor);
     const own = await onStage(noor);
 
-    expect(await visit(noor, mikaId)).toEqual({ ok: true });
-    await expect(bar(noor)).toContainText("You're visiting Mika's garden");
+    let answer!: () => void;
+    const held = new Promise<void>((go) => (answer = go));
+    await noor.context.route('**/v1/friends/*/garden', async (route) => (await held, route.fallback()));
+    await press(noor);
+    await expect(row(noor).getByRole('button', { name: 'Loading Mika' })).toBeVisible();
+    await expect(noor.page.locator('[data-ui="visit-bar"]')).toBeHidden();
+    await shoot(noor, 'loading');
+    answer();
+    await expect(list(noor)).toBeHidden();
     await expect(bar(noor)).toBeFocused();
+    await expect(bar(noor)).toContainText("You're visiting Mika's garden");
     const there = await onStage(noor);
     expect(there).toHaveLength(7);
     expect(there.some((id) => own.includes(id))).toBe(false);
@@ -156,13 +182,13 @@ test.describe('visiting a friend', () => {
   });
 
   test('Esc, the browser’s Back and a reload go home too, and the garden is as it was', async ({ device, newUser }) => {
-    const { noor, mikaId } = await friends(device, newUser);
+    const { noor } = await friends(device, newUser);
     const mine = await saved(noor);
     const own = await onStage(noor);
     const url = noor.page.url();
 
     for (const back of [() => noor.page.keyboard.press('Escape'), () => noor.page.goBack(), () => noor.page.reload()]) {
-      expect(await visit(noor, mikaId)).toEqual({ ok: true });
+      await visit(noor);
       await expect(bar(noor)).toBeVisible();
       await back();
       await noor.page.waitForFunction(() => window.sprout?.account !== undefined);
@@ -174,12 +200,12 @@ test.describe('visiting a friend', () => {
   });
 
   test('your session runs on, can be paused, and tells when it has bloomed', async ({ device, newUser }) => {
-    const { noor, mikaId } = await friends(device, newUser);
+    const { noor } = await friends(device, newUser);
     await noor.page.evaluate(() => {
       const s = window.sprout!;
       s.start(25, { speciesId: 'white-clover', slotId: s.placementOptions('white-clover')[0]!.id });
     });
-    expect(await visit(noor, mikaId)).toEqual({ ok: true });
+    await visit(noor);
     await expect(pill(noor).getByRole('button', { name: 'Pause' })).toBeVisible();
     await expect(section(noor, 'session')).toBeVisible();
     await expect(noor.page.getByRole('button', { name: 'Plant another' })).toBeHidden();
@@ -200,14 +226,17 @@ test.describe('visiting a friend', () => {
     expect(await onStage(noor)).toContain(bloomed);
   });
 
-  test('a planned session started from a visit goes home first', async ({ device, newUser }) => {
-    const { noor, mikaId } = await friends(device, newUser);
+  test('a planned session started from a visit goes home first; a garden with nothing in it', async ({ device, newUser }) => {
+    const { noor } = await friends(device, newUser, false);
     await noor.page.evaluate(() => {
       const s = window.sprout!;
       s.schedule.add({ name: 'Greek verbs' });
       s.schedule.jumpToDue();
     });
-    expect(await visit(noor, mikaId)).toEqual({ ok: true });
+    await visit(noor);
+    await expect(section(noor, 'visit')).toContainText('No plants here yet.');
+    await shoot(noor, 'planned');
+    await shoot(noor, 'empty', () => section(noor, 'visit').scrollIntoViewIfNeeded());
     await noor.page.getByRole('button', { name: 'Start “Greek verbs”' }).first().click();
     await expect(noor.page.locator('dialog[data-dialog="planting"]')).toBeVisible();
     await expect(bar(noor)).toBeHidden();
@@ -215,29 +244,31 @@ test.describe('visiting a friend', () => {
   });
 
   test('"Only me", a friendship that ended, and no connection say why; a visit under way stays', async ({ device, newUser }) => {
-    const { mika, noor, mikaId } = await friends(device, newUser);
+    const { mika, noor } = await friends(device, newUser);
     const own = await onStage(noor);
     const forget = () => noor.page.evaluate(() => window.sprout!.advance(11 * 60_000)); // past the client's ten minutes
 
-    expect(await visit(noor, mikaId)).toEqual({ ok: true });
+    const gone = "Mika's garden is private right now.";
+    await visit(noor);
     ok(await mika.page.evaluate(() => window.sprout!.account!.friends!.setVisibility('private')));
     await forget();
-    expect(await visit(noor, mikaId)).toEqual({ ok: false, text: "Mika's garden is private right now." });
-    await expect(bar(noor), 'the visit stays until left').toBeVisible();
+    await refused(noor, gone, 'private');
+    await expect(bar(noor), 'the visit stays until left, and Esc closed only the list').toBeVisible();
     expect(await onStage(noor)).toHaveLength(7);
     await home(noor).click();
     expect(await onStage(noor)).toEqual(own);
 
     ok(await mika.page.evaluate(() => window.sprout!.account!.friends!.setVisibility('friends')));
-    expect(await visit(noor, mikaId)).toEqual({ ok: true });
-    await home(noor).click();
+    await noor.context.setOffline(true);
+    await refused(noor, "Can't load Mika's garden. Check your internet connection and try again.", 'offline');
+    await noor.context.setOffline(false);
+
+    // the list was open when Mika removed Noor
+    await noor.choose('friends');
+    await noor.page.evaluate(() => window.sprout!.account!.friends!.whenIdle());
     const noorId = (await noor.status()).accountId!;
     ok(await mika.page.evaluate((id) => window.sprout!.account!.friends!.remove(id), noorId));
-    await forget();
-    expect(await visit(noor, mikaId)).toEqual({ ok: false, text: "Mika's garden is private right now." });
-
-    await noor.context.setOffline(true);
-    expect(await visit(noor, mikaId)).toEqual({ ok: false, text: "Can't load Mika's garden. Check your internet connection and try again." });
+    await refused(noor, gone, 'removed');
     await expect(bar(noor)).toBeHidden();
     expect(await onStage(noor)).toEqual(own);
   });

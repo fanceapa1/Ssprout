@@ -1,5 +1,5 @@
 /* A visit to a friend's garden (docs/systems/ui.md › Visits, ADR 0419). */
-.ui-root {
+:root {
   --visit-bar-h: 52px;
 }
 .visit-bar {
@@ -38,8 +38,12 @@
 .visit-bar-name {
   font-weight: 600;
 }
-.visit-home {
+.seal.visit-home {
   flex: none;
+  min-height: 44px;
+  padding: 6px 18px 8px;
+  font-size: 16.5px;
+  letter-spacing: 0.03em;
 }
 .visit-empty {
   margin: 0;
@@ -49,7 +53,7 @@
 }
 
 /* the page moves down under the bar; what belongs to your own garden steps aside */
-.ui-root[data-visiting] {
+#ui[data-visiting] {
   padding-top: calc(var(--visit-bar-h) + var(--page-margin));
 }
 .ui-root[data-visiting] :is(.pill[data-view='idle'], .pill-away, .plant-another, .menu-item:not([data-menu='sound'], [data-menu='soundscape'], .account-round)) {

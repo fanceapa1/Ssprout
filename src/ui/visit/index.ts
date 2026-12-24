@@ -145,16 +145,15 @@ export function attachVisit(shell: AccountShell, driver: VisitDriver): VisitHand
     friend = f;
     const closed = closeDialogs();
     ctx.setGuest(guest);
-    const ready = driver.enter(answer.value, gardenTitle(f));
+    void driver.enter(answer.value, gardenTitle(f));
     setPage(f);
     showGardens(f);
     if (arriving) history.pushState({ visit: true }, '');
-    await closed;
-    if (friend === f) {
+    void closed.then(() => {
+      if (friend !== f) return;
       bar.focus({ preventScroll: true });
       ctx.announce(arrivedText(f));
-    }
-    await ready;
+    });
     return { ok: true };
   }
 
@@ -206,6 +205,11 @@ export function attachVisit(shell: AccountShell, driver: VisitDriver): VisitHand
     if (!friend || !done) return;
     const species = getSpecies(done.speciesId)?.name ?? 'plant';
     shell.toast({ text: finishedText(species, plant === null && unplaced === true), action: { label: HOME_LABEL, run: () => void leave() } });
+  });
+  driver.onChange((visiting) => {
+    if (!friend) return;
+    if (visiting) gardens?.refresh();
+    else void leave();
   });
   shell.onUser(() => {
     if (friend && !shell.user().signedIn) void leave();
