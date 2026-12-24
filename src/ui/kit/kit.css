@@ -98,6 +98,10 @@ dialog .kit-input:focus-visible {
   font-size: 18.5px;
   line-height: 1.32;
 }
+/* an error between the fields and the button, not under a field */
+.kit-dialog .kit-form > p.kit-error {
+  margin: 0 0 14px;
+}
 .kit-hint {
   color: var(--ui-ink-soft);
 }
