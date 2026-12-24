@@ -13,12 +13,20 @@ async function shoot(d: Device, state: string, ready: () => Promise<void> = asyn
   if (!shots) return;
   await mkdir(shots, { recursive: true });
   for (const [view, width, height] of [['desktop', 1470, 752], ['phone', 390, 844]] as const) {
-    await d.page.setViewportSize({ width, height });
+    await resize(d, width, height);
     await ready();
-    await painted(d);
     await d.page.screenshot({ path: `${shots}/${state}-${view}.png` });
   }
-  await d.page.setViewportSize({ width: 1280, height: 720 });
+  await resize(d, 1280, 720);
+}
+/** The stage repaints a moment after the window changes: wait for its new size, then its painting. */
+async function resize(d: Device, width: number, height: number): Promise<void> {
+  await d.page.setViewportSize({ width, height });
+  await d.page.waitForFunction(() => {
+    const c = document.querySelector<HTMLCanvasElement>('#garden')!;
+    return Math.abs(c.width - c.clientWidth * devicePixelRatio) <= 1 && Math.abs(c.height - c.clientHeight * devicePixelRatio) <= 1;
+  });
+  await painted(d);
 }
 
 const bar = (d: Device) => d.page.getByRole('region', { name: 'Visiting' });
@@ -122,7 +130,8 @@ test.describe('visiting a friend', () => {
     await press(noor);
     await expect(row(noor).getByRole('button', { name: 'Loading Mika' })).toBeVisible();
     await expect(noor.page.locator('[data-ui="visit-bar"]')).toBeHidden();
-    await shoot(noor, 'loading');
+    // the client gives up after 8 s: no waiting for the painting behind the dialog here
+    if (shots) await noor.page.screenshot({ path: `${shots}/loading.png` });
     answer();
     await expect(list(noor)).toBeHidden();
     await expect(bar(noor)).toBeFocused();

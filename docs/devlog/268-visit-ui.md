@@ -11,11 +11,16 @@ garden is hidden. A session of yours runs on; when it completes, a toast says so
 The owner asked for visits in a conventional interface; `docs/research/accounts-ux.md` §9 is the
 specification.
 
+## Found on the way
+- The bar covered the corner tools: `#ui`'s own padding beats a class, so the page did not move down.
+- The scenery host ends a visit it cannot paint (ADR 0429). The bar follows it through `driver.onChange`.
+- `sprout.sync()` can end `unsynced`: a creature first seen meanwhile is saved a moment later.
+- After a window resize the stage is empty or stretched until it has repainted. Pictures wait for it.
+
+## Checked
+Every state by eye at 1470×752 and 390×844: loading, the visit, a plant card, their gardens, a garden
+with no plants, a running session, a bloom, a planned session, *Only me*, offline, removed.
+
 ## Left
-- **Not joined yet.** The branch imports `ui/kit`, `ui/account/shell` and
-  `render/view-store`, which are still on their own branches, so it does not type-check alone.
-- To join: call `attachVisit(shell, createVisitDriver(…))` in `account/index.ts` and offer the handler as
-  `sprout.account.visits`; in `main.ts`, give the account layer the view store, the host's `whenReady` and
-  the renderer's `drawOverview`, drop the hit test's visit guard, and read `viewedSlots` from the view
-  store.
-- `accounts-visit.spec.ts` has not run, and no state has been looked at yet.
+- A friend's other garden has a card picture without plants until it has been on the stage.
+- Sound stays your own garden's.

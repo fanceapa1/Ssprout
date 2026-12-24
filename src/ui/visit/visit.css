@@ -61,6 +61,10 @@
 }
 
 @media (max-width: 600px) {
+  /* the stage ends lower: keep its foot clear of the window's edge */
+  .ui-root[data-visiting] :is(.pill, .due-slip) {
+    translate: 0 -20px;
+  }
   .visit-bar {
     gap: 8px;
   }

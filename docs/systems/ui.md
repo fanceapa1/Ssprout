@@ -278,7 +278,8 @@ With accounts on, `src/ui/visit/` frames a visit to a friend's garden (docs/rese
   corner tools other than sound, the idle pill and "Plant another" hidden by `visit.css`; tips and quiet
   lines held back; the stage's labels name the friend's garden.
 - Home: the bar's button, `Esc`, the browser's Back (one `history` entry per visit), a reload,
-  `openPlanting`, the toast after a completed session, and logging out.
+  `openPlanting`, the toast after a completed session, logging out, and a garden the engine could not
+  paint (`driver.onChange`).
 
 ## Flows
 ```
