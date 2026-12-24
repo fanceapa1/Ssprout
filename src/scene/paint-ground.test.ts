@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { gardenScene } from './geometry';
-import { PATH_GROUND } from './paint-land';
 import { GROUND_TOP, onGrass } from './paint-ground';
 
 describe('meadow marks (ADR 0186)', () => {
-  const art = { pond: gardenScene.pond, path: PATH_GROUND, pavilion: gardenScene.structure! };
+  const path = [{ x: 734, y: 716 }, { x: 860, y: 718 }, { x: 920, y: 840 }, { x: 1030, y: 1040 }, { x: 580, y: 1040 }, { x: 690, y: 840 }];
+  const art = { pond: gardenScene.pond, path, pavilion: gardenScene.structure! };
 
   it('stay on the grass: off the water, the path and the engawa', () => {
     expect(onGrass(art, 800, 560, 6)).toBe(false); // the pond

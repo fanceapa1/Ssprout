@@ -181,43 +181,66 @@ export function castPlate(scene: SceneGeometry, art: LightArt, seed: string, pha
   return { plate, grade };
 }
 
+/** Something that stands on the ground: the middle of its foot, its width and height. */
+type Standing = { x: number; y: number; w: number; h: number };
+
 /**
- * A boulder's shadow ellipse and the direction it fades toward (null: no fade). Mirror-symmetric in
- * the sun's side: the tilt comes from |dx| and turns with the side (ADR 0284).
+ * The shadow of a low thing (a boulder, a shrub): its own foot swept away from the sun, so it starts
+ * under the thing, and the direction it fades toward (null: a short pool). Mirror-symmetric in the
+ * sun's side (ADR 0284).
  */
-export function rockShadow(r: { x: number; y: number; w: number; h: number }, sh: CastShadow): { cx: number; cy: number; rx: number; ry: number; rotation: number; fade: number | null } {
+export function rockShadow(r: Standing, sh: CastShadow): { shape: Pt[]; fade: number | null } {
   const long = Math.abs(sh.dx) > 0.6;
-  const reach = Math.min(240, r.h * Math.abs(sh.dx) * 1.1);
   const side = Math.sign(sh.dx) || 1;
-  return {
-    cx: r.x + side * (r.w * 0.28 + reach * 0.5),
-    cy: r.y + r.h * 0.04 + sh.dy * r.h * 0.5,
-    rx: Math.max(r.w * 0.42, reach * 0.55 + r.w * 0.2),
-    ry: r.h * (long ? 0.16 : 0.2),
-    rotation: long ? side * Math.atan2(sh.dy, Math.abs(sh.dx)) * 0.15 : 0,
-    fade: long ? (side > 0 ? 0 : Math.PI) : null,
-  };
+  const reach = Math.min(240, r.h * Math.abs(sh.dx) * 1.1);
+  const shape = Array.from({ length: 36 }, (_, i) => {
+    const a = (i / 36) * Math.PI * 2;
+    const [u, v] = [Math.cos(a), Math.sin(a)];
+    // the far half is the crown's shadow: narrower, thrown to the tip
+    const k = u > 0.01 && long ? 0.62 : 1;
+    const [dx, dy] = u > 0.01 ? [reach, sh.dy * r.h * 0.5] : [0, 0];
+    return { x: r.x + side * (u * r.w * 0.47 * k + dx), y: r.y + r.h * 0.02 + v * r.h * 0.12 * k + dy };
+  });
+  return { shape, fade: long ? (side > 0 ? 0 : Math.PI) : null };
+}
+
+/** Clip away `shape`; the caller restores. */
+function clipOut(p: Painter, shape: readonly Pt[]): void {
+  p.ctx.beginPath();
+  p.ctx.rect(-400, -400, WORLD_W + 800, WORLD_H + 800);
+  shape.forEach((q, i) => (i ? p.ctx.lineTo(q.x, q.y) : p.ctx.moveTo(q.x, q.y)));
+  p.ctx.closePath();
+  p.ctx.clip('evenodd');
+}
+
+/** Keep the shadow of `r` on the ground: off the water, the boulders in front and the building's corner. */
+function clipToGround(p: Painter, scene: SceneGeometry, r: Standing): void {
+  clipOut(p, scene.pond);
+  for (const o of scene.rocks) {
+    if (o.y <= r.y || Math.abs(o.x - r.x) > 260 + (o.w + r.w) / 2 || o.y - o.h > r.y + r.h) continue;
+    clipOut(p, Array.from({ length: 28 }, (_, i) => {
+      const a = (i / 28) * Math.PI * 2;
+      return { x: o.x + Math.cos(a) * o.w * 0.5, y: o.y + Math.sin(a) * o.h * (Math.sin(a) < 0 ? 1 : 0.06) };
+    }));
+  }
+  const st = scene.structure;
+  if (st && r.y < st.y + st.h) clipOut(p, [{ x: st.x + 28, y: st.y }, { x: st.x + st.w + 200, y: st.y }, { x: st.x + st.w + 200, y: st.y + st.h }, { x: st.x + 28, y: st.y + st.h }]);
 }
 
 /** Cast shadows: a cool glaze from each thing's foot, away from the sun, fading toward its tip. */
 function* paintShadows(p: Painter, rng: Rng, scene: SceneGeometry, art: LightArt, sh: CastShadow, pig: string, own: LightPainters): PaintParts {
   const long = Math.abs(sh.dx) > 0.6;
   const onWater = (q: Pt) => pointInPolygon(q, scene.pond);
-  // boulders
-  for (const r of scene.rocks) {
-    const { fade, ...shape } = rockShadow(r, sh);
-    if (onWater({ x: shape.cx, y: shape.cy })) continue;
-    yield* p.parts.glaze(shape, pig, { rng, opacity: sh.alpha * 0.55, deform: 0.3, fade: fade === null ? undefined : { angle: fade, start: 0.35, amount: 0.9, ragged: 0.5 } });
-  }
-  // shrubs
-  for (const s of art.shrubs) {
-    const reach = Math.min(200, s.r * 1.4 * Math.abs(sh.dx));
-    const side = Math.sign(sh.dx) || 1;
-    yield* p.parts.glaze({ cx: s.x + side * (s.r * 0.3 + reach * 0.45), cy: s.y + 4 + sh.dy * s.r * 0.3, rx: s.r * 0.7 + reach * 0.5, ry: s.r * 0.2 }, pig, {
-      rng,
-      opacity: sh.alpha * 0.45 * (1 - s.distance * 0.5),
-      fade: long ? { angle: side > 0 ? 0 : Math.PI, start: 0.35, amount: 0.9 } : undefined,
-    });
+  const things = [
+    ...scene.rocks.map((r) => ({ r, k: 0.55, deform: 0.12 })),
+    ...art.shrubs.map((s) => ({ r: { x: s.x, y: s.y + 2, w: s.r * 2.1, h: s.r * 1.3 }, k: 0.45 * (1 - s.distance * 0.5), deform: 0.2 })),
+  ];
+  for (const { r, k, deform } of things) {
+    const { shape, fade } = rockShadow(r, sh);
+    p.ctx.save();
+    clipToGround(p, scene, r);
+    yield* p.parts.glaze(shape, pig, { rng, opacity: sh.alpha * k, deform, spread: 0.5, edge: 0, edgeWidth: 0, fade: fade === null ? undefined : { angle: fade, start: 0.35, amount: 0.9, ragged: 0.5 } });
+    p.ctx.restore();
   }
   // trees: the trunk's long shadow and dappled crown shadows on the ground
   for (const t of art.trees) {

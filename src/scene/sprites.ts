@@ -4,10 +4,11 @@
  * every frame at its world box, depth-sorted by base y.
  */
 import { createRng } from '../core/rng';
-import { PIGMENTS, createPainter, makeCanvas, mix, type AnyCanvas, type Quality } from '../paint';
+import { createPainter, makeCanvas, type AnyCanvas, type Quality } from '../paint';
 import type { Rect } from '../render/viewport';
 import type { Rock } from './geometry';
 import type { TuftSpec } from './layout';
+import { TUFT_DRY, tuftInto } from './paint-garden-ground';
 import { rockBox, tuftBox } from './sprite-boxes';
 
 export interface Sprite {
@@ -40,13 +41,8 @@ export function paintTuftSprite(t: TuftSpec, index: number, seed: number, scale:
   const id = `tuft-${index}`;
   const { canvas, p } = spriteCanvas(box, scale, `${seed}:${id}`, quality);
   const rng = createRng(`${seed}:${id}`);
-  p.grassTuft(t, {
-    rng,
-    height: t.h,
-    blades: rng.int(8, 12),
-    spread: t.h * 0.65,
-    opacity: 0.5,
-    pigments: [PIGMENTS.sageLight, PIGMENTS.sap, mix(PIGMENTS.sage, PIGMENTS.sap, 0.5), mix(PIGMENTS.sage, PIGMENTS.olive, 0.3)],
-  });
+  const L = p.layer(box);
+  tuftInto(L, t, rng);
+  L.dry(TUFT_DRY);
   return { id, box, depth: t.y, canvas };
 }

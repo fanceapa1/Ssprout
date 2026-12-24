@@ -15,8 +15,10 @@ Look at it: studio → **Scene · painted garden** (`npm run shots -- --studio s
 | `geometry.ts` | `SceneGeometry` contract types (ADR 0241) and `gardenScene`, the Japanese garden's: `POND`, `ROCKS`, `PATH`, `PAVILION` (→ `structure` + the `lantern` light), `EAVE`, `WATERLINE`, sky band; `pavilionOf(scene)` |
 | `slots.ts` | `GARDEN_SLOTS` (52), `perspectiveScale(y)`, `PLANT_SIZES` (canonical plant sizes), `GARDEN_PLANT_SCALE` / `plantScale(slot)` |
 | `layout.ts` | painting-only composition: trees, shrubs, tufts, foreground tufts, hill ridges (not a contract) |
-| `paint-land.ts` | sky, hills, far tree line, banks, path (`PATH_GROUND`), stepping stones, background tufts, paper margins (`marginField`, `MARGIN`) |
-| `paint-ground.ts` | the meadow's close-up texture: wet-in-wet patches with back-runs and granulation, sparse grass strokes, from a world-anchored cell grid (ADR 0186) |
+| `paint-land.ts` | sky, hills, far tree line, paper margins (`marginField`, `MARGIN`); `paintStones`, the waterfall's stepping stones |
+| `ground-forms.ts` | the garden's ground as data and functions: `MOUNDS`, the light field `lightAt`, `calmAt` (quiet round the slots), `bareAt` (the worn path), `stepStones` (› Ground) |
+| `paint-garden-ground.ts` | the garden's moss banks, moss close up, sprigs, path, stepping stones and tufts, all from that field (AJ5) |
+| `paint-ground.ts` | the waterfall's meadow close up: wet-in-wet patches with back-runs and granulation, sparse grass strokes, from a world-anchored cell grid (ADR 0186); `paintedRect` |
 | `paint-pond.ts` | the water: body, static reflections, water detail (shadow under the bank, bed stones, wind ripples); `waterEdge` (the hand-cut waterline), `EDGE_STONES`, `PEBBLE_BEACH`; `rockOutline` |
 | `paint-shore-garden.ts` | the shore: pond reserve, moss bank and its overhanging lip, edge stones, sedge, the pebble beach |
 | `paint-trees.ts` | trees (leaf sprays, limbs, turned trunks, roots on a mossy rise) and clipped shrubs (AJ1, see *Trees*) |
@@ -75,8 +77,8 @@ y    0 ┌───────────────────────�
     `GARDEN_SKY_LAYOUT.stars.behind` keeps the night's stars off the roof and the wall.
   - `shojiPanes` is the screens' paper; `light.ts` lights the same panes at sunset and night.
 - **Path**: six broad stepping stones (`PATH`, rx 92 → 45) winding gently from the bottom centre
-  up to the water, bedded in a worn earth path with grass-nibbled edges; painted after the paper
-  margins (`stones` step) so the near ones stay crisp.
+  up to the water, bedded in a worn earth path that the moss creeps into (› Ground); painted after
+  the paper margins (`stones` step) so the near ones stay crisp.
 - **Depth**: far things are paler, cooler and smaller (`atmos(pigment, distance)` lightens and
   mixes toward a blue-grey haze); near banks are warmer; detail (ink, granulation) is spent on
   stones, trunks and the pavilion.
@@ -84,11 +86,9 @@ y    0 ┌───────────────────────�
   boulder contact shadows, trunk shadow lines, the eave line.
 - **Close up** (ADRs 0185, 0186): the camera rests at up to 3× for whole sessions, so the painting
   carries marks that resolve when you lean in, painted into the overview and the detail alike:
-  - **Meadow** (`paint-ground.ts`, two steps after the banks): wet-in-wet green patches (sage,
-    sap, a touch of gold, a blue-green) bleeding into each other with pooled edges, granulation and
-    back-runs in about one in five; sparse grass strokes in drifts, denser and larger toward the
-    viewer. Every mark comes from a world-anchored cell (`fork('p<i>,<j>')`), only cells near the
-    painted rect are painted, and marks stay off the water, the path and the engawa (`onGrass`).
+  - **Moss** (`paint-garden-ground.ts`, two steps after the banks): short dabs, then sprigs. Every mark
+    comes from a world-anchored cell (`fork('m<i>,<j>')`), only cells near the painted rect are painted,
+    and marks stay off the water, the path and the engawa.
   - **Trunks** (`paint-trees.ts`): a lit and a shaded flank, broken grain along the stem, a knot or
     two, moss creeping up the foot (*Trees* below).
   - **Paper margins** are one continuous field (`marginField`): a ramp from each sheet edge (sides
@@ -114,6 +114,22 @@ unchanged, because the reflections (`foliageFor`), the cast shadows and the crow
   of width), because drying is what costs.
 - **Shrubs** are three clipped domes (*karikomi*), wider than tall: tiny leaves by height and side,
   a shaded foot with the stems showing.
+
+## Ground
+`paint-garden-ground.ts` and `ground-forms.ts`, repainted in AJ5 (devlog 285) as a moss garden. The old banks were
+washes with one hard top edge each, like stage flats, and the stones flat ovals.
+- **One light field.** `lightAt(x, y)` says how much light the moss holds. Fifteen or so low `MOUNDS` make it: light
+  on each crest, a hollow behind it, shade down its far flank, both ends lost. Trees and shrubs add broken shade.
+  Every layer takes its tone from it, so washes, dabs and grass agree and no bank needs an outline.
+- **Banks**: the field itself laid into one wet layer, half smooth, half in steps with wandering edges (as glazes
+  dry); thin over the crests, loaded in the hollows, paler and cooler far away.
+- **Moss**: short level dabs, dark low and light on the shoulder, in drifts. Then wisps, seedlings, hair-cap stars
+  and fallen maple leaves, more under the trees.
+- **Calm where plants stand**: `calmAt` is 1 on a slot; dabs lose over half their strength there and nothing grows.
+- **Path**: `bareAt` follows the stones and widens to the beach; pale earth, damp at the moss, gravel in drifts.
+- **Stepping stones** (*tobi-ishi*): six hand-cut outlines inside `PATH`'s ellipses, granite and schist. A hollow in
+  the ground, an opaque slab with a shaded near edge, a worn pale top, a broken lit rim, moss up the foot.
+- **Change it**: move a mound in `MOUNDS`; `ground-forms.test.ts` checks that crests are lit and slots are calm.
 
 ## Boulders
 `paint-boulder.ts`, repainted in AJ4 (devlog 283). A garden stone is set with a good part buried and its widest
@@ -375,7 +391,9 @@ the detail repaint from 49–52 ms (water) to 11–14 ms. At 4× CPU throttle: 3
   `paintScene` yields between the parts of a step.
 - `margins.test.ts`: the paper margins' field — most at the edge, none in the middle, deeper at the
   bottom corners, a continuous ramp (no step between neighbouring units over 0.03), a wandering front.
-- `paint-ground.test.ts`: meadow marks stay off the water, the path, the engawa and the sky.
+- `ground-forms.test.ts`: lit crests and shaded hollows, calm slots, the path bare under every stone, stones inside
+  their ellipses.
+- `paint-ground.test.ts`: the waterfall meadow's marks stay off the water, the path, the engawa and the sky.
 - `tests/e2e/close-view.spec.ts`: no seams across the old margin bands at a pinned 2× view, sunset and night;
   no hard line where the sky plate ends (world y 500) at 3× on the meadow, at night and in the
   sunset→night and night→sunrise blends (ADR 0206).
@@ -391,7 +409,7 @@ the detail repaint from 49–52 ms (water) to 11–14 ms. At 4× CPU throttle: 3
 - The daylight (skies, phases): docs/systems/daylight.md › Tests.
 
 ## Lazy painters (ADR 0341)
-The Japanese garden's painters (`paint-land`, `paint-ground`, `paint-pond`, `paint-trees`,
+The Japanese garden's painters (`paint-land`, `paint-garden-ground`, `paint-pond`, `paint-trees`,
 `paint-pavilion`, `pavilion-kit`, `paint-sky`, `sprites`) are reached only from `scenery/japanese-garden/painters.ts`,
 a lazy chunk (docs/systems/scenery.md › Lazy painters). `background.ts` keeps the data and the job
 runner: `paintScene` awaits `art.painters.load()`, `paintJob` takes the steps and sprites from
