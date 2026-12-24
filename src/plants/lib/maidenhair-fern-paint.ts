@@ -44,8 +44,8 @@ export function fernFan(L: WetLayer, rng: Rng, c: Pt, o: FernFan): void {
     const r = rng.fork(`finger-${j}`);
     const dir = o.facing + u * 2.05 * lerp(0.35, 1, open) + r.range(-0.08, 0.08);
     const k = smooth(clamp01(open * 1.5 - Math.abs(u) * 0.5));
-    // the plan's box ends at 35: a finger that would leave it stays shorter
-    const room = (31 - Math.sign(Math.cos(dir)) * c.x) / Math.max(0.2, Math.abs(Math.cos(dir)));
+    // the plan's box ends at 35: fingers near it stay shorter
+    const room = (27.5 - Math.sign(Math.cos(dir)) * c.x) / Math.max(0.2, Math.abs(Math.cos(dir)));
     const full = f.length * (1.12 - 0.38 * u * u);
     return { f, j, r, u, dir, k, length: Math.min(full, Math.max(room, 3)) * k };
   });

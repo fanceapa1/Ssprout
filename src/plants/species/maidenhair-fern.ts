@@ -91,7 +91,7 @@ export function planMaidenhairFern(rng: Rng): FernPlan {
 }
 
 /** where along the planned stem a frond forks */
-const FORK = 0.76;
+const FORK = 0.7;
 
 /**
  * One frond: the stalk rises curled, then its top forks into a flat fan of leaflet fingers held
@@ -116,7 +116,7 @@ function drawFrond(L: WetLayer, rng: Rng, f: Frond, back: number, g: number) {
   fernFan(L, rng.fork('fan'), top, {
     // the fan opens the way the stalk leans, turned a little toward us
     facing: Math.cos(top.angle) >= 0 ? 0.55 : Math.PI - 0.55,
-    fingers: f.pinnae.map((pn) => ({ length: pn.stem.length * 1.6, leaflets: pn.pinnules, side: pn.side })),
+    fingers: f.pinnae.map((pn) => ({ length: pn.stem.length * 1.42, leaflets: pn.pinnules, side: pn.side })),
     open: spread,
     tone: f.young ? mix(colour, BRONZE, 0.42 * (1 - 0.4 * ease(g, 0.8, 1))) : colour,
     stalk: STIPE,
