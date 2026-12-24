@@ -437,7 +437,7 @@ Art refresh (owner: "revisit older gardens and make their artwork better and mor
 | # | Task | Owns | Status |
 |---|---|---|---|
 | AJ1 | Japanese garden: trees and shrubs | `src/scene/paint-trees.ts` | done 2026-12-24 (devlog 276): opaque leaf sprays, bark, roots, clipped azaleas; the garden paints faster than before. Merge `b9941f8e`. Pictures: `artifacts/art-refresh/AJ1-{before,after}-noon-{over,tl}.png` |
-| AJ2 | Japanese garden: the engawa | `scene/paint-pavilion.ts`, `scene/paint-sky.ts`, `scenery/japanese-garden/sky.ts` | in progress |
+| AJ2 | Japanese garden: the engawa | `scene/paint-pavilion.ts`, `scene/paint-sky.ts`, `scenery/japanese-garden/sky.ts` | done 2026-12-24 (devlog 277): a solid house (bark roof, plaster, shoji, deck, shoe stone, geta, tea tray) with the sky and stars kept off it, painted in half the step time. Merge `50d6df82`. Pictures: `artifacts/art-refresh/AJ2-{before,after}-{noon,night}-tr.png`. Left: the front boulder's shadow crosses the post's foot, as before |
 | AJ3 | Japanese garden: pond, reflections and shore | `scene/paint-pond.ts`, `scene/paint-shore-garden.ts` | in progress |
 | AJ4 | Japanese garden: boulders | `scene/sprites.ts`, `scene/paint-boulder.ts` | queued |
 | AJ5 | Japanese garden: ground, moss and path (after AJ3) | `scene/paint-garden-ground.ts` | queued |
