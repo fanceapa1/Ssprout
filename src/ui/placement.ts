@@ -1,4 +1,5 @@
 import type { CompatibleSlot } from '../core/placement';
+import { coverZoom, minZoomOf, type CameraPose } from '../render/camera';
 import type { Pt, Viewport } from '../render/viewport';
 import type { Slot } from '../scene/geometry';
 import { GARDEN_HABITAT_WORDS } from '../scenery/japanese-garden/flora';
@@ -58,6 +59,28 @@ export function spotFrame(base: Viewport, spots: readonly Pt[], bar: BarBox): { 
     seen.filter((p) => Math.abs(p.x - base.cssW / 2) < bar.w / 2 + REACH && (side === 'top' ? p.y : base.cssH - p.y) < bar.margin + bar.h + REACH).length;
   const [top, bottom] = [covered('top'), covered('bottom')];
   return { side: top < bottom ? 'top' : 'bottom', closer: seen.length < at.length || Math.min(top, bottom) > 0 };
+}
+
+/** how close a phone shows the spots at most, × the cover view, and the CSS px kept free around them */
+const SPOTS = { closest: 1.3, side: 30, top: 76, bottom: 30 };
+
+/** A phone's view of all these spots at once, above a sheet `covered` px high. */
+export function spotsPose(base: Viewport, spots: readonly Pt[], covered: number): CameraPose {
+  const xs = spots.map((s) => s.x);
+  const ys = spots.map((s) => s.y);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const w = base.cssW - 2 * SPOTS.side;
+  const h = base.cssH - SPOTS.top - SPOTS.bottom - covered;
+  const fit = Math.min(w / Math.max(1, x1 - x0), h / Math.max(1, y1 - y0)) / base.scale;
+  const zoom = Math.max(minZoomOf(base), Math.min(SPOTS.closest * coverZoom(base), fit));
+  const middle = SPOTS.top + h / 2;
+  return { zoom, x: (x0 + x1) / 2, y: (y0 + y1) / 2 + (base.cssH / 2 - middle) / (base.scale * zoom) };
+}
+
+/** The spot a finger means where several targets overlap: the nearest on the screen. */
+export function nearestSpot<T extends Pt>(view: Viewport, spots: readonly T[], at: Pt): T | undefined {
+  const far = (s: Pt): number => Math.hypot(view.worldToScreen(s).x - at.x, view.worldToScreen(s).y - at.y);
+  return [...spots].sort((a, b) => far(a) - far(b))[0];
 }
 
 const sentence = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
@@ -134,6 +157,14 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
     notify();
   }
 
+  /** the marker pressed, or a nearer one that lies under it; a key press means its own */
+  function meant(o: CompatibleSlot<Slot>, e: MouseEvent): CompatibleSlot<Slot> {
+    if (e.detail === 0) return o;
+    const r = layer.getBoundingClientRect();
+    const near = nearestSpot(ctx.deps.viewport(), options.map((x) => x.slot), { x: e.clientX - r.left, y: e.clientY - r.top });
+    return options.find((x) => x.slot === near) ?? o;
+  }
+
   function marker(o: CompatibleSlot<Slot>): HTMLButtonElement {
     const where = slotPlace(o.slot, words());
     const name = occupantName(o);
@@ -147,9 +178,9 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
         'data-occupied': o.occupiedBy ? 'true' : 'false',
         'aria-label': label,
         'aria-pressed': String(draft.slotId === o.slot.id),
-        onclick: () => select(o),
-        ondblclick: () => {
-          select(o);
+        onclick: (e: MouseEvent) => select(meant(o, e)),
+        ondblclick: (e: MouseEvent) => {
+          select(meant(o, e));
           actions.begin();
         },
         onfocus: () => setFocused(o.slot.id),
@@ -217,7 +248,7 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
     return fit.closer;
   }
 
-  /** every spot can be reached: the bar covers none if it can, and one finger pans to the rest */
+  /** every spot can be reached: a phone shows them all; else the bar covers none if it can, and a drag pans to the rest */
   function frame(): void {
     const outside = seat();
     const phone = onPhone();
@@ -229,11 +260,12 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
     // the sheet lies over the painting's lower edge: what is under it can be pulled up
     const covered = phone ? bar.offsetHeight : 0;
     if (covered) camera.setInset({ bottom: covered });
+    if (phone) return camera.glideTo(spotsPose(base, spots, covered), { reason: 'placement' });
     const free = options.filter((o) => !o.occupiedBy).map((o) => o.slot);
     const mid = { x: base.visible.x + base.visible.w / 2, y: base.visible.y + base.visible.h / 2 };
     const far = (s: Pt): number => Math.hypot(s.x - mid.x, s.y - mid.y);
     const to = chosen()?.slot ?? [...(free.length ? free : spots)].sort((a, b) => far(a) - far(b))[0]!;
-    camera.glideTo({ zoom: SPOT_ZOOM, x: to.x, y: to.y + covered / 2 / (base.scale * SPOT_ZOOM) }, { reason: 'placement' });
+    camera.glideTo({ zoom: SPOT_ZOOM, x: to.x, y: to.y }, { reason: 'placement' });
   }
 
   /** back to the whole garden, unless a session has taken the view to its plant */

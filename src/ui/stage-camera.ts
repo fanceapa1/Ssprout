@@ -1,9 +1,10 @@
 import { inProgressSessions } from '../core/state';
-import { FULL_REACH_ZOOM, type CameraReason } from '../render/camera';
+import { coverZoom, FULL_REACH_ZOOM, zoomAbout, type CameraReason } from '../render/camera';
 import type { Pt, Rect } from '../render/viewport';
 import { plantWorldBounds } from '../plants/bounds';
 import { viewedState, type UIContext } from './context';
-import { fragment, h } from './dom';
+import { fragment, h, setText } from './dom';
+import { createFlick } from './flick';
 import { focusFrame } from './focus-frame';
 import { ICONS } from './icons';
 import type { CardPlacement, PlantCard } from './plant-card';
@@ -17,8 +18,10 @@ import type { CameraIntegration, PlacementHighlight, PlantHitInfo } from './type
 /**
  * The camera on the stage (SPEC §12a, ADRs 0005, 0162–0164, 0168): what the gardener does to look
  * closer, and when the garden looks closer by itself.
- * - The wheel and a trackpad or two-finger pinch zoom about the pointer. Double-click / double-tap
- *   zooms in (at the closest view: back to the whole garden). Drag pans while zoomed in.
+ * - The wheel and the trackpad pinch zoom about the pointer. Double-click zooms in (at the closest
+ *   view: back to the whole garden). The mouse drags while zoomed in.
+ * - Fingers (ADR 0444): one drags, two pinch and drag at once, both with momentum (render/hand.ts);
+ *   a double tap zooms in at the point or back out, and held it zooms with one thumb.
  * - − / + (with a mouse) and "Whole garden" (while zoomed in), and +, −, 0 and the arrow keys when
  *   the garden (the canvas, a tab stop) has focus; Enter opens the card of the plant nearest the
  *   middle of the view.
@@ -62,6 +65,13 @@ const DRAG_SLOP = 6;
 const DOUBLE_TAP_MS = 320;
 /** CSS px of slack around a plant's painted pixels for clicks and the cursor */
 const HIT_SLACK = 6;
+/** half of a plant's target for a finger, in CSS px, at any zoom */
+const FINGER = 20;
+/** a double tap goes this close, × the cover view, unless the view is already this much closer than at rest */
+const DOUBLE_TAP_ZOOM = 1.5;
+const CLOSER = 1.3;
+/** a double tap that is held: CSS px of thumb travel for a factor of e */
+const THUMB = 130;
 
 /** where the timer block stands when it cannot be measured: its usual size, by layout */
 function usualTimer(mode: LayoutMode, w: number, h: number): Rect {
@@ -79,6 +89,8 @@ interface Pointer {
   y0: number;
   t0: number;
   moved: boolean;
+  /** the second tap of a double tap: held and moved, it zooms about this point */
+  thumb: boolean;
 }
 
 /** a plant's world box from the state (finished or in progress) */
@@ -115,6 +127,9 @@ export function createStageCamera(ctx: UIContext, deps: StageCameraDeps): StageC
   let resting = true;
   let cursor = '';
   let lastTap: { t: number; x: number; y: number } | null = null;
+  /** a tap beside a small plant waits: it may be the first of a double tap on the ground */
+  let waiting: ReturnType<typeof setTimeout> | null = null;
+  const flick = createFlick();
   let lastPointerType = 'mouse';
   const pointers = new Map<number, Pointer>();
   let pinch: { d: number; c: Pt } | null = null;
@@ -125,11 +140,12 @@ export function createStageCamera(ctx: UIContext, deps: StageCameraDeps): StageC
     h('button.btn.btn-bare.btn-icon', { type: 'button', 'aria-label': label, 'data-zoom': zoom, onclick: () => stepZoom(k) }, fragment(icon));
   const zoomIn = step('Zoom in', 'in', STEP, ICONS.zoomIn);
   const zoomOut = step('Zoom out', 'out', 1 / STEP, ICONS.zoomOut);
+  const wholeName = h('span', {}, 'Whole garden');
   const whole = h(
     'button.btn.bar.zoom-all',
     { type: 'button', 'data-zoom': 'whole', onclick: () => wholeGarden() },
     fragment(ICONS.wholeGarden),
-    h('span', {}, 'Whole garden'),
+    wholeName,
   );
   const controls = h('div.ui.zoom', { role: 'group', 'aria-label': 'Garden view', 'data-ui': 'zoom' }, whole, h('div.bar.zoom-steps', {}, zoomOut, zoomIn));
 
@@ -145,7 +161,9 @@ export function createStageCamera(ctx: UIContext, deps: StageCameraDeps): StageC
   function render(): void {
     const s = camera.state();
     const zoomed = !s.overview;
-    zoomOut.disabled = !zoomed;
+    zoomOut.disabled = s.pose.zoom <= s.minZoom + 1e-3;
+    // where the garden rests closer than the whole of it, the button goes back to that view
+    setText(wholeName, s.minZoom < 1 ? 'Usual view' : 'Whole garden');
     zoomIn.disabled = s.pose.zoom >= s.maxZoom - 1e-3;
     whole.hidden = !zoomed;
     ctx.deps.root.classList.toggle('is-zoomed', zoomed);
@@ -286,23 +304,67 @@ export function createStageCamera(ctx: UIContext, deps: StageCameraDeps): StageC
     }),
   );
 
-  function tap(p: Pt, type: string): void {
+  const stopWaiting = (): void => {
+    if (waiting !== null) clearTimeout(waiting);
+    waiting = null;
+  };
+
+  /** a tap here now would be the second of a double tap */
+  const isSecond = (p: Pt): boolean => lastTap !== null && performance.now() - lastTap.t < DOUBLE_TAP_MS && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < 30;
+
+  function tap(p: Pt, type: string, second = false): void {
     if (!inGarden()) return;
-    if (type === 'touch') {
-      const now = performance.now();
-      if (lastTap && now - lastTap.t < DOUBLE_TAP_MS && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < 30) {
-        lastTap = null;
-        doubleAt(p);
-        return;
-      }
-      lastTap = { t: now, x: p.x, y: p.y };
-    }
     const hit = hitAt(p);
+    if (type !== 'touch') return press(hit);
+    if (second) {
+      lastTap = null;
+      return fingerDouble(p);
+    }
+    lastTap = { t: performance.now(), x: p.x, y: p.y };
+    const beside = hit ? null : plantUnder(p);
+    if (!beside) return press(hit);
+    waiting = setTimeout(() => {
+      waiting = null;
+      if (inGarden()) press(beside);
+    }, DOUBLE_TAP_MS);
+  }
+
+  function press(hit: PlantHitInfo | null): void {
     if (hit) {
       if (card.current()?.id !== hit.id) openCardFor(hit, false);
       return;
     }
     if (card.isOpen()) card.close({ restoreFocus: false });
+  }
+
+  /** a finger's double tap: closer at the point, or back to the resting view */
+  function fingerDouble(p: Pt): void {
+    if (hitAt(p)) return; // the first tap already went to the plant
+    if (camera.pose().zoom > CLOSER) return wholeGarden();
+    const base = camera.base();
+    const zoom = Math.max(2, DOUBLE_TAP_ZOOM * coverZoom(base));
+    camera.glideTo(zoomAbout(base, camera.pose(), zoom, p, camera.maxZoom), { reason: 'user' });
+  }
+
+  /** the nearest plant whose target for a finger holds this point, however small it is drawn */
+  function plantUnder(p: Pt): PlantHitInfo | null {
+    const v = view();
+    const state = viewedState(ctx);
+    let best: PlantHitInfo | null = null;
+    let least = 1;
+    const consider = (x: { id: string; speciesId: string; slotId: string }, kind: PlantHitInfo['kind']): void => {
+      const box = boxOf(x.id);
+      if (!box) return;
+      const high = kind === 'growing' ? FINGER : Math.max(FINGER, box.h * v.scale * 0.4);
+      const c = v.worldToScreen({ x: box.x + box.w / 2, y: box.y + box.h * (kind === 'growing' ? 0.9 : 0.6) });
+      const d = Math.max(Math.abs(p.x - c.x) / FINGER, Math.abs(p.y - c.y) / high);
+      if (d > least) return;
+      least = d;
+      best = { id: x.id, kind, speciesId: x.speciesId, slotId: x.slotId, box };
+    };
+    for (const x of state.plants) consider(x, 'finished');
+    for (const x of inProgressSessions(state)) if (!x.unplaced) consider(x, 'growing');
+    return best;
   }
 
   function doubleAt(p: Pt): void {
@@ -316,15 +378,30 @@ export function createStageCamera(ctx: UIContext, deps: StageCameraDeps): StageC
     if (!canvas || (e.pointerType === 'mouse' && e.button !== 0)) return;
     lastPointerType = e.pointerType;
     const p = toStage(e.clientX, e.clientY);
-    pointers.set(e.pointerId, { id: e.pointerId, type: e.pointerType, x: p.x, y: p.y, x0: p.x, y0: p.y, t0: performance.now(), moved: e.defaultPrevented });
-    if (pointers.size === 2) {
-      const [a, b] = [...pointers.values()] as [Pointer, Pointer];
-      a.moved = b.moved = true;
-      pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), c: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
-      camera.interrupt();
-      for (const q of pointers.values()) safeCapture(q.id);
+    // a finger stops a view that runs on, and that is all this touch does until it moves
+    const caught = e.pointerType !== 'mouse' && camera.coasting();
+    const thumb = e.pointerType === 'touch' && pointers.size === 0 && !caught && !e.defaultPrevented && inGarden() && isSecond(p);
+    stopWaiting();
+    pointers.set(e.pointerId, { id: e.pointerId, type: e.pointerType, x: p.x, y: p.y, x0: p.x, y0: p.y, t0: performance.now(), moved: e.defaultPrevented || caught, thumb });
+    flick.reset();
+    if (caught) camera.grab();
+    if (pointers.size >= 2) {
+      for (const q of pointers.values()) {
+        q.moved = true;
+        q.thumb = false;
+        safeCapture(q.id);
+      }
+      takePinch();
     }
   };
+
+  /** the number of fingers changed: go on from where they are now, without a jump */
+  function takePinch(): void {
+    const [a, b] = [...pointers.values()];
+    pinch = a && b ? { d: Math.hypot(a.x - b.x, a.y - b.y), c: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } } : null;
+    flick.reset();
+    camera.grab();
+  }
 
   /** a drag that begins on a spot's circle moves the garden too; a press there is still the circle's */
   const onMarkerDown = (e: PointerEvent) => {
@@ -350,10 +427,11 @@ export function createStageCamera(ctx: UIContext, deps: StageCameraDeps): StageC
     if (!q) {
       // hover: a hand over plants, a grab hand while zoomed
       if (e.pointerType === 'mouse' && e.buttons === 0 && e.target === canvas) {
-        setCursor(inGarden() && hitAt(p) ? 'pointer' : camera.isOverview() ? '' : 'grab');
+        setCursor(inGarden() && hitAt(p) ? 'pointer' : camera.canPan() ? 'grab' : '');
       }
       return;
     }
+    const from = { x: q.x, y: q.y };
     const dx = p.x - q.x;
     const dy = p.y - q.y;
     q.x = p.x;
@@ -362,21 +440,34 @@ export function createStageCamera(ctx: UIContext, deps: StageCameraDeps): StageC
       const [a, b] = [...pointers.values()] as [Pointer, Pointer];
       const d = Math.hypot(a.x - b.x, a.y - b.y);
       const c = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-      if (pinch.d > 0 && d > 0) camera.zoomBy(d / pinch.d, c, { instant: true });
-      camera.panBy(c.x - pinch.c.x, c.y - pinch.c.y);
+      camera.drag(pinch.c, c, pinch.d > 0 && d > 0 ? d / pinch.d : 1);
       pinch = { d, c };
+      return;
+    }
+    if (q.type !== 'mouse') {
+      if (!q.moved && Math.hypot(p.x - q.x0, p.y - q.y0) > DRAG_SLOP) {
+        q.moved = true;
+        lastTap = null;
+        safeCapture(q.id);
+        camera.grab();
+      }
+      if (!q.moved) return;
+      e.preventDefault();
+      if (q.thumb) return camera.drag({ x: q.x0, y: q.y0 }, { x: q.x0, y: q.y0 }, Math.exp(dy / THUMB));
+      flick.add(e.timeStamp, p);
+      camera.drag(from, p);
       return;
     }
     if (!q.moved && Math.hypot(p.x - q.x0, p.y - q.y0) > DRAG_SLOP) {
       q.moved = true;
-      if (!camera.isOverview()) {
+      if (camera.canPan()) {
         safeCapture(q.id);
         camera.interrupt();
         setCursor('grabbing');
       }
     }
-    // drag pans only while zoomed in: at the overview there is nowhere to go
-    if (q.moved && !camera.isOverview()) {
+    // at a view that shows everything there is nowhere to go
+    if (q.moved && camera.canPan()) {
       e.preventDefault();
       camera.panBy(dx, dy);
     }
@@ -386,17 +477,21 @@ export function createStageCamera(ctx: UIContext, deps: StageCameraDeps): StageC
     const q = pointers.get(e.pointerId);
     if (!q) return;
     pointers.delete(e.pointerId);
-    if (pointers.size < 2) pinch = null;
+    if (pointers.size > 0) return takePinch();
+    pinch = null;
     if (q.moved) {
-      if (pointers.size === 0) setCursor(camera.isOverview() ? '' : 'grab');
+      if (q.type === 'mouse') setCursor(camera.canPan() ? 'grab' : '');
+      else camera.release(q.thumb ? undefined : flick.speed(e.timeStamp));
       return;
     }
-    if (performance.now() - q.t0 < 700) tap({ x: q.x, y: q.y }, q.type);
+    if (performance.now() - q.t0 < 700) tap({ x: q.x, y: q.y }, q.type, q.thumb);
   };
 
   const onCancel = (e: PointerEvent) => {
-    pointers.delete(e.pointerId);
-    if (pointers.size < 2) pinch = null;
+    if (!pointers.delete(e.pointerId)) return;
+    if (pointers.size > 0) return takePinch();
+    pinch = null;
+    if (e.pointerType !== 'mouse') camera.release();
   };
 
   const onDblClick = (e: MouseEvent) => {
@@ -414,10 +509,10 @@ export function createStageCamera(ctx: UIContext, deps: StageCameraDeps): StageC
     if (k === '+' || k === '=') stepZoom(STEP);
     else if (k === '-' || k === '_') stepZoom(1 / STEP);
     else if (k === '0') wholeGarden();
-    else if (k === 'ArrowLeft' && !camera.isOverview()) camera.panBy(PAN_KEY, 0);
-    else if (k === 'ArrowRight' && !camera.isOverview()) camera.panBy(-PAN_KEY, 0);
-    else if (k === 'ArrowUp' && !camera.isOverview()) camera.panBy(0, PAN_KEY);
-    else if (k === 'ArrowDown' && !camera.isOverview()) camera.panBy(0, -PAN_KEY);
+    else if (k === 'ArrowLeft' && camera.canPan()) camera.panBy(PAN_KEY, 0);
+    else if (k === 'ArrowRight' && camera.canPan()) camera.panBy(-PAN_KEY, 0);
+    else if (k === 'ArrowUp' && camera.canPan()) camera.panBy(0, PAN_KEY);
+    else if (k === 'ArrowDown' && camera.canPan()) camera.panBy(0, -PAN_KEY);
     else if ((k === 'Enter' || k === ' ') && inGarden()) {
       const v = view();
       const hit = nearestPlant({ x: v.cssW / 2, y: v.cssH / 2 });
@@ -486,7 +581,7 @@ export function createStageCamera(ctx: UIContext, deps: StageCameraDeps): StageC
     });
     const mid = base.visible.x + base.visible.w / 2;
     const near = [...spots].sort((a, b) => Math.abs(a.x - mid) - Math.abs(b.x - mid))[0];
-    if (!seen && near) camera.glideTo({ zoom: FULL_REACH_ZOOM, x: near.x, y: near.y }, { reason: 'placement' });
+    if (!seen && near) camera.glideTo({ zoom: FULL_REACH_ZOOM * coverZoom(base), x: near.x, y: near.y }, { reason: 'placement' });
   }
 
   // ── following the sessions ─────────────────────────────────────────────────────────────────
@@ -525,6 +620,7 @@ export function createStageCamera(ctx: UIContext, deps: StageCameraDeps): StageC
     },
     state: () => ({ touchAction: canvas?.style.touchAction ?? '', cursor, autoFocus }),
     dispose() {
+      stopWaiting();
       for (const off of offs.splice(0)) off();
       if (canvas) {
         canvas.removeEventListener('pointerdown', onDown);

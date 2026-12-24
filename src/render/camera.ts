@@ -1,8 +1,8 @@
 /**
- * The camera over the 1600×1000 world (docs/systems/camera.md, ADRs 0160–0164).
+ * The camera over the 1600×1000 world (docs/systems/camera.md, ADRs 0160–0164, 0444).
  *
- * The renderer's cover viewport (`createViewport`, ADR 0123) is the **overview**: zoom 1, what the
- * stage shows today. The camera is a pose on top of it — a zoom ≥ 1 and the world point at the
+ * The renderer's base viewport (`createViewport`) is the **overview**: zoom 1, the resting view. The
+ * camera is a pose on top of it — a zoom (below 1 only on phones) and the world point at the
  * stage's centre — and `composeView(base, pose)` turns the two into an ordinary `Viewport`, so
  * every world-unit drawing, DOM overlay and pointer conversion follows it unchanged.
  *
@@ -14,11 +14,15 @@
  * the stateful controller (`createCamera`) below; time enters only as frame `dt` (animation
  * seconds), never the app clock.
  */
-import { viewportFrom, WORLD_H, WORLD_W, type Pt, type Rect, type Viewport } from './viewport';
+import { createPull, type Pull } from './hand';
+import { coverScale, phoneTop, uprightPhone, viewportFrom, WORLD_H, WORLD_W, type Pt, type Rect, type Viewport } from './viewport';
 
-/** Zoom limits: the overview is the floor (you can never see less than the whole painting's frame). */
-export const MIN_ZOOM = 1;
+/** The closest view, and the closeness every framing is measured in: times the cover view's scale. */
 export const MAX_ZOOM = 3;
+/** On a phone the view may pass the world's lower edge by the px under the settled timer and these world units (ADR 0432). */
+export const BELOW = { hidden: 146, seen: 60 };
+/** ...and either edge by these world units, which the painting runs on over. */
+export const PAST = 150;
 /** Seconds a glide takes, at least / at most (scaled by the path length). */
 export const GLIDE_MIN_S = 0.75;
 export const GLIDE_MAX_S = 1.9;
@@ -32,7 +36,7 @@ export const FULL_REACH_ZOOM = 1.25;
 export const REST_S = 0.25;
 
 export interface CameraPose {
-  /** ≥ 1 (1 = overview) */
+  /** 1 = the resting view (the overview) */
   zoom: number;
   /** world point at the centre of the stage */
   x: number;
@@ -42,7 +46,14 @@ export interface CameraPose {
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 const finite = (v: number, fallback: number) => (Number.isFinite(v) ? v : fallback);
 
-/** The overview pose for a base (cover) viewport: zoom 1, centred on what it shows. */
+/** The zoom at which this base shows as much as the cover view: 1, more on a phone that rests further out. */
+export const coverZoom = (base: Viewport): number => coverScale(base.cssW, base.cssH) / base.scale;
+/** The zoom that shows the whole garden: the resting view, or further out on a phone. */
+export const minZoomOf = (base: Viewport): number => (uprightPhone(base.cssW, base.cssH) ? Math.min(1, base.visible.w / WORLD_W) : 1);
+/** The closest view: `closest` × the cover view on every window. */
+export const maxZoomOf = (base: Viewport, closest = MAX_ZOOM): number => Math.max(1, closest * coverZoom(base));
+
+/** The overview pose for a base viewport: zoom 1, centred on what it shows. */
 export function overviewPose(base: Viewport): CameraPose {
   const v = base.visible;
   return { zoom: 1, x: v.x + v.w / 2, y: v.y + v.h / 2 };
@@ -55,10 +66,19 @@ export type Inset = Partial<Record<'top' | 'right' | 'bottom' | 'left', number>>
  * Where a view at `zoom` may go: the overview's visible rect at zoom 1 (so the overview is one
  * view), widening to the overview's rect ∪ the world by `FULL_REACH_ZOOM` — a phone's overview
  * crops the garden's sides, a wide stage its top and bottom, and a closer look may go there. On
- * tall phones the overview's rect includes the lit paper rows beyond the world.
+ * tall phones the overview's rect includes the lit paper rows beyond the world. An upright phone
+ * reaches both sides at every zoom; up and down it stays where `phoneTop` puts the painting until
+ * that is larger than the screen, and may then go on past the world by `PAST` or `BELOW`.
  */
 export function reachRect(base: Viewport, zoom: number): Rect {
   const v = base.visible;
+  if (uprightPhone(base.cssW, base.cssH)) {
+    const scale = base.scale * zoom;
+    const placed = -phoneTop(base.cssH, scale) / scale;
+    const top = Math.min(placed, -PAST);
+    const past = Math.max(PAST, BELOW.seen + BELOW.hidden / scale);
+    return { x: 0, y: top, w: WORLD_W, h: Math.max(placed + base.cssH / scale, WORLD_H + past) - top };
+  }
   const x0 = Math.min(v.x, 0);
   const y0 = Math.min(v.y, 0);
   const x1 = Math.max(v.x + v.w, WORLD_W);
@@ -71,13 +91,13 @@ export function reachRect(base: Viewport, zoom: number): Rect {
 }
 
 /**
- * Keep a pose inside the limits: zoom in [1, maxZoom], the view inside `reachRect` — or, by
- * `slack` (CSS px), past its edge on a side a card covers, so a plant near the edge can still be
- * framed beside the card (what lies under the card is not seen).
+ * Where the view's centre may be at `zoom`: the view inside `reachRect` — or, by `slack` (CSS px),
+ * past its edge on a side a card covers, so a plant near the edge can still be framed beside the
+ * card (what lies under the card is not seen).
  */
-export function clampPose(base: Viewport, pose: CameraPose, maxZoom = MAX_ZOOM, slack: Inset = {}): CameraPose {
-  const zoom = clamp(finite(pose.zoom, 1), MIN_ZOOM, Math.max(MIN_ZOOM, maxZoom));
+export function centreRange(base: Viewport, zoom: number, slack: Inset = {}): { x0: number; x1: number; y0: number; y1: number } {
   const o = base.visible;
+  const under = uprightPhone(base.cssW, base.cssH) ? BELOW.hidden : 0;
   const v = reachRect(base, zoom);
   const k = 1 / (base.scale * zoom);
   const hw = o.w / zoom / 2;
@@ -85,12 +105,17 @@ export function clampPose(base: Viewport, pose: CameraPose, maxZoom = MAX_ZOOM, 
   const l = v.x - (slack.left ?? 0) * k;
   const r = v.x + v.w + (slack.right ?? 0) * k;
   const t = v.y - (slack.top ?? 0) * k;
-  const b = v.y + v.h + (slack.bottom ?? 0) * k;
-  return {
-    zoom,
-    x: clamp(finite(pose.x, o.x + o.w / 2), l + hw, Math.max(l + hw, r - hw)),
-    y: clamp(finite(pose.y, o.y + o.h / 2), t + hh, Math.max(t + hh, b - hh)),
-  };
+  const b = v.y + v.h + Math.max(0, (slack.bottom ?? 0) - under) * k;
+  return { x0: l + hw, x1: Math.max(l + hw, r - hw), y0: t + hh, y1: Math.max(t + hh, b - hh) };
+}
+
+/** Keep a pose inside the limits: its zoom, and its centre in `centreRange`. */
+export function clampPose(base: Viewport, pose: CameraPose, maxZoom = maxZoomOf(base), slack: Inset = {}): CameraPose {
+  const least = minZoomOf(base);
+  const zoom = clamp(finite(pose.zoom, 1), least, Math.max(least, maxZoom));
+  const o = base.visible;
+  const r = centreRange(base, zoom, slack);
+  return { zoom, x: clamp(finite(pose.x, o.x + o.w / 2), r.x0, r.x1), y: clamp(finite(pose.y, o.y + o.h / 2), r.y0, r.y1) };
 }
 
 /** Whether two poses show (practically) the same view. */
@@ -119,15 +144,15 @@ export function composeView(base: Viewport, pose: CameraPose): Viewport {
 }
 
 /** Zoom to `zoom` keeping the world point under `screen` (CSS px on the stage) where it is. */
-export function zoomAbout(base: Viewport, pose: CameraPose, zoom: number, screen: Pt, maxZoom = MAX_ZOOM): CameraPose {
-  const z = clamp(finite(zoom, pose.zoom), MIN_ZOOM, maxZoom);
+export function zoomAbout(base: Viewport, pose: CameraPose, zoom: number, screen: Pt, maxZoom = maxZoomOf(base)): CameraPose {
+  const z = clamp(finite(zoom, pose.zoom), minZoomOf(base), maxZoom);
   const world = composeView(base, pose).screenToWorld(screen);
   const scale = base.scale * z;
   return clampPose(base, { zoom: z, x: world.x - (screen.x - base.cssW / 2) / scale, y: world.y - (screen.y - base.cssH / 2) / scale }, maxZoom);
 }
 
 /** Move the view with a drag of (dx, dy) CSS px (the painting follows the pointer). */
-export function panBy(base: Viewport, pose: CameraPose, dx: number, dy: number, maxZoom = MAX_ZOOM): CameraPose {
+export function panBy(base: Viewport, pose: CameraPose, dx: number, dy: number, maxZoom = maxZoomOf(base)): CameraPose {
   const scale = base.scale * pose.zoom;
   return clampPose(base, { zoom: pose.zoom, x: pose.x - dx / scale, y: pose.y - dy / scale }, maxZoom);
 }
@@ -141,7 +166,7 @@ export interface FrameOptions {
   anchorY?: number;
   /** CSS px of the stage kept clear (e.g. a card docked at the bottom on phones) */
   inset?: Partial<Record<'top' | 'right' | 'bottom' | 'left', number>>;
-  /** zoom bounds for the framing (default 1.6 … MAX_ZOOM) */
+  /** zoom bounds for the framing (default 1.6 × the cover view … the closest) */
   minZoom?: number;
   maxZoom?: number;
 }
@@ -154,8 +179,8 @@ export interface FrameOptions {
  */
 export function framePose(base: Viewport, rect: Rect, opts: FrameOptions = {}): CameraPose {
   const fill = opts.fill ?? 0.46;
-  const maxZoom = opts.maxZoom ?? MAX_ZOOM;
-  const minZoom = Math.min(opts.minZoom ?? 1.6, maxZoom);
+  const maxZoom = opts.maxZoom ?? maxZoomOf(base);
+  const minZoom = Math.min(opts.minZoom ?? 1.6 * coverZoom(base), maxZoom);
   const inset = { top: 0, right: 0, bottom: 0, left: 0, ...opts.inset };
   const fw = Math.max(40, base.cssW - inset.left - inset.right);
   const fh = Math.max(40, base.cssH - inset.top - inset.bottom);
@@ -258,6 +283,7 @@ export interface CameraSnapshot {
   overview: boolean;
   /** what last moved the camera */
   reason: CameraReason;
+  minZoom: number;
   maxZoom: number;
   /** the pose caches are kept sharp for (the glide's destination, else the resting view) */
   detail: CameraPose;
@@ -302,8 +328,18 @@ export interface Camera extends CameraView {
   zoomTo(zoom: number, about?: Pt, opts?: GlideOptions): void;
   /** gesture zoom by a factor about a stage point: eases in quickly (wheel / pinch); `instant` applies it now */
   zoomBy(factor: number, about: Pt, opts?: { instant?: boolean }): void;
-  /** drag by CSS px (immediate) */
+  /** drag by CSS px (immediate, stops at the edges): the mouse and the arrow keys */
   panBy(dx: number, dy: number): void;
+  /** a finger lands, or their number changes: whatever moves stops there and the hand takes over */
+  grab(): void;
+  /** the painting under `from` goes to `to` and grows by `factor`; past the limits it follows less and less */
+  drag(from: Pt, to: Pt, factor?: number): void;
+  /** the fingers lift at this speed (CSS px/s): the view runs on, slows down and springs back inside the limits */
+  release(speed?: Pt): void;
+  /** the view runs on, or springs back, after a release */
+  coasting(): boolean;
+  /** there is more to see at this zoom: a drag moves the view */
+  canPan(): boolean;
   /** finish the current glide or follow now (tests, screenshots) */
   settle(): void;
   /**
@@ -321,6 +357,7 @@ export interface Camera extends CameraView {
 export interface CameraOptions {
   base: Viewport;
   reducedMotion?: boolean;
+  /** the closest view, × the cover view (default `MAX_ZOOM`) */
   maxZoom?: number;
 }
 
@@ -338,13 +375,15 @@ interface Follow {
 }
 
 export function createCamera(opts: CameraOptions): Camera {
-  const maxZoom = opts.maxZoom ?? MAX_ZOOM;
   const reduced = opts.reducedMotion ?? false;
   let base = opts.base;
+  let maxZoom = maxZoomOf(base, opts.maxZoom);
   let pose = overviewPose(base);
   let view: Viewport = base;
   let glide: Glide | null = null;
   let follow: Follow | null = null;
+  /** the hand on the painting, or the view running on after it */
+  let pull: Pull | null = null;
   let quiet = Infinity;
   let reason: CameraReason = 'overview';
   let detail: CameraPose = pose;
@@ -359,7 +398,9 @@ export function createCamera(opts: CameraOptions): Camera {
 
   const target = (): CameraPose | null => (glide ? glide.to : follow ? followTarget(follow) : null);
 
-  const moving = () => glide !== null || follow !== null || quiet < REST_S;
+  const coasting = () => pull?.free() === true;
+
+  const moving = () => glide !== null || follow !== null || coasting() || quiet < REST_S;
 
   const snapshot = (): CameraSnapshot => ({
     pose: { ...pose },
@@ -368,6 +409,7 @@ export function createCamera(opts: CameraOptions): Camera {
     gliding: glide !== null,
     overview: isOverview(base, pose),
     reason,
+    minZoom: minZoomOf(base),
     maxZoom,
     detail: { ...detail },
     detailVersion,
@@ -388,8 +430,9 @@ export function createCamera(opts: CameraOptions): Camera {
     }
   };
 
-  const setPose = (p: CameraPose) => {
-    const next = clampP(p);
+  const setPose = (p: CameraPose) => place(clampP(p));
+
+  const place = (next: CameraPose) => {
     if (samePose(next, pose, 1e-9)) return false;
     pose = next;
     view = composeView(base, pose);
@@ -401,6 +444,7 @@ export function createCamera(opts: CameraOptions): Camera {
     const dest = clampP(to);
     reason = o.reason ?? 'user';
     follow = null;
+    pull = null;
     if (o.animate === false || reduced) {
       glide = null;
       setPose(dest);
@@ -421,8 +465,23 @@ export function createCamera(opts: CameraOptions): Camera {
     notify();
   };
 
+  /** let go of the hand's view: it is inside the limits from here on */
+  const drop = () => {
+    if (!pull) return;
+    pull = null;
+    setPose(pose);
+  };
+
   const cam: Camera = {
-    maxZoom,
+    get maxZoom() {
+      return maxZoom;
+    },
+    coasting,
+    canPan() {
+      const r = centreRange(base, pose.zoom, inset);
+      const px = base.scale * pose.zoom;
+      return (r.x1 - r.x0) * px > 0.5 || (r.y1 - r.y0) * px > 0.5;
+    },
     pose: () => ({ ...pose }),
     state: snapshot,
     base: () => base,
@@ -443,6 +502,8 @@ export function createCamera(opts: CameraOptions): Camera {
       const wasOverview = isOverview(base, pose);
       // keep the same world point centred at the same zoom (clamped to the new frame)
       base = next;
+      maxZoom = maxZoomOf(base, opts.maxZoom);
+      pull = null;
       glide = glide ? { ...glide, path: glidePath(base, glide.from, glide.to) } : null;
       pose = wasOverview ? overviewPose(base) : clampP(pose);
       view = composeView(base, pose);
@@ -474,6 +535,9 @@ export function createCamera(opts: CameraOptions): Camera {
         } else {
           changed = setPose(zoomAbout(base, pose, z, follow.about, maxZoom));
         }
+      } else if (pull && coasting()) {
+        changed = place(pull.step(step));
+        if (!pull.free()) drop();
       }
       if (!changed) quiet += step;
       refreshDetail();
@@ -491,9 +555,10 @@ export function createCamera(opts: CameraOptions): Camera {
     },
     zoomBy(factor, about, o = {}) {
       glide = null;
+      drop();
       reason = 'user';
       const from = follow ? follow.zoom : pose.zoom;
-      const zoom = clamp(from * (Number.isFinite(factor) && factor > 0 ? factor : 1), MIN_ZOOM, maxZoom);
+      const zoom = clamp(from * (Number.isFinite(factor) && factor > 0 ? factor : 1), minZoomOf(base), maxZoom);
       if (o.instant || reduced) {
         follow = null;
         setPose(zoomAbout(base, pose, zoom, about, maxZoom));
@@ -507,11 +572,37 @@ export function createCamera(opts: CameraOptions): Camera {
     },
     panBy(dx, dy) {
       glide = null;
+      drop();
       follow = null;
       reason = 'user';
       if (setPose(panBy(base, pose, dx, dy, maxZoom))) notify();
     },
+    grab() {
+      const stopped = glide !== null || follow !== null || coasting();
+      glide = null;
+      follow = null;
+      pull = createPull({ base, pose, inset, limits: { min: minZoomOf(base), max: maxZoom }, firm: reduced });
+      if (!stopped) return;
+      refreshDetail();
+      notify();
+    },
+    drag(from, to, factor = 1) {
+      if (!pull || coasting()) cam.grab();
+      if (!place(pull!.drag(from, to, factor))) return;
+      reason = 'user';
+      notify();
+    },
+    release(speed = { x: 0, y: 0 }) {
+      if (!pull || coasting()) return;
+      pull.release(speed);
+      if (!pull.free()) drop();
+      notify();
+    },
     settle() {
+      if (pull && coasting()) {
+        while (pull.free()) place(pull.step(1 / 60));
+      }
+      drop();
       if (glide) setPose(glide.to);
       else if (follow) setPose(followTarget(follow));
       glide = null;
@@ -529,7 +620,8 @@ export function createCamera(opts: CameraOptions): Camera {
       else if (!glide && !samePose(inside, pose, 1e-6)) startGlide(inside, { reason });
     },
     interrupt() {
-      if (!glide && !follow) return;
+      if (!glide && !follow && !pull) return;
+      drop();
       glide = null;
       follow = null;
       refreshDetail();

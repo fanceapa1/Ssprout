@@ -19,7 +19,7 @@ describe('scene paint view', () => {
     const v = paintViewFor(vp, 1.5, 60);
     expect(v.rect.x).toBeLessThanOrEqual(vp.visible.x - 59);
     expect(v.rect.x + v.rect.w).toBeGreaterThanOrEqual(vp.visible.x + vp.visible.w + 59);
-    expect(v.rect.w).toBeLessThan(800); // MIN_VISIBLE_W (600) + margins
+    expect(v.rect.w).toBeLessThan(1300); // REST_W (1100) + margins
     expect(v.rect.h).toBe(1000);
   });
 });

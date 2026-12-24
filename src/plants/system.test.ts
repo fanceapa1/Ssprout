@@ -7,7 +7,7 @@ import { createGardenView } from '../render/view-store';
 import type { StudyPlan } from '../core/plans';
 import { createDefaultState, createStore, reducer, type GardenState, type PlantInstance } from '../core/state';
 import type { FrameInfo, SystemContext } from '../render/types';
-import { createViewport, type Viewport } from '../render/viewport';
+import { createViewport, viewportFrom, type Viewport } from '../render/viewport';
 import { createCamera } from '../render/camera';
 import type { SceneGeometry, Slot } from '../scene/geometry';
 import { plantWorldBounds } from './bounds';
@@ -913,7 +913,8 @@ describe('the order sprites are painted in, opened during a session', () => {
   });
 
   it('on a phone, the plants beside the growing one come early though its whole garden crops them away', () => {
-    const phone = createViewport(390, 844, 1, { x: 1000, y: 500 });
+    // 600 units of the width: closer than a phone rests, so that some plants are outside
+    const phone = viewportFrom({ cssW: 390, cssH: 844, dpr: 1, scale: 0.65, offsetX: 195 - 650, offsetY: 97, focus: { x: 1000, y: 500 } });
     const { env, cache, sent, frame, paint } = open(undefined, phone);
     const box = env.system.boundsFor('small', 'mine')!;
     expect(box.x + box.w).toBeLessThan(phone.visible.x);
