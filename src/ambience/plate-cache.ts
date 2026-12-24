@@ -30,6 +30,8 @@ export interface PlateCache<P extends string> {
    * a plate never looked up is looked up first). `pack` runs only when the plate is stored.
    */
   painted(p: P, pack: () => AnyCanvas | null): void;
+  /** the same for a plate painted in a worker, which encodes it (ADR 0426) */
+  encoded(p: P, blob: Promise<Blob | null>): void;
   stats(): { hits: number; misses: number; puts: number };
 }
 
@@ -103,6 +105,9 @@ export function createPlateCache<P extends string>(opts: PlateCacheOptions<P>): 
       if (a === 'miss') return store(p, pack);
       waiting.set(p, pack);
       request(p);
+    },
+    encoded(p, blob) {
+      if (answers.get(p) !== 'hit') void cache?.putBlob?.(kind, key(p), blob).then((ok) => ok && counts.puts++);
     },
     stats: () => ({ ...counts }),
   };

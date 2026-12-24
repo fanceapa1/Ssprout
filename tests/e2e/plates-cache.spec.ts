@@ -98,6 +98,7 @@ test.describe('daylight plates from the paint cache (ADR 0236)', () => {
     for (const time of PHASES) {
       await page.evaluate((t) => window.sprout!.setTime(t), time);
       await waitFrames(page, 2);
+      await page.evaluate(() => window.sprout!.scenePainted());
     }
     const first = await plateStats(page);
     expect(first.sky).toMatchObject({ plates: 4, painted: 4 });

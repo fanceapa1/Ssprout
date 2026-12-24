@@ -12,12 +12,12 @@
  * --profiles <dir> (temporary profiles, removed after each run), --dist <dir> (maps script
  * positions back to source with the build's .map files), --json <file>.
  */
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { chromium, type BrowserContext, type Page } from '@playwright/test';
-import { SourceMapConsumer } from 'source-map-js';
+import { openAt, sourceMapper, viewScenery, type Script } from './chrome';
 
 const { values } = parseArgs({
   options: {
@@ -39,14 +39,6 @@ const { values } = parseArgs({
   },
 });
 
-interface Script {
-  invoker: string;
-  fn: string;
-  url: string;
-  pos: number;
-  ms: number;
-  at?: string;
-}
 interface Loaf {
   start: number;
   ms: number;
@@ -63,26 +55,6 @@ interface Zoom {
   sharp: number;
   longTasks: number[];
   loafs: Loaf[];
-}
-
-/** Opens the page at `HH:MM` local time of today: the light's phase is the same in every run. */
-function openAt(hhmm: string): void {
-  const [h, m] = hhmm.split(':').map(Number);
-  const RealDate = Date;
-  const realNow = RealDate.now.bind(RealDate);
-  const at = new RealDate(realNow());
-  at.setHours(h!, m!, 0, 0);
-  const offset = at.getTime() - realNow();
-  class AtDate extends RealDate {
-    constructor(...args: unknown[]) {
-      if (args.length === 0) super(realNow() + offset);
-      else super(...(args as [number]));
-    }
-    static override now(): number {
-      return realNow() + offset;
-    }
-  }
-  globalThis.Date = AtDate as DateConstructor;
 }
 
 async function open(page: Page, query: string): Promise<void> {
@@ -192,26 +164,7 @@ async function quiet(page: Page): Promise<void> {
   await page.waitForTimeout(3000);
 }
 
-const maps = new Map<string, { consumer: SourceMapConsumer; code: string } | null>();
-async function where(sc: Script): Promise<string | undefined> {
-  if (!values.dist || !sc.url || sc.pos < 0) return undefined;
-  const file = basename(new URL(sc.url).pathname);
-  if (!maps.has(file)) {
-    try {
-      const raw = JSON.parse(await readFile(join(values.dist, 'assets', `${file}.map`), 'utf8'));
-      maps.set(file, { consumer: new SourceMapConsumer(raw), code: await readFile(join(values.dist, 'assets', file), 'utf8') });
-    } catch {
-      maps.set(file, null);
-    }
-  }
-  const m = maps.get(file);
-  if (!m) return undefined;
-  const before = m.code.slice(0, sc.pos);
-  const line = before.split('\n').length;
-  const column = sc.pos - before.lastIndexOf('\n') - 1;
-  const o = m.consumer.originalPositionFor({ line, column });
-  return o.source ? `${o.source.replace(/^.*?src\//, 'src/')}:${o.line} ${o.name ?? ''}`.trim() : undefined;
-}
+const where = sourceMapper(values.dist);
 
 function summary(z: Zoom) {
   const worst = Math.max(...z.frames);
@@ -232,6 +185,7 @@ async function run(i: number): Promise<Record<string, unknown>> {
     // tsx names inner functions with esbuild's __name helper, which the page does not have
     await ctx.addInitScript('globalThis.__name ??= (f) => f;');
     await ctx.addInitScript(openAt, values.at);
+    await viewScenery(ctx, values.scenery);
     const page = ctx.pages()[0] ?? (await ctx.newPage());
     if (!values.cold) await prime(page);
     await open(page, `scenery=${values.scenery}`);

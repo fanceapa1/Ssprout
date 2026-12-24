@@ -3,6 +3,30 @@
 How to measure what a person feels on the owner's laptop. The cost budgets themselves live with
 their systems (the sharpening budget: docs/systems/ambience.md, ADR 0396; plates: daylight.md).
 
+## Opening the app (`scripts/perf/startup.ts`)
+```sh
+npx vite build
+npx tsx scripts/perf/startup.ts --dist dist --runs 3 --profiles <scratch dir>
+```
+It serves the build itself (`--dist old,new` alternates builds in one session) and opens every garden
+(`--scenery coast,…`) in the installed Chrome, 1470 × 757 at DPR 2, twice per fresh temporary profile:
+**cold** (nothing stored) and **warm** (15 plants, the paint cache filled, the browser started again).
+- **visible**: half of the finished picture's contrast is on screen over the garden, read from a
+  screencast, so nothing in the page is asked to draw or read back for it. **whole**: 95 %.
+- **usable**: the *Start studying* button is there; the UI is wired by the same task. The warm visit then
+  clicks it and prints the time to the sheet.
+- **painted**: `ready()`, `plantsReady()` and `scenePainted()` have all resolved.
+- Long tasks before the later of whole and painted, their time over 50 ms (blocking), and with
+  `--verbose` every long animation frame with its scripts at their source line. `--frames <dir>` keeps
+  the screencast.
+- `--background` opens the page behind another tab, with Chrome's background throttling on, which
+  Playwright otherwise switches off. There is no screencast then: read `usable`, `api` and `painted`.
+
+Three things made earlier opening numbers too good (devlog 262): `?scenery=<id>` alone leaves the
+Japanese garden on view (the scripts now put the garden into the stored state, `viewScenery`), the
+throttling of tabs that are not showing was off, and the time was read from boot marks, before the
+painting had faded in.
+
 ## The first zoom of a repeat visit, in the installed Chrome (`scripts/perf/first-zoom.ts`)
 
 ```sh

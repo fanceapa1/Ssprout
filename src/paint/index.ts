@@ -150,8 +150,8 @@ export function painterFor(ctx: Ctx2D, opts: PainterOptions = {}): Painter {
   };
 }
 
-export type { AnyCanvas, Ctx2D } from './canvas';
-export { makeCanvas, context2d } from './canvas';
+export type { AnyCanvas, Ctx2D, PaintImage } from './canvas';
+export { makeCanvas, context2d, freeImage } from './canvas';
 export * from './geometry';
 export * from './noise';
 export * from './pigments';

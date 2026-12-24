@@ -11,11 +11,13 @@ import { createRng } from '../core/rng';
 import { PHASES, whenIdle, type DayPhase, type DaylightState, type PhaseWeights } from '../ambience/daylight';
 import { moonDisc, reserveStar, stars, sunDisc, type Disc } from '../ambience/sky-layout';
 import { createPlateCache, cutImage, defaultPlateCache } from '../ambience/plate-cache';
-import { bounds, createPainter, createSimplex2D, insetPolygon, makeCanvas, type AnyCanvas } from '../paint';
+import { bounds, createPainter, createSimplex2D, insetPolygon, makeCanvas, type AnyCanvas, type PaintImage } from '../paint';
 import type { PaintCache } from '../paint/persist';
 import type { Pt, Rect } from '../render/viewport';
 import { DEFAULT_SCENERY, type SceneryId } from '../scenery/ids';
+import { loaded } from '../scenery/painters';
 import type { ScenerySky } from '../scenery/types';
+import { URGENCY, paintWorkers, type PaintWorkers } from './paint-workers';
 import { GARDEN_SKY } from '../scenery/japanese-garden/art';
 import { SKY_SCALE } from '../scenery/japanese-garden/sky';
 
@@ -104,8 +106,60 @@ export const covers = (outer: Rect, inner: Rect): boolean =>
   inner.x >= outer.x - 0.5 && inner.y >= outer.y - 0.5 && inner.x + inner.w <= outer.x + outer.w + 0.5 && inner.y + inner.h <= outer.y + outer.h + 0.5;
 
 interface Plate {
-  sky: AnyCanvas;
-  water: AnyCanvas;
+  sky: PaintImage;
+  water: PaintImage;
+}
+
+/** A sky plate's pixel sizes, its water plate's world rect and the atlas both are stored in. */
+export interface SkyPlateSizes {
+  sw: number;
+  sh: number;
+  ww: number;
+  wh: number;
+  waterRect: Rect;
+  pondBox: Rect;
+}
+
+export function skyPlateSizes(spec: ScenerySky, pond: readonly Pt[]): SkyPlateSizes {
+  const pondBox = bounds(pond);
+  const waterRect: Rect = { x: pondBox.x - 10, y: pondBox.y - 10, w: pondBox.w + 20, h: pondBox.h + 20 };
+  return {
+    sw: Math.ceil(spec.rect.w * SKY_SCALE),
+    sh: Math.ceil(spec.rect.h * SKY_SCALE),
+    ww: Math.ceil(waterRect.w * WATER_SCALE),
+    wh: Math.ceil(waterRect.h * WATER_SCALE),
+    waterRect,
+    pondBox,
+  };
+}
+
+/** Paint one phase's sky and water plates (the sky's painters must be loaded). */
+export function skyPlate(spec: ScenerySky, sizes: SkyPlateSizes, seed: number, phase: DayPhase): { sky: AnyCanvas; water: AnyCanvas } {
+  const { sw, sh, ww, wh, waterRect, pondBox } = sizes;
+  const painters = loaded(spec.painters, 'sky').sky;
+  const sky = makeCanvas(sw, sh);
+  const sp = createPainter(sky, { seed: `${seed}:sky:${phase}` });
+  sp.ctx.fillStyle = '#ffffff';
+  sp.ctx.fillRect(0, 0, sw, sh);
+  sp.ctx.setTransform(SKY_SCALE, 0, 0, SKY_SCALE, -spec.rect.x * SKY_SCALE, -spec.rect.y * SKY_SCALE);
+  painters.paint(sp, createRng(`${seed}:sky:${phase}`), phase);
+  const water = makeCanvas(ww, wh);
+  const wp = createPainter(water, { seed: `${seed}:water-sky:${phase}` });
+  wp.ctx.fillStyle = '#ffffff';
+  wp.ctx.fillRect(0, 0, ww, wh);
+  wp.ctx.setTransform(WATER_SCALE, 0, 0, WATER_SCALE, -waterRect.x * WATER_SCALE, -waterRect.y * WATER_SCALE);
+  painters.paintWater(wp, createRng(`${seed}:water-sky:${phase}`), phase, pondBox);
+  return { sky, water };
+}
+
+/** The paint cache's copy of a plate: the sky on top, the water plate below it, in one image. */
+export function packSkyPlate(plate: Plate, { sw, sh, ww, wh }: SkyPlateSizes): AnyCanvas {
+  const c = makeCanvas(Math.max(sw, ww), sh + wh);
+  const x = c.getContext('2d') as Ctx;
+  x.imageSmoothingEnabled = false;
+  x.drawImage(plate.sky as CanvasImageSource, 0, 0);
+  x.drawImage(plate.water as CanvasImageSource, 0, sh);
+  return c;
 }
 
 /** A stable key for "has the light moved?": weights to 1/200, discs to a world unit. */
@@ -134,6 +188,8 @@ export interface SkyLightOptions {
   scenery?: SceneryId;
   /** where the plates are looked up and stored (default: the app's paint cache; null: none) */
   cache?: PaintCache | null;
+  /** who paints missing plates off the main thread (default: the app's paint workers; null: nobody) */
+  workers?: PaintWorkers | null;
   /**
    * A plate drawn empty can now be drawn for real (its painters landed, or its lookup hit): the
    * next update recomposes (ADR 0341)
@@ -146,14 +202,10 @@ export function createSkyLight(opts: SkyLightOptions): SkyLight {
   const spec = opts.sky ?? GARDEN_SKY;
   const skyRect = spec.rect;
   const scenery = opts.scenery ?? DEFAULT_SCENERY;
-  const pondBox = bounds(opts.pond);
-  const waterRect: Rect = { x: pondBox.x - 10, y: pondBox.y - 10, w: pondBox.w + 20, h: pondBox.h + 20 };
-  const sw = Math.ceil(skyRect.w * SKY_SCALE);
-  const sh = Math.ceil(skyRect.h * SKY_SCALE);
+  const sizes = skyPlateSizes(spec, opts.pond);
+  const { sw, sh, ww, wh, waterRect } = sizes;
   const composite = makeCanvas(sw, sh);
   const cctx = composite.getContext('2d') as Ctx;
-  const ww = Math.ceil(waterRect.w * WATER_SCALE);
-  const wh = Math.ceil(waterRect.h * WATER_SCALE);
   const waterComposite = makeCanvas(ww, wh);
   const wctx = waterComposite.getContext('2d') as Ctx;
   let waterMask: AnyCanvas | null | undefined;
@@ -200,16 +252,31 @@ export function createSkyLight(opts: SkyLightOptions): SkyLight {
       },
     ));
 
-  // the paint cache's copy: the sky plate on top, the water plate below it, in one image
   const atlasW = Math.max(sw, ww);
   const atlasH = sh + wh;
-  const pack = (plate: Plate): AnyCanvas => {
-    const c = makeCanvas(atlasW, atlasH);
-    const x = c.getContext('2d') as Ctx;
-    x.imageSmoothingEnabled = false;
-    x.drawImage(plate.sky as CanvasImageSource, 0, 0);
-    x.drawImage(plate.water as CanvasImageSource, 0, sh);
-    return c;
+  const workers = opts.workers === undefined ? paintWorkers() : opts.workers;
+  /** the paint workers, unless they failed once or this is not the registered scenery's sky */
+  let remote = workers?.knows(scenery, spec) ? workers : null;
+  const painting = new Map<DayPhase, Promise<void>>();
+  /** paint a phase's plates in a worker; what was drawn without them is redone when they land */
+  const paintAway = (phase: DayPhase, urgency: number): Promise<void> => {
+    const known = painting.get(phase);
+    if (known) return known;
+    const away = remote!.paint({ kind: 'sky', scenery, seed: opts.seed, phase }, { urgency, store: store.enabled }).done.then(
+      ({ images, stored }) => {
+        if (!plates.has(phase)) plates.set(phase, { sky: images[0]!, water: images[1]! });
+        painted++;
+        store.encoded(phase, stored.then(([blob]) => blob ?? null));
+      },
+      () => void (remote = null),
+    );
+    const settledAway = away.then(() => {
+      painting.delete(phase);
+      if (deferred && last && !waiting(last.state)) flush();
+      if (drawnBlank.delete(phase)) redo();
+    });
+    painting.set(phase, settledAway);
+    return settledAway;
   };
   const store = createPlateCache<DayPhase>({
     cache: opts.cache === undefined ? defaultPlateCache() : opts.cache,
@@ -222,6 +289,10 @@ export function createSkyLight(opts: SkyLightOptions): SkyLight {
     },
     answered(phase, hit) {
       // drawn empty while looked up: a hit (or painters already in) recomposes, a miss loads them
+      if (!plates.has(phase) && remote) {
+        preparing.delete(phase);
+        return void paintAway(phase, last && last.state.weights[phase] > 0.002 ? URGENCY.first : URGENCY.ahead);
+      }
       if (drawnBlank.delete(phase) && (hit || spec.painters.get())) redo();
       if (!plates.has(phase) && !spec.painters.get()) void fetchPainters();
       if (preparing.delete(phase) && !plates.has(phase)) void fetchPainters().then(() => whenIdle(() => void paint(phase)));
@@ -229,37 +300,28 @@ export function createSkyLight(opts: SkyLightOptions): SkyLight {
     },
   });
   /** whether a plate the blend needs is still being looked up */
-  const waiting = (state: DaylightState) => blendOrder(state.weights).some(({ phase }) => !plates.has(phase) && store.pending(phase));
+  const waiting = (state: DaylightState) => blendOrder(state.weights).some(({ phase }) => !plates.has(phase) && (store.pending(phase) || painting.has(phase)));
 
   const paint = (phase: DayPhase): Plate => {
     const known = plates.get(phase);
     if (known) return known;
-    const painters = spec.painters.get();
-    if (!painters) {
+    const pending = store.pending(phase) || painting.has(phase);
+    if (remote || painting.has(phase) || !spec.painters.get()) {
       // until the painters land: empty plates (no tint), neither kept nor stored; a plate still
       // being looked up loads them only on a miss (a warm visit never does, ADR 0341)
-      if (store.pending(phase)) drawnBlank.add(phase);
-      else void fetchPainters();
+      if (pending) drawnBlank.add(phase);
+      else if (remote) {
+        drawnBlank.add(phase);
+        void paintAway(phase, URGENCY.first);
+      } else void fetchPainters();
       return (blank ??= { sky: makeCanvas(sw, sh), water: makeCanvas(ww, wh) });
     }
     const t0 = now();
-    const sky = makeCanvas(sw, sh);
-    const sp = createPainter(sky, { seed: `${opts.seed}:sky:${phase}` });
-    sp.ctx.fillStyle = '#ffffff';
-    sp.ctx.fillRect(0, 0, sw, sh);
-    sp.ctx.setTransform(SKY_SCALE, 0, 0, SKY_SCALE, -skyRect.x * SKY_SCALE, -skyRect.y * SKY_SCALE);
-    painters.sky.paint(sp, createRng(`${opts.seed}:sky:${phase}`), phase);
-    const water = makeCanvas(ww, wh);
-    const wp = createPainter(water, { seed: `${opts.seed}:water-sky:${phase}` });
-    wp.ctx.fillStyle = '#ffffff';
-    wp.ctx.fillRect(0, 0, ww, wh);
-    wp.ctx.setTransform(WATER_SCALE, 0, 0, WATER_SCALE, -waterRect.x * WATER_SCALE, -waterRect.y * WATER_SCALE);
-    painters.sky.paintWater(wp, createRng(`${opts.seed}:water-sky:${phase}`), phase, pondBox);
-    const plate = { sky, water };
+    const plate = skyPlate(spec, sizes, opts.seed, phase);
     plates.set(phase, plate);
     paintMs += now() - t0;
     painted++;
-    store.painted(phase, () => pack(plate));
+    store.painted(phase, () => packSkyPlate(plate, sizes));
     return plate;
   };
 
@@ -358,7 +420,8 @@ export function createSkyLight(opts: SkyLightOptions): SkyLight {
       if (!force && k === key) return false;
       key = k;
       last = { state, sun, moon };
-      if (store.enabled) {
+      if (!store.enabled && remote) for (const { phase } of blendOrder(state.weights)) if (!plates.has(phase)) void paintAway(phase, URGENCY.first);
+      if (store.enabled || remote) {
         // plates the blend lacks are looked up first; the composite follows their answers, or
         // the first draw, whichever comes first (a draw never shows a stale composite)
         for (const { phase } of blendOrder(state.weights)) if (!plates.has(phase)) store.request(phase);
@@ -415,14 +478,17 @@ export function createSkyLight(opts: SkyLightOptions): SkyLight {
     prepare(phases) {
       for (const p of phases) {
         if (plates.has(p)) continue;
-        if (!store.enabled) paint(p);
-        else if (!store.pending(p)) {
+        if (!store.enabled) {
+          if (remote) void paintAway(p, URGENCY.ahead);
+          else paint(p);
+        } else if (!store.pending(p)) {
           preparing.add(p);
           store.request(p);
           // asked before: its answer has come (a miss), so paint it now
           if (!store.pending(p)) {
             preparing.delete(p);
-            paint(p);
+            if (remote) void paintAway(p, URGENCY.ahead);
+            else paint(p);
           }
         }
       }
@@ -432,7 +498,8 @@ export function createSkyLight(opts: SkyLightOptions): SkyLight {
       if (!last) return;
       const missing = blendOrder(last.state.weights).map(({ phase }) => phase).filter((p) => !plates.has(p));
       await Promise.all(missing.map((p) => store.whenAnswered(p)));
-      if (missing.some((p) => !plates.has(p)) && !spec.painters.get()) await fetchPainters();
+      await Promise.all(missing.map((p) => painting.get(p)));
+      if (!remote && missing.some((p) => !plates.has(p)) && !spec.painters.get()) await fetchPainters();
     },
     stats: () => {
       const c = store.stats();

@@ -298,6 +298,7 @@ test.describe('sceneries · the coast’s slot sites (ADR 0383)', () => {
 
 test.describe('sceneries · a shared species in each garden’s words (ADR 0385)', () => {
   test('a shared species’ card speaks the coast’s words at the coast and the oasis’s in the oasis: sheet, card, Your plant and herbarium', async ({ page }) => {
+    test.slow(); // two gardens painted for the first time
     await calmUiMotion(page);
     await openDev(page, 'scenery=coast&uitime=0.02');
     await page.evaluate(async () => {

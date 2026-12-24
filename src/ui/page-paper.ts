@@ -1,5 +1,6 @@
 import { paperTexture } from '../paint/paper';
 import { blobUrl } from './blob-url';
+import { URGENCY, paintWorkers } from '../scene/paint-workers';
 
 /**
  * The page's paper (ADR 0132): the same washi as the garden's `paper` layer — `paperTexture`
@@ -11,6 +12,7 @@ import { blobUrl } from './blob-url';
 export const PAGE_PAPER_TILE = 512;
 
 let installed = false;
+const TILE = { mottle: 0, vignette: 0, grainScale: 1 } as const;
 
 /**
  * A short `blob:` URL for the tile's PNG data URL (the data URL itself where blobs are missing).
@@ -26,11 +28,23 @@ export function paperUrl(dataUrl: string): string {
   return blobUrl(bytes, 'image/png') ?? dataUrl;
 }
 
+/** The tile from a paint worker (ADR 0426), or made here when there is none. */
+export async function layPagePaper(doc: Document = document, seed = 1): Promise<void> {
+  if (installed) return;
+  const task = paintWorkers()?.paint({ kind: 'paper', w: PAGE_PAPER_TILE, h: PAGE_PAPER_TILE, seed, options: TILE }, { urgency: URGENCY.view, store: true });
+  const tile = await task?.done.catch(() => null);
+  tile?.images.forEach((i) => i.close());
+  const [blob] = (await tile?.stored) ?? [];
+  if (!blob) return void installPagePaper(doc, seed);
+  doc.documentElement.style.setProperty('--page-paper', `url("${URL.createObjectURL(blob)}")`);
+  installed = true;
+}
+
 /** Generate the tile and set `--page-paper` on :root. Runs once; harmless without a canvas. */
 export function installPagePaper(doc: Document = document, seed = 1): boolean {
   if (installed) return true;
   try {
-    const tile = paperTexture(PAGE_PAPER_TILE, PAGE_PAPER_TILE, seed, { mottle: 0, vignette: 0, grainScale: 1 });
+    const tile = paperTexture(PAGE_PAPER_TILE, PAGE_PAPER_TILE, seed, TILE);
     const out = doc.createElement('canvas');
     out.width = PAGE_PAPER_TILE;
     out.height = PAGE_PAPER_TILE;

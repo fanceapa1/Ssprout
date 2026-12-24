@@ -85,6 +85,8 @@ export default defineConfig(({ command }) => ({
     // cache off: their sources change without a rebuild.
     __PAINT_VERSION__: JSON.stringify(command === 'build' ? computePaintVersion(root) : 'dev'),
   },
+  // the paint worker loads one garden's painters at a time (ADR 0426): its chunks need ES modules
+  worker: { format: 'es' },
   build: {
     target: 'es2022',
     sourcemap: true,

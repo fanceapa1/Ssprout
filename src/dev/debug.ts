@@ -59,6 +59,10 @@ export function installDebug({ store, renderer, clock }: DebugDeps): SproutDebug
     async freeze() {
       await renderer.whenReady();
       renderer.freeze();
+      // plates a worker still paints for this hour (ADR 0426): draw the still frame again with them, twice:
+      // a new light plate is laid at device resolution from its second frame on (ADR 0207)
+      await Promise.all(renderer.systems().map((s) => s.settled?.()));
+      for (let i = 0; i < 2 && renderer.frozen; i++) renderer.renderOnce();
     },
     unfreeze: () => renderer.unfreeze(),
     setSpeed: (n) => clock.setSpeed(n),

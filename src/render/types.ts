@@ -80,6 +80,8 @@ export interface System {
   /** contribute depth-sorted drawables to the `entities` layer */
   entities?(f: FrameInfo): Drawable[];
   dispose?(): void;
+  /** dev: resolves when nothing the last frame lacked is still on its way (a still frame is drawn again after it) */
+  settled?(): Promise<void>;
 }
 
 export interface SystemContext {
@@ -97,4 +99,6 @@ export interface SystemContext {
   /** 0 or absent at home, else a number per visit: init runs again when whose garden it is changes (ADR 0418) */
   visit?: number;
   reducedMotion: boolean;
+  /** the system can be drawn from now on, though its init is still under way (a first look, ADR 0426) */
+  drawable?(): void;
 }

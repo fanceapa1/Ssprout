@@ -1,7 +1,8 @@
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { SCENERIES } from '../core/soundscape';
 import { bounds } from '../paint/geometry';
-import { PAINT_ROOTS } from '../paint/paint-version';
+import { paintSources } from '../paint/paint-version';
 import { DEFAULT_FOCUS, WORLD_H, WORLD_W } from '../render/viewport';
 import { GARDEN_ART } from '../scene/background';
 import { gardenScene, PATH } from '../scene/geometry';
@@ -98,6 +99,7 @@ describe('the Japanese garden scenery', () => {
 
 describe('paint cache', () => {
   it('versions the sceneries with the painters (ADR 0242)', () => {
-    expect(PAINT_ROOTS).toContain('src/scenery');
+    const files = paintSources(resolve(import.meta.dirname, '../..'));
+    for (const id of SCENERY_IDS) expect(files).toContain(`src/scenery/${id}/painters.ts`);
   });
 });

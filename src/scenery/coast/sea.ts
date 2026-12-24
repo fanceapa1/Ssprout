@@ -48,17 +48,28 @@ function steep(a: Pt, b: Pt): number {
 export function shoreDistance(q: Pt): number {
   let best = Infinity;
   const k = SEA_STRETCH;
-  for (let i = 1; i < SHORE_PATH.length; i++) {
-    const a = SHORE_PATH[i - 1]!;
-    const b = SHORE_PATH[i]!;
-    const dx = b.x - a.x;
-    const dy = (b.y - a.y) * k;
-    const px = q.x - a.x;
-    const py = (q.y - a.y) * k;
-    const t = Math.max(0, Math.min(1, (px * dx + py * dy) / (dx * dx + dy * dy || 1)));
-    best = Math.min(best, Math.hypot(px - dx * t, py - dy * t) + steep(a, b));
+  for (const { x, y, dx, dy, len2, rise } of (shoreLines ??= shoreSegments())) {
+    const px = q.x - x;
+    const py = (q.y - y) * k;
+    const t = Math.max(0, Math.min(1, (px * dx + py * dy) / len2));
+    const ex = px - dx * t;
+    const ey = py - dy * t;
+    // no nearer than its longer side: most segments are ruled out without the square root
+    if (Math.max(Math.abs(ex), Math.abs(ey)) + rise > best) continue;
+    best = Math.min(best, Math.hypot(ex, ey) + rise);
   }
   return best;
+}
+
+let shoreLines: ReturnType<typeof shoreSegments> | null = null;
+/** The near shore's segments, stretched, with how much each one's foot shortens the shallows. */
+function shoreSegments() {
+  return SHORE_PATH.slice(1).map((b, i) => {
+    const a = SHORE_PATH[i]!;
+    const dx = b.x - a.x;
+    const dy = (b.y - a.y) * SEA_STRETCH;
+    return { x: a.x, y: a.y, dx, dy, len2: dx * dx + dy * dy || 1, rise: steep(a, b) };
+  });
 }
 
 const contours = new Map<string, Pt[]>();

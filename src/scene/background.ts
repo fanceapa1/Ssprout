@@ -3,9 +3,9 @@
  * work in), plus a cooperative runner that paints a view of the world into a bitmap while
  * yielding to the browser between steps.
  */
-import { createPainter, makeCanvas, type AnyCanvas, type Painter, type Quality } from '../paint';
+import { createPainter, makeCanvas, type AnyCanvas, type PaintImage, type Painter, type Quality } from '../paint';
 import type { FrameShare } from '../paint/frame-budget';
-import type { Rect } from '../render/viewport';
+import { WORLD_W, type Rect } from '../render/viewport';
 import type { SceneryId } from '../scenery/ids';
 import { GARDEN_PAINTERS } from '../scenery/japanese-garden/art';
 import { loaded, type Painters } from '../scenery/painters';
@@ -102,6 +102,9 @@ export interface PaintResult {
   cpuMs: number;
 }
 
+/** A finished painting that is only drawn from: painted here, or by a paint worker (ADR 0426). */
+export type Painted = Omit<PaintResult, 'canvas' | 'sprites'> & { canvas: PaintImage; sprites: Array<Omit<Sprite, 'canvas'> & { canvas: PaintImage }> };
+
 
 export interface PaintRunOptions {
   quality?: Quality;
@@ -187,6 +190,38 @@ export function* paintJob(art: SceneArt, view: PaintView, opts: PaintRunOptions 
     timings.push(t);
   }
   return { view, canvas, sprites, timings, longest, totalMs: now() - t0, cpuMs: timings.reduce((a, t) => a + t.ms, 0) };
+}
+
+/** World units over which a painting's cut side fades to paper (beyond what the overview shows). */
+export const CUT_FADE = 36;
+
+/**
+ * A painting of only part of the world ends in a hard cut where the strip stops. The overview
+ * never shows it (the strip has a margin), but a glide toward the sides before the whole world is
+ * painted would: fade the cut sides into paper, like the edge of a painting, instead.
+ */
+export function softenCutEdges(res: PaintResult): void {
+  const { rect, scale } = res.view;
+  const left = rect.x > 0.5;
+  const right = rect.x + rect.w < WORLD_W - 0.5;
+  if (!left && !right) return;
+  const ctx = res.canvas.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+  if (!ctx) return;
+  const w = res.canvas.width;
+  const h = res.canvas.height;
+  const f = Math.min(w / 3, CUT_FADE * scale);
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalCompositeOperation = 'destination-out';
+  for (const [on, x0, x1] of [[left, 0, f], [right, w, w - f]] as const) {
+    if (!on) continue;
+    const g = ctx.createLinearGradient(x0, 0, x1, 0);
+    g.addColorStop(0, 'rgba(0,0,0,1)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(Math.min(x0, x1), 0, f, h);
+  }
+  ctx.restore();
 }
 
 export function paintSceneSync(art: SceneArt, view: PaintView, opts: PaintRunOptions = {}): PaintResult {

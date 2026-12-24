@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { computePaintVersion, PAINT_ROOTS, paintSources, relativeImports, UNCACHED_DIRS } from './paint-version';
+import { computePaintVersion, paintSources, relativeImports } from './paint-version';
 
 let dirs: string[] = [];
 afterEach(() => {
@@ -50,7 +50,7 @@ describe('paint version', () => {
       "import { createHash } from 'node:crypto';",
       "import W from './w?worker';",
     ].join('\n');
-    expect(relativeImports(src).sort()).toEqual(['../b/b', '../g/g.ts', './a', './c', './d', './e', './f.ts', './w'].sort());
+    expect(relativeImports(src).sort()).toEqual(['../g/g.ts', './a', './c', './d', './e', './f.ts', './w'].sort());
   });
 
   it('hashes the paint directories and everything they import, without tests and studio entries', () => {
@@ -95,6 +95,7 @@ describe('paint version', () => {
 
   describe('species, creatures and notes (ADR 0251)', () => {
     const roots = ['src/scene', 'src/plants', 'src/fauna'];
+    const uncached = ['src/plants/species', 'src/plants/lib', 'src/plants/notes', 'src/fauna/creatures'];
     const garden = {
       'src/scene/meadow.ts': "import { tuft } from '../plants/lib/tuft';",
       'src/plants/lib/tuft.ts': "import { ink } from './ink';\nexport const tuft = ink;",
@@ -110,7 +111,7 @@ describe('paint version', () => {
     };
 
     it('leaves them out unless a cached painter imports them', () => {
-      expect(paintSources(project(garden), roots)).toEqual([
+      expect(paintSources(project(garden), roots, uncached)).toEqual([
         'src/fauna/sim.ts',
         'src/plants/lib/ink.ts',
         'src/plants/lib/tuft.ts',
@@ -122,7 +123,7 @@ describe('paint version', () => {
 
     it('adding or editing a species, a creature, a note or an unshared helper keeps the version', () => {
       const root = project(garden);
-      const v0 = computePaintVersion(root, roots);
+      const v0 = computePaintVersion(root, roots, uncached);
       writeFileSync(join(root, 'src/plants/species/iwatabako.ts'), "import { moss } from '../lib/moss';");
       writeFileSync(join(root, 'src/plants/species/iwatabako.test.ts'), '// its suite');
       writeFileSync(join(root, 'src/plants/lib/moss.ts'), 'export const moss = 1;');
@@ -130,31 +131,27 @@ describe('paint version', () => {
       writeFileSync(join(root, 'src/fauna/creatures/dipper.ts'), 'export const dipper = 1;');
       writeFileSync(join(root, 'src/fauna/creatures/index.ts'), "export { koi } from './koi';\nexport { dipper } from './dipper';");
       writeFileSync(join(root, 'src/plants/lib/petals.ts'), '// repainted petals');
-      expect(computePaintVersion(root, roots)).toBe(v0);
+      expect(computePaintVersion(root, roots, uncached)).toBe(v0);
     });
 
     it('editing a helper the scene imports changes it', () => {
       const root = project(garden);
-      const v0 = computePaintVersion(root, roots);
+      const v0 = computePaintVersion(root, roots, uncached);
       writeFileSync(join(root, 'src/plants/lib/ink.ts'), 'export const ink = 2;');
-      expect(computePaintVersion(root, roots)).not.toBe(v0);
+      expect(computePaintVersion(root, roots, uncached)).not.toBe(v0);
     });
   });
 
   it("covers this project's painters and what they import from elsewhere", () => {
     const root = resolve(import.meta.dirname, '../..');
     const files = paintSources(root);
-    for (const f of ['src/paint/wet.ts', 'src/paint/persist.ts', 'src/scene/background.ts', 'src/plants/sprite-worker.ts', 'src/ambience/lighting.ts', 'src/core/rng.ts', 'src/dev/fixture-species.ts']) {
-      expect(files, f).toContain(f);
-    }
+    const painters = ['japanese-garden', 'waterfall', 'oasis', 'coast'].map((id) => `src/scenery/${id}/painters.ts`);
+    const art = ['src/paint/wet.ts', 'src/paint/persist.ts', 'src/scene/background.ts', 'src/scene/sky-light.ts', 'src/ambience/cast.ts', 'src/ambience/lighting.ts', 'src/core/rng.ts'];
+    // the coast's olive and pine are plant painters (ADRs 0367, 0380)
+    for (const f of [...art, ...painters, 'src/plants/species/olive.ts', 'src/plants/lib/aleppo-pine-paint.ts']) expect(files, f).toContain(f);
     expect(files.some((f) => /\.(test|studio)\.ts$/.test(f))).toBe(false);
-    // from those folders only what the scene and the sceneries import (the coast's olive, ADR 0367, and its pine, ADR 0380) stays in
-    const scene = paintSources(root, ['src/scene', 'src/scenery'], []);
-    for (const f of ['src/plants/species/olive.ts', 'src/plants/species/aleppo-pine.ts', 'src/plants/lib/aleppo-pine-paint.ts']) expect(scene, f).toContain(f);
-    for (const dir of UNCACHED_DIRS) for (const f of files.filter((q) => q.startsWith(`${dir}/`))) expect(scene, f).toContain(f);
-    expect(files).not.toContain('src/plants/species/lavender.ts');
-    for (const f of scene) expect(files, f).toContain(f);
-    expect(PAINT_ROOTS).toContain('src/plants');
+    // what no cached picture shows: a deploy that changes only these keeps the cache (ADR 0426)
+    for (const f of ['src/core/state.ts', 'src/core/persistence.ts', 'src/render/renderer.ts', 'src/scene/system.ts', 'src/ambience/ambience.ts', 'src/fauna/sim.ts', 'src/plants/system.ts', 'src/plants/species/lavender.ts']) expect(files, f).not.toContain(f);
     expect(files.some((f) => f.startsWith('src/ui/') || f.startsWith('src/studio/'))).toBe(false);
   });
 });

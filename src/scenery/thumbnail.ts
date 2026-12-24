@@ -14,7 +14,7 @@
  *
  * A stored thumbnail and a shipped still (ADR 0399) need no painting: `show` puts them on a card at once.
  */
-import { paintScene, type PaintResult, type PaintView, type SceneArt } from '../scene/background';
+import { paintScene, type Painted, type PaintView, type SceneArt } from '../scene/background';
 import { makeCanvas, paperTexture, type AnyCanvas } from '../paint';
 import type { PaintCache } from '../paint/persist';
 import { WORLD_H, WORLD_W } from '../render/viewport';
@@ -158,7 +158,7 @@ export function thumbnailView(w: number, h: number): PaintView {
  * A painting made a thumbnail at the `thumbnailView` framing: on white, its boulders and tufts on
  * it, the paper multiplied last. The painting may be the small one or a garden's overview.
  */
-export function composeThumbnail(res: PaintResult, w: number, h: number): AnyCanvas {
+export function composeThumbnail(res: Painted, w: number, h: number): AnyCanvas {
   const { rect } = res.view;
   const t = thumbnailView(w, h);
   const out = makeCanvas(w, h);
@@ -190,7 +190,7 @@ export async function paintThumbnail(art: SceneArt, w: number, h: number, yieldT
 
 /** The scene system's pre-paint, as the thumbnails use it (`SceneSystem.prepaint`, ADR 0339). */
 export interface Prepainter {
-  prepaint(scenery: Scenery, opts: { yieldTo: () => Promise<void>; cancelled?: () => boolean; painting?: boolean }): Promise<{ status: string; painting: PaintResult | null }>;
+  prepaint(scenery: Scenery, opts: { yieldTo: () => Promise<void>; cancelled?: () => boolean; painting?: boolean }): Promise<{ status: string; painting: Painted | null }>;
 }
 
 /**

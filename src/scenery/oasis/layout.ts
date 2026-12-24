@@ -138,11 +138,19 @@ function topAt(poly: readonly Pt[], x: number): number | null {
   return best;
 }
 
+/** The bluff and the ksar's faces, each with the span it reaches over. */
+const SILHOUETTES = [BLUFF, ...KSAR_SHAPES.flatMap((s) => (s.flank.length ? [s.front, s.flank] : [s.front]))].map((poly) => ({
+  poly,
+  left: Math.min(...poly.map((q) => q.x)),
+  right: Math.max(...poly.map((q) => q.x)),
+}));
+
 /** The highest painted edge at x: the bluff, the ksar's blocks, or the far range behind the grove. */
 export function silhouetteAt(x: number): number {
   let y = topAt(FAR_RANGE, x) ?? Infinity;
   if (x < FAR_RANGE[0]!.x) y = Infinity;
-  for (const poly of [BLUFF, ...KSAR_SHAPES.flatMap((s) => (s.flank.length ? [s.front, s.flank] : [s.front]))]) {
+  for (const { poly, left, right } of SILHOUETTES) {
+    if (x < left || x > right) continue;
     const t = topAt(poly, x);
     if (t !== null && t < y) y = t;
   }
@@ -158,9 +166,12 @@ export function silhouetteAt(x: number): number {
 export const SKYLINE: readonly Pt[] = (() => {
   const step = 2;
   const out: Pt[] = [];
+  const from = -80 - step;
+  /** neighbouring samples share their columns */
+  const edge = Array.from({ length: (1680 + step - from) / (step / 2) + 1 }, (_, i) => silhouetteAt(from + (i * step) / 2));
   for (let x = -80; x <= 1680; x += step) {
     let y = -Infinity;
-    for (const dx of [-step, -step / 2, 0, step / 2, step]) y = Math.max(y, silhouetteAt(x + dx));
+    for (const dx of [-step, -step / 2, 0, step / 2, step]) y = Math.max(y, edge[(x + dx - from) / (step / 2)]!);
     out.push({ x, y: y + 1 });
   }
   // drop the samples a straight run makes redundant

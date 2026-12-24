@@ -103,7 +103,7 @@ test.describe('scene', () => {
     await page.waitForFunction(() => window.sprout!.sceneStats().rescales >= 1);
     expect((await page.evaluate(() => window.sprout!.sceneStats())).paints).toBe(1);
     await page.setViewportSize({ width: 1600, height: 1000 }); // +25 %: repaint in the background
-    await page.waitForFunction(() => window.sprout!.sceneStats().paints >= 2, null, { timeout: 15_000 });
+    await page.waitForFunction(() => window.sprout!.sceneStats().paints >= 2, null, { timeout: 40_000 });
     await page.evaluate(() => window.sprout!.scenePainted());
     await page.evaluate(() => window.sprout!.freeze());
     expect((await canvasStats(page)).distinctColours).toBeGreaterThan(200);

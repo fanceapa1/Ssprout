@@ -288,6 +288,25 @@ dabs at nodes alternating ±0.6–1.0 rad, lengths tapering toward the tip; pass
   but don't merge marks that should show overlapping edges (petals).
 - Don't call primitives per frame — they are for cached sprites and backgrounds.
 
+## Paint workers (`src/scene/paint-workers.ts`, ADR 0426)
+The landscapes, the sky and light plates and the paper textures paint in up to three module workers:
+```ts
+const task = paintWorkers()?.paint({ kind: 'sky', scenery: 'coast', seed: 15, phase: 'midday' }, { urgency: URGENCY.first, store: true });
+const { images, stored } = await task.done;   // ImageBitmaps, drawn like canvases; free them with `freeImage`
+const [png] = await stored;                    // for `paintCache().putBlob(kind, key, png)`
+```
+- **Jobs** (`paint-jobs.ts`) are plain data: `scene`, `sky`, `light`, `paper`. The worker finds the
+  garden in the registry, loads its painters and makes the same calls as the main thread, so the
+  pixels are the same (`tests/e2e/paint-workers.spec.ts`). A painter must not touch the DOM.
+- `knows(scenery, part)` says whether a system's art, sky, light or geometry is the registered one; the
+  studio's own versions paint on the main thread.
+- `urgency`: `first` (the opening's first look), `view`, `ahead`. `cancel()` stops a job at its next
+  60 ms slice. A failed job rejects: the caller paints on the main thread from then on.
+- `paintWorkers()` is null until `main.ts` calls `startPaintWorkers`: unit tests and the studio paint
+  on their own thread. `?dev&nopaintworkers` turns them off; `sprout.paintWorkers()` counts jobs.
+- `nextTask()` (`src/paint/task.ts`) is how cooperative work hands over to the browser: a message, not
+  a timer, since a hidden tab's timers wake once a second.
+
 ## Persistence: the paint cache (`persist.ts`, ADR 0227)
 Finished paintings that depend only on code, seed, view and scale (the landscape, the sky and
 light plates) can be kept across reloads, so a repeat visit decodes them (~40 ms) instead of
@@ -305,7 +324,8 @@ else { paint(canvas); void cache.put('scene', key, canvas); } // copied now, enc
 
 - **API:** `get(kind, key)` → `ImageBitmap | null`. `has?(kind, key)` → whether the entry is stored
   or queued to be, from the index without reading it (the Gardens pre-paint, ADR 0339).
-  `put(kind, key, canvas, { copy? })` → `Promise<boolean>` (true once written). `clear()` removes every entry of every version. `stats()` →
+  `put(kind, key, canvas, { copy? })` → `Promise<boolean>` (true once written); `putBlob?(kind, key, blob)`
+  the same for a PNG a paint worker encoded (ADR 0426). `clear()` removes every entry of every version. `stats()` →
   `{ enabled, off, version, entries, bytes, maxBytes, hits, misses, puts, skipped, evictions, dropped, errors, lastError }`.
   `settle()` waits for queued puts, and `version` is the cache's version. Nothing throws or
   rejects. `createPaintCache({ adapter, version?, maxBytes?, encode?, decode?, copy?, idle? })`
@@ -315,17 +335,14 @@ else { paint(canvas); void cache.put('scene', key, canvas); } // copied now, enc
   *everything else* the pixels depend on: seed, view rect, scale or pixel size, quality, the
   phase… A missing ingredient shows the wrong painting.
 - **Version:** `__PAINT_VERSION__` plus the browser (a short user-agent hash). `__PAINT_VERSION__`
-  is a build-time hash (`paint-version.ts`, `vite.config.ts` `define`). It covers every file in
-  the import closure of `PAINT_ROOTS` (`src/paint`, `src/scene`, `src/scenery`, `src/ambience`,
-  `src/plants`, `src/fauna`, `src/render` and `src/core`), without tests and studio entries. Any
-  change there, or anything those files import from elsewhere, gives a new version, and old
-  entries are dropped when the store opens.
-  `UNCACHED_DIRS` (`src/plants/species`, `src/plants/lib`, `src/plants/notes`,
-  `src/fauna/creatures`) are left out (ADR 0251): no cached painting holds a plant or a creature,
-  so merging a species, a creature or a note keeps the version. A file there is hashed only when
-  the closure of a root that holds none of these folders (scene, scenery, ambience, paint, render,
-  core) imports it; plants and fauna do not pull them in. Nothing does today: 124 hashed files
-  instead of 199. A cached painter that starts importing a plant helper brings it back in by itself. The dev server and Vitest get `'dev'`, which turns the cache off.
+  is a build-time hash (`paint-version.ts`, `vite.config.ts` `define`) of the modules that paint what
+  the cache keeps (`PAINT_ROOTS`: the paint jobs, the scene's painter, the thumbnails, the cache's own
+  format) and every file they import, transitively, types left out: 127 files. A change in one of them
+  gives a new version, and old entries are dropped when the store opens. A change anywhere else (the
+  state, the renderer, UI, a species, a creature) keeps every visitor's gardens (ADR 0426, before it
+  whole folders were hashed and most deploys painted everything again). A cached painter that starts
+  importing something brings it in by itself. The dev server and Vitest get `'dev'`, which turns the
+  cache off.
 - **Off (the null cache):** on the dev server, with `?nopaintcache` (compare against a fresh
   painting), without IndexedDB, or when it fails to open. `stats().off` says which:
   `dev | opted-out | unavailable | failed`.

@@ -285,6 +285,14 @@ export class FaunaSim {
     return this.hourOverride ?? localHour(now);
   }
 
+  /** Ask every kind once whether it finds its place here, one per step: the first answer maps the ground (tens of ms). */
+  *findPlaces(): Generator<void, void, undefined> {
+    for (const k of [...this.roster.visitors, ...residentKinds()]) {
+      creatureDef(k)?.needs?.(this.world);
+      yield;
+    }
+  }
+
   /** Visiting kinds whose targets exist right now. */
   enabledVisitors(): Set<VisitorKind> {
     const w = this.world;

@@ -17,6 +17,7 @@ import { FaunaSim } from './sim';
 import type { TargetLookup } from './targets';
 import type { Creature } from './types';
 import type { DaylightSource } from '../ambience/daylight-source';
+import { nextTask } from '../paint/task';
 import type { CameraView } from '../render/camera';
 
 /** ms of idle time spent painting sharper parts per callback (ADR 0188) */
@@ -218,8 +219,11 @@ export function createFaunaSystem(opts: FaunaSystemOptions): FaunaSystem {
       const token = ++inits;
       visit = ctx.visit ?? 0; // at once: a guest's creatures are never announced, even while these load
       if (creaturesLoaded(garden)) return apply(ctx);
-      return loadCreatures(garden).then(() => {
-        if (token === inits) apply(ctx);
+      return loadCreatures(garden).then(async () => {
+        if (token !== inits) return;
+        apply(ctx);
+        // the first frame does not map every creature's ground at once (ADR 0426)
+        for (const places = sim!.findPlaces(); token === inits && !places.next().done; ) await nextTask();
       });
     },
     update(f) {

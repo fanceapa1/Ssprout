@@ -17,7 +17,7 @@ import { createHerbarium } from './herbarium';
 import { createHints } from './hints';
 import { createNearView } from './near-view';
 import { createOpeningNotice } from './opening';
-import { installPagePaper } from './page-paper';
+import { layPagePaper } from './page-paper';
 import { installPaper } from './paper';
 import { createPill } from './pill';
 import { createPlacement } from './placement';
@@ -74,7 +74,7 @@ export function createUI(deps: UIDeps): UI {
   root.classList.add('ui-root');
   // the page's paper: the garden's own washi, generated once the first frames are out of the way
   const whenIdle = (fn: () => void) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(fn, { timeout: 1500 }) : setTimeout(fn, 200));
-  whenIdle(() => installPagePaper());
+  whenIdle(() => void layPagePaper());
 
   const stageEl =
     deps.stage ??

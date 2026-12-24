@@ -39,6 +39,8 @@ import { installServiceWorker } from './widget/service-worker';
 import { installSceneDebug } from './scene/debug';
 import { installPaintCacheDebug } from './paint/debug';
 import { paintCache } from './paint/persist';
+import { nextTask } from './paint/task';
+import { startPaintWorkers } from './scene/paint-workers';
 import { createPaperSystem, createSceneSystem } from './scene/system';
 
 /** localStorage, or null when the browser blocks it (private mode, disabled storage). */
@@ -56,11 +58,13 @@ const mark = (name: string) => performance.mark(`sprout:boot:${name}`);
 /** After the browser has shown a frame: a frame, then a task (a timer when frames stall, e.g. a background tab). */
 function afterPaint(): Promise<void> {
   return new Promise((done) => {
+    // no frame comes to a tab that is not showing, and its timers wake once a second
+    if (document.hidden) return void nextTask().then(done);
     let fired = false;
     const go = () => {
       if (fired) return;
       fired = true;
-      setTimeout(done, 0);
+      void nextTask().then(done);
     };
     requestAnimationFrame(go);
     setTimeout(go, 100);
@@ -81,6 +85,11 @@ async function boot(): Promise<void> {
 
   const params = new URLSearchParams(location.search);
   const dev = isDev(location.search);
+  // the big paintings paint off the main thread from the first task on (ADR 0426)
+  if (!(dev && params.has('nopaintworkers'))) startPaintWorkers((id, part) => {
+    const s = hasScenery(id as SceneryId) ? getScenery(id as SceneryId) : null;
+    return !!s && (part === s.art || part === s.sky || part === s.light || part === s.geometry);
+  });
   const speed = Number(params.get('speed') ?? 1);
   const speedClock = dev ? createSpeedClock(Number.isFinite(speed) && speed >= 0 ? speed : 1) : null;
   const clock: Clock = speedClock ?? realClock;
@@ -130,14 +139,15 @@ async function boot(): Promise<void> {
   const sceneryHost = createSceneryHost({ store, view, renderer, getScenery: pickScenery });
   // one daylight for every system that paints or behaves with it (docs/systems/daylight.md)
   const daylight = createDaylightSource();
-  const sceneSystem = createSceneSystem({ art: initialScenery.art, invalidate: (layer) => renderer.invalidate(layer), showSlots: dev && params.has('slots'), daylight });
+  const sceneSystem = createSceneSystem({ art: initialScenery.art, invalidate: (layer) => renderer.invalidate(layer), showSlots: dev && params.has('slots'), daylight, draft: !(dev && params.has('nodraft')) });
   void renderer.add(createPaperSystem());
   void renderer.add(sceneSystem);
   renderer.start();
   // nothing is drawn while the garden stage is scrolled out of view (ADR 0224)
   renderer.pauseWhenOffscreen(canvas.closest('#stage') ?? canvas);
-  // resolves once the landscape is painted (or taken from the paint cache)
-  const landscape = renderer.whenReady();
+  // resolves once a landscape shows: from the paint cache, or a first visit's draft
+  const landscape = sceneSystem.whenShown();
+  void renderer.whenReady().then(() => mark('painted'));
   mark('scene');
   await afterPaint();
 
@@ -253,9 +263,8 @@ async function boot(): Promise<void> {
   contents();
   // the time-of-day wash eases in once the landscape is painted (never on bare paper), and the
   // DOM slips and paper dabs follow the garden's light from then on (ADR 0121)
-  const painted = renderer.whenReady();
-  ambience.revealLightAfter(painted);
-  void painted.then(() => ambience.onLight((grade) => applyUiLight(uiRoot, grade)));
+  ambience.revealLightAfter(landscape);
+  void landscape.then(() => ambience.onLight((grade) => applyUiLight(uiRoot, grade)));
   mark('done');
   // the account layer (ADR 0408); the env test lets the bundler drop the import without an API URL
   if (import.meta.env.VITE_API_URL && accountsOn(location)) {
@@ -264,4 +273,5 @@ async function boot(): Promise<void> {
   }
 }
 
-void boot();
+// a task of its own: the modules' evaluation and the boot's first stage do not add up
+void nextTask().then(boot);
