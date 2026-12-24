@@ -38,7 +38,7 @@ const CHEVRON = [
 ] as const;
 
 export function cloverLeaf(L: WetLayer, rng: Rng, at: Pt, o: { leaflets: readonly PetalPlan[]; view: FlowerView; open: number; size: number; tone: Pigment; alpha: number }): void {
-  if (!visible(o.open) || o.size < 0.3) return;
+  if (!visible(o.alpha)) return;
   const order = o.leaflets.map((pl, i) => ({ pl, i, depth: petalPose(pl.a, o.view, 1).depth })).sort((a, b) => a.depth - b.depth);
   for (const { pl, i } of order) {
     const length = o.size * pl.len;

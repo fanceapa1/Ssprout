@@ -49,9 +49,11 @@ laptop. The budget is 1.5×.
 | dandelion | 13.8 ms | 14.0 ms | 1.01 |
 
 ## Tests
-`src/plants/lib/wildflower-paint.test.ts`: every mark inside the box (40 seeds), an outline that never jumps
-over 100 growths, and the leaf forms. `smallSuite` follows marks by their rng, which plain fills do not have,
-so this covers them as a whole outline, not one by one. The recorder (`small-recorder.ts`, tests only) copies
+`src/plants/lib/wildflower-paint.test.ts`: every mark inside the box (40 seeds), nothing popping in or out as
+the plant grows (each fast stretch is halved until it is slow, or found to be a jump), and the leaf forms. `smallSuite` follows marks by their rng, which plain fills do not have,
+so this covers them as a whole outline, not one by one. It found
+two real pops that ten-step growth strips had not shown: leaflets appearing at full size, and the fern's fan
+changing sides while its tip unrolled. The recorder (`small-recorder.ts`, tests only) copies
 outlines directly now: these plants record five to six times as much as before.
 
 ## Looked at

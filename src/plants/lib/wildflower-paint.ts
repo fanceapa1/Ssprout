@@ -298,9 +298,9 @@ export function foot(p: Painter, rng: Rng, o: { rx: number; k: number; x?: numbe
       const w = k * (1 + r.range(-0.12, 0.12));
       poly.push({ x: x + o.rx * (0.1 * k + Math.cos(t) * w), y: o.rx * (0.02 + Math.sin(t) * 0.19 * w) });
     }
-    L.fill(poly, mix(PIGMENTS.olive, PIGMENTS.shadow, 0.4), 0.075 + j * 0.006);
+    L.fill(poly, mix(PIGMENTS.olive, PIGMENTS.shadow, 0.4), (0.075 + j * 0.006) * smooth(o.k));
   }
-  L.dry({ opacity: 0.5 * smooth(o.k), edge: 0, edgeWidth: 1, sharpness: 0, centreLift: 0, granulation: 0.35, flow: 0.5, flowScale: 9, darken: 0 });
+  L.dry({ opacity: 0.5, edge: 0, edgeWidth: 1, sharpness: 0, centreLift: 0, granulation: 0.35, flow: 0.5, flowScale: 9, darken: 0 });
 }
 
 /**

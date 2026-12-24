@@ -115,7 +115,7 @@ function drawFrond(L: WetLayer, rng: Rng, f: Frond, back: number, g: number) {
   const colour = mix(mix(saturate(f.tone, 1.2), '#a0cb5c', 0.42), '#3f6b4c', 0.36 * back);
   fernFan(L, rng.fork('fan'), top, {
     // the fan opens the way the stalk leans, turned a little toward us
-    facing: Math.cos(top.angle) >= 0 ? 0.55 : Math.PI - 0.55,
+    facing: Math.cos(pointAt(stemPoints(f.stem, 1), FORK).angle) >= 0 ? 0.55 : Math.PI - 0.55,
     fingers: f.pinnae.map((pn) => ({ length: pn.stem.length * 1.42, leaflets: pn.pinnules, side: pn.side })),
     open: spread,
     tone: f.young ? mix(colour, BRONZE, 0.42 * (1 - 0.4 * ease(g, 0.8, 1))) : colour,
