@@ -429,3 +429,34 @@ Phase 16, second round (owner request 2026-12-23): "the system seems good functi
 | C1 | CI wall time and deploys under frequent pushes | `.github/workflows/ci.yml` | done 2026-12-23 (devlog 274): eight e2e shards and an `accounts` job of their own beside `check`; a started run on `main` is no longer cancelled by the next push. Left: the split is by test count; shard `accounts` when it becomes the longest |
 
 **Open owner decision, needed before visits go public:** plants grown before the seed change (ADR 0417) keep seeds derived from the time the page was opened, which a determined friend could read from the snapshot. Either accept it, or give those plants new seeds in the snapshot, so friends see slightly different plants.
+
+Art refresh (owner: "revisit older gardens and make their artwork better and more detailed"). Plan, order and rules: `docs/research/art-refresh.md` (devlog 275), ADR 0430. Repaints go out in batches, because each deploy that carries one makes every visitor repaint once. A merged art row names its merge commit (to undo it) and its best before and after pictures.
+
+| # | Task | Owns | Status |
+|---|---|---|---|
+| AJ1 | Japanese garden: trees and shrubs | `src/scene/paint-trees.ts` | in progress |
+| AJ2 | Japanese garden: the engawa | `scene/paint-pavilion.ts`, `scene/paint-sky.ts`, `scenery/japanese-garden/sky.ts` | in progress |
+| AJ3 | Japanese garden: pond, reflections and shore | `scene/paint-pond.ts`, `scene/paint-shore-garden.ts` | in progress |
+| AJ4 | Japanese garden: boulders | `scene/sprites.ts`, `scene/paint-boulder.ts` | queued |
+| AJ5 | Japanese garden: ground, moss and path (after AJ3) | `scene/paint-garden-ground.ts` | queued |
+| AJ6 | Japanese garden: borrowed scenery | `scene/paint-hills.ts` | queued |
+| AJ7 | Japanese garden: small things (after AJ1–AJ6) | `scene/paint-garden-things.ts` | queued |
+| AW1 | Waterfall: cliff, buttress and ledges | `waterfall/paint-rocks.ts` | in progress |
+| AW2 | Waterfall: woods, overhang and ferns | `waterfall/paint-woods.ts` | queued |
+| AW3 | Waterfall: banks, meadow edge, distance (after AW2 and AJ5) | `waterfall/{paint-veg,sky,paint-trail}.ts` | queued |
+| AW4 | Waterfall: falls, plunge and pool | `waterfall/paint-water.ts` | queued |
+| AW5 | Waterfall: boulders (after AJ4) | `waterfall/sprites.ts` | queued |
+| AO1 | Oasis: terraces, walls, plots and foreground | `oasis/paint-land.ts` | queued |
+| AO2 | Oasis: oued, basin and seguia | `oasis/paint-water.ts` | queued |
+| AO3 | Oasis: palms and grove | `oasis/paint-veg.ts` | queued |
+| AO4 | Oasis: ksar and bluff finish | `oasis/paint-rocks.ts` | queued |
+| AP1 | Plants: the six tier 1 species | `plants/lib/<id>-paint.ts` | in progress |
+| AP2 | Plants: chrysanthemum, hydrangea, tree peony, camellia, azalea | `plants/lib/<id>-paint.ts` | queued |
+| AP3 | Plants: lotus, water lily, Japanese iris | `plants/lib/<id>-paint.ts` | queued |
+| AP4 | Plants: black pine, ginkgo, maple, plum, weeping cherry | `plants/lib/<id>-paint.ts` | queued |
+| AP5 | Plants: cosmos, anemone, balloon flower, spider lily, susuki, wisteria | `plants/lib/<id>-paint.ts` | queued |
+| AP6 | Plants: iwakagami, wasabi, mizubashō, kurinsō | `plants/lib/<id>-paint.ts` | queued |
+| AC1 | Creatures: small birds and frog | `fauna/creatures/{bird,frog}.ts` | queued |
+| AC2 | Creatures: butterflies, bees, dragonfly | `fauna/creatures/{butterfly,bee,dragonfly}.ts` | queued |
+| AC3 | Creatures: heron, swallows | `fauna/creatures/{heron,swallow}.ts` | queued |
+| AX1 | The hard straight line under the painting on phones at noon | `src/ambience/**` or `scene/system.ts` | queued |
