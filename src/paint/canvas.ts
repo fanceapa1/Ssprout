@@ -113,5 +113,5 @@ export function workPixels(): number {
 
 function createWork(): PooledCanvas {
   const canvas = makeCanvas(1, 1);
-  return { canvas, ctx: context2d(canvas, {}) };
+  return { canvas, ctx: context2d(canvas, PAINTED_ON) };
 }

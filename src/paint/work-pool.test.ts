@@ -3,7 +3,7 @@
  * pooled canvases shrink to 1×1 once no layer was released for `WORK_QUIET_MS`, and grow again on demand.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PaintRecorder } from '../scene/paint-record';
+import { PaintRecorder, RecordingCanvas } from '../scene/paint-record';
 import { WORK_QUIET_MS, acquireWork, releaseWork, trimWork, workPixels } from './canvas';
 
 describe('work-canvas pool trim', () => {
@@ -40,4 +40,16 @@ describe('work-canvas pool trim', () => {
     expect([c.canvas.width, c.canvas.height]).toEqual([50, 40]);
     releaseWork(c);
   });
+});
+
+it('a wet layer works in main memory: its pixels are read back for every drying', () => {
+  const uninstall = new PaintRecorder({ hash: false }).install();
+  const asked = vi.spyOn(RecordingCanvas.prototype, 'getContext');
+  // more than the pool holds, so at least one is new
+  const items = Array.from({ length: 6 }, () => acquireWork(8, 8));
+  expect(asked.mock.calls.length).toBeGreaterThan(0);
+  for (const call of asked.mock.calls as unknown[][]) expect(call).toEqual(['2d', { willReadFrequently: true }]);
+  items.forEach(releaseWork);
+  asked.mockRestore();
+  uninstall();
 });
