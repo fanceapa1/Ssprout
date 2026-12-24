@@ -9,7 +9,8 @@ import type { GardenPainters } from '../types';
 import { WATERFALL_LIGHT } from './light';
 import { paintButtress, paintCliff, paintGorge, paintLedges } from './paint-rocks';
 import { paintFalls, paintPool, paintStream } from './paint-water';
-import { paintBanks, paintCrownWoods, paintFarRidge, paintFerns, paintForeground, paintOverhang, paintWaterfallGrass, paintWaterfallMeadow } from './paint-veg';
+import { paintBanks, paintFarRidge, paintForeground, paintWaterfallGrass, paintWaterfallMeadow } from './paint-veg';
+import { paintCrownWoods, paintFerns, paintOverhang } from './paint-woods';
 import { WATERFALL_SKY_PAINTERS } from './sky';
 import { paintWaterfallRock } from './sprites';
 

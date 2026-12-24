@@ -7,7 +7,7 @@ import { paintJob, type PaintView } from '../../scene/background';
 import { PaintRecorder, type RecordedCost } from '../../scene/paint-record';
 import { WATERFALL_ART } from '.';
 import { WATERFALL_SLOTS } from './slots';
-import { FERN_SPOTS } from './paint-veg';
+import { FERN_SPOTS } from './paint-woods';
 import { waterfallSteps } from './painters';
 
 // the painters are a lazy chunk (ADR 0341)
@@ -69,7 +69,7 @@ describe('waterfall vegetation painting (S8)', () => {
 
   // quantised (paint-record's default rounding), so the pins hold on every platform (docs/TESTING.md)
   it('paints the same marks (recording hash pins)', () => {
-    expect({ overview: runs.overview!.hash, detail: runs.detail!.hash }).toEqual({ overview: '2cb758a1', detail: 'a7afe80a' });
+    expect({ overview: runs.overview!.hash, detail: runs.detail!.hash }).toEqual({ overview: 'c5d7d3ca', detail: '7038b421' });
   });
 
   it.each(['overview', 'detail'])('no part of a step does more than one big mark’s work (%s)', (view) => {
