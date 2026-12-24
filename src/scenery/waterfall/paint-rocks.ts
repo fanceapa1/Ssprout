@@ -7,7 +7,7 @@ import type { Rng } from '../../core/rng';
 import { PIGMENTS, blob, bounds, lighten, mix, ribbon, shade, type Painter, type Pigment } from '../../paint';
 import type { Pt } from '../../render/viewport';
 import type { Strokes } from '../../scene/paint-land';
-import { band, box, clipTo, fillUnder, liftBatch, mixBatch, rough, streak, type Mark, type Wash } from './rock-marks';
+import { band, box, clipTo, fillUnder, liftBatch, mixBatch, rough, settle, streak, type Mark, type Wash } from './rock-marks';
 import {
   BUTTRESS_FACE, LEFT_FACE, ROCK_NOISE, buttressShape, cliffBody, depthAt, facet, footAt, jointAt, ledgeLine, noise01, rimAt, wetAt,
   type Column, type Face, type Joint,
@@ -54,6 +54,7 @@ const around = (b: { x: number; y: number; w: number; h: number }, pad = 24): Pt
  * each farther one paler and cooler, with mist between them (deep distance), and a few far trees.
  */
 export function* paintGorge(p: Painter, rng: Rng): Strokes {
+  yield* settle(p);
   const haze = lighten(mix(CLIFF_SHADOW, PIGMENTS.bellflower, 0.4), 0.1);
   // kept under the notch's skyline: above it the sky plate darkened the haze into a hard blue band
   clipTo(p, [{ x: 528, y: 306 }, ...SKYLINE.filter((q) => q.x >= 530 && q.x <= 700), { x: 702, y: 306 }]);
@@ -331,14 +332,15 @@ function crownLip(rng: Rng, x0: number, x1: number): Wash[] {
 
 /** The cliff left of the falls and the alcove behind them, opaque to its exact edge. */
 export function* paintCliff(p: Painter, rng: Rng): Strokes {
+  yield* settle(p);
   const body = rough(cliffBody(), 1.5);
   fillUnder(p, body, STONE.under);
   clipTo(p, body);
-  yield;
+  yield* settle(p);
   yield* p.parts.wetInWet(box(-90, 190, 712, 660), mix(STONE.dry, STONE.body, 0.35), mix(STONE.cool, STONE.body, 0.3), {
     rng, angle: 0.35, split: 0.45, softness: 0.8, deform: 0.03, spread: 0.03, opacity: 0.34, edge: 0, granulation: 0.55, granules: 0.18, flow: 0.6, flowScale: 90,
   });
-  yield;
+  yield* settle(p);
   yield* paintFace(p, rng.fork('face'), LEFT_FACE);
   yield* paintStains(p, rng.fork('stains'), LEFT_FACE, -20, 566);
   yield* mixBatch(p, crownLip(rng.fork('lip'), -30, 536), { edge: 0.12, sharpness: 0.45, granulation: 0.5 });
@@ -366,7 +368,7 @@ export function* paintButtress(p: Painter, rng: Rng): Strokes {
   yield* p.parts.wetInWet(around(bounds(shape)), mix(STONE.cool, STONE.wet, 0.35), mix(STONE.dry, STONE.body, 0.25), {
     rng, angle: -0.15, split: 0.42, softness: 0.8, deform: 0.03, spread: 0.03, opacity: 0.42, edge: 0, granulation: 0.55, granules: 0.22, flow: 0.55, flowScale: 80,
   });
-  yield;
+  yield* settle(p);
   yield* paintFace(p, rng.fork('face'), BUTTRESS_FACE);
   yield* paintStains(p, rng.fork('stains'), BUTTRESS_FACE, 684, 1040);
   // the flank turns under toward its foot, so the rock stands on the ground and is not a loaf

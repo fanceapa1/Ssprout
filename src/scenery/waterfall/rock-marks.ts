@@ -72,6 +72,12 @@ export function streak(a: Pt, b: Pt, w: number, rng: Rng): Pt[] {
   return [...left, ...right.reverse()];
 }
 
+/** Pay now for what the painting has queued: the browser saves several layers up for one long part. A one-pixel read; pixels are unchanged. */
+export function* settle(p: Painter): Strokes {
+  p.ctx.getImageData(0, 0, 1, 1);
+  yield;
+}
+
 /** Marks of several pigments wet into one layer (they run together) and dried once: one drying pass instead of one per pigment. */
 export function* mixBatch(p: Painter, marks: readonly Wash[], dry: DryOptions): Strokes {
   if (!marks.length) return;
@@ -87,9 +93,7 @@ export function* mixBatch(p: Painter, marks: readonly Wash[], dry: DryOptions): 
   yield;
   yield* L.dryParts(dry);
   yield;
-  // pay for laying it on the painting now: the browser would save several up for one long part
-  p.ctx.getImageData(0, 0, 1, 1);
-  yield;
+  yield* settle(p);
 }
 
 /** Lifts (paper put back) wet together and dried once, painted over what is there. */
