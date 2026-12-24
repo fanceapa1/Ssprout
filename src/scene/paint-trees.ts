@@ -21,7 +21,7 @@ export function foliageFor(distance: number): FoliagePigments {
 }
 
 /** Leaf tones from the inner dark to the sun, mixed light and yellow: the sky plate is multiplied over them. */
-const LEAVES: readonly Pigment[] = ['#5a6f42', '#7b914b', '#a2b355', '#c8cf68', '#e6e588', '#f6f1b0'];
+const LEAVES: readonly Pigment[] = ['#4d6350', '#6f8850', '#9dae58', '#c9cf70', '#e9e692', '#f8f2ba'];
 /** Clipped azalea: tighter, cooler and a little darker than the trees. */
 const AZALEA: readonly Pigment[] = ['#45543f', '#617248', '#808f55', '#a0aa66', '#c0c47e', '#d9d89c'];
 const WOOD = { body: '#8f7d6a', lit: '#cdbb9f', shade: '#5f5459', deep: '#3d353a', moss: '#86934f' } satisfies Record<string, Pigment>;
@@ -160,7 +160,7 @@ function layTier(L: WetLayer, t: Tier, tones: readonly Pigment[], rng: Rng, bias
   const n = tones.length;
   const light = t.light + bias;
   // the dark heart in three uneven coats, so its edge steps down like a wash; neighbouring tones run into it
-  for (const k of [0.92, 0.8, 0.64]) L.fill(mass(t, k * rng.range(0.92, 1.04), k * 0.86, t.h * 0.1, rng, size), tones[toneOf(light - 0.3, n)]!, 0.62);
+  for (const k of [0.92, 0.8, 0.64]) L.fill(mass(t, k * rng.range(0.92, 1.04), k * 0.86, t.h * 0.1, rng, size), tones[toneOf(light - 0.33, n)]!, 0.62);
   for (let i = 0; i < 4; i++) {
     const u = rng.range(-0.7, 0.7);
     const v = rng.range(-0.5, 0.5);
@@ -176,7 +176,7 @@ function layTier(L: WetLayer, t: Tier, tones: readonly Pigment[], rng: Rng, bias
     const reach = Math.sqrt(Math.max(0.05, 1 - u * u));
     const x = t.x + u * t.w * (edge ? 1.06 : 1);
     const y = t.y + v * t.h * reach + t.w * t.tilt * u + t.droop * u * u;
-    const l = light - 0.2 * v - 0.1 * u + 0.3 * drift(x / 13, y / 7) + rng.range(-0.08, 0.08);
+    const l = light + 0.03 - 0.26 * v - 0.12 * u + 0.34 * drift(x / 13, y / 7) + rng.range(-0.08, 0.08);
     // leaves hang outward and down from the spray
     const rot = Math.PI / 2 - u * 1.1 + rng.range(-0.8, 0.8);
     marks[toneOf(l, n)]!.push({ x, y, r: size * rng.range(0.65, 1.15), rot, k: rng.range(0.55, 1) });
@@ -274,12 +274,15 @@ export function woodOf(tree: TreeSpec, tiers: readonly Tier[], rng: Rng): { root
     const q = rng.fork(`bough-${k}`);
     const carrier = [...stems, ...limbs];
     const near = nearest(carrier, { x, y: y + r * 0.2 });
-    const from = near.w.path[Math.max(0, near.i - Math.round(near.d / 7))]!;
+    // at a stem's or limb's tip the bough carries it on; elsewhere it forks off lower down
+    const tip = near.i > near.w.path.length - 4;
+    const at = tip ? near.w.path.length - 2 : Math.max(0, near.i - Math.round(near.d / 7));
+    const from = near.w.path[at]!;
     const reach = { x: x + (x - from.x) * 0.12, y: y - r * 0.05 };
     const bow = { x: from.x + (reach.x - from.x) * 0.55 + q.range(-3, 3), y: from.y + (reach.y - from.y) * 0.42 + q.range(-3, 3) };
     const path = grown([from, bow, reach], q.fork('bend'), thin * 1.8);
     const n = path.length - 1;
-    const h0 = Math.min(near.w.hw[near.i]! * 0.8, thin * 2.2);
+    const h0 = tip ? near.w.hw[at]! : Math.min(near.w.hw[at]! * 0.8, thin * 2.2);
     const bough: Wood = { path, hw: path.map((_, i) => h0 * (1 - 0.72 * (i / n))) };
     twigs.push(bough);
     for (const t of tiers.filter((v) => v.pad === k)) {
@@ -428,18 +431,18 @@ function* paintFoot(p: Painter, tree: TreeSpec, form: ReturnType<typeof woodOf>,
       c.fill();
     };
     if (!after) {
-      // the roots' shadow, falling to the right
-      fillTogether(c, form.roots.map((r) => ribbon(r.path.map((q) => ({ x: q.x + w * 0.35, y: q.y + w * 0.28 })), (_, i) => r.hw[i]! * 1.15)), tone(MOSS.deep), 0.6);
+      // a dark grip along the roots, a little to the right of each
+      for (const r of form.roots) L.fill(ribbon(r.path.map((q) => ({ x: q.x + w * 0.12, y: q.y + w * 0.1 })), (t, i) => r.hw[i]! * 1.2 * (1 - t * 0.5) + 0.8), tone(MOSS.shade), 0.55);
     }
-    for (let i = 0; i < rx * (after ? 1.2 : 3.4); i++) {
+    for (let i = 0; i < rx * (after ? 1.4 : 3); i++) {
       const u = rng.gaussian(0, after ? 0.26 : 0.4);
       const v = rng.gaussian(0.1, 0.42);
       if (u * u + v * v > 1.1) continue;
       const x = b.x + u * rx;
       const y = b.y + (after ? 0.3 + Math.abs(v) * 0.7 : v) * ry + ry * 0.3 * u * u;
-      const lit = 0.25 - v * 0.6 - u * 0.5 + rng.range(-0.5, 0.5);
+      const lit = (after ? 0.45 : 0.3) - v * 0.6 - u * 0.5 + rng.range(-0.5, 0.5);
       const far = Math.hypot(u, v);
-      dab(x, y, rng.range(1.8, 3.6), rng.range(0.9, 1.7), -Math.PI / 2 + u * 0.9 + rng.range(-0.9, 0.9), lit > 0.3 ? MOSS.lit : lit > -0.35 ? MOSS.body : MOSS.shade, 0.8 * (1 - far * 0.55));
+      dab(x, y, rng.range(1.8, 3.6), rng.range(0.9, 1.7), -Math.PI / 2 + u * 0.9 + rng.range(-0.9, 0.9), lit > 0.3 ? MOSS.lit : lit > -0.35 ? MOSS.body : MOSS.shade, (after ? 0.8 : 0.42) * (1 - far * 0.7));
     }
     if (after) {
       for (let i = 0; i < 4 + w; i++) {
@@ -511,7 +514,7 @@ export function* paintShrub(p: Painter, rng: Rng, s: ShrubSpec): Strokes {
       const r = rng.fork(`dome-${k}`);
       const drift = createSimplex2D(r.fork('drift'));
       const c = L.ctx;
-      for (const k of [0.95, 0.88]) L.fill(domeShape(o, r, k), tones[2]!, 0.75);
+      for (const k of [0.99, 0.92]) L.fill(domeShape(o, r, k), tones[2]!, 0.75);
       L.fill(mass({ x: o.x + o.rx * 0.14, y: o.y - o.h * 0.26, w: o.rx * 0.68, h: o.h * 0.28, tilt: -0.08, droop: 0 }, 1, 1, 0, r, 1.6), tones[1]!, 0.8);
       // the shaded foot and the stems in it
       L.fill(mass({ x: o.x + o.rx * 0.08, y: o.y - o.h * 0.1, w: o.rx * 0.6, h: o.h * 0.16, tilt: 0, droop: -o.h * 0.03 }, 1, 1, 0, r, 1.6), tones[0]!, 0.85);
@@ -524,7 +527,7 @@ export function* paintShrub(p: Painter, rng: Rng, s: ShrubSpec): Strokes {
       for (let i = 0; i < count; i++) {
         const u = r.range(-1, 1);
         const top = 0.3 + 0.7 * Math.sqrt(1 - u * u);
-        const v = r.range(0.1, 1.03);
+        const v = r.range(0.1, 0.98);
         const x = o.x + u * o.rx * 0.98;
         const y = o.y - o.h * top * v;
         const l = 0.1 + 0.72 * v * (0.75 + 0.25 * top) - 0.2 * u + 0.18 * drift(x / 12, y / 7) + r.range(-0.07, 0.07);

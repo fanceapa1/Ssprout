@@ -84,9 +84,9 @@ y    0 ┌───────────────────────�
 `paint-trees.ts`, repainted in AJ1 (devlog 276) in the manner of *sukashi* pruning: thinned layers of
 leaves with the branch line showing through. The layout (`TREES`: bases, stems, limbs, **pads**) is
 unchanged, because the reflections (`foliageFor`), the cast shadows and the crown lights read it.
-- **Form** is data first: `tiersOf` splits each pad into 3–7 tilted sprays inside its old extent (upper
+- **Form** is data first: `tiersOf` splits each pad into 3–8 tilted sprays inside its old extent (upper
   and left ones get more light); `woodOf` grows stems, limbs that leave their parent along its grain,
-  twigs from the nearest wood to each spray, and five roots. All from forks of the tree's own rng.
+  one bough a pad with a twig to each of its sprays, and five roots. All from forks of the tree's own rng.
 - **Order**: the mossy rise and the roots' shadow → about a third of the sprays, darker, behind the
   branches → all the wood → moss and fallen leaves over the roots → the other sprays in front.
 - **A spray** is a dark heart in three uneven coats, then small leaves whose tone follows the light in
