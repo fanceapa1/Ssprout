@@ -37,7 +37,8 @@ wildlife progress belong to a scenery; the timeline, the weather and the dayligh
 | `waterfall/daylight.test.ts` | the lights in open sky per phase, the plate's lower edge, plate keys carry `waterfall` |
 | `waterfall/paint-rocks.ts` | the rock's painters (S6): `paintGorge`, `paintCliff`, `paintButtress`, `paintLedges`; `cliffBody`, `buttressShape`, `ROCK_LIGHT` and the rock pigments |
 | `waterfall/paint-water.ts` | the water's painters (S7): `paintPool`, `paintStream`, `paintFalls`; `sheetAt` (a point on the falling sheet) and the `WATER` pigments |
-| `waterfall/paint-veg.ts` | the vegetation and ground painters (S8): `paintFarRidge`, `paintBanks`, `paintWaterfallMeadow`, `paintWaterfallGrass`, `paintCrownWoods`, `paintOverhang`, `paintFerns`, `paintForeground`; `WATERFALL_GROUND` (where the meadow's texture may go), `WOODS`, `OVERHANG`, `FERN_SPOTS` |
+| `waterfall/paint-veg.ts` | the ground painters (S8): `paintFarRidge`, `paintBanks`, `paintWaterfallMeadow`, `paintWaterfallGrass`, `paintForeground`; `WATERFALL_GROUND` (where the meadow's texture may go) |
+| `waterfall/paint-woods.ts` | the woods (AW2): `paintCrownWoods`, `paintOverhang`, `paintFerns`; `WOODS_TREES`, `OVERHANG`, `FERN_SPOTS` |
 | `waterfall/veg.studio.ts` | studio `waterfall-veg` (108): `veg-banks`, `veg-woods`, `veg-ferns`, `veg-scene` |
 | `waterfall/veg.test.ts` | the vegetation's steps, ferns off the slots, hash pins, slice bounds, parts |
 | `waterfall/water.studio.ts` | studio `waterfall-water` (106): `water-falls`, `water-pool`, `water-stream`, `water-scene` |
@@ -346,9 +347,9 @@ Steps, back to front (`only` filters by element):
 | `cliff` | `cliff` | S6, AW1 | the cliff left of the falls, the alcove behind them, the crown's lip |
 | `buttress` | `cliff` | S6, AW1 | the buttress right of the falls |
 | `ledges` | `ledges` | S6, AW1 | the six ledges and their moss |
-| `crown-woods` | `woods` | S8 | dark broken woods along the cliff top, with spires |
-| `overhang` | `woods` | S8 | two trees leaning out over the cliff edge |
-| `ferns` | `ferns` | S8 | moss at the ledges' ends, fern sprays there and at the cliff foot |
+| `crown-woods` | `woods` | S8, AW2 | fir, cedar and broadleaves along the cliff top, roots and turf over its lip |
+| `overhang` | `woods` | S8, AW2 | a pine and a maple leaning out over the cliff edge |
+| `ferns` | `ferns` | S8, AW2 | sword ferns at the ledges' ends, in clefts and at the cliff foot |
 | `pool` | `water` | S7 | the plunge pool: deep heart, shallows, reflections, churn |
 | `stream` | `water` | S7 | the outflow stream: channel, ripples, riffles |
 | `falls` | `falls` | S7 | the falling sheet (still) and the foam at its foot |
@@ -425,7 +426,7 @@ Boulders are sprites, drawn over the whole background, so every boulder sits on 
 
 Studio: `waterfall-water/water-falls`, `/water-pool`, `/water-stream` and `/water-scene`.
 
-**The vegetation and ground (S8, `paint-veg.ts`).** On white, in parts, neutral daytime only. The
+**The ground (S8, `paint-veg.ts`).** On white, in parts, neutral daytime only. The
 land is painted first, under the cliff's reserved paper and the pool's rim reserve, so the rock
 and the water need nothing from it; the vegetation on the rock comes after the ledges; the near
 foreground and the margins come after the falls and before the stepping stones, as in the garden.
@@ -442,17 +443,25 @@ foreground and the margins come after the falls and before the stepping stones, 
   Its `pond` is the cliff and the pool as one shape plus a strip past the left edge, its `path`
   the stream plus strips past the right and bottom edges, where the margins leave paper. That
   keeps the work per row of cells under the slice bound and paints nothing under the cliff.
-- *Crown woods*: a dark under-wash along the skyline, then stands of `foliageClump`s in `WOODS`
-  (olive toward indigo and sumi) with gaps, now and then a spire of three stacked clumps. Over the
-  crown slots (`cliff-3`, `-4`, `-5`) the clumps stay small and no spire grows.
-- *Overhang*: `OVERHANG`, a tree left of the notch and one off the buttress's right flank, each a
-  dry trunk stroke leaning out and three clumps.
-- *Ferns*: a moss glaze at each ledge end, then fern sprays (`FERN_SPOTS`) just past the ledges'
-  ends, drooping outward, and five along the cliff foot clear of the slots. A frond is an arching
-  rachis with paired tapered leaflets; each spray is its own small wet layer, so its fronds bleed
-  together and no drying pass reads the whole cliff.
 - *Foreground*: deeper green glazes in the bottom corners and six tall grass tufts away from the
   slots and the trail; the margins dissolve them toward the edge.
+
+**The woods (AW2, `paint-woods.ts`).** A cool-temperate edge: fir, cedar (sugi) and broadleaves (katsura,
+horse chestnut) on the lip, a pine and a maple over the drop, sword ferns by the ledges. Lit from the
+upper right, like the rock. Leaves and wood dry with `source-over`, so neither sky nor rock shows through.
+- *Two sets of leaf tones.* The sky plate is multiplied over everything above the skyline and nothing under
+  it. `CONIFER`, `BROADLEAF` and `MAPLE` are mixed light and yellow for above; `HANGING` is the same green
+  for turf, trailers and fern hearts below. A mark in the wrong set shows the skyline as a line.
+- *Crown woods*: soft shade on the rock, the trees behind (`d` hazes them), the trees on the lip, then roots,
+  trailing stems, tongues of turf and low shrubs over the edge, with gaps. `WOODS_TREES` is a fixed list:
+  over the crown slots (`cliff-3`, `-4`, `-5`) only hazed trees of 40 units or less.
+- *Sprays*: a crown is a set of sprays (`laySpray`): a broken dark heart, then leaves gathered by tone and
+  laid dark to light. The mark is what tells the kinds apart: leaf, maple leaf, needle tuft, cedar shoot.
+  A fir is tiers of drooping boughs round a visible trunk.
+- *Overhang*: `OVERHANG` keeps the trunks and crowns of S8; every spray hangs on a limb from the trunk.
+- *Ferns*: `FERN_SPOTS`, uneven in size. A frond is an arching stalk with leaflets that taper at both ends; its
+  upper half is light, its lower half dark. More fronds lean to the open side.
+- One wet layer a group of neighbours, dried once; a layer outside the view is skipped.
 
 Studio: `waterfall-veg/veg-banks`, `/veg-woods`, `/veg-ferns` and `/veg-scene`.
 
