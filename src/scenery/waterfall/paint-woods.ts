@@ -103,6 +103,10 @@ function* wetLayer(p: Painter, area: Rect, dry: DryOptions, lay: (L: WetLayer) =
   }
   yield* L.dryParts(dry);
   yield;
+  if (L.empty) return;
+  // pay for laying it on the painting now: the browser would save several up for one long part
+  p.ctx.getImageData(0, 0, 1, 1);
+  yield;
 }
 
 // ── wood ─────────────────────────────────────────────────────────────────────────────────
