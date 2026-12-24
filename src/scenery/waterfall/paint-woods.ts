@@ -16,10 +16,13 @@ const BROADLEAF: readonly Pigment[] = ['#4b5c42', '#69794a', '#8f9d52', '#b7bd62
 /** The maple over the drop: thinner leaves, the light through them. */
 const MAPLE: readonly Pigment[] = ['#5d6a42', '#848f4b', '#aab058', '#cfca69', '#e7dd88', '#f4edb2'];
 /** The same leaves under the skyline, where no sky is multiplied over them. */
-const HANGING: readonly Pigment[] = ['#26312a', '#36452f', '#4c5f38', '#677a42', '#879450', '#a9ae68'];
+const HANGING: readonly Pigment[] = ['#2b342d', '#3d4a36', '#54633f', '#6d7b4a', '#8a9358', '#a8aa6e'];
 const BARK = { body: '#8a7a6b', lit: '#cdbb9e', shade: '#5a5054', deep: '#38313a' } satisfies Record<string, Pigment>;
 /** Roots on the rock, under the skyline. */
 const ROOT = { body: '#6a5d50', lit: '#b3a184', deep: '#2f2a2e' } satisfies Record<string, Pigment>;
+
+/** The woods' shade on the rock. */
+const SHADE = mix(PIGMENTS.sumi, PIGMENTS.olive, 0.35);
 
 const LEAF_DRY: DryOptions = { opacity: 0.97, edge: 0.28, edgeWidth: 0.8, sharpness: 0.42, centreLift: 0.05, granulation: 0.22, granules: 0.06, flow: 0.32, flowScale: 22, darken: 0.22, blend: 'source-over' };
 const BARK_DRY: DryOptions = { opacity: 0.98, edge: 0.32, edgeWidth: 0.8, sharpness: 0.42, centreLift: 0.05, granulation: 0.28, granules: 0.08, flow: 0.25, flowScale: 16, darken: 0.28, blend: 'source-over' };
@@ -67,7 +70,7 @@ class Leaves {
   add(light: number, draw: Draw): void {
     this.marks[toneOf(light, this.tones.length)]!.push(draw);
   }
-  lay(c: Ctx2D, alpha = 0.88): void {
+  lay(c: Ctx2D, alpha = 0.8): void {
     for (const [i, own] of this.marks.entries()) {
       if (!own.length) continue;
       c.beginPath();
@@ -296,8 +299,8 @@ type LeafKind = 'plain' | 'maple' | 'needles' | 'plume';
 function laySpray(L: WetLayer, t: Spray, tones: readonly Pigment[], rng: Rng, size: number, kind: LeafKind): void {
   const drift = createSimplex2D(rng.fork('drift'));
   const leaves = new Leaves(tones);
-  for (const k of [0.95, 0.74]) L.fill(mass(t, k * rng.range(0.93, 1.03), rng, size), tones[toneOf(t.light - 0.3, tones.length)]!, 0.62);
-  const count = Math.round((Math.PI * t.w * t.h) / (size * size * (kind === 'needles' ? 1.5 : 0.8)));
+  for (const k of kind === 'needles' || kind === 'maple' ? [0.8, 0.6] : [0.95, 0.74]) L.fill(mass(t, k * rng.range(0.93, 1.03), rng, size), tones[toneOf(t.light - 0.3, tones.length)]!, 0.62);
+  const count = Math.round((Math.PI * t.w * t.h) / (size * size * (kind === 'needles' ? 0.85 : kind === 'maple' ? 0.55 : 0.8)));
   for (let i = 0; i < count; i++) {
     const u = rng.range(-1, 1);
     const rim = rng.next() < 0.28;
@@ -376,9 +379,9 @@ function layBroadleaf(L: WetLayer, t: WoodsTree, rng: Rng): void {
     woods.push(grown([fork, mid, { x: s.x, y: s.y - s.h * 0.3 }], rng.fork(`limb-${k}`), 0.5, t.h * 0.022, 0.25));
   }
   const back = Math.ceil(sprays.length * 0.45);
-  for (const [k, s] of sprays.slice(0, back).entries()) laySpray(L, { ...s, light: s.light - 0.14 }, tones, rng.fork(`back-${k}`), 2 * (1 - t.d * 0.2), 'plain');
+  for (const [k, s] of sprays.slice(0, back).entries()) laySpray(L, { ...s, light: s.light - 0.14 }, tones, rng.fork(`back-${k}`), 1.65 * (1 - t.d * 0.2), 'plain');
   layWood(L, woods, BARK, rng, t.d);
-  for (const [k, s] of sprays.slice(back).entries()) laySpray(L, s, tones, rng.fork(`front-${k}`), 2 * (1 - t.d * 0.2), 'plain');
+  for (const [k, s] of sprays.slice(back).entries()) laySpray(L, s, tones, rng.fork(`front-${k}`), 1.65 * (1 - t.d * 0.2), 'plain');
 }
 
 /** The runs of the cliff top the woods stand on, either side of the notch. */
@@ -411,7 +414,7 @@ function* layLip(L: WetLayer, x0: number, x1: number, rng: Rng): Strokes {
     const w = rng.range(5, 10) * (1 + 0.35 * thick);
     const h = w * rng.range(0.42, 0.7);
     const sasa = rng.next() < 0.35;
-    laySpray(L, { x, y: skylineAt(x) + 1.5 - h * 0.62, w, h, tilt: clamp(slope(x), -0.5, 0.5), droop: w * 0.12, light: rng.range(0.3, 0.5) }, sasa ? CONIFER : BROADLEAF, rng.fork(`shrub-${Math.round(x * 8)}`), rng.range(1.5, 1.9), sasa ? 'plume' : 'plain');
+    laySpray(L, { x, y: skylineAt(x) + 1.5 - h * 0.62, w, h, tilt: clamp(slope(x), -0.5, 0.5), droop: w * 0.12, light: rng.range(0.3, 0.5) }, sasa ? CONIFER : BROADLEAF, rng.fork(`shrub-${Math.round(x * 8)}`), rng.range(1.3, 1.65), sasa ? 'plume' : 'plain');
   }
 }
 
@@ -455,11 +458,16 @@ function layRoots(L: WetLayer, x0: number, x1: number, rng: Rng): void {
     if (r.x < x0 || r.x >= x1) continue;
     const q = rng.fork(`root-${k}`);
     const y = skylineAt(r.x) + 2;
-    const main = grown([{ x: r.x, y }, { x: r.x + r.dx * 0.25, y: y + r.run * 0.35 }, { x: r.x + r.dx * 0.9, y: y + r.run * 0.6 }, { x: r.x + r.dx, y: y + r.run }], q, 1.3, r.w, 0.25, 0.9);
+    // it feels its way down: out over the edge, then along the joints
+    const bends = [0.3, 0.55, 0.78, 1].map((v) => ({ x: r.x + r.dx * v ** 0.7 + q.range(-2.4, 2.4) * (v < 1 ? 1 : 0.4), y: y + r.run * v }));
+    const main = grown([{ x: r.x, y }, ...bends], q, 1.2, r.w, 0.2, 1);
     woods.push(main);
-    const f = main.path[Math.round(main.path.length * q.range(0.35, 0.5))]!;
-    const s = -Math.sign(r.dx);
-    woods.push(grown([f, { x: f.x + s * r.run * 0.12, y: f.y + r.run * 0.16 }, { x: f.x + s * r.run * 0.16, y: f.y + r.run * 0.42 }], q.fork('fork'), 0.7, r.w * 0.6, 0.2));
+    for (let f = 0; f < k % 3; f++) {
+      const from = main.path[Math.round(main.path.length * q.range(0.2, 0.7))]!;
+      const side = q.next() < 0.7 ? -Math.sign(r.dx) : Math.sign(r.dx);
+      const len = r.run * q.range(0.22, 0.55);
+      woods.push(grown([from, { x: from.x + side * len * q.range(0.2, 0.6), y: from.y + len * 0.35 }, { x: from.x + side * len * q.range(0.3, 0.9), y: from.y + len }], q.fork(`fork-${f}`), 0.7, r.w * q.range(0.35, 0.6), 0.15));
+    }
   }
   if (woods.length) layWood(L, woods, { body: ROOT.body, lit: ROOT.lit, shade: ROOT.deep, deep: ROOT.deep }, rng.fork('grain'));
   const leaves = new Leaves(HANGING);
@@ -467,39 +475,43 @@ function layRoots(L: WetLayer, x0: number, x1: number, rng: Rng): void {
   for (const [k, t] of TRAILS.entries()) {
     if (t.x < x0 || t.x >= x1) continue;
     const q = rng.fork(`trail-${k}`);
-    for (let s = 0; s < q.int(2, 4); s++) {
+    for (let s = q.int(1, 3); s > 0; s--) {
       const x = t.x + q.range(-6, 6);
       const y = skylineAt(x) + 3;
-      const run = t.run * q.range(0.45, 1);
-      const sway = q.range(-3, 3);
+      const run = t.run * q.range(0.3, 1);
+      const sway = q.range(-5, 5);
       const path = smoothPath([{ x, y }, { x: x + sway, y: y + run * 0.5 }, { x: x + sway * 0.4, y: y + run }], 2.4);
       stems.push(ribbon(path, () => 0.3));
       for (const [i, a] of path.entries()) {
         const u = i / path.length;
         for (const side of [-1, 1]) {
-          if (q.next() < 0.2) continue;
-          const len = 2.8 * (1 - u * 0.45) * q.range(0.7, 1.2);
-          leaves.add(0.62 - 0.25 * u + side * 0.1 + q.range(-0.15, 0.15), (c) => leaf(c, a.x + side * len * 0.45, a.y + 0.6, len, len * 0.34, Math.PI / 2 - side * 0.75));
+          if (q.next() < 0.38) continue;
+          const len = 3 * (1 - u * 0.5) * q.range(0.5, 1.25);
+          const turn = Math.PI / 2 - side * q.range(0.3, 1.2);
+          leaves.add(0.7 - 0.2 * u + side * 0.1 + q.range(-0.15, 0.15), (c) => leaf(c, a.x + side * len * 0.45, a.y + 0.6, len, len * 0.42, turn));
         }
       }
     }
   }
-  if (stems.length) fillTogether(L.ctx, stems, HANGING[0]!, 0.8);
-  leaves.lay(L.ctx, 0.92);
+  if (stems.length) fillTogether(L.ctx, stems, HANGING[1]!, 0.7);
+  leaves.lay(L.ctx, 0.85);
 }
 
 /** The woods along the cliff top: the hazed row behind, the trees on the lip, then what grows over the edge. */
 export function* paintCrownWoods(p: Painter, rng: Rng): Strokes {
   const box = (t: WoodsTree): Rect => ({ x: t.x - t.w * 0.75, y: skylineAt(t.x) - t.h - 6, w: t.w * 1.5, h: t.h + 14 });
   const rows = [WOODS_TREES.filter((t) => t.d > 0.3), WOODS_TREES.filter((t) => t.d <= 0.3)];
-  // shade the woods throw on the rock under them
-  for (const [k, [x0, x1]] of RUNS.entries()) {
-    const xs: number[] = [];
-    for (let x = x0; x <= x1; x += 12) xs.push(x);
-    const drop = createSimplex2D(rng.fork(`shade-${k}`));
-    const shape = [...xs.map((x) => ({ x, y: skylineAt(x) + 2 })), ...xs.slice().reverse().map((x) => ({ x, y: skylineAt(x) + 17 + 9 * drop(x / 30, 1) }))];
-    yield* p.parts.wash(shape, mix(PIGMENTS.sumi, PIGMENTS.olive, 0.4), { rng, opacity: 0.4, deform: 0.05, spread: 0.08, edge: 0.05, fade: { angle: Math.PI / 2, start: 0.35, amount: 1, ragged: 0.5 } });
-    yield;
+  // shade the woods throw on the rock under them, stepping out in three soft coats
+  for (const [x0, x1] of RUNS) {
+    const drop = createSimplex2D(rng.fork(`shade-${x0}`));
+    const xs = Array.from({ length: Math.ceil((x1 - x0) / 4) + 1 }, (_, i) => Math.min(x1, x0 + i * 4));
+    // dying out at the ends of the run and swelling under the thicker stands
+    const deep = xs.map((x) => (10 + 8 * drop(x / 46, 1)) * Math.min(1, (x1 - x) / 40, (x - x0) / 40));
+    const area = { x: x0 - 4, y: Math.min(...xs.map(skylineAt)), w: x1 - x0 + 8, h: 90 };
+    yield* wetLayer(p, area, { opacity: 0.7, edge: 0.04, sharpness: 0.2, granulation: 0.4, granules: 0.1, flow: 0.4, flowScale: 30 }, function* (L) {
+      for (const k of [1.5, 1, 0.55]) L.fill([...xs.map((x) => ({ x, y: skylineAt(x) + 4 })), ...xs.map((x, i) => ({ x, y: skylineAt(x) + 5 + deep[i]! * k })).reverse()], SHADE, 0.2);
+      yield;
+    });
   }
   for (const [r, row] of rows.entries()) {
     for (const [x0, x1] of [[-90, 110], [110, 300], [300, 560], [560, 900]] as const) {
@@ -607,7 +619,7 @@ export function* paintOverhang(p: Painter, rng: Rng): Strokes {
 // ── ferns ────────────────────────────────────────────────────────────────────────────────
 
 /** Fern tones: the fronds behind, the turned halves, the lit halves, the new tips. */
-const FERN = { deep: '#4a5943', back: '#566748', shade: '#687c4a', body: '#849857', lit: '#a6b26b', tip: '#c5c98a', stalk: '#6b5a44', dead: '#a58a5e' } satisfies Record<string, Pigment>;
+const FERN = { deep: '#4a5943', back: '#566748', shade: '#687c4a', body: '#849857', lit: '#a6b26b', tip: '#c5c98a', stalk: '#6b5a44', dead: '#93835f' } satisfies Record<string, Pigment>;
 const FERN_DRY: DryOptions = { opacity: 0.96, edge: 0.26, edgeWidth: 0.6, sharpness: 0.5, centreLift: 0.04, granulation: 0.16, flow: 0.3, flowScale: 16, darken: 0.16, blend: 'source-over' };
 
 export interface FernSpot {
