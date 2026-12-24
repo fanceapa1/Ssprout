@@ -954,6 +954,7 @@ Legend: unit tests as `folder/file › test`, under `src/` (`.test.ts` omitted).
 
 | # | Rule | Unit | E2E | Status |
 |---|---|---|---|---|
+| AP1 | The six first plants (repainted, devlog 280): `smallSuite` each, plus every painted mark inside the 70-unit box (40 seeds) and an outline that never jumps over 100 growths; leaf forms run base to tip and a turned half is narrower | plants/lib/wildflower-paint; plants/species/violet, white-clover, maidenhair-fern, wild-strawberry, forget-me-not, dandelion | studio › every entry renders | ✔ |
 | W1.1 | Iwatabako: `smallSuite` (determinism, continuous growth); 1–3 leaves with the first hanging down, 6–16 stars; leaves, scape and stars inside the design box; offered only at the waterfall | plants/species/iwatabako; scenery/flora | studio › every entry renders | ✔ |
 | W2.1 | Daimonjisō: `smallSuite` (deterministic, seeded, grows continuously, fits its box); offered only at the waterfall | plants/species/daimonjiso; scenery/flora | studio › every entry renders | ✔ |
 | W3.1 | Iwakagami: `smallSuite` (determinism, continuous growth); 4–7 leaves, 3–9 hanging bells; leaves, scape and bells inside the design box; offered only at the waterfall | plants/species/iwakagami; scenery/flora | studio › every entry renders | ✔ |
