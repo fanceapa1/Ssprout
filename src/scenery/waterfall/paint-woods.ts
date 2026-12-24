@@ -11,10 +11,10 @@ import { atmos, type Strokes } from '../../scene/paint-land';
 import { LEDGES, skylineAt } from './layout';
 
 /** Leaf tones, inner dark to sunlit. Light and yellow: the sky plate is multiplied over what stands above the skyline. */
-const CONIFER: readonly Pigment[] = ['#3f4d3f', '#566649', '#74834f', '#98a35c', '#bdbf70', '#dcd790'];
-const BROADLEAF: readonly Pigment[] = ['#4b5c42', '#69794a', '#8f9d52', '#b7bd62', '#d9d67c', '#efe9a4'];
+const CONIFER: readonly Pigment[] = ['#404d40', '#57654b', '#748252', '#98a261', '#bcbe76', '#dbd695'];
+const BROADLEAF: readonly Pigment[] = ['#4c5b45', '#6a784f', '#8f9b5b', '#b6bb6d', '#d7d587', '#ede8ad'];
 /** The maple over the drop: thinner leaves, the light through them. */
-const MAPLE: readonly Pigment[] = ['#5d6a42', '#848f4b', '#aab058', '#cfca69', '#e7dd88', '#f4edb2'];
+const MAPLE: readonly Pigment[] = ['#5d6945', '#848e50', '#aaaf5e', '#cec970', '#e6dc8e', '#f3edb6'];
 /** The same leaves under the skyline, where no sky is multiplied over them. */
 const HANGING: readonly Pigment[] = ['#2b342d', '#3d4a36', '#54633f', '#6d7b4a', '#8a9358', '#a8aa6e'];
 const BARK = { body: '#8a7a6b', lit: '#cdbb9e', shade: '#5a5054', deep: '#38313a' } satisfies Record<string, Pigment>;
@@ -623,7 +623,7 @@ export function* paintOverhang(p: Painter, rng: Rng): Strokes {
 // ── ferns ────────────────────────────────────────────────────────────────────────────────
 
 /** Fern tones: the fronds behind, the turned halves, the lit halves, the new tips. */
-const FERN = { deep: '#4a5943', back: '#566748', shade: '#687c4a', body: '#849857', lit: '#a6b26b', tip: '#c5c98a', stalk: '#6b5a44', dead: '#93835f' } satisfies Record<string, Pigment>;
+const FERN = { deep: '#4b5845', back: '#57664b', shade: '#697a50', body: '#85965f', lit: '#a6b074', tip: '#c4c892', stalk: '#695a48', dead: '#918365' } satisfies Record<string, Pigment>;
 const FERN_DRY: DryOptions = { opacity: 0.96, edge: 0.26, edgeWidth: 0.6, sharpness: 0.5, centreLift: 0.04, granulation: 0.16, flow: 0.3, flowScale: 16, darken: 0.16, blend: 'source-over' };
 
 export interface FernSpot {
@@ -637,13 +637,13 @@ export interface FernSpot {
 /** Fern crowns: past each ledge's ends, in clefts under the lip, and along the cliff's foot clear of its slots and the pool. */
 export const FERN_SPOTS: readonly FernSpot[] = [
   ...LEDGES.flatMap((l, i) => [
-    { at: { x: l.edge[0].x - 6, y: l.edge[0].y + 4 }, size: [50, 34, 56, 30, 44, 38][i]! * l.scale, lean: -1 },
-    { at: { x: l.edge[1].x + 6, y: l.edge[1].y + 4 }, size: [32, 54, 40, 52, 36, 58][i]! * l.scale, lean: 1 },
+    { at: { x: l.edge[0].x - 6, y: l.edge[0].y + 4 }, size: [46, 32, 52, 28, 40, 35][i]! * l.scale, lean: -1 },
+    { at: { x: l.edge[1].x + 6, y: l.edge[1].y + 4 }, size: [30, 48, 36, 46, 32, 52][i]! * l.scale, lean: 1 },
   ]),
-  { at: { x: 160, y: 640 }, size: 50, lean: -1 },
-  { at: { x: 226, y: 636 }, size: 36, lean: 1 },
-  { at: { x: 384, y: 634 }, size: 46, lean: 1 },
-  { at: { x: 940, y: 614 }, size: 44, lean: 1 },
+  { at: { x: 160, y: 640 }, size: 44, lean: -1 },
+  { at: { x: 226, y: 636 }, size: 30, lean: 1 },
+  { at: { x: 384, y: 634 }, size: 42, lean: 1 },
+  { at: { x: 940, y: 614 }, size: 38, lean: 1 },
   { at: { x: 1034, y: 500 }, size: 34, lean: 1 },
   { at: { x: 278, y: 286 }, size: 20, lean: -1 },
   { at: { x: 872, y: 298 }, size: 24, lean: 1 },
