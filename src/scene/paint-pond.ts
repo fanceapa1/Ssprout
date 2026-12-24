@@ -29,9 +29,9 @@ import { atmos, type Strokes } from './paint-land';
 
 /** The water's own mixtures, light to dark, and the bed seen through it. */
 export const WATER = {
-  pale: mix(PIGMENTS.celadon, PIGMENTS.washi, 0.3),
-  sky: mix(PIGMENTS.celadon, lighten(PIGMENTS.cerulean, 0.4), 0.45),
-  deep: mix(PIGMENTS.celadonDeep, PIGMENTS.olive, 0.3),
+  pale: mix(PIGMENTS.celadon, PIGMENTS.washi, 0.38),
+  sky: mix(PIGMENTS.celadon, lighten(PIGMENTS.cerulean, 0.55), 0.4),
+  deep: mix(PIGMENTS.celadonDeep, PIGMENTS.olive, 0.42),
   dark: mix(mix(PIGMENTS.celadonDeep, PIGMENTS.olive, 0.5), PIGMENTS.sumi, 0.4),
   bed: mix(PIGMENTS.stoneWarm, PIGMENTS.sap, 0.4),
   bedDark: mix(PIGMENTS.stoneDark, PIGMENTS.olive, 0.35),
@@ -132,14 +132,14 @@ export function* paintWater(p: Painter, rng: Rng, pond: readonly Pt[]): Strokes 
   L.ctx.save();
   L.clip(waterEdge(pond));
   const xs = Array.from({ length: Math.ceil((b.w + 40) / 16) + 1 }, (_, i) => b.x - 20 + i * 16);
-  L.fill([{ x: b.x - 9, y: b.y - 9 }, { x: b.x + b.w + 9, y: b.y - 9 }, { x: b.x + b.w + 9, y: b.y + b.h + 9 }, { x: b.x - 9, y: b.y + b.h + 9 }], WATER.pale, 0.72);
+  L.fill([{ x: b.x - 9, y: b.y - 9 }, { x: b.x + b.w + 9, y: b.y - 9 }, { x: b.x + b.w + 9, y: b.y + b.h + 9 }, { x: b.x - 9, y: b.y + b.h + 9 }], WATER.pale, 0.62);
   // the open sky lying on the middle of the water
   for (let k = 0; k < 4; k++) L.fill(blob(b.x + b.w * 0.5 + rng.range(-20, 20), b.y + b.h * 0.5, b.w * (0.42 - k * 0.07), b.h * (0.25 - k * 0.04), rng, { irregularity: 0.25, points: 26 }), WATER.sky, 0.14);
   yield;
   // the far side mirrors the bank and the woods behind it: deep under the edge, lost forward
   for (let k = 0; k < 10; k++) {
-    const d = 12 + 1.45 * k * k;
-    L.fill([...back.map((q) => ({ x: q.x, y: q.y - 8 })), ...xs.slice().reverse().map((x) => ({ x, y: lineAt(back, x) + d * (1 + 0.45 * wander(x / 90, k * 0.7)) }))], k < 3 ? WATER.dark : WATER.deep, k < 3 ? 0.13 : 0.12);
+    const d = 12 + 1.15 * k * k;
+    L.fill([...back.map((q) => ({ x: q.x, y: q.y - 8 })), ...xs.slice().reverse().map((x) => ({ x, y: lineAt(back, x) + d * (1 + 0.3 * wander(x / 170, k * 0.5)) }))], k < 3 ? WATER.dark : WATER.deep, k < 3 ? 0.17 : 0.13);
   }
   yield;
   // the near side is seen into: the warm bed rises toward the front edge
@@ -156,7 +156,7 @@ export function* paintWater(p: Painter, rng: Rng, pond: readonly Pt[]): Strokes 
   L.ctx.restore();
   L.flush();
   yield;
-  yield* L.dryParts({ opacity: 0.95, edge: 0.16, edgeWidth: 3, sharpness: 0.3, centreLift: 0.04, granulation: 0.35, granules: 0.07, flow: 0.42, flowScale: 110 });
+  yield* L.dryParts({ opacity: 0.95, edge: 0.16, edgeWidth: 3, sharpness: 0.3, centreLift: 0.04, granulation: 0.35, granules: 0.05, flow: 0.32, flowScale: 130 });
   yield;
 }
 
@@ -172,29 +172,45 @@ export interface ReflectionInput {
 type Chord = (y: number) => readonly [number, number] | null;
 
 /**
- * A reflection as the surface shows it: level strokes stacked down from the shore, close and true at
- * first, then swaying, ragged and gapped the further they lie from it.
+ * A reflection as the surface shows it: the shape hung from the shore in three washes, each shorter
+ * than the last so it pales with depth, its sides wavering more and more, here and there broken
+ * through, and a few level strokes come loose from its edges.
  */
 function mirrorInto(L: WetLayer, rng: Rng, y0: number, y1: number, chord: Chord, pigment: Pigment, alpha: number): void {
   const ph = rng.range(0, Math.PI * 2);
-  for (let y = y0; y < y1; ) {
-    const t = (y - y0) / (y1 - y0);
-    const h = 1.5 + 1.8 * t;
-    const c = chord(y);
-    const skip = rng.chance(0.02 + 0.26 * t);
-    const sway = Math.sin(y * 0.33 + ph) * (0.2 + 1.8 * t);
-    const [jl, jr] = [rng.range(-1, 1), rng.range(-1, 1)];
-    if (c && !skip) {
-      const j = 0.5 + 4.5 * t;
-      const x0 = c[0] + sway + jl * j;
-      const x1 = c[1] + sway + jr * j;
-      const e = Math.min((x1 - x0) * 0.3, 3 + 5 * t);
-      if (x1 - x0 > 0.8) {
-        const [u, d] = [y - h * 0.62, y + h * 0.62];
-        L.fill([{ x: x0, y }, { x: x0 + e, y: u }, { x: x1 - e, y: u }, { x: x1, y }, { x: x1 - e, y: d }, { x: x0 + e, y: d }], pigment, alpha * (1 - 0.45 * t));
+  const sway = (y: number, t: number) => Math.sin(y * 0.24 + ph) * (0.2 + 2 * t);
+  for (const reach of [1, 0.74, 0.46]) {
+    const end = y0 + (y1 - y0) * reach;
+    let left: Pt[] = [];
+    let right: Pt[] = [];
+    const flush = () => {
+      if (left.length > 1) L.fill([...left, ...right.reverse()], pigment, alpha * 0.45);
+      left = [];
+      right = [];
+    };
+    for (let y = y0; y < end; ) {
+      const t = (y - y0) / (y1 - y0);
+      const [step, jl, jr, gap] = [rng.range(0.8, 2.2) * (1 + t), rng.range(-1, 1), rng.range(-1, 1), rng.chance(0.13 * t)];
+      const c = gap ? null : chord(y);
+      if (!c) flush();
+      else {
+        const j = Math.min(0.4 + 6 * t, (c[1] - c[0]) * 0.3);
+        left.push({ x: c[0] + sway(y, t) + jl * j, y });
+        right.push({ x: c[1] + sway(y, t) + jr * j, y });
       }
+      y += step;
     }
-    y += h;
+    flush();
+  }
+  for (let i = 0; i < (y1 - y0) / 5; i++) {
+    const t = rng.range(0.25, 1.12);
+    const y = y0 + (y1 - y0) * t;
+    const [far, w, h] = [rng.chance(0.5), rng.range(5, 22), rng.range(0.8, 1.8)];
+    const c = chord(Math.min(y, y1 - (y1 - y0) * 0.12));
+    if (!c) continue;
+    const m = Math.min(1, (c[1] - c[0]) / 24);
+    const x = c[far ? 1 : 0] + sway(y, t) + rng.range(-5, 5) * m;
+    L.fill(sliver(x - (w / 2) * m, x + (w / 2) * m, y, h, rng.range(-0.4, 0.4)), pigment, alpha * 0.6);
   }
 }
 
@@ -255,16 +271,16 @@ export function* paintReflections(p: Painter, rng: Rng, input: ReflectionInput):
     const down = (y: number) => about + (about - y) * SQUEEZE.tree;
     const up = (y: number) => about - (y - about) / SQUEEZE.tree;
     const leaf = mix(mix(foliageFor(t.distance).mid, PIGMENTS.olive, 0.35), PIGMENTS.celadonDeep, 0.35);
+    // a crown on the water: loose level dabs, thick in the middle of each pad and thinning out of it
     for (const [cx, cy, r] of t.pads) {
-      const ry = r * 0.62 * SQUEEZE.tree;
       const y = down(cy);
-      const chord: Chord = (yy) => {
-        const v = (yy - y) / ry;
-        if (Math.abs(v) >= 1) return null;
-        const half = r * Math.sqrt(1 - v * v) * (0.82 + 0.25 * Math.sin(yy * 0.9 + cx));
-        return [cx - half, cx + half];
-      };
-      mirrorInto(L, rng, y - ry, y + ry, chord, leaf, 0.42);
+      const ry = r * 0.66 * SQUEEZE.tree;
+      for (let i = 0; i < r * 1.9; i++) {
+        const [u, v] = [rng.gaussian(0, 0.42), rng.gaussian(0, 0.42)];
+        const w = r * rng.range(0.16, 0.7) * Math.max(0.35, 1 - 0.55 * Math.hypot(u, v));
+        const x = cx + u * r + Math.sin(y * 0.2 + v * 4) * 2;
+        L.fill(sliver(x - w / 2, x + w / 2, y + v * ry, rng.range(1.8, 5), rng.range(-0.8, 0.8)), leaf, rng.range(0.2, 0.4));
+      }
     }
     const bark = mix(atmos(PIGMENTS.wood, t.distance), WATER.dark, 0.5);
     for (const [i, line] of [...t.stems, ...t.limbs].entries()) {
@@ -273,7 +289,7 @@ export function* paintReflections(p: Painter, rng: Rng, input: ReflectionInput):
       mirrorInto(L, rng, Math.max(back[0]!.y - 110, Math.min(...ys)), Math.max(...ys), (y) => {
         const x = climbAt(line, up(y));
         return x === null ? null : [x - w, x + w];
-      }, bark, 0.5);
+      }, bark, i < t.stems.length ? 0.42 : 0.22);
     }
     L.flush();
     yield;
@@ -288,18 +304,19 @@ export function* paintReflections(p: Painter, rng: Rng, input: ReflectionInput):
 
   // stones: the silhouette turned over at its foot, darker and duller than the stone
   const stone = mix(PIGMENTS.stoneDark, PIGMENTS.celadonDeep, 0.4);
-  const stoneRows = (outline: readonly Pt[], foot: number, h: number) => {
+  const hang = (outline: readonly Pt[], foot: number, h: number) => {
     const depth = h * SQUEEZE.stone;
-    mirrorInto(L, rng, foot - 3, foot + depth, (y) => spanAt(outline, foot - 1.5 - Math.max(0, y - foot) / SQUEEZE.stone), stone, 0.62);
+    const at: Chord = (y) => spanAt(outline, foot - Math.max(h * 0.22, (y - foot) / SQUEEZE.stone));
+    mirrorInto(L, rng, foot - 11, foot + depth, at, stone, 0.6);
     // the side away from the light stays darkest
-    mirrorInto(L, rng, foot - 1, foot + depth * 0.7, (y) => {
-      const c = spanAt(outline, foot - 1.5 - Math.max(0, y - foot) / SQUEEZE.stone);
-      return c && [c[0] + (c[1] - c[0]) * 0.5, c[1]];
-    }, WATER.dark, 0.3);
+    mirrorInto(L, rng, foot - 11, foot + depth * 0.62, (y) => {
+      const c = at(y);
+      return c && [c[0] + (c[1] - c[0]) * 0.55, c[1]];
+    }, WATER.dark, 0.26);
   };
   // a boulder in front of the water hides its own reflection
-  for (const r of scene.rocks) if (r.y < 580) stoneRows(rockOutline(r, input.seed), r.y, r.h);
-  EDGE_STONES.forEach((s, i) => stoneRows(edgeStoneOutline(i), s.y, s.h));
+  for (const r of scene.rocks) if (r.y < 580) hang(rockOutline(r, input.seed), r.y, r.h);
+  EDGE_STONES.forEach((s, i) => hang(edgeStoneOutline(i), s.y, s.h));
   L.ctx.restore();
   L.flush();
   yield;
@@ -317,9 +334,9 @@ export function* paintReflections(p: Painter, rng: Rng, input: ReflectionInput):
     const y = lineAt(back, x) + 12 + near * (b.h * 0.72);
     const n = lifts.int(2, 6);
     for (let k = 0; k < n; k++) {
-      const w = lifts.range(8, 62) * (1.1 - 0.5 * near);
+      const w = lifts.range(10, 78) * (1.1 - 0.5 * near);
       const at = x + lifts.gaussian(0, 34);
-      light.fill(sliver(at - w / 2, at + w / 2, y + lifts.gaussian(0, 4 + 6 * near), lifts.range(0.7, 1.9) * (0.8 + 0.7 * near), lifts.range(-0.8, 0.8)), mix(PAPER_WHITE, WATER.sky, 0.25), lifts.range(0.35, 0.8));
+      light.fill(sliver(at - w / 2, at + w / 2, y + lifts.gaussian(0, 4 + 6 * near), lifts.range(0.5, 1.4) * (0.8 + 0.7 * near), lifts.range(-0.8, 0.8)), mix(PAPER_WHITE, WATER.sky, 0.25), lifts.range(0.35, 0.8));
     }
   }
   light.ctx.restore();
@@ -362,20 +379,20 @@ export function* paintWaterDetail(p: Painter, rng: Rng, pond: readonly Pt[]): St
     const y = lineAt(front, x) - 2 - out * 62;
     const r = rng.range(1.3, 6.5) * (1 - 0.35 * out);
     const pig = rng.pick([WATER.bedDark, WATER.bedDark, PIGMENTS.stoneDark, mix(PIGMENTS.stoneWarm, PIGMENTS.wood, 0.4)]);
-    L.fill(blob(x, y, r * 1.5, r * 0.52, rng, { points: 10, irregularity: 0.25 }), pig, rng.range(0.2, 0.5) * (1 - 0.8 * out));
+    L.fill(blob(x, y, r * 1.5, r * 0.52, rng, { points: 14, irregularity: 0.14 }), pig, rng.range(0.2, 0.5) * (1 - 0.8 * out));
   }
   yield;
 
   // a breath of wind: short dark ripples in two loose drifts, none ruled
   for (const [cx, cy, rx, ry, n] of [
-    [b.x + b.w * 0.63, b.y + b.h * 0.6, 105, 24, 46],
-    [b.x + b.w * 0.27, b.y + b.h * 0.5, 70, 16, 24],
+    [b.x + b.w * 0.63, b.y + b.h * 0.6, 120, 26, 60],
+    [b.x + b.w * 0.27, b.y + b.h * 0.5, 80, 18, 30],
   ] as const) {
     for (let i = 0; i < n; i++) {
       const y = cy + rng.gaussian(0, 0.5) * ry;
       const x = cx + rng.gaussian(0, 0.5) * rx + (y - cy) * 1.2;
-      const w = rng.range(5, 24);
-      L.fill(sliver(x - w / 2, x + w / 2, y, rng.range(0.7, 1.5), rng.range(-1.4, 0.3)), WATER.deep, rng.range(0.3, 0.6));
+      const w = rng.range(9, 40);
+      L.fill(sliver(x - w / 2, x + w / 2, y, rng.range(0.8, 1.9), rng.range(-1.2, 0.8)), PIGMENTS.celadonMid, rng.range(0.2, 0.45));
     }
   }
   L.ctx.restore();

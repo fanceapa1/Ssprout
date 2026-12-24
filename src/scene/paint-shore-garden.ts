@@ -11,17 +11,17 @@ import { EDGE_STONES, PEBBLE_BEACH, beachAt, edgeStoneOutline, lineAt, pondEdges
 
 /** Moss from sunlit yellow-green to blue-green shade, the beach dry and wet, and its pebbles. */
 const SHORE = {
-  mossUnder: '#d3d89c',
-  mossLit: mix(PIGMENTS.sap, PIGMENTS.gold, 0.18),
-  moss: mix(PIGMENTS.sap, PIGMENTS.sage, 0.45),
-  mossShade: mix(PIGMENTS.olive, PIGMENTS.celadonDeep, 0.25),
+  mossUnder: '#dfe0c0',
+  mossLit: mix(PIGMENTS.sageLight, PIGMENTS.sap, 0.5),
+  moss: mix(mix(PIGMENTS.sap, PIGMENTS.sage, 0.6), PIGMENTS.celadonMid, 0.12),
+  mossShade: mix(PIGMENTS.olive, PIGMENTS.celadonDeep, 0.3),
   earth: mix(PIGMENTS.olive, PIGMENTS.sumi, 0.45),
   sand: mix(PIGMENTS.stoneWarm, PIGMENTS.washiDeep, 0.45),
   wet: mix(PIGMENTS.stoneDark, PIGMENTS.wood, 0.4),
   stoneUnder: '#e4dfd2',
 } satisfies Record<string, Pigment>;
 
-const PEBBLES: readonly Pigment[] = [PIGMENTS.stone, PIGMENTS.stoneDark, PIGMENTS.stoneWarm, lighten(PIGMENTS.stone, 0.25), mix(PIGMENTS.stoneDark, PIGMENTS.shadow, 0.5), mix(PIGMENTS.wood, PIGMENTS.stoneWarm, 0.5)];
+const PEBBLES: readonly Pigment[] = [PIGMENTS.stone, lighten(PIGMENTS.stoneDark, 0.12), PIGMENTS.stoneWarm, lighten(PIGMENTS.stone, 0.3), mix(PIGMENTS.stone, PIGMENTS.shadow, 0.5), lighten(PIGMENTS.stoneWarm, 0.25)];
 
 /** Sedge at the water's edge, clear of the shore slots: foot and height. */
 export const SEDGE: readonly { x: number; y: number; h: number }[] = [
@@ -73,8 +73,8 @@ function outward(edge: readonly Pt[]): EdgePoint[] {
   const c = bounds(edge);
   const n = edge.length;
   return edge.map((q, i) => {
-    const a = edge[(i + n - 2) % n]!;
-    const d = edge[(i + 2) % n]!;
+    const a = edge[(i + n - 9) % n]!;
+    const d = edge[(i + 9) % n]!;
     const l = Math.hypot(d.x - a.x, d.y - a.y) || 1;
     let nx = (d.y - a.y) / l;
     let ny = -(d.x - a.x) / l;
@@ -126,25 +126,25 @@ function* paintGround(p: Painter, rng: Rng, edge: readonly EdgePoint[], front: r
   const noise = createSimplex2D(rng.fork('skirt'));
   for (let k = 0; k < 6; k++) {
     const d = 3 + k * 5;
-    const skirt = edge.map((q) => {
+    const skirt = edge.map((q, i) => {
       const near = 1 + 0.5 * Math.max(0, Math.min(1, (q.y - 480) / 220));
       const bare = q.ny > 0.3 ? beachAt(q.x) : 0;
-      const out = d * near * (1 + 0.75 * noise(q.x / 34 + k * 3, q.y / 34)) * (1 - bare) - 6 * bare;
+      const out = d * near * (1 + 0.6 * noise(Math.cos((i / edge.length) * Math.PI * 2) * 5 + k * 3, Math.sin((i / edge.length) * Math.PI * 2) * 5)) * (1 - bare) - 6 * bare;
       return { x: q.x + q.nx * out, y: q.y + q.ny * out * 0.8 };
     });
     L.fill(skirt, k === 0 ? SHORE.mossShade : k < 3 ? SHORE.moss : SHORE.mossLit, k === 0 ? 0.3 : 0.17);
   }
   L.lift(edge, 1);
-  const xs = Array.from({ length: 34 }, (_, i) => PEBBLE_BEACH.x0 + ((PEBBLE_BEACH.x1 - PEBBLE_BEACH.x0) * i) / 33);
+  const xs = Array.from({ length: 90 }, (_, i) => PEBBLE_BEACH.x0 + ((PEBBLE_BEACH.x1 - PEBBLE_BEACH.x0) * i) / 89);
   const strand = (from: number, to: number, seed: number): Pt[] => [
     ...xs.map((x) => ({ x, y: lineAt(front, x) + from * beachAt(x) })),
-    ...xs.slice().reverse().map((x) => ({ x, y: lineAt(front, x) + to * beachAt(x) * (1 + 0.5 * noise(x / 26, seed)) })),
+    ...xs.slice().reverse().map((x) => ({ x, y: lineAt(front, x) + to * beachAt(x) * (1 + 0.4 * noise(x / 26, seed) + 0.25 * noise(x / 6, seed)) })),
   ];
   for (let k = 0; k < 4; k++) L.fill(strand(-3, 24 - k * 5, 40 + k), SHORE.sand, 0.22);
-  for (let k = 0; k < 4; k++) L.fill(strand(-2, 9 - k * 1.9, 50 + k), SHORE.wet, 0.24);
+  for (let k = 0; k < 4; k++) L.fill(strand(-0.5, 8 - k * 1.7, 50 + k), SHORE.wet, 0.13);
   L.flush();
   yield;
-  yield* L.dryParts({ opacity: 0.72, edge: 0.05, edgeWidth: 2, sharpness: 0.2, centreLift: 0, granulation: 0.5, granules: 0.14, flow: 0.6, flowScale: 36 });
+  yield* L.dryParts({ opacity: 0.72, edge: 0.05, edgeWidth: 2, sharpness: 0.2, centreLift: 0, granulation: 0.5, granules: 0.1, flow: 0.6, flowScale: 30 });
   yield;
 }
 
@@ -168,7 +168,7 @@ function lipShapes(rng: Rng, edge: readonly EdgePoint[]): Lip[] {
     const drop = (q: EdgePoint, k: number) => {
       const swell = Math.sin(Math.PI * Math.min(1, Math.max(0.03, k / n))) ** 0.45;
       const cushions = 0.5 + 0.5 * Math.abs(noise(q.x / 15, q.y / 15)) + 0.35 * noise(q.x / 5, q.y / 5);
-      return (1.2 + 5 * cushions) * swell * hangs(q) * (0.8 + Math.max(0, (q.y - 450) / 260));
+      return (1.6 + 6.5 * cushions) * swell * hangs(q) * (0.8 + Math.max(0, (q.y - 450) / 260));
     };
     const top = run.map((q) => ({ x: q.x + q.nx * 2.5, y: q.y + q.ny * 2.5 }));
     const hem = run.map((q, k) => ({ x: q.x - q.nx * drop(q, k) * 0.35, y: q.y - q.ny * drop(q, k) * 0.35 + drop(q, k) * 0.7 }));
@@ -216,23 +216,23 @@ const sliver2 = (x0: number, x1: number, y: number, h: number): Pt[] => [{ x: x0
 function pebblesInto(body: WetLayer, lit: WetLayer, rng: Rng, front: readonly Pt[]): void {
   const { x0, x1 } = PEBBLE_BEACH;
   const quiet = (x: number, y: number) => Math.hypot(x - 934, (y - 730) * 2) < 15;
-  for (let i = 0; i < 420; i++) {
+  for (let i = 0; i < 300; i++) {
     const x = rng.range(x0, x1);
     const u = rng.next() ** 1.25;
     const y = lineAt(front, x) + (-3 + u * 27) * beachAt(x);
     const r = rng.range(0.6, 1.7);
-    if (beachAt(x) > 0.12) body.fill(blob(x, y, r * 1.4, r * 0.8, rng, { points: 7, irregularity: 0.3 }), rng.pick(PEBBLES), rng.range(0.4, 0.8) * (1 - 0.5 * u));
+    if (beachAt(x) > 0.12) body.fill(blob(x, y, r * 1.4, r * 0.8, rng, { points: 7, irregularity: 0.3 }), rng.pick(PEBBLES), rng.range(0.25, 0.6) * (1 - 0.5 * u));
   }
-  for (let i = 0; i < 74; i++) {
+  for (let i = 0; i < 58; i++) {
     const x = rng.range(x0 + 14, x1 - 14);
-    const y = lineAt(front, x) + (rng.next() ** 1.4 * 21 - 1) * beachAt(x);
-    const r = rng.range(2, 4.6);
+    const y = lineAt(front, x) + (rng.next() ** 1.1 * 22 - 0.5) * beachAt(x);
+    const r = rng.range(1.8, 4.8);
     const pig = rng.pick(PEBBLES);
     const turn = rng.range(-0.25, 0.25);
     if (quiet(x, y)) continue;
-    body.fill(blob(x + r * 0.3, y + r * 0.55, r * 1.35, r * 0.42, rng, { points: 9 }), PIGMENTS.shadow, 0.5);
-    body.fill(blob(x, y, r * 1.35, r * 0.75, rng, { points: 11, irregularity: 0.18, rotation: turn }), pig, 0.62);
-    body.fill(blob(x + r * 0.3, y + r * 0.28, r * 0.95, r * 0.4, rng, { points: 9, irregularity: 0.2, rotation: turn }), PIGMENTS.stoneDark, 0.4);
+    body.fill(blob(x + r * 0.3, y + r * 0.55, r * 1.35, r * 0.42, rng, { points: 9 }), PIGMENTS.shadow, 0.34);
+    body.fill(blob(x, y, r * 1.35, r * 0.78, rng, { points: 16, irregularity: 0.09, rotation: turn }), pig, 0.5);
+    body.fill(blob(x + r * 0.3, y + r * 0.28, r * 0.95, r * 0.4, rng, { points: 12, irregularity: 0.1, rotation: turn }), PIGMENTS.stoneDark, 0.28);
     lit.fill(blob(x - r * 0.35, y - r * 0.32, r * 0.6, r * 0.2, rng, { points: 8, rotation: turn }), PAPER_WHITE, 0.7);
   }
 }
