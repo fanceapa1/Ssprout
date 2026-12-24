@@ -20,7 +20,7 @@ const MOSS: readonly Pigment[] = [
   mix(mix(PIGMENTS.olive, PIGMENTS.sage, 0.5), PIGMENTS.celadonMid, 0.15),
   mix(PIGMENTS.sage, PIGMENTS.sap, 0.4),
   mix(PIGMENTS.sap, PIGMENTS.sageLight, 0.45),
-  mix(mix(PIGMENTS.sageLight, PIGMENTS.gold, 0.12), PIGMENTS.washiDeep, 0.22),
+  mix(mix(PIGMENTS.sageLight, PIGMENTS.gold, 0.2), PIGMENTS.washiDeep, 0.2),
 ];
 const EARTH = {
   dust: mix(PIGMENTS.washiDeep, PIGMENTS.stoneWarm, 0.45),
@@ -352,7 +352,7 @@ export function* paintStones(p: Painter, rng: Rng, path: readonly Stone[]): Stro
   // bedded in the ground: a hollow all round, deeper on the side away from the light
   const G = p.layer(box);
   for (const { top, thick, at } of stones) {
-    for (let q = 0; q < 6; q++) G.fill(moved(about(top, at, 1.015 + q * 0.012), thick * (0.1 + 0.13 * q), thick * (0.85 + 0.14 * q)), mix(PIGMENTS.olive, PIGMENTS.shadow, 0.45), 0.13);
+    for (let q = 0; q < 6; q++) G.fill(moved(about(top, at, 1.015 + q * 0.012), thick * (0.1 + 0.13 * q), thick * (0.85 + 0.14 * q)), mix(PIGMENTS.olive, PIGMENTS.shadow, 0.45), 0.18);
   }
   G.flush();
   yield;
@@ -388,7 +388,7 @@ function faceInto(L: WetLayer, { top, thick, granite, at }: StepStone, rng: Rng,
   const s = granite ? STONE.granite : STONE.schist;
   const c = L.ctx;
   for (let q = 0; q <= 4; q++) L.fill(moved(top, 0, (thick * q) / 4), s.shade, 0.3);
-  L.fill(moved(top, 0, thick), s.deep, 0.3);
+  L.fill(moved(top, 0, thick), s.deep, 0.42);
   L.lift(top, 1);
   c.save();
   L.clip(top);

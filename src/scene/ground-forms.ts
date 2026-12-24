@@ -148,6 +148,6 @@ export function stepStones(path: readonly Stone[]): StepStone[] {
     const thick = 2 + s.ry * 0.18;
     const cut = CUTS[i % CUTS.length]!;
     const corners = cut.map(([a, r]) => ({ x: s.x + Math.cos(a * Math.PI * 2) * s.rx * r * 0.93, y: s.y - thick * 0.45 + Math.sin(a * Math.PI * 2) * s.ry * r * 0.88 }));
-    return { at: s, thick, granite: i % 3 !== 1, top: closedResample(smoothPolygon(corners, 1), 3).map((q) => ({ x: q.x + noise(q.x / 9, q.y / 9 + i) * 1.5, y: q.y + noise(q.x / 9 + 30, q.y / 9 + i) * 0.9 })) };
+    return { at: s, thick, granite: i % 3 !== 1, top: closedResample(smoothPolygon(corners, 1), 3).map((q) => ({ x: q.x + noise(q.x / 9, q.y / 9 + i) * 1.5, y: q.y + noise(q.x / 9 + 30, q.y / 9 + i) * 0.6 })) };
   });
 }

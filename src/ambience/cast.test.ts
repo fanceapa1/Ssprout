@@ -72,4 +72,9 @@ describe('boulder shadows (S10c)', () => {
       }
     }
   });
+
+  it("at midday no boulder's shadow reaches the engawa's front post", () => {
+    const post = gardenScene.structure!.x + 28;
+    for (const r of gardenScene.rocks) expect(reachOf(rockShadow(r, castShadow(state('midday'))).shape).x1, r.id).toBeLessThan(post);
+  });
 });
