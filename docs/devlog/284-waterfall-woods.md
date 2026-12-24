@@ -19,12 +19,25 @@ The three painters moved from `paint-veg.ts` to the new `waterfall/paint-woods.t
 - Moss at the ledges' ends is gone from this step: the ledges paint their own since AW1.
 
 ## Rounds
-Five in an offline preview over the finished cliff, then the app. Wrong on the way: a hedge of one thickness along
+Five in an offline preview over AW1's cliff (its branch, not merged yet), then two in the app: the second made the
+greens quieter and the ferns smaller, so the plants stay the brightest. Wrong on the way: a hedge of one thickness along
 the lip; ferns like dark palms; Christmas-tree firs; roots all the same wishbone; a zigzag shade under the lip;
 pine pads as flat plates.
 
 ## Cost
-@@COST@@
+CPU ms on the overview at 1.84 px per unit, median of 4, old and new interleaved on a quiet machine, both over
+the new cliff:
+
+| | before | after |
+|---|---|---|
+| crown woods | 262 (longest part 7) | 88 (6) |
+| leaning trees | 33 (1) | 10 (1) |
+| ferns | 23 | 17 (1) |
+| the whole garden | 2137 | 1887 |
+| the overview as PNG | 8.32 MB | 8.40 MB |
+
+About 40 ms of the garden's gain shows in the stepping stones' step, which nobody changed: a step also pays for
+canvas calls queued before it.
 
 ## Tests
 `paint-woods.test.ts` (new); `veg.test.ts` pins re-recorded; docs/TESTING.md AW2.1.
