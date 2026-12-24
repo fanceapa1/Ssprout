@@ -31,7 +31,7 @@ const MOSS = { lit: '#b9bf6c', body: '#8b9a52', shade: '#5f7350', deep: '#46553f
 const ramp = (tones: readonly Pigment[], d: number): Pigment[] => tones.map((t) => atmos(mix(t, tones[3]!, d * 0.5), d));
 
 const LEAF_DRY: DryOptions = { opacity: 0.97, edge: 0.3, edgeWidth: 0.9, sharpness: 0.4, centreLift: 0.06, granulation: 0.22, granules: 0.06, flow: 0.32, flowScale: 26, darken: 0.25, blend: 'source-over' };
-const BARK_DRY: DryOptions = { opacity: 0.98, edge: 0.35, edgeWidth: 1, sharpness: 0.38, centreLift: 0.05, granulation: 0.4, granules: 0.12, flow: 0.25, flowScale: 18, darken: 0.3, blend: 'source-over' };
+const BARK_DRY: DryOptions = { opacity: 0.98, edge: 0.35, edgeWidth: 1, sharpness: 0.38, centreLift: 0.05, granulation: 0.3, granules: 0.08, flow: 0.25, flowScale: 18, darken: 0.3, blend: 'source-over' };
 const GROUND_DRY: DryOptions = { opacity: 0.8, edge: 0.12, edgeWidth: 2, sharpness: 0.3, centreLift: 0.05, granulation: 0.35, granules: 0.15, flow: 0.45, flowScale: 22 };
 
 // ── leaves ───────────────────────────────────────────────────────────────────────────────
@@ -248,7 +248,7 @@ function nearest(woods: readonly Wood[], q: Pt): { w: Wood; i: number; d: number
 export function woodOf(tree: TreeSpec, tiers: readonly Tier[], rng: Rng): { roots: Wood[]; stems: Wood[]; limbs: Wood[]; twigs: Wood[] } {
   const w = tree.width;
   const stems = tree.stems.map((s, k): Wood => {
-    const path = grown(s, rng.fork(`stem-${k}`), w * 0.12);
+    const path = grown(s, rng.fork(`stem-${k}`), w * 0.085);
     const size = w * (k ? 0.7 : 0.86);
     const n = path.length - 1;
     // a stem that carries no limb at its tip thins out into the crown
@@ -310,7 +310,7 @@ export function woodOf(tree: TreeSpec, tiers: readonly Tier[], rng: Rng): { root
     const reach = w * r.range(0.85, 1.15) * (1 - tree.distance * 0.3);
     const path = grown([{ x: b.x + dx * w * 0.12, y: b.y - w * 0.9 }, { x: b.x + dx * reach * 0.42, y: b.y - w * 0.05 + dy * w * 0.3 }, { x: b.x + dx * reach, y: b.y + dy * w }], r, w * 0.12);
     const n = path.length - 1;
-    roots.push({ path, hw: path.map((_, i) => w * k * (1 - 0.85 * (i / n))) });
+    roots.push({ path, hw: path.map((_, i) => w * k * (1 - 0.97 * (i / n))) });
   }
   return { roots, stems, limbs, twigs };
 }
@@ -378,21 +378,19 @@ function* paintWood(p: Painter, tree: TreeSpec, form: ReturnType<typeof woodOf>,
         const fat = r.range(0.3, 0.75) * Math.min(1, tree.width / 7);
         L.fill(ribbon(seg, (t) => fat * Math.sin(Math.PI * Math.min(1, t + 0.05)) ** 0.7), tone(r.next() < 0.72 ? WOOD.deep : WOOD.lit), r.range(0.35, 0.7) * (1 - d * 0.6));
       }
-      // knots where a limb was taken off: a dark eye, a lit lower lip
-      for (let m = 0; m < (tree.width > 6 ? 2 : 1); m++) {
-        const q = on(Math.round(n * r.range(0.22, 0.7)), r.range(-0.35, 0.2));
-        const s = tree.width * r.range(0.22, 0.32);
-        const eye = Array.from({ length: 12 }, (_, i) => ({ x: q.x + Math.cos((i / 12) * 6.283) * s * 0.62, y: q.y + Math.sin((i / 12) * 6.283) * s }));
-        L.fill(eye.map((e) => ({ x: e.x, y: e.y + s * 0.35 })), tone(WOOD.lit), 0.55);
-        L.fill(eye, tone(WOOD.deep), 0.75);
-      }
+      // a knot where a limb was taken off: a dark eye, a lit lower lip
+      const at = on(Math.round(n * r.range(0.22, 0.6)), r.range(-0.35, 0.1));
+      const size = tree.width * r.range(0.2, 0.28);
+      const eye = Array.from({ length: 12 }, (_, i) => ({ x: at.x + Math.cos((i / 12) * 6.283) * size * 0.62, y: at.y + Math.sin((i / 12) * 6.283) * size }));
+      L.fill(eye.map((e) => ({ x: e.x, y: e.y + size * 0.35 })), tone(WOOD.lit), 0.55);
+      L.fill(eye, tone(WOOD.deep), 0.6);
       // moss up the damp side of the foot
       const top = Math.max(3, Math.round((tree.width * 4.5) / 4));
       for (let m = 0; m < tree.width * 7; m++) {
         const i = Math.min(n, Math.floor(top * r.next() ** 1.6));
         const q = on(i, r.range(-0.95, 0.75));
         c.beginPath();
-        ovalLeaf(c, q.x, q.y, r.range(1.4, 3), r.range(0.8, 1.6), r.range(0.4, 2.6));
+        ovalLeaf(c, q.x + r.range(-1, 1), q.y + r.range(-2.5, 2.5), r.range(1.4, 3), r.range(0.8, 1.6), r.range(0.4, 2.6));
         c.fillStyle = rgba(tone(r.next() < 0.4 ? MOSS.lit : WOOD.moss), r.range(0.4, 0.75));
         c.fill();
       }
@@ -432,7 +430,7 @@ function* paintFoot(p: Painter, tree: TreeSpec, form: ReturnType<typeof woodOf>,
     };
     if (!after) {
       // a dark grip along the roots, a little to the right of each
-      for (const r of form.roots) L.fill(ribbon(r.path.map((q) => ({ x: q.x + w * 0.12, y: q.y + w * 0.1 })), (t, i) => r.hw[i]! * 1.2 * (1 - t * 0.5) + 0.8), tone(MOSS.shade), 0.55);
+      for (const r of form.roots) L.fill(ribbon(r.path.map((q) => ({ x: q.x + w * 0.12, y: q.y + w * 0.1 })), (t, i) => r.hw[i]! * 1.2 * (1 - t * 0.5) + 0.8 * (1 - t)), tone(MOSS.shade), 0.55);
     }
     for (let i = 0; i < rx * (after ? 1.4 : 3); i++) {
       const u = rng.gaussian(0, after ? 0.26 : 0.4);
@@ -486,11 +484,11 @@ interface Dome {
 /** A clipped dome: widest a third of the way up, tucked in at the foot. */
 function domeShape(o: Dome, rng: Rng, k = 1): Pt[] {
   const out: Pt[] = [];
-  const n = Math.max(20, Math.round(o.rx * 1.4));
+  const n = Math.max(40, Math.round(o.rx * 2.6));
   for (let i = 0; i <= n; i++) {
     const a = Math.PI * (1.12 - (1.24 * i) / n);
     const s = Math.sin(a);
-    out.push({ x: o.x + Math.cos(a) * o.rx * k + rng.range(-0.7, 0.7), y: o.y - o.h * (0.3 + 0.7 * (s < 0 ? s * 0.75 : s ** 0.85) * k) + rng.range(-0.8, 0.6) });
+    out.push({ x: o.x + Math.cos(a) * o.rx * k + rng.range(-0.9, 0.9), y: o.y - o.h * (0.3 + 0.7 * (s < 0 ? s * 0.75 : s ** 0.85) * k) + rng.range(-1.1, 0.7) });
   }
   out.push({ x: o.x + o.rx * 0.72, y: o.y + 0.5 }, { x: o.x - o.rx * 0.72, y: o.y + 0.5 });
   return out;
