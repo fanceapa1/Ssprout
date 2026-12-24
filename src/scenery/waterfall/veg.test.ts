@@ -7,7 +7,7 @@ import { paintJob, type PaintView } from '../../scene/background';
 import { PaintRecorder, type RecordedCost } from '../../scene/paint-record';
 import { WATERFALL_ART } from '.';
 import { WATERFALL_SLOTS } from './slots';
-import { FERN_SPOTS } from './paint-veg';
+import { FERN_SPOTS } from './paint-woods';
 import { waterfallSteps } from './painters';
 
 // the painters are a lazy chunk (ADR 0341)
