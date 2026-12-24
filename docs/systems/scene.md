@@ -19,7 +19,8 @@ Look at it: studio → **Scene · painted garden** (`npm run shots -- --studio s
 | `paint-ground.ts` | the meadow's close-up texture: wet-in-wet patches with back-runs and granulation, sparse grass strokes, from a world-anchored cell grid (ADR 0186) |
 | `paint-pond.ts` | water body, static reflections, water detail (sky band, ripples, far-shore ink) |
 | `paint-trees.ts` | trees (stems, limbs, twigs, cloud pads) and shrubs |
-| `paint-pavilion.ts` | engawa corner: roof, eave, posts, wall, shoji, deck, hanging lantern |
+| `paint-pavilion.ts` | the engawa: bark roof, eave and beam, posts, plaster wall, shoji, deck, shoe stone, tea tray, lantern (› The engawa); `pavilionFrame`, `pavilionSolids`, `shojiPanes` |
+| `pavilion-kit.ts` | the engawa painter's shape and layer helpers (a copy: importing the coast's kit would load that garden's chunk on every page) |
 | `sprites.ts` | foreground sprites: boulders (+ moss, base tufts, contact shadow) and tufts |
 | `background.ts` | `SceneArt` (with its `scenery` and `steps`), `GARDEN_ART` and its `gardenSteps`, `backgroundSteps` (= `art.steps`), `paintJob` generator (one part of a step per `next()`), `paintSceneSync`, cooperative `paintScene`, `StepTiming`; the paint cache's `SCENE_CACHE` kinds, `paintingKey`, `spritesKey`, the sprite atlas (`spriteAtlasLayout`, `packSprites`, `unpackSprites`) and `canvasOf` (ADR 0228) |
 | `paint-record.ts` | test-only recording canvas: hashes every canvas call with its arguments (fractions to 7 significant digits by default, exact on request) and counts the work between pauses (ADR 0226, docs/TESTING.md) |
@@ -58,6 +59,18 @@ y    0 ┌───────────────────────�
   short of the pavilion (x 1290+); the deck stands on dry bank with a crawl-space shadow, footing
   stones under the posts, a cast shadow and a kutsunugi-ishi, and nothing of it reflects. The
   lantern's light only reaches water within 70 units of its mirror image, so it has no reflection.
+- **The engawa** (devlog 277): solid, not glazed. Each part starts with an opaque underlayer
+  (`fillUnder`), then its tones run together in one wet layer and its lines in a second (`mixBatch`):
+  two drying passes a part, since drying is what costs. Back to front: the shade on the grass and the
+  dark under the deck; the wall (clay plaster in the eave's shadow, a dim gap, two koshi-shoji with a
+  boarded foot); a low rail; the deck, its boards laid front to back with their end grain showing; the
+  posts on their stones; rafter ends and the beam; the bark roof with its thick layered edge, moss and
+  bound ridge; the shoe stone with a pair of geta; a tea tray; the lantern. The bay between the posts
+  stays open to the garden.
+  - `pavilionSolids` lists what stands against the sky; `paintSkyPlate` cuts it out of every phase's
+    plate (the plate is multiplied over the painting, so it used to run down the wall), and
+    `GARDEN_SKY_LAYOUT.stars.behind` keeps the night's stars off the roof and the wall.
+  - `shojiPanes` is the screens' paper; `light.ts` lights the same panes at sunset and night.
 - **Path**: six broad stepping stones (`PATH`, rx 92 → 45) winding gently from the bottom centre
   up to the water, bedded in a worn earth path with grass-nibbled edges; painted after the paper
   margins (`stones` step) so the near ones stay crisp.
@@ -306,6 +319,8 @@ the detail repaint from 49–52 ms (water) to 11–14 ms. At 4× CPU throttle: 3
 - `tests/e2e/close-view.spec.ts`: no seams across the old margin bands at a pinned 2× view, sunset and night;
   no hard line where the sky plate ends (world y 500) at 3× on the meadow, at night and in the
   sunset→night and night→sunrise blends (ADR 0206).
+- `paint-pavilion.test.ts`: the engawa's solids cover the roof, posts, wall and lantern and leave the bay
+  open; every phase's sky plate is clipped by them before its first mark; the shoji panes' place.
 - `sky-light.test.ts`: blend order (exact convex mix), recompose key, sky band, water opacity.
 - `sky-settled.test.ts`: a sky drawn while its plate is looked up loads no painters; a miss loads
   them and a still frame waits; a hit recomposes on the next update (devlog 159).
@@ -317,7 +332,7 @@ the detail repaint from 49–52 ms (water) to 11–14 ms. At 4× CPU throttle: 3
 
 ## Lazy painters (ADR 0341)
 The Japanese garden's painters (`paint-land`, `paint-ground`, `paint-pond`, `paint-trees`,
-`paint-pavilion`, `paint-sky`, `sprites`) are reached only from `scenery/japanese-garden/painters.ts`,
+`paint-pavilion`, `pavilion-kit`, `paint-sky`, `sprites`) are reached only from `scenery/japanese-garden/painters.ts`,
 a lazy chunk (docs/systems/scenery.md › Lazy painters). `background.ts` keeps the data and the job
 runner: `paintScene` awaits `art.painters.load()`, `paintJob` takes the steps and sprites from
 `art.painters.get()`. `spriteAtlasLayout` needs only `sprite-boxes.ts`. The scene's cache lookup

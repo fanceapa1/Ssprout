@@ -7,7 +7,7 @@ import type { CastShadow } from '../../ambience/sky-layout';
 import type { Rng } from '../../core/rng';
 import type { Painter } from '../../paint';
 import { pavilionOf, type SceneGeometry } from '../../scene/geometry';
-import { pavilionFrame } from '../../scene/paint-pavilion';
+import { pavilionFrame, shojiPanes } from '../../scene/paint-pavilion';
 
 /** The engawa: a long shadow onto the bank toward the pond at sunrise, a pool under the deck at midday. */
 function engawaShadow(p: Painter, rng: Rng, scene: SceneGeometry, sh: CastShadow, pig: string): void {
@@ -40,10 +40,11 @@ function shojiLight(p: Painter, rng: Rng, scene: SceneGeometry, phase: string): 
   if (!pv) return;
   const k = phase === 'night' ? 1 : 0.45;
   const f = pavilionFrame(pv);
-  const sx = f.inner.x + 30;
-  const sy = f.deckY - 210;
   const glow = '#ffe6b0';
-  p.lift([{ x: sx - 2, y: sy - 2 }, { x: sx + 64, y: sy - 6 }, { x: sx + 64, y: sy + 106 }, { x: sx - 2, y: sy + 110 }], { rng, amount: 0.85 * k, paper: glow, deform: 0.04, layers: 6, sharpness: 0.5 });
+  const panes = shojiPanes(f);
+  const { x: sx, y: sy } = panes[0]![0]!;
+  // the room's light through every screen's paper (its lattice stays dark against it)
+  for (const q of panes) p.lift(q, { rng, amount: 0.85 * k, paper: glow, deform: 0.02, layers: 6, sharpness: 0.6 });
   p.lift({ cx: sx + 30, cy: sy + 54, rx: 70, ry: 90 }, { rng, amount: 0.3 * k, paper: '#ffe2b8', deform: 0.3, layers: 6, sharpness: 0.1 });
   // a warm patch on the deck boards in front of the panel
   p.lift({ cx: sx + 24, cy: f.deckY + 12, rx: 60, ry: 10 }, { rng, amount: 0.35 * k, paper: glow, deform: 0.3, layers: 5 });

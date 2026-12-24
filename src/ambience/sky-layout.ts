@@ -21,8 +21,8 @@ export interface SkyLayout {
   sunsetX: number;
   /** dusk, the top (the curve passes through it), dawn */
   moonArc: readonly [Pt, Pt, Pt];
-  /** stars from `top` down `depth` units, none inside `gap` (round the moon's arc) */
-  stars: { top: number; depth: number; gap: { x: number; halfW: number; y0: number; y1: number } | null };
+  /** stars from `top` down `depth` units, none inside `gap` (round the moon's arc) or `behind` a building */
+  stars: { top: number; depth: number; gap: { x: number; halfW: number; y0: number; y1: number } | null; behind?: readonly { x: number; y: number; w: number; h: number }[] };
   /** the side the low sun lights the scene from (ADR 0284); without it, the garden's */
   sunSide?: SunSide;
 }
@@ -88,12 +88,13 @@ export interface Star extends Pt {
 export function stars(count = 30, seed = 'stars', sky: SkyLayout = GARDEN_SKY_LAYOUT): Star[] {
   const rng = createRng(seed);
   const out: Star[] = [];
-  const { top, depth, gap } = sky.stars;
+  const { top, depth, gap, behind } = sky.stars;
   for (let i = 0; out.length < count && i < count * 10; i++) {
     const x = rng.range(20, 1580);
     const y = top + rng.next() ** 1.25 * depth;
     if (gap && Math.abs(x - gap.x) < gap.halfW && y > gap.y0 && y < gap.y1) continue;
-    out.push({ x, y, r: rng.range(1.2, 2.4) * (rng.chance(0.15) ? 1.5 : 1), a: rng.range(0.5, 1) });
+    const star = { x, y, r: rng.range(1.2, 2.4) * (rng.chance(0.15) ? 1.5 : 1), a: rng.range(0.5, 1) };
+    if (!behind?.some((b) => x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h)) out.push(star);
   }
   return out;
 }

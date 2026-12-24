@@ -1,0 +1,71 @@
+/**
+ * The engawa painter's small shape and layer helpers. The garden's own copy: importing the coast's
+ * kit would load that scenery's chunk on every page. docs/systems/scene.md › The engawa.
+ */
+import type { Rng } from '../core/rng';
+import { bounds, closedResample, createSimplex2D, rgba, type DryOptions, type Painter, type Pigment } from '../paint';
+import type { Pt } from '../render/viewport';
+import type { Strokes } from './paint-land';
+
+/** A mark for a wet layer that mixes several pigments. */
+export interface Wash {
+  poly: readonly Pt[];
+  alpha: number;
+  pigment: Pigment;
+}
+
+export function trace(p: Painter, shape: readonly Pt[]): void {
+  p.ctx.beginPath();
+  shape.forEach((q, i) => (i ? p.ctx.lineTo(q.x, q.y) : p.ctx.moveTo(q.x, q.y)));
+  p.ctx.closePath();
+}
+
+/** An opaque underlayer: hides what is behind, so the washes over it read as a solid thing. */
+export function fillUnder(p: Painter, shape: readonly Pt[], pigment: Pigment): void {
+  p.ctx.save();
+  trace(p, shape);
+  p.ctx.fillStyle = rgba(pigment);
+  p.ctx.fill();
+  p.ctx.restore();
+}
+
+/** Clip to `shape`; the caller restores. */
+export function clipTo(p: Painter, shape: readonly Pt[]): void {
+  p.ctx.save();
+  trace(p, shape);
+  p.ctx.clip();
+}
+
+/** A hand-cut outline: resampled and nudged by noise, so no edge is ruled. */
+export function rough(poly: readonly Pt[], rng: Rng, amp: number, spacing: number): Pt[] {
+  const noise = createSimplex2D(rng.fork('rough'));
+  return closedResample(poly, spacing).map((q) => ({ x: q.x + noise(q.x / 12, q.y / 12) * amp, y: q.y + noise(q.y / 12 + 40, q.x / 12) * amp }));
+}
+
+export function box(x0: number, y0: number, x1: number, y1: number): Pt[] {
+  return [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+}
+
+export function ellipse(cx: number, cy: number, rx: number, ry: number, n = 24): Pt[] {
+  return Array.from({ length: n }, (_, i) => ({ x: cx + Math.cos((i / n) * Math.PI * 2) * rx, y: cy + Math.sin((i / n) * Math.PI * 2) * ry }));
+}
+
+/** The strip between two edges over x0..x1. */
+export function band(x0: number, x1: number, top: (x: number) => number, low: (x: number) => number, step = 8): Pt[] {
+  const xs: number[] = [];
+  for (let x = x0; x < x1; x += step) xs.push(x);
+  xs.push(x1);
+  return [...xs.map((x) => ({ x, y: top(x) })), ...xs.reverse().map((x) => ({ x, y: low(x) }))];
+}
+
+/** Marks of several pigments wet into one layer and dried once: drying is what costs. */
+export function* mixBatch(p: Painter, marks: readonly Wash[], dry: DryOptions): Strokes {
+  if (!marks.length) return;
+  const r = bounds(marks.flatMap((m) => m.poly));
+  const L = p.layer({ x: r.x - 6, y: r.y - 6, w: r.w + 12, h: r.h + 12 });
+  for (const m of marks) L.fill(m.poly, m.pigment, m.alpha);
+  L.flush();
+  yield;
+  yield* L.dryParts(dry);
+  yield;
+}
