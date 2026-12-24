@@ -729,28 +729,36 @@ The shapes are the layout's (`geometry.ts`); the big sand bar is the layout's `B
 - **Seams for O5 and O6**: `WATER_BOXES` (`basin`, each fall, `oued`, `gate`), `WATER_SHAPES`
   (`basin`, `rim`, `steps`, `gate`, `falls`, `seguia`, `sluice`, `oued`, `bars`) and `WATER`.
 
-### Land (O4, `paint-land.ts`)
+### Land (O4, repainted in AO1)
 Steps `ranges`, `dunes` (soft), `ground`, `terraces`, `plots`, `footpath`, `walls` and
-`foreground`, in parts (ADR 0226, 0238); `margins` is the garden's. Palette `LAND`, lit from the right.
+`foreground`, in parts (ADR 0226, 0238); `margins` is the garden's. Lit from the right.
+`paint-land.ts` has the far land, the sand, the yard and the foreground; `paint-plots.ts` the worked
+plots; `paint-walls.ts` the pisé walls; `paint-kit.ts` the palette `LAND` and the shared marks.
+- **How it is laid** (`layMarks`): the marks of a whole group, whatever their pigments, go wet into
+  one layer and dry once, because drying is what costs. A group is three layers: earth (`DRY.body`),
+  what is cut into it (`DRY.dark`), then lights, straw and green over them (`DRY.lit`, `source-over`).
+  Soft passages without edges dry at 0.35–0.6 of the resolution (`DRY.soft`).
 - **Far**: lilac-to-rose flat-topped ranges lost into haze; gold dunes, their west lee flanks rose.
   O1b deepened the range (wash 0.42 → 0.64, from lilac with a third of the deep lilac into deep
   lilac and rose, a fade that keeps 40% at its foot instead of 10%) and started the dunes from plain
   sand, so on wide screens the band holds against the sunset sky instead of reading as a pale strip.
-- **Ground**: gold sand with warm and cool passages, the pale basin terrace, damp sand along the
-  seguia's last run and along both oued banks (a dark band, a cut-bank shade, a lit lip), wind
-  ripples on open sand. **Beds behind the basin** (O12): damp tilled earth inside low lit bunds
-(front and sides; the head opens to the ditch), broken furrows toward `BASIN_VP`, two beds
-greened by a young crop, one dry and one just watered; a head ditch (a dark cut, a broken
-sky-teal glint, a lit far lip) and a faint worked strip at the bluff's foot. **Terraces**: worked soil along the walls' curves, contour furrows,
-  faint cross-bunds, greener toward the seguia. **Plots**: soft outlines, furrows toward a
-  vanishing point, seedling rows, a watered side. Each plot lays its furrows' dark troughs, lit ridges and seedlings
-  into three wet layers over its outline and dries each once (`paint-batch.ts`, ADR 0343). The
-  back beds' furrows still dry one stroke at a time. **Footpath**: lifted and paled, footprints.
+- **Ground**: gold sand with warm, cool and trodden drifts, damp sand along the seguia's last run and
+  along both oued banks (a dark band, a cut-bank shade, a lit lip).
+- **Plots**: a `Field` is ground between a back line and a front line, split by low earth ridges into
+  small basins, as the palmeraie floods them one by one. Each plot is at its own moment: `wet` (dark,
+  sky glints in the furrows), `shoots` (drifts of low green), `stubble`, `tilled` (furrows and clods)
+  or `dry` (a cracked crust). The fields: the two terraces, a fallow field under the lower wall (paler,
+  `strength` 0.72), the three near plots behind the layout's `BUNDS`, and the four beds behind the
+  basin (O12) with their head ditch. Crops stay low and muted, so plants win over them.
 - **Walls**: pisé faces hung from the layout's copings (the grove wall runs 44 further left,
-  under the basin's corner), formwork courses, streaks, a damp foot, a cast shade, a broken lit
-  cap, fallen lumps. `WALL_FACES` (`shapes.ts`) is each face, for daylight and the wildlife.
-- **Foreground**: the bund, a stone channel where it meets the seguia, a broken jar, stones, dry
-  halfa tufts, and earth fallen into the basin's near-left corner.
+  under the basin's corner): an opaque underlayer, two rammed lifts in board-long panels, level joints
+  with rows of putlog holes, rain streaks, a rubble footing, a worn lit coping, a cast shade.
+  `WALL_FACES` (`shapes.ts`) is each face, for daylight and the wildlife.
+- **Footpath**: worn pale, prints of two walkers, donkey tracks to the sluice and the west field, grit
+  and blown straw.
+- **Foreground**: a stone channel where the bund meets the seguia, stones, earth fallen into the
+  basin's near-left corner, a reed mat with dates drying, two baskets and a water jar by the basin, a
+  hoe on the middle plot's bund, dry fronds under the palms, halfa tufts.
 
 ### Vegetation (O4, `paint-veg.ts`)
 Steps `grove` (after the ground) and `big-palms` (after the water), in parts. Every palm is the
@@ -771,8 +779,8 @@ few marks (`pacer()`, `paint-pace.ts`), sometimes inside a clip. A pause adds no
 recording hash pins hold. In the app the cold oasis's longest part is about 18 ms on a quiet
 laptop (it was 24–26). That part is Chromium rasterising the job canvas's queued composites, not
 oasis code. A new loop of small wet marks should take a `pacer()`. A long run of like marks can instead share a
-layer and dry once (`dryBrushInto`, ADR 0343): the near plots pause every three furrows and flush their
-layers before each pause.
+layer and dry once (`dryBrushInto`, ADR 0343; the land's `layMarks`, which flushes its layer and
+pauses every few hundred marks).
 
 ### Motion (O6, `motion.ts`, ADR 0282)
 `createOasisMotion` is `OASIS.motion`. Like the waterfall's (Waterfall › Motion), it goes over
@@ -1676,7 +1684,8 @@ hurt a first look. The lasting ones:
 - `src/scenery/oasis/veg.test.ts` and `land.test.ts` (O4): their steps; pinned recording hashes
   (overview and a close view); no part over one big mark's work; many parts per step; the big
   palms from the layout, their crowns round their tops; the grove on its floor; each wall face
-  hung from its coping, every wall slot on a face; the near shapes in the world and off the oued.
+  hung from its coping, every wall slot on a face; the near shapes in the world and off the oued;
+  few drying passes per group of plots and wall, and the loose things off slots, perches and creatures.
 - `src/scenery/oasis/water.test.ts` (O3): three steps, pinned recording hashes, no part over one
   big mark's work (overview and the basin's corner close up), many parts per step, the steps in
   the water and the gate across the coping, each fall off a wall's coping inside its box, each

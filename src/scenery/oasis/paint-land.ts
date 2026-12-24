@@ -1,41 +1,20 @@
 /**
- * The oasis's land (O4): the lilac far ranges and golden dunes, the sand and its ripples, the
- * terraces' worked soil, the pisé walls that hold them, the near plots and their bund, the
- * footpath, and the near foreground. Lit from the upper right (ADR 0300), painted on white in
+ * The oasis's land (O4, AO1): the lilac far ranges and golden dunes, the sand, the trodden yard
+ * and footpath, and what lies about in the foreground (`paint-plots.ts` has the worked plots,
+ * `paint-walls.ts` the pisé walls). Lit from the upper right (ADR 0300), painted on white in
  * world units, in parts (ADR 0226, 0238). docs/systems/scenery.md › Oasis › Land.
  */
 import type { Rng } from '../../core/rng';
-import { blob, bounds, closedResample, createSimplex2D, dabDry, lighten, mix, padRect, resample, ribbon, smoothPath, type Painter, type Pigment, type StrokeOptions } from '../../paint';
+import { blob, lighten, mix, ribbon, smoothPath, type Painter } from '../../paint';
 import type { Pt } from '../../render/viewport';
 import type { Strokes } from '../../scene/paint-land';
 import { perspectiveScale } from '../../scene/slots';
-import { BACK_BEDS, BACK_RUNNEL, BASIN_VP, BLUFF, BUNDS, copingAt, DUNE_BASE, DUNE_CRESTS, FAR_RANGE, FOOTPATH, NEAR_PLOTS, OUED, PATH_HALF_WIDTH, SEGUIA_RUNS, WALLS, WET_SAND_HALF_WIDTH, type Wall } from './layout';
+import { areaOf, broken, clod, DRY, fillUnder, LAND, layMarks, patch, rough, strip, tick, tuft, type Mark } from './paint-kit';
+import { DUNE_BASE, DUNE_CRESTS, FAR_RANGE, FOOTPATH, OUED, PATH_HALF_WIDTH, SEGUIA_RUNS, WET_SAND_HALF_WIDTH } from './layout';
 import { EARTH } from './paint-rocks';
-import { batchLayer, dryBrushDry, dryBrushInto } from './paint-batch';
-import { MARKS_PER_PART, pacer } from './paint-pace';
-import { copingLine, FALLEN_STONES, NEAR_STONES } from './shapes';
+import { FALLEN_STONES, NEAR_STONES } from './shapes';
 
-/** The land's palette: gold sand, worked soil, pisé, and the lilac of the far ranges. */
-export const LAND = {
-  sand: '#ebcb8b',
-  sandLight: '#f4dfb0',
-  sandShade: '#c99a72',
-  sandWet: '#b08868',
-  soil: '#c48a5c',
-  soilDamp: '#946650',
-  soilDark: '#6e4c3e',
-  sprout: '#9fae5c',
-  pise: '#d6a072',
-  piseLit: '#efc492',
-  piseShade: '#a7705a',
-  piseDamp: '#7f5a4a',
-  lilac: '#b9a8cc',
-  lilacDeep: '#9a88b2',
-  rose: '#c9a0aa',
-  straw: '#d6bf86',
-  strawDark: '#a88c56',
-  pot: '#c47a4e',
-} satisfies Record<string, Pigment>;
+export { LAND };
 
 const LIGHT = -0.8;
 const poly = (pts: readonly Pt[]): Pt[] => pts.map((q) => ({ x: q.x, y: q.y }));
@@ -54,12 +33,6 @@ function yAt(line: readonly Pt[], x: number): number {
     if (x <= b.x) return a.y + ((b.y - a.y) * (x - a.x)) / Math.max(1e-6, b.x - a.x);
   }
   return line[line.length - 1]!.y;
-}
-
-/** A soft, hand-drawn outline round a polygon. */
-function softOutline(pts: readonly Pt[], rng: Rng, amp = 4): Pt[] {
-  const noise = createSimplex2D(rng.fork('outline'));
-  return closedResample(poly(pts), 10).map((q) => ({ x: q.x + noise(q.x / 60, q.y / 60) * amp, y: q.y + noise(q.y / 60 + 9, q.x / 60) * amp * 0.6 }));
 }
 
 // ── far ───────────────────────────────────────────────────────────────────────────────────
@@ -110,379 +83,136 @@ export function* paintDunes(p: Painter, rng: Rng): Strokes {
 const OUED_LEFT = smoothPath(OUED.slice(0, 8), 6);
 const OUED_RIGHT = smoothPath(OUED.slice(8).reverse(), 6);
 
-/** Is a point on open sand (off the plots, the water, the walls' terraces and the bluff)? */
-function openSand(q: Pt): boolean {
-  if (q.y < 640) return false;
-  const inPlot = NEAR_PLOTS.some((pl) => inside(q, pl));
-  return !inPlot && !inside(q, OUED);
-}
-
-function inside(q: Pt, shape: readonly Pt[]): boolean {
-  let c = false;
-  for (let i = 0, j = shape.length - 1; i < shape.length; j = i++) {
-    const a = shape[i]!;
-    const b = shape[j]!;
-    if (a.y > q.y !== b.y > q.y && q.x < ((b.x - a.x) * (q.y - a.y)) / (b.y - a.y) + a.x) c = !c;
-  }
-  return c;
-}
-
-/**
- * The sand everywhere under the far range: gold, warmer and paler round the basin, damp and dark
- * along the oued and the seguia, with soft wind ripples on the open sand.
- */
+/** The sand everywhere under the far range: gold, warm and cool in drifts, damp along the seguia and the oued. */
 export function* paintGround(p: Painter, rng: Rng): Strokes {
-  const ground: Pt[] = [{ x: -40, y: 400 }, { x: 1640, y: 420 }, { x: 1640, y: 1040 }, { x: -40, y: 1040 }];
-  yield* p.parts.wetInWet(ground, mix(LAND.sand, LAND.soil, 0.3), lighten(LAND.sand, 0.04), { rng, angle: Math.PI / 2, split: 0.3, softness: 0.6, opacity: 0.6, deform: 0.02, spread: 0.02, edge: 0, granulation: 0.45, granules: 0.15, flow: 0.55, flowScale: 160 });
-  // warm and cool passages across the sand, so it is never one flat tone
-  const noise = createSimplex2D(rng.fork('patches'));
-  for (let i = 0; i < 9; i++) {
-    const cx = 80 + i * 190 + noise(i, 0.3) * 60;
-    const cy = 760 + noise(i, 2.1) * 140;
-    yield* p.parts.glaze(blob(cx, cy, rng.range(120, 220), rng.range(40, 80), rng, { irregularity: 0.35 }), i % 2 ? mix(LAND.sandShade, LAND.rose, 0.25) : mix(LAND.sand, LAND.soil, 0.4), { rng, opacity: 0.16, deform: 0.4, spread: 0.4, edge: 0.04, granulation: 0.4, flow: 0.6, flowScale: 90 });
+  // one flat gold, a little redder toward the bluff's foot: at half the resolution, for it covers most of the sheet
+  const sheet = (y0: number, y1: number): Pt[] => rough([{ x: -40, y: y0 }, { x: 1640, y: y0 }, { x: 1640, y: y1 }, { x: -40, y: y1 }], rng, 5, 40);
+  const GOLD = lighten(LAND.sand, 0.04);
+  const base: Mark[] = [{ poly: sheet(400, 1040), pigment: GOLD, alpha: 0.88 }];
+  for (const y of [505, 545, 585, 630]) base.push({ poly: sheet(400, y), pigment: mix(LAND.sand, LAND.soil, 0.3), alpha: 0.24 });
+  yield* layMarks(p, { x: -40, y: 390, w: 1680, h: 660 }, base, { opacity: 0.6, edge: 0, sharpness: 0.1, centreLift: 0.1, granulation: 0.42, granules: 0.12, flow: 0.55, flowScale: 160 }, 0.55);
+  // drifts of warmer, cooler and shaded sand, soft enough to lay at a third of the resolution
+  const drifts: Mark[] = [];
+  for (let i = 0; i < 16; i++) {
+    const cx = 60 + i * 102 + rng.range(-50, 50);
+    const cy = rng.range(610, 960);
+    drifts.push(...patch(cx, cy, rng.range(90, 210), rng.range(16, 44), i % 3 === 0 ? mix(LAND.sandShade, LAND.rose, 0.45) : i % 3 === 1 ? mix(LAND.sand, LAND.soil, 0.6) : LAND.sandShade, rng.range(0.4, 0.75), rng));
   }
-  // the basin terrace round the basin: pale, trodden
-  yield* p.parts.glaze(blob(820, 690, 380, 60, rng, { irregularity: 0.25 }), LAND.sandLight, { rng, opacity: 0.4, deform: 0.3, spread: 0.3, edge: 0, granulation: 0.3, blend: 'source-over' });
-  yield* p.parts.glaze(blob(800, 548, 300, 22, rng, { irregularity: 0.25 }), LAND.sandLight, { rng, opacity: 0.3, deform: 0.3, spread: 0.3, edge: 0, granulation: 0.3, blend: 'source-over' });
+  // the yard before the basin, packed by feet: a long shallow hollow, darker where it dips
+  for (const [x, y, rx, ry] of [[690, 742, 180, 16], [1000, 736, 170, 15], [1130, 700, 90, 18], [1180, 560, 120, 20], [560, 770, 90, 12]] as const) drifts.push(...patch(x, y, rx, ry, mix(LAND.sandShade, LAND.soil, 0.4), 0.7, rng));
+  yield* layMarks(p, areaOf(drifts), drifts, { ...DRY.soft, opacity: 0.5 }, 0.35);
   // damp sand along the seguia's last run, wider toward the viewer
   const run = smoothPath(poly(SEGUIA_RUNS[2]!), 8);
-  const wet = ribbon(run, (t) => WET_SAND_HALF_WIDTH.far + (WET_SAND_HALF_WIDTH.near - WET_SAND_HALF_WIDTH.far) * t);
-  yield* p.parts.wash(wet, mix(LAND.sandWet, LAND.soilDamp, 0.3), { rng, opacity: 0.32, deform: 0.25, spread: 0.3, edge: 0.04, granulation: 0.5, fade: { angle: Math.PI / 2, start: 0.7, amount: 0.3, ragged: 0.8 } });
+  const wet = (k: number): Pt[] => ribbon(run, (t) => (WET_SAND_HALF_WIDTH.far + (WET_SAND_HALF_WIDTH.near - WET_SAND_HALF_WIDTH.far) * t) * k * rng.range(0.92, 1.08));
+  const damp = [1, 0.78, 0.55].map((k): Mark => ({ poly: rough(wet(k), rng, 4, 9), pigment: mix(LAND.sandWet, LAND.soilDamp, 0.3 + 0.3 * (1 - k)), alpha: 0.4 }));
+  yield* layMarks(p, areaOf(damp), damp, { ...DRY.soft, sharpness: 0.3, granulation: 0.5, opacity: 0.5 }, 0.5);
   // the oued's banks: a dark damp band hugging each, a lit cut-bank lip beyond it with its shadow
+  const banks: Mark[] = [];
+  const lips: Mark[] = [];
   for (const bank of [OUED_LEFT, OUED_RIGHT]) {
-    const damp = ribbon(bank, (t) => 10 + 20 * t, (t) => 6 + 12 * t);
-    yield* p.parts.wash(damp, mix(LAND.sandWet, LAND.soilDamp, 0.45), { rng, opacity: 0.45, deform: 0.2, spread: 0.25, edge: 0.15, granulation: 0.5, granules: 0.15 });
-    const lip = ribbon(bank, (t) => 2 + 3 * t, (t) => 26 + 30 * t);
-    yield* p.parts.wash(lip, mix(LAND.sandShade, EARTH.shade, 0.3), { rng, opacity: 0.35, deform: 0.2, spread: 0.2, edge: 0.3, sharpness: 0.6, granulation: 0.4 });
-    p.dryBrush(bank.map((q, i) => ({ x: q.x + (bank === OUED_LEFT ? -1 : 1) * (32 + 30 * (i / bank.length)), y: q.y - 2 })), { rng, pigment: LAND.sandLight, width: 4, opacity: 0.55, dryness: 0.5, blend: 'source-over' });
+    const side = bank === OUED_LEFT ? -1 : 1;
+    banks.push({ poly: rough(ribbon(bank, (t) => 10 + 20 * t, (t) => 6 + 12 * t), rng, 4, 9), pigment: mix(LAND.sandWet, LAND.soilDamp, 0.45), alpha: 0.6 });
+    banks.push({ poly: rough(ribbon(bank, (t) => 2 + 3 * t, (t) => 26 + 30 * t), rng, 2.5, 7), pigment: mix(LAND.sandShade, EARTH.shade, 0.35), alpha: 0.55 });
+    const lip = bank.map((q, i) => ({ x: q.x + side * (32 + 30 * (i / bank.length)), y: q.y - 2 }));
+    for (const seg of broken(lip, 3, 9, 2, rng)) lips.push({ poly: strip(seg, () => 4.5, rng), pigment: LAND.sandLight, alpha: 0.75 });
   }
-  yield;
-  yield* paintRipples(p, rng.fork('ripples'));
+  yield* layMarks(p, areaOf(banks), banks, { ...DRY.body, opacity: 0.6 }, 0.6);
+  yield* layMarks(p, areaOf(lips), lips, DRY.lit, 0.6);
 }
 
-/** Wind ripples: sets of sinuous lines, a shaded trough under a lit crest, wider apart near the viewer. */
-function* paintRipples(p: Painter, rng: Rng): Strokes {
-  const sets = [
-    { x: 560, y: 720 }, { x: 990, y: 704 }, { x: 1150, y: 720 }, { x: 80, y: 720 }, { x: 880, y: 860 }, { x: 900, y: 970 },
-    { x: 300, y: 690 }, { x: 1180, y: 660 }, { x: 640, y: 1000 }, { x: 1590, y: 980 }, { x: 1600, y: 760 },
-  ];
-  for (const c of sets) {
-    const s = perspectiveScale(c.y);
-    const n = rng.int(3, 5);
-    for (let i = 0; i < n; i++) {
-      const y0 = c.y + (i - n / 2) * 11 * s;
-      const w = rng.range(50, 110) * s;
-      const x0 = c.x + rng.range(-20, 20) * s - w / 2;
-      const line: Pt[] = [];
-      for (let k = 0; k <= 8; k++) line.push({ x: x0 + (w * k) / 8, y: y0 + Math.sin(k * 0.9 + i) * 2.4 * s + (k - 4) * 0.6 * s });
-      if (!line.every(openSand)) continue;
-      p.dryBrush(line.map((q) => ({ x: q.x, y: q.y + 1.6 * s })), { rng, pigment: mix(LAND.sandShade, EARTH.shade, 0.2), width: 3 * s, opacity: 0.36, dryness: 0.4 });
-      p.dryBrush(line, { rng, pigment: LAND.sandLight, width: 2.2 * s, opacity: 0.6, dryness: 0.45, blend: 'source-over' });
-    }
-    yield;
-  }
-}
+// ── the yard and the footpath ─────────────────────────────────────────────────────────────
 
-/** A terrace's surface between the foot of the wall above (or the bluff) and the coping below. */
-function terraceLine(upper: (x: number) => number, lower: Wall, s: number, x: number): number {
-  const low = copingAt(lower, Math.min(lower.edge[lower.edge.length - 1]!.x, Math.max(lower.edge[0]!.x, x)))!;
-  return upper(x) + (low - upper(x)) * s;
-}
+/** Where the donkey goes: from the footpath's head past the basin's near face to the sluice, and off to the west field. */
+const TRACKS: readonly (readonly Pt[])[] = [
+  [{ x: 846, y: 1000 }, { x: 812, y: 900 }, { x: 838, y: 800 }, { x: 900, y: 728 }, { x: 1010, y: 716 }, { x: 1130, y: 716 }, { x: 1210, y: 726 }],
+  [{ x: 842, y: 770 }, { x: 770, y: 734 }, { x: 650, y: 730 }, { x: 560, y: 742 }],
+];
 
-/**
- * The terraces under the bluff: worked soil following the walls' curves, furrows along the
- * contours, small cross-bunds between plots, greener where the seguia waters them.
- */
-export function* paintTerraces(p: Painter, rng: Rng): Strokes {
-  const bluffFoot = (x: number) => Math.min(480, yAt(BLUFF.slice(BLUFF.findIndex((q) => q.y === 478) + 1).reverse(), x) - 6);
-  const terraces = [
-    { upper: bluffFoot, lower: WALLS[1]!, x1: 470 },
-    { upper: (x: number) => copingAt(WALLS[1]!, Math.min(500, Math.max(-20, x)))! + WALLS[1]!.h + 2, lower: WALLS[2]!, x1: 490 },
-  ];
-  for (const [i, t] of terraces.entries()) {
-    const top: Pt[] = [];
-    const bottom: Pt[] = [];
-    for (let x = -30; x <= t.x1 + 20; x += 20) {
-      top.push({ x, y: terraceLine(t.upper, t.lower, 0.02, x) });
-      bottom.push({ x, y: terraceLine(t.upper, t.lower, 1, x) + 2 });
-    }
-    const surface = [...top, ...bottom.reverse()];
-    yield* p.parts.wetInWet(surface, mix(LAND.soil, LAND.sand, 0.45), mix(LAND.soil, LAND.soilDamp, 0.3), { rng, angle: Math.PI / 2, split: 0.5, softness: 0.6, opacity: 0.4, deform: 0.08, spread: 0.1, edge: 0.06, granulation: 0.5, granules: 0.15, fade: { angle: 0, start: 0.8, amount: 0.9, ragged: 0.7 } });
-    // watered strips: greener toward the seguia's end of each terrace
-    yield* p.parts.glaze(blob(300 + i * 60, terraceLine(t.upper, t.lower, 0.55, 300), 150, 12 + i * 4, rng, { irregularity: 0.3 }), mix(LAND.sprout, LAND.soil, 0.25), { rng, opacity: 0.3, deform: 0.35, spread: 0.35, edge: 0.05, granulation: 0.35 });
-    // furrows along the contour, and the cross-bunds that split the terrace into plots
-    const pace = pacer();
-    for (let s = 0.22; s < 0.95; s += 0.17 + rng.range(-0.03, 0.03)) {
-      for (let x0 = -20; x0 < t.x1; ) {
-        const len = rng.range(70, 160);
-        const line: Pt[] = [];
-        for (let x = x0; x <= Math.min(t.x1, x0 + len); x += 12) line.push({ x, y: terraceLine(t.upper, t.lower, s, x) + Math.sin(x / 40 + s * 7) * 1.6 });
-        if (line.length > 1) {
-          p.dryBrush(line, { rng, pigment: LAND.soilDamp, width: 1.6 + i * 0.4, opacity: 0.22, dryness: 0.65 });
-          if (pace()) yield;
-        }
-        x0 += len + rng.range(14, 34);
-      }
-    }
-    for (let x = 40 + rng.range(0, 40); x < t.x1 - 30; x += rng.range(110, 170)) {
-      const a = { x, y: terraceLine(t.upper, t.lower, 0.1, x) };
-      const b = { x: x - 6, y: terraceLine(t.upper, t.lower, 0.95, x - 6) };
-      p.stroke([a, b], { rng, pigment: mix(LAND.soilDamp, EARTH.shade, 0.3), width: 3, opacity: 0.16, wetness: 0.4, taper: [0.3, 0.3] });
-      p.dryBrush([{ x: a.x + 2, y: a.y }, { x: b.x + 2, y: b.y }], { rng, pigment: LAND.piseLit, width: 2, opacity: 0.45, dryness: 0.5, blend: 'source-over' });
-      if (pace()) yield;
-    }
-    yield;
-  }
-}
-
-/**
- * Soft furrows over a plot toward a vanishing point on the horizon, and rows of seedlings in some.
- * A plot's dark troughs, its lit ridges and its seedlings each dry as one layer (ADR 0343).
- */
-export function* paintPlots(p: Painter, rng: Rng): Strokes {
-  const vp = { x: 820, y: 360 };
-  for (const [i, plot] of NEAR_PLOTS.entries()) {
-    const shape = softOutline(plot, rng.fork(`plot-${i}`), 14);
-    const ys = plot.map((q) => q.y);
-    const xs = plot.map((q) => q.x);
-    const [y0, y1, x0, x1] = [Math.min(...ys), Math.max(...ys), Math.min(...xs), Math.max(...xs)];
-    yield* p.parts.wetInWet(shape, mix(LAND.soil, LAND.sand, 0.45), mix(LAND.soil, LAND.soilDamp, 0.3), { rng, angle: Math.PI / 2, split: 0.45, softness: 0.7, opacity: 0.3, deform: 0.3, spread: 0.3, edge: 0.02, edgeWidth: 6, granulation: 0.55, granules: 0.2, fade: { angle: Math.PI / 2, start: 0.55, amount: 0.7, ragged: 0.9 } });
-    // greener where the seguia waters it (the plots beside it)
-    const wetSide = i === 2 ? { x: x1 - 60, y: (y0 + y1) / 2 } : i === 0 ? { x: x1 - 70, y: y0 + 90 } : { x: x0 + 90, y: y0 + 80 };
-    yield* p.parts.glaze(blob(wetSide.x, wetSide.y, 110, 60, rng, { irregularity: 0.35 }), mix(LAND.sprout, LAND.soil, 0.3), { rng, opacity: 0.26, deform: 0.4, spread: 0.4, edge: 0.04, granulation: 0.35 });
-    p.ctx.save();
-    p.ctx.beginPath();
-    shape.forEach((q, k) => (k ? p.ctx.lineTo(q.x, q.y) : p.ctx.moveTo(q.x, q.y)));
-    p.ctx.closePath();
-    p.ctx.clip();
-    // furrows run away from the viewer: lines toward the vanishing point, spaced by perspective
-    const lines: Pt[][] = [];
-    for (let x = x0 - 120; x < x1 + 120; x += 22) {
-      const foot = { x, y: y1 + 20 };
-      const dir = { x: vp.x - foot.x, y: vp.y - foot.y };
-      const len = (y1 - y0 + 40) / -dir.y;
-      const line: Pt[] = [];
-      for (let k = 0; k <= 6; k++) line.push({ x: foot.x + dir.x * len * (k / 6) + Math.sin(k + x) * 1.2, y: foot.y + dir.y * len * (k / 6) });
-      lines.push(line);
-    }
-    const trough: StrokeOptions = { rng, pigment: LAND.soilDamp, width: 3.2, taper: [0.4, 0], opacity: 0.2, dryness: 0.65 };
-    const ridge: StrokeOptions = { rng, pigment: LAND.sandLight, width: 2, opacity: 0.35, dryness: 0.6, blend: 'source-over' };
-    const area = padRect(bounds(shape), 8);
-    const one = bounds(lines[lines.length >> 1]!);
-    const dark = batchLayer(p, area, one, 3.2 * 2 + 4);
-    const lit = batchLayer(p, area, one, 2 * 2 + 4);
-    const seedlings = i !== 1 ? batchLayer(p, area, { x: 0, y: 0, w: 1, h: 1 }, 8) : null;
-    const pace = pacer(MARKS_PER_PART / 2);
-    for (const line of lines) {
-      dryBrushInto(dark, p, line, trough);
-      dryBrushInto(lit, p, line.map((q) => ({ x: q.x + 4, y: q.y })), ridge);
-      if (seedlings && rng.chance(0.55)) {
-        for (let k = 1; k <= 6; k++) {
-          const q = line[k]!;
-          const s = perspectiveScale(q.y);
-          if (rng.chance(0.35)) continue;
-          p.dabInto(seedlings, { x: q.x + 2 * s, y: q.y }, mix(LAND.sprout, '#7f9268', rng.range(0, 0.6)), { rng, variant: 'blade', angle: -Math.PI / 2 + rng.range(-0.5, 0.5), length: 7 * s, width: 2.2 * s, opacity: 0.55, layers: 2 });
-        }
-      }
-      if (pace()) {
-        for (const L of [dark, lit, seedlings]) L?.flush();
-        yield;
-      }
-    }
-    yield* dark.dryParts(dryBrushDry(trough));
-    yield* lit.dryParts(dryBrushDry(ridge));
-    const s = perspectiveScale((y0 + y1) / 2);
-    if (seedlings) yield* seedlings.dryParts({ opacity: 0.55 }, dabDry(7 * s, 2.2 * s));
-    p.ctx.restore();
-    yield;
-  }
-  yield* paintBackBeds(p, rng.fork('back-beds'));
-}
-
-/** Water in the head ditch: a sky-teal glint, low. */
-const DITCH_WATER = mix('#7fb3ad', LAND.sandWet, 0.25);
-
-/**
- * The irrigated beds behind the basin (O12): damp tilled earth inside low lit bunds, furrows
- * toward the basin's vanishing point, fed by a head ditch from the first fall's pool.
- */
-function* paintBackBeds(p: Painter, rng: Rng): Strokes {
-  const s = (q: Pt) => perspectiveScale(q.y);
-  // the worked ground at the bluff's foot, behind the ditch: a shade darker, lost at its ends
-  yield* p.parts.glaze(blob(770, 496, 260, 11, rng, { irregularity: 0.3 }), mix(LAND.soil, LAND.sand, 0.55), { rng, opacity: 0.2, deform: 0.3, spread: 0.3, edge: 0.03, granulation: 0.45 });
-  const ditch = smoothPath(poly(BACK_RUNNEL), 6);
-  yield* p.parts.wash(ribbon(ditch, (_, i) => 3 * s(ditch[i]!)), mix(LAND.soilDamp, LAND.soilDark, 0.35), { rng, opacity: 0.5, deform: 0.15, spread: 0.15, edge: 0.25, sharpness: 0.6, granulation: 0.45, fade: { angle: 0, start: 0.85, amount: 0.6, ragged: 0.6 } });
-  for (let k = 0; k < ditch.length - 1; ) {
-    const len = rng.int(3, 8);
-    const seg = ditch.slice(k, k + len).map((q) => ({ x: q.x, y: q.y + 0.4 }));
-    if (seg.length > 1) p.dryBrush(seg, { rng, pigment: DITCH_WATER, width: 2.2 * s(seg[0]!), opacity: 0.7, dryness: 0.3, blend: 'source-over' });
-    k += len + rng.int(1, 4);
-  }
-  p.dryBrush(ditch.map((q) => ({ x: q.x, y: q.y - 3.2 * s(q) })), { rng, pigment: LAND.piseLit, width: 2, opacity: 0.45, dryness: 0.55, blend: 'source-over' });
-  yield;
-  for (const [i, bed] of BACK_BEDS.entries()) {
-    const r = rng.fork(`bed-${i}`);
-    const shape = softOutline(bed, r, 1.2);
-    const [fl, fr, br, bl] = bed as [Pt, Pt, Pt, Pt];
-    // damp tilled earth, darkest at the head where the ditch lets water in; a young crop greening two
-    const wet = [0.9, 0.55, 0.15, 0.6][i]!;
-    yield* p.parts.wetInWet(shape, mix(LAND.soilDamp, LAND.soilDark, 0.3 * wet), mix(LAND.soil, LAND.soilDamp, wet), { rng: r, angle: Math.PI / 2, split: 0.4, softness: 0.5, opacity: 0.36 + 0.16 * wet, deform: 0.1, spread: 0.1, edge: 0.08, edgeWidth: 2, sharpness: 0.5, granulation: 0.55, granules: 0.2 });
-    if (i % 2 === 1) yield* p.parts.glaze(shape, mix(LAND.sprout, LAND.soilDamp, 0.35), { rng: r, opacity: 0.28, deform: 0.2, spread: 0.2, edge: 0.05, granulation: 0.4, fade: { angle: -Math.PI / 2, start: 0.3, amount: 0.7, ragged: 0.8 } });
-    p.ctx.save();
-    p.ctx.beginPath();
-    shape.forEach((q, k) => (k ? p.ctx.lineTo(q.x, q.y) : p.ctx.moveTo(q.x, q.y)));
-    p.ctx.closePath();
-    p.ctx.clip();
-    // furrows from the front bund toward the vanishing point: a dark trough, a lit ridge right of it
-    const pace = pacer(MARKS_PER_PART / 2);
-    const t = (fl.y - bl.y) / (fl.y - BASIN_VP.y);
-    for (let x = fl.x + 6; x < fr.x - 3; x += r.range(7.5, 11)) {
-      const line = [{ x, y: fl.y + 2 }, { x: x + (BASIN_VP.x - x) * t, y: fl.y + (BASIN_VP.y - fl.y) * t }];
-      // broken, uneven troughs, fainter toward the back
-      const u0 = r.range(0, 0.25);
-      const u1 = r.range(0.6, 1);
-      const seg = [0, 0.5, 1].map((u) => u0 + (u1 - u0) * u).map((u) => ({ x: line[0]!.x + (line[1]!.x - line[0]!.x) * u + r.range(-0.6, 0.6), y: line[0]!.y + (line[1]!.y - line[0]!.y) * u }));
-      p.dryBrush(seg, { rng: r, pigment: mix(LAND.soilDark, EARTH.shade, 0.3), width: r.range(1.6, 2.4), taper: [0, 0.5], opacity: r.range(0.26, 0.42), dryness: 0.5 });
-      if (r.chance(0.6)) p.dryBrush(seg.map((q) => ({ x: q.x + 2.6, y: q.y })), { rng: r, pigment: mix(LAND.sandLight, LAND.piseLit, 0.4), width: 1.4, taper: [0, 0.5], opacity: 0.38, dryness: 0.55, blend: 'source-over' });
-      if (pace()) yield;
-      if (i % 2 === 1) {
-        for (let k = 1; k <= 5; k++) {
-          if (r.chance(0.45)) continue;
-          const q = { x: line[0]!.x + (line[1]!.x - line[0]!.x) * (k / 6) + 1.5, y: line[0]!.y + (line[1]!.y - line[0]!.y) * (k / 6) };
-          p.dab(q, mix(lighten(LAND.sprout, 0.1), '#8fa864', r.range(0, 0.5)), { rng: r, variant: 'blade', angle: -Math.PI / 2 + r.range(-0.4, 0.4), length: 4 * s(q), width: 1.3 * s(q), opacity: 0.5, layers: 2 });
-        }
-      }
-    }
-    p.ctx.restore();
-    yield;
-    // the low bunds: raised earth, a shade on the bed's side and a lit ridge, along the front and up each side
-    for (const [a, z] of [[fl, fr], [fl, bl], [fr, br]] as const) {
-      const line = resample([a, z], 4).map((q) => ({ x: q.x + r.range(-0.5, 0.5), y: q.y + r.range(-0.3, 0.3) }));
-      const k = s(line[0]!);
-      const front = a === fl && z === fr;
-      yield* p.parts.wash(ribbon(line, () => 2.6 * k), mix(LAND.soil, LAND.sand, 0.35), { rng: r, opacity: 0.45, deform: 0.2, spread: 0.2, edge: 0.15, granulation: 0.5 });
-      p.dryBrush(line.map((q) => ({ x: q.x + (front ? 0 : a === fl ? 2.4 * k : -2.4 * k), y: q.y + (front ? 2.6 * k : 0) })), { rng: r, pigment: mix(LAND.soilDamp, EARTH.shade, 0.4), width: 2 * k, opacity: front ? 0.3 : 0.18, dryness: 0.55 });
-      p.dryBrush(line.map((q) => ({ x: q.x, y: q.y - 1 * k })), { rng: r, pigment: LAND.piseLit, width: 2.2 * k, opacity: 0.7, dryness: 0.45, blend: 'source-over' });
-    }
-    yield;
-  }
-}
-
-/** The footpath: a pale, trodden band with scuffed edges and footprints, wider toward the viewer. */
+/** The footpath: trodden pale from the viewer's feet to the basin's rim, prints and droppings of straw along it. */
 export function* paintFootpath(p: Painter, rng: Rng): Strokes {
   const walk = smoothPath(poly(FOOTPATH).reverse(), 6);
   const half = (t: number) => PATH_HALF_WIDTH.far + (PATH_HALF_WIDTH.near - PATH_HALF_WIDTH.far) * t;
-  const band = ribbon(walk, half);
-  yield* p.parts.lift(band, { rng, amount: 0.2, deform: 0.35, spread: 0.4, layers: 6, edge: 0 });
-  yield* p.parts.glaze(band, LAND.sandLight, { rng, opacity: 0.45, deform: 0.3, spread: 0.35, edge: 0, granulation: 0.25, blend: 'source-over', fade: { angle: -Math.PI / 2, start: 0.6, amount: 0.6, ragged: 0.8 } });
+  // worn pale by feet, and fanning out along the basin's face; soft, so a third of the resolution does
+  const pale: Mark[] = [1, 0.82, 0.62, 0.4].map((k) => ({ poly: rough(ribbon(walk, (t) => half(t) * k), rng, 4, 9), pigment: lighten(LAND.sandLight, 0.3), alpha: 0.4 }));
+  for (const [x, y, rx, ry] of [[852, 700, 120, 15], [700, 696, 130, 11], [1010, 696, 130, 11], [840, 548, 260, 9]] as const) pale.push(...patch(x, y, rx, ry, lighten(LAND.sandLight, 0.2), 0.8, rng));
+  yield* layMarks(p, areaOf(pale), pale, { ...DRY.soft, opacity: 1, granulation: 0.15, blend: 'source-over' }, 0.35);
+  const dark: Mark[] = [];
+  const lit: Mark[] = [];
+  const PRINT = mix(LAND.sandShade, EARTH.shade, 0.35);
+  // the path's shoulders, where the sand is pushed up either side
   for (const side of [-1, 1]) {
-    const edge = walk.map((q, i) => ({ x: q.x + side * half(i / (walk.length - 1)) * 0.95, y: q.y }));
-    p.dryBrush(edge, { rng, pigment: mix(LAND.sandShade, EARTH.shade, 0.25), width: 5, opacity: 0.28, dryness: 0.65 });
+    const edge = walk.map((q, i) => ({ x: q.x + side * half(i / (walk.length - 1)) * (0.96 + 0.08 * Math.sin(i * 0.8 + side)), y: q.y }));
+    for (const seg of broken(edge, 2, 6, 3, rng)) {
+      dark.push({ poly: strip(seg, () => 2.6 * perspectiveScale(seg[0]!.y), rng), pigment: PRINT, alpha: rng.range(0.15, 0.35) });
+      lit.push({ poly: strip(seg.map((q) => ({ x: q.x + 3.2, y: q.y - 0.6 })), () => 2.4, rng), pigment: lighten(LAND.sandLight, 0.3), alpha: 0.4 });
+    }
   }
-  yield;
-  // footprints: two walkers' worth, alternating feet, smaller toward the basin
-  for (const lane of [-0.35, 0.3]) {
+  // a hollow each foot leaves: dark at the near left, its far right rim catching the light
+  const print = (x: number, y: number, w: number, h: number, a: number) => {
+    dark.push({ poly: blob(x, y, w, h, rng, { points: 9, irregularity: 0.25 }), pigment: PRINT, alpha: a });
+    lit.push({ poly: blob(x + w * 0.5, y + h * 0.9, w * 0.8, h * 0.42, rng, { points: 7, irregularity: 0.3 }), pigment: lighten(LAND.sandLight, 0.35), alpha: a });
+  };
+  for (const lane of [-0.4, 0.28]) {
     let foot = 0;
-    for (let t = 0.04; t < 0.98; ) {
-      const k = Math.min(walk.length - 1, Math.round(t * (walk.length - 1)));
-      const q = walk[k]!;
+    for (let t = 0.03; t < 0.98; foot++) {
+      const q = walk[Math.min(walk.length - 1, Math.round(t * (walk.length - 1)))]!;
       const s = perspectiveScale(q.y);
-      foot++;
-      const x = q.x + half(t) * lane + (foot % 2 ? -1 : 1) * 4 * s;
-      if (rng.chance(0.4)) {
-        const print = blob(x, q.y, 3.4 * s, 2 * s, rng, { irregularity: 0.2, points: 10 });
-        p.wash(print, mix(LAND.sandShade, EARTH.shade, 0.3), { rng, opacity: 0.2 * rng.range(0.5, 1), layers: 3, deform: 0.1, edge: 0.4, sharpness: 0.5 });
-        p.dryBrush([{ x: x - 2 * s, y: q.y - 1.6 * s }, { x: x + 2 * s, y: q.y - 1.8 * s }], { rng, pigment: LAND.sandLight, width: 1.2 * s, opacity: 0.6, blend: 'source-over' });
-      }
-      t += (rng.range(11, 17) * s) / 330;
+      if (rng.chance(0.5)) print(q.x + half(t) * lane + (foot % 2 ? -1 : 1) * 3.4 * s, q.y, 2.1 * s, 1.5 * s, rng.range(0.35, 0.7));
+      t += (rng.range(9, 13) * s) / 330;
     }
-    yield;
   }
-  for (const [x, y, w] of [[792, 980, 26], [874, 900, 14], [880, 724, 10]] as const) {
-    yield* p.parts.stone({ x, y, w, h: w * 0.5 }, { rng, pigment: mix('#c9ae8a', EARTH.lit, 0.3), warm: 0.6, moss: 0, ink: 0.1, light: LIGHT });
+  for (const track of TRACKS) {
+    const l = smoothPath(poly(track), 4);
+    for (let i = 1; i < l.length - 1; i += rng.int(2, 3)) {
+      const q = l[i]!;
+      const s = perspectiveScale(q.y);
+      if (rng.chance(0.8)) print(q.x + rng.range(-3, 3) * s, q.y + (i % 2 ? -2.6 : 2.6) * s, 1.7 * s, 1.1 * s, rng.range(0.4, 0.8));
+    }
   }
-}
-
-// ── walls ─────────────────────────────────────────────────────────────────────────────────
-
-/**
- * The pisé terrace walls: warm rammed earth following the contour, its formwork courses, a lit,
- * crumbled cap with notches and fallen lumps, a dark damp foot and the shade it casts below.
- */
-export function* paintWalls(p: Painter, rng: Rng): Strokes {
-  for (const [i, w] of WALLS.entries()) {
-    const r = rng.fork(`wall-${i}`);
-    const noise = createSimplex2D(r.fork('crumble'));
-    const top = copingLine(w, i === 0 ? [44, 0] : [0, 18]).map((q) => ({ x: q.x, y: q.y + Math.max(0, noise(q.x / 30, i) * 2.4) }));
-    const h = (q: Pt) => w.h * (1 + 0.06 * noise(q.x / 80, 5 + i));
-    const foot = top.map((q) => ({ x: q.x, y: q.y + h(q) }));
-    const face = [...top, ...foot.slice().reverse()];
-    // the shade cast on the terrace below, soft and lost downward
-    yield* p.parts.glaze([...foot, ...foot.slice().reverse().map((q) => ({ x: q.x - 6, y: q.y + 12 + w.h * 0.25 }))], mix(EARTH.shade, LAND.soilDamp, 0.4), { rng: r, opacity: 0.32, deform: 0.15, spread: 0.2, edge: 0.04, fade: { angle: Math.PI / 2, start: 0.25, amount: 1, ragged: 0.6 } });
-    yield* p.parts.wetInWet(face, mix(LAND.pise, LAND.piseLit, 0.35), mix(LAND.pise, LAND.piseShade, 0.5), { rng: r, angle: Math.PI / 2, split: 0.5, softness: 0.6, opacity: 0.72, deform: 0.03, spread: 0.03, edge: 0.25, edgeWidth: 1.5, sharpness: 0.7, granulation: 0.55, granules: 0.2, flow: 0.4, flowScale: 30 });
-    // the damp foot, where the seguia's water seeps
-    const damp = [...foot.map((q) => ({ x: q.x, y: q.y - h(q) * 0.38 })), ...foot.slice().reverse()];
-    yield* p.parts.glaze(damp, mix(LAND.piseDamp, LAND.soilDamp, 0.4), { rng: r, opacity: 0.4, deform: 0.15, spread: 0.2, edge: 0.06, granulation: 0.5, fade: { angle: -Math.PI / 2, start: 0.3, amount: 1, ragged: 0.8 } });
-    // formwork courses: faint lines along the curve, and a few rain streaks and cracks
-    for (const f of [0.36, 0.68]) {
-      for (let k = 0; k < top.length - 1; ) {
-        const len = r.int(6, 16);
-        const seg = top.slice(k, k + len).map((q) => ({ x: q.x, y: q.y + h(q) * f + r.range(-0.5, 0.5) }));
-        if (seg.length > 1) p.dryBrush(seg, { rng: r, pigment: LAND.piseShade, width: 1.5, opacity: 0.32, dryness: 0.6 });
-        k += len + r.int(1, 5);
-      }
+  // grit, crumbs of earth and straw blown over the yard
+  const bare = (): Pt => {
+    const y = rng.range(676, 1000);
+    const [x0, x1] = y < 775 ? [500, 1220] : [776, 924];
+    return { x: rng.range(x0, x1), y };
+  };
+  for (let i = 0; i < 230; i++) {
+    const q = bare();
+    const s = perspectiveScale(q.y);
+    if (i % 3) dark.push({ poly: blob(q.x, q.y, rng.range(0.6, 1.7) * s, rng.range(0.4, 0.9) * s, rng, { points: 6, irregularity: 0.35 }), pigment: rng.chance(0.5) ? LAND.soilDamp : mix(LAND.sandShade, '#a79a90', 0.6), alpha: rng.range(0.35, 0.7) });
+    else {
+      const a = rng.range(-0.5, 0.5);
+      const len = rng.range(3, 7) * s;
+      lit.push({ poly: tick(q, { x: q.x + Math.cos(a) * len, y: q.y + Math.sin(a) * len * 0.5 }, 0.9 * s), pigment: rng.chance(0.5) ? LAND.strawDark : lighten(LAND.straw, 0.25), alpha: 0.75 });
     }
-    for (let k = 0; k < Math.round(top.length / 6); k++) {
-      const q = top[r.int(0, top.length - 1)]!;
-      p.dryBrush([{ x: q.x, y: q.y + 3 }, { x: q.x + r.range(-2, 2), y: q.y + h(q) * r.range(0.4, 0.9) }], { rng: r, pigment: LAND.piseShade, width: r.range(1.4, 2.6), opacity: 0.3, dryness: 0.6 });
-    }
-    yield;
-    // the crumbled cap: a lit lip broken by notches, a shade line under it, lumps fallen at the foot
-    for (let k = 0; k < top.length - 1; ) {
-      const len = r.int(4, 12);
-      const seg = top.slice(k, k + len).map((q) => ({ x: q.x, y: q.y + 1.2 }));
-      if (seg.length > 1) {
-        p.stroke(seg, { rng: r, pigment: LAND.piseLit, width: 3.4, opacity: 0.75, wetness: 0.2, dryness: 0.35, taper: [0.1, 0.1], blend: 'source-over' });
-        p.dryBrush(seg.map((q) => ({ x: q.x, y: q.y + 3.5 })), { rng: r, pigment: LAND.piseShade, width: 1.8, opacity: 0.35, dryness: 0.5 });
-      }
-      k += len + r.int(1, 3);
-    }
-    for (let k = 0; k < 5; k++) {
-      const q = foot[r.int(2, foot.length - 3)]!;
-      p.dab({ x: q.x + r.range(-6, 6), y: q.y + r.range(1, 5) }, mix(LAND.pise, LAND.piseShade, 0.4), { rng: r, variant: 'round', length: r.range(4, 9), width: r.range(3, 6), opacity: 0.6, layers: 2 });
-    }
-    yield;
   }
+  for (const [x, y, r] of [[792, 980, 6], [874, 900, 4.4], [880, 724, 3.4], [772, 766, 3], [1104, 748, 3.6], [560, 716, 3]] as const) clod({ x, y }, r, rng, dark, lit, mix(EARTH.shade, LAND.soilDamp, 0.5), '#d8c3a0');
+  const area = areaOf([...dark, ...lit]);
+  yield* layMarks(p, area, dark, DRY.dark);
+  yield* layMarks(p, area, lit, DRY.lit);
 }
 
 // ── the near foreground ───────────────────────────────────────────────────────────────────
 
 /** Where the bund meets the seguia: a small stone-lined channel letting water into the left plot. */
 const CULVERT = { from: { x: 372, y: 794 }, to: { x: 324, y: 808 } };
-
-/** Pale dry grass (halfa): tufts along the bund, the plots' edges and the sheet's bottom. */
-const TUFTS: readonly [number, number, number][] = [
-  [30, 770, 46], [236, 764, 34], [470, 802, 30], [700, 790, 32], [1000, 768, 30], [1180, 772, 36],
-  [60, 960, 70], [270, 1000, 60], [610, 1004, 52], [1010, 1006, 56], [1236, 690, 30], [990, 660, 24], [560, 668, 22],
+/** Dry grass at the foot of the basin's stone and by the oued. */
+const TUFTS: readonly (readonly [number, number, number])[] = [[1236, 690, 28], [990, 662, 20], [560, 668, 22], [1128, 664, 15]];
+/** Fronds the palms have dropped: the butt, how long, which way it points, how it bows. */
+const FRONDS: readonly (readonly [number, number, number, number, number])[] = [[1212, 588, 62, 0.16, -0.12], [1330, 602, 50, 2.98, 0.1], [1150, 612, 38, -0.12, 0.14], [1122, 738, 46, 3.24, -0.1]];
+/** The mat spread in the yard, and what stands on it. */
+const MAT = { x: 684, y: 694, w: 62, d: 15 };
+/** The ground each of the loose things takes up, so a test can keep it off slots, perches and creatures. */
+export const LOOSE_THINGS: readonly { id: string; x0: number; y0: number; x1: number; y1: number }[] = [
+  { id: 'mat', x0: MAT.x - 36, y0: MAT.y - 9, x1: MAT.x + 54, y1: MAT.y + 10 },
+  { id: 'hoe', x0: 638, y0: 784, x1: 704, y1: 806 },
+  ...FRONDS.map(([x, y, len, dir], i) => ({ id: `frond-${i + 1}`, x0: Math.min(x, x + Math.cos(dir) * len), y0: y - 8, x1: Math.max(x, x + Math.cos(dir) * len), y1: y + 10 })),
 ];
 
-/**
- * The near ground's structure: the low bund curving across (a lit earth ridge with its shade),
- * the stone channel at the seguia, dry grass tufts, a broken water jar and a few stones.
- */
+/** What people and palms leave about: the stone inlet, fallen earth, dates drying on a mat, a jar, a hoe, dry fronds. */
 export function* paintForeground(p: Painter, rng: Rng): Strokes {
-  for (const b of BUNDS) {
-    const line = smoothPath(poly(b), 6).map((q, i, all) => ({ x: q.x, y: q.y + Math.sin((Math.PI * i) / (all.length - 1)) * 4 }));
-    const s = (q: Pt) => perspectiveScale(q.y);
-    const body = ribbon(line, (_, i) => 9 * s(line[i]!), (_, i) => 1 * s(line[i]!));
-    yield* p.parts.wash(body, mix(LAND.soil, LAND.sand, 0.3), { rng, opacity: 0.32, deform: 0.3, spread: 0.3, edge: 0.06, granulation: 0.5, fade: { angle: 0, start: 0.85, amount: 0.7, ragged: 0.8 } });
-    p.dryBrush(line.map((q) => ({ x: q.x, y: q.y + 7 * s(q) })), { rng, pigment: mix(LAND.soilDamp, EARTH.shade, 0.35), width: 6, opacity: 0.22, dryness: 0.5 });
-    p.dryBrush(line.map((q) => ({ x: q.x, y: q.y - 3 * s(q) })), { rng, pigment: LAND.piseLit, width: 5, opacity: 0.55, dryness: 0.55, blend: 'source-over' });
-  }
-  yield;
   // the stone channel: a wet clay cut with flat stones either side
   const cut = [CULVERT.from, { x: (CULVERT.from.x + CULVERT.to.x) / 2, y: CULVERT.from.y + 6 }, CULVERT.to];
-  yield* p.parts.wash(ribbon(cut, () => 6), mix(LAND.soilDamp, '#5f7d6e', 0.25), { rng, opacity: 0.55, deform: 0.1, spread: 0.1, edge: 0.3, sharpness: 0.6 });
+  yield* p.parts.wash(ribbon(cut, () => 6), mix(LAND.soilDamp, '#5f7d6e', 0.25), { rng, opacity: 0.55, layers: 6, deform: 0.1, spread: 0.1, edge: 0.3, sharpness: 0.6 });
   for (const [k, side] of [[0, -1], [0.5, -1], [1, -1], [0, 1], [0.5, 1], [1, 1]] as const) {
     const q = { x: CULVERT.from.x + (CULVERT.to.x - CULVERT.from.x) * k, y: CULVERT.from.y + (CULVERT.to.y - CULVERT.from.y) * k + side * 9 + (k === 0.5 ? 6 : 0) };
     yield* p.parts.stone({ x: q.x, y: q.y, w: rng.range(14, 20), h: rng.range(7, 10) }, { rng, pigment: mix('#c9ae8a', '#a79a90', 0.4), warm: 0.5, moss: 0, ink: 0.15, light: LIGHT });
@@ -490,30 +220,99 @@ export function* paintForeground(p: Painter, rng: Rng): Strokes {
   // earth fallen from the middle wall's end into the basin's near-left corner
   yield* p.parts.wash([{ x: 486, y: 612 }, { x: 510, y: 610 }, { x: 518, y: 646 }, { x: 512, y: 666 }, { x: 480, y: 664 }, { x: 474, y: 636 }], mix(LAND.pise, LAND.soil, 0.4), { rng, opacity: 0.6, deform: 0.15, spread: 0.2, edge: 0.15, granulation: 0.5 });
   for (const [x, y, w] of FALLEN_STONES) yield* p.parts.stone({ x, y, w, h: w * 0.6 }, { rng, pigment: mix(LAND.pise, '#c9ae8a', 0.5), warm: 0.6, moss: 0, ink: 0.1, light: LIGHT });
-  yield* paintJar(p, rng.fork('jar'), { x: 655, y: 900 });
-  for (const [x, y, w] of NEAR_STONES) {
-    yield* p.parts.stone({ x, y, w, h: w * 0.52 }, { rng, pigment: mix('#c9ae8a', EARTH.lit, 0.3), warm: 0.6, moss: 0, ink: 0.12, light: LIGHT });
-  }
-  for (const [x, y, h] of TUFTS) {
-    p.grassTuft({ x, y }, { rng, height: h, blades: rng.int(9, 15), spread: h * 0.7, lean: rng.range(-0.2, 0.25), pigments: [lighten(LAND.straw, 0.08), LAND.straw, LAND.strawDark, mix(LAND.strawDark, '#7f9268', 0.4)], ground: false, opacity: 0.72 });
-    yield;
-  }
+  for (const [x, y, w] of NEAR_STONES) yield* p.parts.stone({ x, y, w, h: w * 0.52 }, { rng, pigment: mix('#c9ae8a', EARTH.lit, 0.3), warm: 0.6, moss: 0, ink: 0.12, light: LIGHT });
+  yield* paintYard(p, rng.fork('yard'));
+  const dark: Mark[] = [];
+  const lit: Mark[] = [];
+  const r = rng.fork('litter');
+  for (const f of FRONDS) fallenFrond(f, r, dark, lit);
+  for (const [x, y, h] of TUFTS) tuft({ x, y }, h, r, dark, lit);
+  const area = areaOf([...dark, ...lit]);
+  yield* layMarks(p, area, dark, DRY.dark);
+  yield* layMarks(p, area, lit, DRY.lit);
 }
 
-/** A broken water jar on its side: its belly lit on the right, a dark mouth, a broken lip and shards. */
-function* paintJar(p: Painter, rng: Rng, at: Pt): Strokes {
-  const s = perspectiveScale(at.y);
-  const body = blob(at.x, at.y, 19 * s, 12 * s, rng, { irregularity: 0.06, points: 20 });
-  yield* p.parts.glaze(blob(at.x - 10 * s, at.y + 9 * s, 26 * s, 5 * s, rng), mix(EARTH.shade, LAND.soilDamp, 0.4), { rng, opacity: 0.35, deform: 0.2, edge: 0.05 });
-  yield* p.parts.wetInWet(body, lighten(LAND.pot, 0.15), mix(LAND.pot, EARTH.deep, 0.45), { rng, angle: Math.PI - 0.6, split: 0.5, opacity: 0.8, deform: 0.02, spread: 0.02, edge: 0.35, sharpness: 0.8, granulation: 0.35 });
-  // the broken mouth on the left, and a jagged break on its upper side
-  const mouth = blob(at.x - 15 * s, at.y - 1 * s, 5 * s, 8 * s, rng, { irregularity: 0.2, points: 12 });
-  p.wash(mouth, mix(EARTH.dark, LAND.soilDark, 0.4), { rng, opacity: 0.75, layers: 4, edge: 0.3, sharpness: 0.7 });
-  const brk: Pt[] = [{ x: at.x - 4 * s, y: at.y - 11 * s }, { x: at.x + 2 * s, y: at.y - 6 * s }, { x: at.x + 6 * s, y: at.y - 9 * s }, { x: at.x + 9 * s, y: at.y - 4 * s }, { x: at.x + 12 * s, y: at.y - 9 * s }, { x: at.x + 6 * s, y: at.y - 13 * s }];
-  p.wash(brk, mix(EARTH.deep, EARTH.dark, 0.3), { rng, opacity: 0.6, layers: 3, edge: 0.4, sharpness: 0.8 });
-  p.dryBrush([{ x: at.x + 6 * s, y: at.y - 8 * s }, { x: at.x + 15 * s, y: at.y }], { rng, pigment: EARTH.lit, width: 2.4 * s, opacity: 0.7, blend: 'source-over' });
-  for (const [dx, dy, r] of [[24, 6, 5], [30, -2, 3.5], [-26, 8, 4]] as const) {
-    p.wash(blob(at.x + dx * s, at.y + dy * s, r * s, r * 0.55 * s, rng, { irregularity: 0.4, points: 7 }), mix(LAND.pot, EARTH.deep, 0.25), { rng, opacity: 0.7, layers: 3, edge: 0.4, sharpness: 0.8 });
+/** A dry frond on the sand: its bowed rib, the leaflets folded back along it, its thin shade. */
+function fallenFrond([x, y, len, dir, bow]: (typeof FRONDS)[number], rng: Rng, dark: Mark[], lit: Mark[]): void {
+  const to = { x: x + Math.cos(dir) * len, y: y + Math.sin(dir) * len * 0.5 };
+  const rib = Array.from({ length: 13 }, (_, i) => i / 12).map((t) => ({ x: x + (to.x - x) * t, y: y + (to.y - y) * t + Math.sin(Math.PI * t) * bow * len }));
+  dark.push({ poly: strip(rib.map((q) => ({ x: q.x - 2, y: q.y + 2.2 })), (i) => 5 - i * 0.25, rng), pigment: mix(EARTH.shade, LAND.soilDamp, 0.5), alpha: 0.4 });
+  const d = Math.sign(to.x - x);
+  for (let i = 2; i < 12; i++) {
+    for (const side of [-1, 1]) {
+      if (rng.chance(0.12)) continue;
+      const q = rib[i]!;
+      const l = len * rng.range(0.14, 0.24) * (1 - Math.abs(i - 6) / 11);
+      lit.push({ poly: tick(q, { x: q.x + d * l, y: q.y + side * l * rng.range(0.25, 0.5) }, 1.5, side * 0.12), pigment: mix(LAND.strawDark, side < 0 ? LAND.straw : LAND.soilDamp, rng.range(0.1, 0.5)), alpha: 0.85 });
+    }
   }
-  yield;
+  lit.push({ poly: strip(rib, (i) => 2.6 - i * 0.16, rng), pigment: lighten(LAND.straw, 0.2), alpha: 0.95 });
+}
+
+/** The yard by the basin: a reed mat with dates drying on it, two baskets, a water jar, and a hoe laid on the bund. */
+function* paintYard(p: Painter, rng: Rng): Strokes {
+  const { x, y, w, d } = MAT;
+  const body: Mark[] = [];
+  const dark: Mark[] = [];
+  const lit: Mark[] = [];
+  const SHADE = mix(EARTH.shade, LAND.soilDark, 0.4);
+  // the mat, seen low: its far edge shorter, woven in bands
+  const on = (u: number, v: number): Pt => ({ x: x + (u - 0.5) * w * (0.86 + 0.14 * v) + (v - 0.5) * -5, y: y + (v - 0.5) * d });
+  const mat = [on(0, 0), on(0.5, 0.03), on(1, 0), on(1.01, 0.5), on(1, 1), on(0.5, 1.03), on(0, 1)];
+  fillUnder(p, mat, lighten(LAND.straw, 0.35));
+  body.push({ poly: mat, pigment: LAND.straw, alpha: 0.7 });
+  for (const v of [0.12, 0.5, 0.86]) body.push({ poly: [on(0, v - 0.05), on(1, v - 0.05), on(1, v + 0.06), on(0, v + 0.06)], pigment: mix(LAND.pise, LAND.soilDamp, 0.4), alpha: 0.6 });
+  for (let i = 1; i < 26; i++) dark.push({ poly: strip([on(i / 26, 0.02), on(i / 26 + rng.range(-0.004, 0.004), 0.5), on(i / 26, 0.98)], () => 0.6, rng), pigment: LAND.strawDark, alpha: 0.5 });
+  dark.push({ poly: strip([on(0, 1.04), on(0.3, 1.08), on(0.7, 1.07), on(1, 1.03)], () => 1.6, rng), pigment: SHADE, alpha: 0.7 });
+  // dates spread to dry at the mat's near end
+  for (let i = 0; i < 70; i++) {
+    const q = on(0.5 + rng.gaussian(0.02, 0.11), 0.56 + rng.gaussian(0, 0.14));
+    dark.push({ poly: blob(q.x, q.y, 1.2, 0.75, rng, { points: 6, irregularity: 0.25 }), pigment: mix('#8a4a2c', EARTH.dark, rng.range(0, 0.5)), alpha: 0.8 });
+    if (i % 4 === 0) lit.push({ poly: blob(q.x + 0.4, q.y - 0.35, 0.5, 0.25, rng, { points: 5 }), pigment: '#e0a468', alpha: 0.8 });
+  }
+  // two palm-leaf baskets, one heaped with dates
+  const baskets = [{ bx: x + 21, by: y - 1.5, r: 9.5, full: true }, { bx: x - 25, by: y - 0.5, r: 7.5, full: false }];
+  for (const { bx, by, r, full } of baskets) {
+    const h = r * 1.15;
+    const side = [{ x: bx - r, y: by - h }, { x: bx + r, y: by - h }, { x: bx + r * 0.8, y: by - h * 0.3 }, { x: bx + r * 0.62, y: by }, { x: bx, y: by + r * 0.16 }, { x: bx - r * 0.62, y: by }, { x: bx - r * 0.8, y: by - h * 0.3 }];
+    fillUnder(p, side, lighten(LAND.straw, 0.3));
+    body.push({ poly: blob(bx - r * 0.7, by + r * 0.05, r * 1.2, r * 0.26, rng, { irregularity: 0.2 }), pigment: SHADE, alpha: 0.6 });
+    body.push({ poly: side, pigment: mix(LAND.straw, LAND.strawDark, 0.35), alpha: 0.85 });
+    body.push({ poly: [side[0]!, { x: bx - r * 0.1, y: by - h }, { x: bx - r * 0.15, y: by + r * 0.14 }, side[5]!, side[6]!], pigment: mix(LAND.strawDark, LAND.soilDark, 0.35), alpha: 0.5 });
+    for (let j = 1; j < 5; j++) dark.push({ poly: strip([-1, -0.5, 0, 0.5, 1].map((u) => ({ x: bx + u * r * (0.98 - j * 0.07), y: by - h * (1 - j / 5) + (1 - u * u) * r * 0.16 })), () => 0.9, rng), pigment: j % 2 ? LAND.soilDark : mix(LAND.pise, LAND.soilDamp, 0.5), alpha: 0.6 });
+    dark.push({ poly: blob(bx, by - h, r, r * 0.24, rng, { points: 14, irregularity: 0.04 }), pigment: mix(LAND.soilDark, EARTH.dark, 0.5), alpha: 0.9 });
+    if (full) for (let i = 0; i < 26; i++) {
+      const q = { x: bx + rng.range(-0.8, 0.8) * r, y: by - h - rng.range(0, 0.3) * r };
+      lit.push({ poly: blob(q.x, q.y, 1.5, 1, rng, { points: 6 }), pigment: mix('#9a5630', rng.chance(0.4) ? '#c98a4c' : '#6a3826', rng.range(0.2, 0.8)), alpha: 0.95 });
+    }
+    lit.push({ poly: strip([-1, -0.6, 0, 0.6, 1].map((u) => ({ x: bx + u * r, y: by - h + Math.sqrt(1 - u * u) * r * 0.24 })), () => 1.6, rng), pigment: lighten(LAND.straw, 0.35), alpha: 0.95 });
+  }
+  jar({ x: x + 44, y: y - 2 }, 23, p, body, dark, lit, rng);
+  // the hoe laid across the middle plot's bund: a rubbed handle, its broad iron blade turned up
+  const [a, b] = [{ x: 640, y: 803 }, { x: 692, y: 786 }];
+  dark.push({ poly: strip([{ x: a.x - 2, y: a.y + 3 }, { x: (a.x + b.x) / 2 - 2, y: (a.y + b.y) / 2 + 3 }, { x: b.x - 2, y: b.y + 3 }], () => 2.4, rng), pigment: SHADE, alpha: 0.6 });
+  lit.push({ poly: strip([a, { x: 666, y: 794 }, b], () => 2.6, rng), pigment: '#a97f56', alpha: 1 });
+  lit.push({ poly: strip([{ x: 641, y: 801.8 }, { x: 666, y: 793.2 }, { x: 690, y: 785.6 }], () => 1, rng), pigment: '#e2bd8c', alpha: 0.9 });
+  const blade = [{ x: 687, y: 789 }, { x: 693, y: 784 }, { x: 703, y: 789 }, { x: 698, y: 797 }];
+  lit.push({ poly: blade, pigment: '#6d6664', alpha: 1 }, { poly: [blade[1]!, blade[2]!, { x: 701, y: 791 }, { x: 692, y: 786 }], pigment: '#b7aca2', alpha: 0.8 });
+  const area = areaOf([...body, ...dark, ...lit]);
+  yield* layMarks(p, area, body, { ...DRY.body, opacity: 0.95, granulation: 0.35, granules: 0, flowScale: 9 });
+  yield* layMarks(p, area, dark, { ...DRY.dark, dry: 0.1, sharpness: 0.6 });
+  yield* layMarks(p, area, lit, { ...DRY.lit, dry: 0.08, sharpness: 0.6 });
+}
+
+/** A tall water jar: a round shoulder on a narrow foot, lit on the right, wet down one side. */
+function jar(at: Pt, h: number, p: Painter, body: Mark[], dark: Mark[], lit: Mark[], rng: Rng): void {
+  const w = h * 0.38;
+  const side = (k: number): Pt[] => [[0.45, 0], [0.86, 0.3], [1, 0.58], [0.72, 0.82], [0.36, 0.92], [0.46, 1]].map(([u, v]) => ({ x: at.x + k * u! * w, y: at.y - v! * h }));
+  const shape = smoothPath([...side(-1).reverse(), ...side(1)], 1.5);
+  const POT = mix(LAND.pot, LAND.pise, 0.45);
+  const POT_DARK = mix(POT, EARTH.dark, 0.5);
+  body.push({ poly: blob(at.x - w * 1.1, at.y + 0.5, w * 1.5, h * 0.07, rng, { irregularity: 0.2 }), pigment: mix(EARTH.shade, LAND.soilDark, 0.4), alpha: 0.6 });
+  fillUnder(p, shape, lighten(POT, 0.55));
+  body.push({ poly: shape, pigment: POT, alpha: 0.72 });
+  for (const u of [0.32, 0, -0.34]) body.push({ poly: smoothPath([...side(-1).reverse(), { x: at.x + w * (u - 0.1), y: at.y }, { x: at.x + w * u, y: at.y - h * 0.5 }, { x: at.x + w * (u - 0.1), y: at.y - h }], 1.5), pigment: POT_DARK, alpha: 0.22 });
+  dark.push({ poly: blob(at.x, at.y - h, w * 0.42, h * 0.035, rng, { points: 10, irregularity: 0.05 }), pigment: EARTH.dark, alpha: 0.95 });
+  dark.push({ poly: strip([-0.95, -0.4, 0.2, 0.95].map((u) => ({ x: at.x + u * w, y: at.y - h * 0.62 + (1 - u * u) * 1.4 })), () => 0.9, rng), pigment: POT_DARK, alpha: 0.6 });
+  lit.push({ poly: strip([[0.5, 0.18], [0.72, 0.45], [0.6, 0.74]].map(([u, v]) => ({ x: at.x + u! * w, y: at.y - v! * h })), () => 1.8, rng), pigment: '#f0c090', alpha: 0.5 });
 }
