@@ -2,6 +2,7 @@ import { extendDebug } from '../dev/debug';
 import type { GardenState } from '../core/state';
 import type { Api, ApiResult, GardenPull, GardenPush } from './api';
 import type { AccountStatus, AccountStore } from './account-store';
+import type { VisitHandler } from '../ui/account/shell';
 import type { Friends } from './friends';
 import type { Choice, ChoiceResult, Lifecycle, LifecycleStatus, Preview } from './lifecycle';
 import type { LinkChoice, SyncEngine, SyncStatus } from './sync';
@@ -15,6 +16,8 @@ declare module '../dev/debug' {
 }
 
 export interface AccountDebug {
+  /** going to a friend's garden and back, once the visit UI has loaded (ADR 0419) */
+  visits?: VisitHandler;
   /** the record without its token; `hasToken` says whether one is held */
   status(): AccountStatus & { hasToken: boolean; apiBase: string };
   create(deviceName?: string): Promise<ApiResult<{ accountId: string; deviceId: string }>>;

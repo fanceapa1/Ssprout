@@ -73,6 +73,7 @@ session discards its draft, so it cannot rename another session.
 | `plan-line.ts` | plan as a segmented brush line (focus strokes, water-drop breaks); pure geometry `planSegments`, `xAtMinutes`, `planSummary` |
 | `placement.ts` | markers `button[data-slot-id]` for `controller.placementOptions(speciesId)`, swap markers, Back/Begin bar, `highlight` observable |
 | `herbarium.ts` | Pressed Flowers book: each pressed plant's own sprite, desaturated and laid flat, with dates; one book for every garden, each specimen naming its garden once it holds more than one (ADR 0250) |
+| `visit/` | with accounts on (lazy): visiting a friend's garden (Visits below) |
 | `garden-data.ts` | export (`study-sprout-garden-YYYY-MM-DD.json`) / import (validated, errors inline, confirm before replacing) |
 | `kit/` | the account UI's shared controls (below, › The account kit); only in the account chunk |
 | `account/` | with accounts on: the account button at the top right, its menu and every account dialog (docs/systems/accounts.md › The account UI) |
@@ -263,6 +264,22 @@ without `deps.habitatWords`). A native name's `lang` comes from the species (`na
 default `ja-Latn`) on the sheet, the herbarium, the plant card and the plant view. The herbarium is one
 book across gardens: once it holds specimens from more than one, each says where it grew
 (`.specimen-garden`, "in the rocky waterfall"; `data-scenery-id` on the specimen).
+
+## Visits (ADR 0419)
+With accounts on, `src/ui/visit/` frames a visit to a friend's garden (docs/research/accounts-ux.md
+§9). `attachVisit(shell, driver)` registers the handler the friends list calls.
+- `model.ts`: the words. `driver.ts`: `VisitDriver` over the friends client, `readSnapshot` (ADR 0417)
+  and the view store (ADR 0418). `index.ts`: the bar, the ways home, the dock, focus.
+- `ctx.guest` (`GuestGarden`) is set during a visit. `viewedState(ctx)` is the garden on the stage: the
+  plant card, hover labels and the camera's hit boxes read it; the timer, sessions and settings keep
+  reading `deps.store`. `ctx.setGuest` also closes an open card.
+- During a visit: `.ui-root[data-visiting]` (the friend's id); the section `visit` (order 5) with their
+  gardens; `plant`, `gardens`, `calendar` and `tools` hidden, `session` shown only while a session runs;
+  corner tools other than sound, the idle pill and "Plant another" hidden by `visit.css`; tips and quiet
+  lines held back; the stage's labels name the friend's garden.
+- Home: the bar's button, `Esc`, the browser's Back (one `history` entry per visit), a reload,
+  `openPlanting`, the toast after a completed session, logging out, and a garden the engine could not
+  paint (`driver.onChange`).
 
 ## Flows
 ```

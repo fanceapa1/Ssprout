@@ -1201,3 +1201,16 @@ daylight › plantsReady waits for plants added just before it…).
 | FU5.1 | Settings › Profile, also reached from the Friends dialog: the name (checked on leaving the field), which friends then see, and who can visit; a refused choice goes back; what was not saved goes when the dialog closes | friends/friends | accounts-friends | ✔ |
 | FU6.1 | *Visit* only when visits exist; an error stays in the row, success closes the dialog | friends/friends | — | ✔ (the visit itself: A3) |
 | FU7.1 | A guest who closed an invite: the *Friend invite* slip under *Log in* and *Sign up* has the focus and opens the dialog again; below 1100 px the menu row instead; gone once the invite is let go | — | accounts-friends | ✔ |
+
+### Visiting a friend (phase 16, A3, `tests/e2e/accounts-visit.spec.ts`, ADR 0419)
+Two real accounts that are friends. `A3_SHOTS=<dir>` writes every state at 1470×752 and 390×844.
+
+| # | Behaviour | Unit | E2E | Status |
+|---|---|---|---|---|
+| VF1 | *Visit* loads, then closes the list, puts up the bar, moves the focus there and says where you are; a list closed meanwhile, or another friend asked for, drops the answer | ui/visit/visit | accounts-visit | ✔ |
+| VF2 | Their plants, their other garden from its card, yours unchanged to the byte | ui/visit/driver | accounts-visit | ✔ |
+| VF3 | A guest plant card: species, note, *Bloomed in March* (the year when older than twelve months); no task, minutes, day or *Rename* | ui/visit/model, visit | accounts-visit | ✔ |
+| VF4 | Home by the button, `Esc` (after a card or field took it), Back and a reload; one history entry per visit; focus on the account button | ui/visit/visit | accounts-visit | ✔ |
+| VF5 | Your sections and tools are hidden and come back; Study only while a session runs, without *Plant another* | ui/visit/visit | accounts-visit | ✔ |
+| VF6 | A session of yours can be paused, completes at home and is told by a toast; a planned session's *Start* goes home first | ui/visit/visit | accounts-visit | ✔ |
+| VF7 | *Only me*, a friendship that ended and no connection each say why in the friend's row; a visit under way stays | ui/visit/model | accounts-visit | ✔ |

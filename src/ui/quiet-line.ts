@@ -55,7 +55,8 @@ export function createQuietLine(ctx: UIContext): QuietLine {
     timers.push(t);
   };
 
-  const calm = () => ctx.mode() === 'garden' && ctx.openDialogs().length === 0;
+  // lines are about your own garden: they wait for the end of a visit (ADR 0419)
+  const calm = () => ctx.mode() === 'garden' && ctx.openDialogs().length === 0 && !ctx.guest;
 
   const record = (sceneryId: SceneryId, id: string) => {
     if (faunaSeenIn(store.get(), sceneryId, id)) return;

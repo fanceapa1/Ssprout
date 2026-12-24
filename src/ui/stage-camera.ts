@@ -2,7 +2,7 @@ import { inProgressSessions } from '../core/state';
 import { FULL_REACH_ZOOM, type CameraReason } from '../render/camera';
 import type { Pt } from '../render/viewport';
 import { plantWorldBounds } from '../plants/bounds';
-import type { UIContext } from './context';
+import { viewedState, type UIContext } from './context';
 import { fragment, h } from './dom';
 import { ICONS } from './icons';
 import type { CardPlacement, PlantCard } from './plant-card';
@@ -158,7 +158,7 @@ export function createStageCamera(ctx: UIContext, deps: StageCameraDeps): StageC
 
   /** a plant's world box from the state (finished or in progress) */
   function boxOf(id: string): PlantHitInfo['box'] | null {
-    const state = ctx.deps.store.get();
+    const state = viewedState(ctx);
     const p = state.plants.find((x) => x.id === id) ?? inProgressSessions(state).find((x) => x.id === id && !x.unplaced);
     const def = p ? ctx.deps.getSpecies(p.speciesId) : undefined;
     const slot = p && p.sceneryId === state.scenery ? ctx.deps.slots().find((s) => s.id === p.slotId) : undefined;
@@ -320,7 +320,7 @@ export function createStageCamera(ctx: UIContext, deps: StageCameraDeps): StageC
     const v = view();
     let best: PlantHitInfo | null = null;
     let bestD = Infinity;
-    const state = ctx.deps.store.get();
+    const state = viewedState(ctx);
     for (const x of [...state.plants, ...inProgressSessions(state).filter((s) => !s.unplaced)]) {
       const box = boxOf(x.id);
       if (!box) continue;

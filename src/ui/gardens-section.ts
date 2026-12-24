@@ -84,8 +84,18 @@ async function loadStill(url: string): Promise<ImageBitmap | null> {
   }
 }
 
-export function createGardensSection(ctx: UIContext, choices: readonly GardenChoice[]): GardensSection {
+/** Someone else's gardens in the same cards (ADR 0419): their pictures are never stored. */
+export interface GardensSource {
+  viewed(): SceneryId;
+  choose(id: SceneryId): void;
+  /** draw the garden on view; false when it cannot be drawn now */
+  draw(target: HTMLCanvasElement): boolean;
+}
+
+export function createGardensSection(ctx: UIContext, choices: readonly GardenChoice[], other?: GardensSource): GardensSection {
   const { store, controller } = ctx.deps;
+  const viewedId = other?.viewed ?? (() => store.get().scenery);
+  const blurbId = (id: SceneryId) => `${other ? 'visit' : 'garden'}-blurb-${id}`;
   const dpr = Math.min(2, Math.max(1, typeof devicePixelRatio === 'number' ? devicePixelRatio : 1));
   const W = Math.round(THUMB_W * dpr);
   const H = Math.round(THUMB_H * dpr);
@@ -102,15 +112,16 @@ export function createGardensSection(ctx: UIContext, choices: readonly GardenCho
   const cache = cacheStore(paintCache(), W, H);
   const thumbs = createThumbnails<CanvasImageSource>({
     ids: choices.map((c) => c.id),
-    viewed: () => store.get().scenery,
+    viewed: viewedId,
     live: () => {
-      const draw = ctx.deps.drawOverview;
+      const draw = other ? other.draw : ctx.deps.drawOverview;
       if (!draw) return null;
       const c = fresh();
       return draw(c) ? c : null;
     },
-    stored: (id) => cache.stored(id),
+    stored: async (id) => (other ? null : cache.stored(id)),
     store: (id, img) => {
+      if (other) return;
       // a stored one is already in the cache
       if (typeof ImageBitmap === 'undefined' || !(img instanceof ImageBitmap)) cache.store(id, img as AnyCanvas);
     },
@@ -159,12 +170,12 @@ export function createGardensSection(ctx: UIContext, choices: readonly GardenCho
         type: 'button',
         'data-scenery': c.id,
         'aria-pressed': 'false',
-        'aria-describedby': `garden-blurb-${c.id}`,
+        'aria-describedby': blurbId(c.id),
         onclick: () => choose(c.id),
       },
       thumb,
       h('span.garden-name', {}, c.name),
-      h('span.garden-blurb', { id: `garden-blurb-${c.id}` }, c.blurb),
+      h('span.garden-blurb', { id: blurbId(c.id) }, c.blurb),
       h('span.garden-mark', {}, ring, mark),
     );
     cards.set(c.id, { button, thumb, ring, mark });
@@ -203,7 +214,7 @@ export function createGardensSection(ctx: UIContext, choices: readonly GardenCho
         if (thumbs.takeLive()) {
           taken?.();
           taken = null;
-        } else if (ctx.deps.drawOverview && ++tries < MAX_TRIES) takeSoon(RETRY_MS);
+        } else if ((other || ctx.deps.drawOverview) && ++tries < MAX_TRIES) takeSoon(RETRY_MS);
         else {
           taken?.();
           taken = null;
@@ -213,10 +224,16 @@ export function createGardensSection(ctx: UIContext, choices: readonly GardenCho
   };
 
   function choose(id: SceneryId): void {
-    if (store.get().scenery === id) return;
+    if (viewedId() === id) return;
     // the garden left keeps how it looks now (never mid-switch: drawOverview refuses then)
     thumbs.takeLive();
-    controller.showScenery(id);
+    if (!other) {
+      controller.showScenery(id);
+      return;
+    }
+    other.choose(id);
+    refresh();
+    takeSoon();
   }
 
   // a new garden on view, or its plants changed: take it again once it has settled
@@ -224,7 +241,7 @@ export function createGardensSection(ctx: UIContext, choices: readonly GardenCho
   const offStore = store.subscribe((next) => {
     const prev = seen;
     seen = next;
-    if (!started) return;
+    if (!started || other) return;
     if (next.scenery !== prev.scenery || next.plants !== prev.plants) takeSoon();
     // a garden left before its live take: from its painting, like one never seen
     if (next.scenery !== prev.scenery && filling) idle(() => void fillAll());
@@ -263,7 +280,7 @@ export function createGardensSection(ctx: UIContext, choices: readonly GardenCho
   }
 
   function refresh(): void {
-    const viewed = store.get().scenery;
+    const viewed = viewedId();
     for (const [id, c] of cards) {
       const on = id === viewed;
       c.button.setAttribute('aria-pressed', String(on));

@@ -3,8 +3,8 @@ import { inProgressSessions, type GardenState } from '../core/state';
 import { speciesNote } from '../plants/notes';
 import { speciesWords, type SpeciesDef } from '../plants/types';
 import { CHEVRON, chevronSvg } from './calendar-art';
-import type { UIContext } from './context';
-import { clear, fragment, h, setText } from './dom';
+import { viewedState, type UIContext } from './context';
+import { clear, fragment, h, setText, show } from './dom';
 import { formatDay, formatTimer, inSentence, spokenMinutes } from './format';
 import { ICONS } from './icons';
 
@@ -145,6 +145,7 @@ let cardCount = 0;
 
 export function createPlantCard(ctx: UIContext): PlantCard {
   const { store, getSpecies, clock } = ctx.deps;
+  const story = (id: string) => plantStory(viewedState(ctx), id, clock.now(), getSpecies);
   const uid = `plant-card-${++cardCount}`;
   const title = h(`h2#${uid}-name.plant-story-name`);
   const native = h('p.plant-story-native');
@@ -175,13 +176,14 @@ export function createPlantCard(ctx: UIContext): PlantCard {
   nameInput.setAttribute('aria-describedby', `${uid}-hint`);
   const facts = h('ul.plant-story-facts', { role: 'list' });
   const replaced = h('p.plant-story-replaced');
+  const heading = h('div.plant-story-history-heading', {}, h('h3.plant-story-history-head', {}, 'Its story'), renameBtn);
   const closeBtn = h('button.icon-btn.plant-story-close', { type: 'button', 'aria-label': 'Close', onclick: () => api.close({ restoreFocus: true }) }, fragment(ICONS.close));
   const body = h(
     'div.plant-story-body',
     { 'aria-labelledby': `${uid}-name` },
     line,
     note,
-    h('div.plant-story-history', {}, h('div.plant-story-history-heading', {}, h('h3.plant-story-history-head', {}, 'Its story'), renameBtn), storyTask, renameForm, facts, replaced),
+    h('div.plant-story-history', {}, heading, storyTask, renameForm, facts, replaced),
   );
   // the mark at the cut: a pointer or a tap reads on (keyboard: the body itself scrolls)
   const more = h(
@@ -232,9 +234,9 @@ export function createPlantCard(ctx: UIContext): PlantCard {
 
   function beginRename(): void {
     if (!shown) return;
-    const story = plantStory(store.get(), shown.id, clock.now(), getSpecies);
-    if (!story) return;
-    nameInput.value = story.task;
+    const plant = story(shown.id);
+    if (!plant) return;
+    nameInput.value = plant.task;
     renameForm.hidden = false;
     renameBtn.hidden = true;
     renameBtn.setAttribute('aria-expanded', 'true');
@@ -256,23 +258,27 @@ export function createPlantCard(ctx: UIContext): PlantCard {
 
   function render(): boolean {
     if (!shown) return false;
-    const story = plantStory(store.get(), shown.id, clock.now(), getSpecies);
-    if (!story) return false;
-    shown.kind = story.kind;
-    el.dataset.kind = story.kind;
-    el.dataset.plantId = story.id;
-    el.dataset.speciesId = story.speciesId;
-    setText(title, story.name);
-    setText(native, story.nativeName ?? '');
-    native.lang = story.nativeLang;
-    native.hidden = !story.nativeName;
-    setText(line, story.line);
-    line.hidden = !story.line;
-    setText(note, story.note ?? '');
-    note.hidden = !story.note;
-    const lines = storyLines(story);
+    const plant = story(shown.id);
+    if (!plant) return false;
+    const guest = ctx.guest;
+    shown.kind = plant.kind;
+    el.dataset.kind = plant.kind;
+    el.dataset.plantId = plant.id;
+    el.dataset.speciesId = plant.speciesId;
+    setText(title, plant.name);
+    setText(native, plant.nativeName ?? '');
+    native.lang = plant.nativeLang;
+    native.hidden = !plant.nativeName;
+    setText(line, plant.line);
+    line.hidden = !plant.line;
+    setText(note, plant.note ?? '');
+    note.hidden = !plant.note;
+    // a friend's plant says nothing of the study behind it (ADR 0419)
+    const lines = guest ? { task: '', facts: guest.facts(plant), replaced: null } : storyLines(plant);
+    show(heading, !guest);
+    show(storyTask, !guest);
     clear(storyTask);
-    storyTask.append(story.kind === 'growing' ? 'Growing for ' : 'Planted for ', h('span.plant-story-taskname', {}, `“${lines.task}”`));
+    if (!guest) storyTask.append(plant.kind === 'growing' ? 'Growing for ' : 'Planted for ', h('span.plant-story-taskname', {}, `“${lines.task}”`));
     clear(facts);
     for (const f of lines.facts) facts.append(h('li', {}, f));
     setText(replaced, lines.replaced ?? '');

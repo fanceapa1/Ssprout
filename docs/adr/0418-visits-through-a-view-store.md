@@ -1,6 +1,6 @@
 # ADR 0418: Visits in the page, through a view store
 
-- Status: accepted
+- Status: accepted; amended by 0419 (a visited plant can be clicked: the hit test answers for it)
 - Date: 2026-12-23
 - Builds on: ADR 0240, ADR 0243
 

@@ -12,6 +12,7 @@ import { ACCOUNTS_RELEASED, apiBase } from './flags';
 import { takeInviteParam } from './friend-invite';
 import { createFriends, SENT_CODES_KEY, type Friends } from './friends';
 import { createLifecycle, type Lifecycle } from './lifecycle';
+import type { GardenView } from '../render/view-store';
 import { offerTipFacts } from '../ui/garden-data';
 import { createSyncEngine, observeServerDate, type SyncEngine, type SyncStorage } from './sync';
 import { openSyncMeta } from './sync-meta';
@@ -45,6 +46,8 @@ export interface StartDeps {
   clock: Clock;
   /** the `?dev` API is installed */
   dev: boolean;
+  /** the garden on view, for visits (ADR 0418) */
+  stage: { view: GardenView; whenReady(): Promise<void>; draw(target: HTMLCanvasElement): boolean };
 }
 
 function browserStorage(): (AccountStorage & SyncStorage) | null {
@@ -63,7 +66,7 @@ function mergeWorld(fixtures: boolean): MergeWorld {
   return { getSpecies: (id) => byId.get(id), getSlot: slots.get, slotsOf: slots.of };
 }
 
-export function start({ store, clock, dev }: StartDeps): AccountLayer {
+export function start({ store, clock, dev, stage }: StartDeps): AccountLayer {
   const invite = takeInviteParam(location, history); // first: it leaves the address bar at once
   const storage = browserStorage();
   const accounts = createAccountStore(storage, {
@@ -199,10 +202,21 @@ export function start({ store, clock, dev }: StartDeps): AccountLayer {
     },
   };
   // the account button and what plugs into it (docs/research/accounts-ux.md §10)
-  void Promise.all([import('../ui/account/attach'), import('../ui/friends'), import('../ui/visit')]).then(async ([account, friends, visit]) => {
+  void Promise.all([import('../ui/account/attach'), import('../ui/friends'), import('../ui/visit'), import('../ui/visit/driver')]).then(async ([account, friendsUi, visit, { createVisitDriver }]) => {
     const shell = await account.attachAccount(deps);
-    friends.attachFriends(shell, deps);
-    visit.attachVisit(shell, deps);
+    friendsUi.attachFriends(shell, deps);
+    const ui = shell.host.ctx.deps;
+    const driver = createVisitDriver({
+      ...stage,
+      fetch: (id) => friends.getFriendGarden(id),
+      world: {
+        hasSpecies: (id) => ui.getSpecies(id) !== undefined,
+        hasScenery: (id) => ui.sceneries?.some((s) => s.id === id) === true,
+        hasSlot: (sceneryId, slotId) => world.getSlot(sceneryId, slotId) !== undefined,
+      },
+    });
+    const visits = visit.attachVisit(shell, driver);
+    if (dev && window.sprout?.account) window.sprout.account.visits = visits;
   });
   return layer;
 }
