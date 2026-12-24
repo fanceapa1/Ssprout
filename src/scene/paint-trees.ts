@@ -23,7 +23,7 @@ export function foliageFor(distance: number): FoliagePigments {
 /** Leaf tones from the crown's inner dark to the leaves in the sun. */
 const LEAVES: readonly Pigment[] = ['#46593f', '#617647', '#829553', '#a5b266', '#c9cf86', '#dcdc9c'];
 /** Clipped azalea: tighter, cooler and a little darker than the trees. */
-const AZALEA: readonly Pigment[] = ['#4a5b42', '#667b48', '#869a52', '#a8b665', '#c6cc7f', '#dedd9e'];
+const AZALEA: readonly Pigment[] = ['#3b4c3a', '#566d42', '#758b4a', '#97a95a', '#bac374', '#d6d794'];
 const WOOD = { body: '#8f7d6a', lit: '#cdbb9f', shade: '#5f5459', deep: '#3d353a', moss: '#86934f' } satisfies Record<string, Pigment>;
 const MOSS = { lit: '#b9bf6c', body: '#8b9a52', shade: '#5f7350', deep: '#46553f', litter: '#b98a4e' } satisfies Record<string, Pigment>;
 
@@ -428,7 +428,7 @@ function* paintFoot(p: Painter, tree: TreeSpec, form: ReturnType<typeof woodOf>,
       for (let i = 0; i < 4 + w; i++) {
         c.beginPath();
         mapleLeaf(c, b.x + rng.gaussian(0, 0.55) * rx, b.y + rng.range(0.2, 1.7) * ry, rng.range(2, 2.8), rng.range(0, 6.3), 0.5);
-        c.fillStyle = rgba(tone(rng.next() < 0.5 ? MOSS.litter : LEAVES[3]!), 0.85);
+        c.fillStyle = rgba(tone(rng.next() < 0.35 ? MOSS.litter : LEAVES[3]!), 0.85);
         c.fill();
       }
     }
@@ -479,7 +479,7 @@ function domeShape(o: Dome, rng: Rng, k = 1): Pt[] {
 /** A clipped azalea (karikomi): low tight domes, light on their crowns, dark at a foot where the stems show. */
 export function* paintShrub(p: Painter, rng: Rng, s: ShrubSpec): Strokes {
   const d = s.distance;
-  const tones = ramp(AZALEA, d);
+  const tones = ramp(AZALEA, d * 0.7);
   yield* p.parts.glaze({ cx: s.x + s.r * 0.16, cy: s.y + s.r * 0.04, rx: s.r * 1.18, ry: s.r * 0.15 }, atmos(MOSS.deep, d), { rng, opacity: 0.42, edge: 0.06 });
   yield;
   const flip = rng.next() < 0.5 ? -1 : 1;
@@ -495,9 +495,9 @@ export function* paintShrub(p: Painter, rng: Rng, s: ShrubSpec): Strokes {
       const drift = createSimplex2D(r.fork('drift'));
       const c = L.ctx;
       L.fill(domeShape(o, r), tones[2]!, 1);
-      L.fill(mass({ x: o.x + o.rx * 0.14, y: o.y - o.h * 0.26, w: o.rx * 0.84, h: o.h * 0.3, tilt: -0.08, droop: 0 }, 1, 1, 0, r, 1.6), tones[1]!, 0.8);
+      L.fill(mass({ x: o.x + o.rx * 0.14, y: o.y - o.h * 0.26, w: o.rx * 0.68, h: o.h * 0.28, tilt: -0.08, droop: 0 }, 1, 1, 0, r, 1.6), tones[1]!, 0.8);
       // the shaded foot and the stems in it
-      L.fill(mass({ x: o.x + o.rx * 0.08, y: o.y - o.h * 0.1, w: o.rx * 0.74, h: o.h * 0.17, tilt: 0, droop: -o.h * 0.05 }, 1, 1, 0, r, 1.6), tones[0]!, 0.85);
+      L.fill(mass({ x: o.x + o.rx * 0.08, y: o.y - o.h * 0.1, w: o.rx * 0.6, h: o.h * 0.16, tilt: 0, droop: -o.h * 0.03 }, 1, 1, 0, r, 1.6), tones[0]!, 0.85);
       for (let i = 0; i < o.rx / 6; i++) {
         const x = o.x + r.range(-0.6, 0.6) * o.rx;
         L.fill(ribbon([{ x, y: o.y + 0.5 }, { x: x + r.range(-3, 3), y: o.y - o.h * r.range(0.16, 0.26) }], () => 0.55), atmos(WOOD.lit, d), 0.55);
