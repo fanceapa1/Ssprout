@@ -112,6 +112,7 @@ export function* paintShore(p: Painter, rng: Rng, pond: readonly Pt[]): Strokes 
   yield;
   sedgeInto(L.body, rng.fork('sedge'));
   L.body.flush();
+  yield;
   L.lit.flush();
   yield;
   yield* L.body.dryParts({ opacity: 0.86, edge: 0.32, edgeWidth: 0.8, sharpness: 0.6, centreLift: 0.12, granulation: 0.45, granules: 0.08, flow: 0.4, flowScale: 14 });

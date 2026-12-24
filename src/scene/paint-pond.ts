@@ -134,13 +134,17 @@ export function* paintWater(p: Painter, rng: Rng, pond: readonly Pt[]): Strokes 
   const xs = Array.from({ length: Math.ceil((b.w + 40) / 16) + 1 }, (_, i) => b.x - 20 + i * 16);
   L.fill([{ x: b.x - 9, y: b.y - 9 }, { x: b.x + b.w + 9, y: b.y - 9 }, { x: b.x + b.w + 9, y: b.y + b.h + 9 }, { x: b.x - 9, y: b.y + b.h + 9 }], WATER.pale, 0.62);
   // the open sky lying on the middle of the water
-  for (let k = 0; k < 9; k++) L.fill(blob(b.x + b.w * 0.5 + rng.range(-20, 20), b.y + b.h * 0.5, b.w * (0.44 - k * 0.035), b.h * (0.27 - k * 0.022), rng, { irregularity: 0.12, points: 48 }), WATER.sky, 0.065);
+  for (let k = 0; k < 9; k++) {
+    L.fill(blob(b.x + b.w * 0.5 + rng.range(-20, 20), b.y + b.h * 0.5, b.w * (0.44 - k * 0.035), b.h * (0.27 - k * 0.022), rng, { irregularity: 0.12, points: 48 }), WATER.sky, 0.065);
+    yield;
+  }
   L.flush();
   yield;
   // the far side mirrors the bank and the woods behind it: deep under the edge, lost forward
   for (let k = 0; k < 18; k++) {
     const d = 9 + 0.34 * k * k;
     L.fill([...back.map((q) => ({ x: q.x, y: q.y - 8 })), ...xs.slice().reverse().map((x) => ({ x, y: lineAt(back, x) + d * (1 + 0.3 * wander(x / 170, k * 0.5)) }))], k < 5 ? WATER.dark : WATER.deep, k < 5 ? 0.11 : 0.075);
+    yield;
   }
   L.flush();
   yield;
@@ -148,6 +152,7 @@ export function* paintWater(p: Painter, rng: Rng, pond: readonly Pt[]): Strokes 
   for (let k = 0; k < 14; k++) {
     const d = 6 + k * 5.8;
     L.fill([...xs.map((x) => ({ x, y: lineAt(front, x) - d * (1 + 0.4 * wander(x / 70, 9 + k * 0.6)) })), ...front.slice().reverse().map((q) => ({ x: q.x, y: q.y + 10 }))], WATER.bed, 0.06);
+    yield;
   }
   // over the pebble beach it thins to nothing
   for (let k = 0; k < 6; k++) {
