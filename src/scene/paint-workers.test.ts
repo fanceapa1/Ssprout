@@ -39,6 +39,20 @@ describe('paint workers (ADR 0426)', () => {
     expect(widths(made[0]!.got)).toEqual([1, 4, 3, 2]);
   });
 
+  it('paints what nobody sees yet alone, once nothing else is under way', () => {
+    const { made, workers } = pool(3);
+    workers.paint(paper(1), { urgency: URGENCY.view });
+    workers.paint(paper(2), { urgency: URGENCY.ahead });
+    workers.paint(paper(3), { urgency: URGENCY.ahead });
+    expect(made).toHaveLength(1);
+    made[0]!.reply({ type: 'done', id: 1, images: [] });
+    made[0]!.reply({ type: 'stored', id: 1, blobs: [] });
+    expect(widths(made[0]!.got)).toEqual([1, 2]);
+    // something to see comes meanwhile: it does not wait for the one under way
+    workers.paint(paper(4), { urgency: URGENCY.view });
+    expect(widths(made[1]!.got)).toEqual([4]);
+  });
+
   it('hands the pictures over at once and the encoded ones later; the worker is busy until then', async () => {
     const { made, workers } = pool(1);
     const a = workers.paint(paper(1), { urgency: 0, store: true });

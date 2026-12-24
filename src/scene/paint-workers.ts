@@ -83,6 +83,8 @@ export function createPaintWorkers(opts: PaintWorkersOptions): PaintWorkers {
     if (quiet !== null) clearTimeout(quiet);
     quiet = null;
     while (queue.length) {
+      // what nobody sees yet paints alone: never beside what someone waits for
+      if (queue[0]!.urgency >= URGENCY.ahead && slots.some((s) => s.job)) break;
       const slot = free();
       if (!slot) break;
       slot.job = queue.shift()!;

@@ -139,7 +139,7 @@ async function boot(): Promise<void> {
   const sceneryHost = createSceneryHost({ store, view, renderer, getScenery: pickScenery });
   // one daylight for every system that paints or behaves with it (docs/systems/daylight.md)
   const daylight = createDaylightSource();
-  const sceneSystem = createSceneSystem({ art: initialScenery.art, invalidate: (layer) => renderer.invalidate(layer), showSlots: dev && params.has('slots'), daylight });
+  const sceneSystem = createSceneSystem({ art: initialScenery.art, invalidate: (layer) => renderer.invalidate(layer), showSlots: dev && params.has('slots'), daylight, draft: !(dev && params.has('nodraft')) });
   void renderer.add(createPaperSystem());
   void renderer.add(sceneSystem);
   renderer.start();

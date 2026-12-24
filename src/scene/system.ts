@@ -99,6 +99,8 @@ export interface SceneSystemOptions {
   cacheHitWaitMs?: number;
   /** who paints off the main thread (default: the app's paint workers, ADR 0426; null: paint here) */
   workers?: PaintWorkers | null;
+  /** show a quick draft on a first visit while the painting is under way (default true, ADR 0426) */
+  draft?: boolean;
   /** also cache the camera's detail paintings (default true, ADR 0228) */
   cacheDetail?: boolean;
 }
@@ -531,7 +533,7 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
   const startDraft = async (view: PaintView): Promise<void> => {
     const id = jobId;
     const stale = () => id !== jobId || current !== null;
-    if (!workers || (await listed(SCENE_CACHE.overview, view)) || stale()) return;
+    if (!workers || opts.draft === false || (await listed(SCENE_CACHE.overview, view)) || stale()) return;
     const res = await paintAway(art, { rect: view.rect, scale: view.scale * DRAFT_SCALE }, { quality: 'draft', soften: true, urgency: URGENCY.first, cancelled: stale }).catch(() => null);
     if (!res) return;
     await sky?.settled();
