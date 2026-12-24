@@ -58,6 +58,26 @@ export function band(x0: number, x1: number, top: (x: number) => number, low: (x
   return [...xs.map((x) => ({ x, y: top(x) })), ...xs.reverse().map((x) => ({ x, y: low(x) }))];
 }
 
+/** A shade with a lost lower edge: strips from `top` reaching ever further down, each a thin glaze of the same layer. */
+export function fall(x0: number, x1: number, top: (x: number) => number, depth: number, alpha: number, pigment: Pigment, rng: Rng, n = 16): Wash[] {
+  const out: Wash[] = [];
+  for (let k = 1; k <= n; k++) {
+    const d = depth * (k / n);
+    const a = rng.range(0, 6);
+    const b = rng.range(0, 6);
+    out.push({ poly: band(x0, x1, top, (x) => top(x) + d + (Math.sin(x / 21 + a) + 0.6 * Math.sin(x / 8.5 + b)) * depth * 0.03, 6), alpha: 1 - (1 - alpha) ** (1 / n), pigment });
+  }
+  return out;
+}
+
+/** A soft-edged spot: nested blots of one thin glaze. */
+export function spot(cx: number, cy: number, rx: number, ry: number, alpha: number, pigment: Pigment, rng: Rng, n = 10): Wash[] {
+  return Array.from({ length: n }, (_, k) => {
+    const s = 0.3 + (0.7 * (k + 1)) / n;
+    return { poly: rough(ellipse(cx, cy, rx * s, ry * s, 26), rng, ry * 0.12, Math.max(1.5, rx * 0.12)), alpha: 1 - (1 - alpha) ** (1 / n), pigment };
+  });
+}
+
 /** Marks of several pigments wet into one layer and dried once: drying is what costs. */
 export function* mixBatch(p: Painter, marks: readonly Wash[], dry: DryOptions): Strokes {
   if (!marks.length) return;

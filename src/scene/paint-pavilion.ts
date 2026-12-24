@@ -5,11 +5,11 @@
  * (its night glow belongs to the lighting system). docs/systems/scene.md › The engawa.
  */
 import type { Rng } from '../core/rng';
-import { mix, rgba, type Painter, type Pigment } from '../paint';
+import { insetPolygon, mix, rgba, type Painter, type Pigment } from '../paint';
 import type { Pt } from '../render/viewport';
 import type { Pavilion } from './geometry';
 import type { Strokes } from './paint-land';
-import { band, box, clipTo, ellipse, fillUnder, mixBatch, rough, trace, type Wash } from './pavilion-kit';
+import { band, box, clipTo, ellipse, fall, fillUnder, mixBatch, rough, spot, trace, type Wash } from './pavilion-kit';
 
 /** Key points of the structure (world units), derived from the scene's pavilion box. */
 export function pavilionFrame(pv: Pavilion) {
@@ -30,13 +30,13 @@ type Frame = ReturnType<typeof pavilionFrame>;
 type LineY = (x: number) => number;
 
 /** Cypress bark, weathered timber, clay plaster and shoji paper: under is opaque, the rest is washed over it. */
-const BARK = { under: '#cdbda3', warm: '#8f6d4c', grey: '#857d74', deep: '#4d4038', moss: '#7c8a48' } satisfies Record<string, Pigment>;
-const TIMBER = { under: '#dcc8a6', honey: '#b98f5e', body: '#8c6e52', shade: '#6d5f68', deep: '#40352f', lit: '#f7ebd0' } satisfies Record<string, Pigment>;
+const BARK = { under: '#bfb19d', warm: '#7f654c', grey: '#77716b', deep: '#463c37', moss: '#78864a' } satisfies Record<string, Pigment>;
+const TIMBER = { under: '#dccbb0', honey: '#b4926a', body: '#86705a', shade: '#6b636c', deep: '#40362f', lit: '#f7ecd4' } satisfies Record<string, Pigment>;
 const CLAY = { under: '#efe3c8', ochre: '#d3b27c', shade: '#8a7f92' } satisfies Record<string, Pigment>;
 const PAPER = { under: '#fbf6e9', warm: '#ecd9b0', shade: '#a9a4b4' } satisfies Record<string, Pigment>;
 const STONE = { under: '#d9d3c6', body: '#9d9787', shade: '#77748a', moss: '#7f8d4e' } satisfies Record<string, Pigment>;
 
-const SOFT = { edge: 0.12, sharpness: 0.35, granulation: 0.4 };
+const SOFT = { edge: 0.02, sharpness: 0.06, centreLift: 0.05, granulation: 0.35 };
 const CRISP = { edge: 0.22, edgeWidth: 0.8, sharpness: 0.75, granulation: 0.3 };
 
 /** The roof's edges: the bark's upper and lower arris (the corner lifts a little), the ridge, the beam below. */
@@ -80,12 +80,13 @@ export function pavilionSolids(pv: Pavilion): Pt[][] {
   const f = pavilionFrame(pv);
   const r = roofLines(f);
   const L = f.lantern;
+  // the plate is coarse: cut on the edge itself, a pale rim of bare paper would show round the house
   return [
-    roofShape(f),
-    band(f.eaveL.x + 8, f.right, r.top, (x) => (x < f.post.x - 12 ? r.low(x) : r.beamLow(x) - 0.5), 4),
-    box(f.post.x - 5, r.beamTop(f.post.x), f.post.x + 5.5, f.post.y),
-    box(f.inner.x - 4, r.beamTop(f.inner.x), f.right, f.deckY),
-    ellipse(L.x, L.y, 9.5, 14),
+    insetPolygon(roofShape(f), 1.2),
+    band(f.eaveL.x + 8, f.right, r.top, (x) => (x < f.post.x - 12 ? r.low(x) - 1 : r.beamLow(x) - 1.2), 4),
+    box(f.post.x - 4.6, r.beamTop(f.post.x), f.post.x + 4.6, f.post.y),
+    box(f.inner.x - 3.4, r.beamTop(f.inner.x), f.right, f.deckY),
+    ellipse(L.x, L.y, 9, 13),
   ];
 }
 
@@ -125,8 +126,8 @@ export function* paintPavilion(p: Painter, rng: Rng, pv: Pavilion): Strokes {
   yield* paintFoot(p, rng.fork('foot'), f);
   yield* paintWall(p, rng.fork('wall'), f);
   yield* paintDeck(p, rng.fork('deck'), f);
-  yield* paintPost(p, rng.fork('inner'), f.inner.x, 9, roofLines(f).beamLow(f.inner.x) - 1, f.inner.y - 1);
-  yield* paintPost(p, rng.fork('post'), f.post.x, 11.5, roofLines(f).beamLow(f.post.x) - 1, f.deckY + 44);
+  yield* paintPost(p, rng.fork('inner'), f.inner.x, 9, roofLines(f).beamLow(f.inner.x) - 5, f.inner.y - 1);
+  yield* paintPost(p, rng.fork('post'), f.post.x, 11.5, roofLines(f).beamLow(f.post.x) - 5, f.deckY + 44);
   yield* paintEave(p, rng.fork('eave'), f);
   yield* paintRoof(p, rng.fork('roof'), f);
   yield* paintShoeStone(p, rng.fork('stone'), f);
@@ -142,19 +143,16 @@ const deckFront = (f: Frame): LineY => (x) => deckBack(f)(x) + 16;
 function* paintFoot(p: Painter, rng: Rng, f: Frame): Strokes {
   const front = deckFront(f);
   const foot: LineY = (x) => front(x) + 31 + Math.sin(x / 17) * 1.2 + Math.sin(x / 6.3) * 0.7;
-  yield* mixBatch(
-    p,
-    [
-      { poly: rough(band(f.x0 - 6, f.right, (x) => front(x) + 24, (x) => front(x) + 46 + Math.sin(x / 23) * 3, 9), rng, 2, 6), alpha: 0.34, pigment: STONE.shade },
-      { poly: rough(band(f.x0 + 40, f.right, (x) => front(x) + 24, (x) => front(x) + 38 + Math.sin(x / 14) * 2, 9), rng, 1.5, 6), alpha: 0.3, pigment: mix(STONE.shade, STONE.moss, 0.4) },
-    ],
-    { edge: 0.05, sharpness: 0.2, granulation: 0.3 },
-  );
+  // the house's shade on the grass, gone a step out from the deck
+  yield* mixBatch(p, [
+    ...spot(f.x0 + 196, f.deckY + 45, 206, 19, 0.5, STONE.shade, rng, 12),
+    ...spot(f.x0 + 210, f.deckY + 42, 200, 11, 0.45, mix(STONE.shade, STONE.moss, 0.45), rng, 12),
+  ], SOFT);
   const dark = band(f.x0 + 13, f.right, (x) => front(x) + 10, foot, 5);
-  fillUnder(p, dark, '#8c7d75');
-  const marks: Wash[] = [{ poly: dark, alpha: 0.72, pigment: TIMBER.deep }];
-  for (let x = f.x0 + 50; x < f.right; x += rng.range(26, 48)) marks.push({ poly: rough(ellipse(x, front(x) + 20, rng.range(12, 24), rng.range(4, 8), 14), rng, 1.5, 4), alpha: 0.35, pigment: '#2f2a30' });
-  yield* mixBatch(p, marks, { ...SOFT, edge: 0.05, granulation: 0.25 });
+  dark[dark.length - 1] = { x: f.x0 + 19, y: foot(f.x0 + 19) };
+  fillUnder(p, dark, '#94857b');
+  const marks: Wash[] = [{ poly: dark, alpha: 0.6, pigment: TIMBER.deep }, ...fall(f.x0 + 14, f.right, (x) => front(x) + 10, 24, 0.6, '#2c272c', rng, 5)];
+  yield* mixBatch(p, marks, { ...SOFT, sharpness: 0.2 });
   // short posts holding the deck up, half lost in the dark, each on its stone
   const stubs = [f.x0 + 118, f.x0 + 206, f.x0 + 282];
   for (const x of stubs) {
@@ -166,16 +164,19 @@ function* paintFoot(p: Painter, rng: Rng, f: Frame): Strokes {
     { poly: box(x - 4, front(x) + 9, x + 4, front(x) + 16), alpha: 0.6, pigment: TIMBER.deep },
     { poly: ellipse(x + 1, foot(x) - 0.4, 6.5, 2, 12), alpha: 0.5, pigment: STONE.shade },
   ]), CRISP);
-  // grass reaching up into the dark, so the house sits in the bank
+  // grass reaching up into the dark in clumps, so the house sits in the bank
   const blades: Wash[] = [];
-  for (let x = f.x0 + 16; x < f.right; x += rng.range(2, 13)) {
-    if (stubs.some((s) => Math.abs(s - x) < 7)) continue;
-    const h = rng.range(3, 9);
-    const lean = rng.range(-3, 3);
-    const y = foot(x) + 2;
-    blades.push({ poly: [{ x: x - 0.9, y }, { x: x + lean * 0.4 - 0.4, y: y - h * 0.6 }, { x: x + lean, y: y - h }, { x: x + lean * 0.4 + 0.7, y: y - h * 0.55 }, { x: x + 0.9, y }], alpha: 0.8, pigment: rng.chance(0.5) ? '#a3ad68' : '#7d8b4c' });
+  for (let x = f.x0 + 14; x < f.right; x += rng.range(7, 26)) {
+    const tall = rng.range(5, 13);
+    for (let k = rng.int(3, 7); k > 0; k--) {
+      const bx = x + rng.range(-5, 5);
+      const h = tall * rng.range(0.45, 1);
+      const lean = (bx - x) * 0.7 + rng.range(-1.5, 1.5);
+      const y = foot(bx) + rng.range(1, 4);
+      blades.push({ poly: [{ x: bx - 0.7, y }, { x: bx + lean * 0.3 - 0.5, y: y - h * 0.55 }, { x: bx + lean, y: y - h }, { x: bx + lean * 0.35 + 0.5, y: y - h * 0.5 }, { x: bx + 0.7, y }], alpha: 0.75, pigment: rng.pick(['#a3ad68', '#8b9853', '#74844c']) });
+    }
   }
-  arris(p, blades.map((b) => [...b.poly]), 0.55, '#c9cd96');
+  arris(p, blades.map((b) => [...b.poly]), 0.7, '#cfd3a0');
   yield* mixBatch(p, blades, CRISP);
 }
 
@@ -200,29 +201,32 @@ function* paintWall(p: Painter, rng: Rng, f: Frame): Strokes {
   yield;
   const plaster: LineY = (x) => lintel(x) - 11;
   const tone: Wash[] = [
-    { poly: band(x0, f.right, r.beamTop, plaster, 8), alpha: 0.42, pigment: CLAY.ochre },
-    // the eave's shadow: deep under the beam, its lower edge lost
-    { poly: rough(band(x0 - 4, f.right, r.beamTop, (x) => r.beamLow(x) + 52, 8), rng, 2.5, 7), alpha: 0.4, pigment: CLAY.shade },
-    { poly: rough(band(x0 - 4, f.right, r.beamTop, (x) => r.beamLow(x) + 24, 8), rng, 2, 7), alpha: 0.42, pigment: mix(CLAY.shade, TIMBER.deep, 0.25) },
-    { poly: [...gap], alpha: 0.82, pigment: '#5a4a45' },
-    { poly: box(x0, lintel(x0), x0 + 30, lintel(x0) + 70), alpha: 0.55, pigment: '#352d31' },
-    { poly: box(x0 + 3, f.deckY - 128, x0 + 30, f.deckY - 96), alpha: 0.3, pigment: '#352d31' },
+    { poly: band(x0, f.right, r.beamTop, plaster, 8), alpha: 0.4, pigment: CLAY.ochre },
+    { poly: [...gap], alpha: 0.6, pigment: '#5a4a45' },
   ];
-  for (let k = 0; k < 7; k++) {
+  // the eave's shadow, deep under the beam and lost down the wall; the room, darkest under its lintel
+  const shades: Wash[] = [
+    ...fall(x0 - 2, f.right, r.beamTop, 100, 0.62, CLAY.shade, rng, 22),
+    ...fall(x0 - 2, f.right, r.beamTop, 44, 0.5, mix(CLAY.shade, TIMBER.deep, 0.4), rng, 14),
+    ...fall(x0, x0 + 29, lintel, 200, 0.75, '#332b30', rng, 20),
+  ];
+  for (let k = 0; k < 6; k++) {
     const x = rng.range(x0 + 14, f.right - 10);
-    tone.push({ poly: rough(ellipse(x, rng.range(r.beamLow(x) + 30, plaster(x)), rng.range(10, 26), rng.range(6, 14), 16), rng, 3, 5), alpha: rng.range(0.1, 0.22), pigment: k % 2 ? CLAY.ochre : CLAY.shade });
+    shades.push(...spot(x, rng.range(r.beamLow(x) + 40, plaster(x) - 6), rng.range(12, 30), rng.range(7, 14), rng.range(0.12, 0.25), k % 2 ? '#c59a5e' : CLAY.shade, rng));
   }
   for (const q of panes) {
     const [a, b, , d] = q as [Pt, Pt, Pt, Pt];
-    // paper: warmer where the room shows through, cool under the lintel and beside the frame
-    tone.push({ poly: [...q], alpha: 0.2, pigment: PAPER.warm });
-    tone.push({ poly: rough([a, b, { x: b.x, y: b.y + 26 }, { x: a.x, y: a.y + 34 }], rng, 2, 6), alpha: 0.3, pigment: PAPER.shade });
-    tone.push({ poly: rough([{ x: b.x - 16, y: b.y }, b, { x: b.x, y: d.y }, { x: b.x - 9, y: d.y }], rng, 2, 6), alpha: 0.18, pigment: PAPER.shade });
-    // the boarded foot
+    const top: LineY = (x) => a.y - 0.065 * (x - a.x);
+    tone.push({ poly: [...q], alpha: 0.16, pigment: PAPER.warm });
     tone.push({ poly: band(a.x - 3, b.x + 3, (x) => d.y - 0.065 * (x - a.x) + 1, back, 8), alpha: 0.5, pigment: TIMBER.honey });
-    tone.push({ poly: rough(band(a.x - 3, b.x + 3, (x) => back(x) - 34, back, 8), rng, 2, 6), alpha: 0.28, pigment: TIMBER.body });
+    // paper: cool under the lintel, warmer low down where the floor throws light back
+    shades.push(...fall(a.x, b.x, top, 62, 0.4, PAPER.shade, rng, 16));
+    shades.push(...spot(a.x + 26, d.y - 22, 34, 24, 0.22, '#e6c58c', rng));
+    shades.push(...fall(a.x - 3, b.x + 3, (x) => d.y - 0.065 * (x - a.x) + 3, 26, 0.3, TIMBER.shade, rng, 5));
+    shades.push(...spot((a.x + b.x) / 2, back(b.x) - 2, 40, 18, 0.35, TIMBER.body, rng));
   }
-  yield* mixBatch(p, tone, { edge: 0.08, sharpness: 0.4, granulation: 0.45, flowScale: 34 });
+  yield* mixBatch(p, tone, { edge: 0.08, sharpness: 0.4, granulation: 0.4, flowScale: 34 });
+  yield* mixBatch(p, shades, { ...SOFT, granulation: 0.3 });
 
   const wood: Wash[] = [];
   const line = (poly: Pt[], alpha: number, pigment: Pigment) => wood.push({ poly, alpha, pigment });
@@ -242,7 +246,7 @@ function* paintWall(p: Painter, rng: Rng, f: Frame): Strokes {
     const a = rng.range(x0, f.right - 30);
     line(sliver(a, a + rng.range(14, 42), (x) => plaster(x) + 1.5 + (k % 3) * 2.6, 0.6, rng), 0.4, TIMBER.deep);
   }
-  panes.forEach((q, i) => {
+  panes.forEach((q) => {
     const [a, b, , d] = q as [Pt, Pt, Pt, Pt];
     const slope: LineY = (x) => -0.065 * (x - a.x);
     const foot = (x: number) => back(x) - 4.5;
@@ -267,12 +271,10 @@ function* paintWall(p: Painter, rng: Rng, f: Frame): Strokes {
       line(hair(x, y, y + rng.range(10, 26), 0.5, rng, rng.range(-0.8, 0.8)), 0.35, TIMBER.body);
     }
     line(band(a.x - 3, b.x + 3, (x) => d.y + slope(x) + 4, (x) => d.y + slope(x) + 6.5, 10), 0.4, TIMBER.shade);
-    // the far screen stands in its own groove behind the near one
-    if (i === 1) line(box(a.x - 3, a.y - 5, a.x + 5, foot(a.x)), 0.35, TIMBER.shade);
   });
   // the room's floor: the edge of a tatami catching a little light, and the back wall's post
   arris(p, [band(x0 + 5, x0 + 26, (x) => back(x) - 13, (x) => back(x) - 6, 5)], 0.3, '#cdbf86');
-  arris(p, [hair(x0 + 15, f.deckY - 180, f.deckY - 24, 1.6, rng)], 0.18, '#d8b98c');
+  arris(p, [hair(x0 + 16, f.deckY - 176, f.deckY - 20, 1.4, rng)], 0.14, '#d8b98c');
   yield* mixBatch(p, wood, CRISP);
   arris(p, [sliver(x0 + 4, f.right, (x) => plaster(x) + 0.7, 0.9, rng), ...panes.map((q) => sliver(q[0]!.x - 2, q[1]!.x + 2, (x) => q[3]!.y - 0.065 * (x - q[0]!.x) + 0.3, 0.8, rng))], 0.5);
   p.ctx.restore();
@@ -308,9 +310,6 @@ function* paintDeck(p: Painter, rng: Rng, f: Frame): Strokes {
     { poly: ends, alpha: 0.55, pigment: TIMBER.honey },
     { poly: beam, alpha: 0.75, pigment: TIMBER.body },
     { poly: band(x0 + 6, f.right, (x) => front(x) + 6, (x) => front(x) + 11.5, 10), alpha: 0.65, pigment: TIMBER.deep },
-    // the wall's foot shades the boards; the bright garden end stays pale
-    { poly: rough(band(f.inner.x - 14, f.right, (x) => back(x) - 1, (x) => back(x) + 8, 8), rng, 1, 5), alpha: 0.42, pigment: TIMBER.shade },
-    { poly: rough([{ x: f.post.x + 4, y: back(f.post.x) }, { x: f.post.x + 13, y: back(f.post.x) }, { x: f.post.x + 34, y: front(f.post.x + 34) }, { x: f.post.x + 8, y: front(f.post.x) }], rng, 0.8, 4), alpha: 0.35, pigment: TIMBER.shade },
   ];
   const lines: Wash[] = [];
   const lit: Pt[][] = [];
@@ -331,7 +330,6 @@ function* paintDeck(p: Painter, rng: Rng, f: Frame): Strokes {
     const cx = x + w * rng.range(0.3, 0.7);
     lines.push({ poly: sliver(cx - w * 0.28, cx + w * 0.28, (q) => y1 + 3 + ((q - cx) / w) ** 2 * 9, 0.6, rng), alpha: 0.4, pigment: TIMBER.body });
     lit.push(sliver(x + 1, x + w - 1, (q) => front(q) + 0.2, 1, rng));
-    if (rng.chance(0.45)) lit.push([{ x: x + 5, y: y0 + 5 }, { x: x + 8, y: y0 + 5 }, { x: x + 6, y: y1 - 1 }, { x: x + 2.5, y: y1 - 1 }]);
     x += w;
   }
   yield* mixBatch(p, tone, { edge: 0.1, sharpness: 0.45, granulation: 0.4 });
@@ -339,8 +337,15 @@ function* paintDeck(p: Painter, rng: Rng, f: Frame): Strokes {
   lines.push({ poly: sliver(x0, f.post.x, back, 0.9, rng), alpha: 0.5, pigment: TIMBER.body }, { poly: hair(x0, back(x0), front(x0) + 6, 1, rng), alpha: 0.6, pigment: TIMBER.deep });
   for (let k = 0; k < 9; k++) {
     const a = rng.range(x0 + 10, f.right - 50);
-    lines.push({ poly: sliver(a, a + rng.range(20, 60), (x) => front(x) + rng.range(12, 15), 0.6, rng), alpha: 0.4, pigment: TIMBER.deep });
+    const dy = rng.range(12, 15.5);
+    lines.push({ poly: sliver(a, a + rng.range(20, 60), (x) => front(x) + dy, 0.6, rng), alpha: 0.4, pigment: TIMBER.deep });
   }
+  // the wall's foot and the posts shade the boards; the garden end stays pale
+  yield* mixBatch(p, [
+    ...fall(f.inner.x - 4, f.right, (x) => back(x) - 0.5, 13, 0.5, TIMBER.shade, rng, 5),
+    ...spot(f.post.x + 16, front(f.post.x) - 6, 15, 5, 0.32, TIMBER.shade, rng),
+    ...spot(f.inner.x + 2, back(f.inner.x) + 11, 14, 3.5, 0.4, TIMBER.shade, rng),
+  ], SOFT);
   yield* mixBatch(p, lines, CRISP);
   arris(p, lit, 0.5);
   yield;
@@ -353,21 +358,24 @@ function* paintPost(p: Painter, rng: Rng, x: number, w: number, y0: number, y1: 
   if (onStone) {
     const stone = rough(ellipse(x + 0.5, y1 + 1.5, 12.5, 5, 20), rng, 0.8, 3);
     fillUnder(p, stone, STONE.under);
+    clipTo(p, stone);
     yield* mixBatch(p, [
       { poly: stone, alpha: 0.5, pigment: STONE.body },
       { poly: band(x - 12, x + 14, () => y1 + 2.6, () => y1 + 8, 5), alpha: 0.5, pigment: STONE.shade },
       { poly: rough(ellipse(x + 9, y1 + 5, 9, 2.4, 12), rng, 0.8, 3), alpha: 0.4, pigment: STONE.moss },
     ], CRISP);
+    p.ctx.restore();
   }
   const shape = rough(box(x - hw, y0, x + hw, y1), rng, 0.35, 9);
   fillUnder(p, shape, TIMBER.under);
+  clipTo(p, shape);
   const marks: Wash[] = [
     { poly: shape, alpha: 0.5, pigment: TIMBER.honey },
     { poly: rough(box(x + hw * 0.02, y0, x + hw + 0.5, y1), rng, 0.4, 10), alpha: 0.5, pigment: TIMBER.body },
     { poly: rough(box(x + hw * 0.45, y0, x + hw + 0.5, y1), rng, 0.4, 10), alpha: 0.4, pigment: TIMBER.shade },
-    { poly: rough(box(x - hw - 1, y0, x + hw + 1, y0 + 22), rng, 1.5, 6), alpha: 0.42, pigment: TIMBER.shade },
-    { poly: box(x - hw - 1, y0, x + hw + 1, y0 + 6), alpha: 0.5, pigment: TIMBER.deep },
-    { poly: rough(box(x - hw - 1, y1 - 24, x + hw + 1, y1), rng, 2, 5), alpha: 0.35, pigment: TIMBER.shade },
+    ...fall(x - hw - 1, x + hw + 1, () => y0, 40, 0.65, TIMBER.shade, rng, 6),
+    ...fall(x - hw - 1, x + hw + 1, () => y0, 9, 0.6, TIMBER.deep, rng, 3),
+    ...spot(x, y1, 14, 30, 0.45, TIMBER.shade, rng),
     { poly: hair(x + hw * 0.02, y0, y1, 0.8, rng), alpha: 0.5, pigment: TIMBER.deep },
     { poly: hair(x + hw - 0.4, y0, y1, 1, rng), alpha: 0.75, pigment: TIMBER.deep },
   ];
@@ -377,6 +385,7 @@ function* paintPost(p: Painter, rng: Rng, x: number, w: number, y0: number, y1: 
   }
   yield* mixBatch(p, marks, CRISP);
   arris(p, [hair(x - hw + 0.8, y0 + 24, y1 - 20, 1, rng), hair(x - hw * 0.35, y0 + 60, y0 + 190, 0.7, rng)], 0.45);
+  p.ctx.restore();
 }
 
 /** Under the eave: the rafters' ends in shadow and the beam the posts carry. */
@@ -388,17 +397,18 @@ function* paintEave(p: Painter, rng: Rng, f: Frame): Strokes {
   fillUnder(p, soffit, '#8d7867');
   const marks: Wash[] = [{ poly: soffit, alpha: 0.8, pigment: TIMBER.deep }];
   const rafters: Pt[][] = [];
-  for (let x = nose + 2; x < f.right; x += 12.5) {
-    const y = r.low(x);
-    rafters.push([{ x: x - 2.8, y: y - 1 }, { x: x + 2.8, y: y - 1.4 }, { x: x + 2.8, y: y + 6 }, { x: x - 2.8, y: y + 6.4 }]);
+  for (let x = nose + 3; x < f.right; x += rng.range(10.6, 11.6)) {
+    // seen from below: the near end, then the length of it going back to the beam
+    rafters.push([{ x: x - 2.3, y: r.low(x) - 1 }, { x: x + 2.3, y: r.low(x) - 1.3 }, { x: x + 4.2, y: r.beamTop(x) + 1 }, { x: x + 0.2, y: r.beamTop(x) + 1.4 }]);
   }
   fillUnder(p, beam, TIMBER.under);
   for (const s of rafters) fillUnder(p, s, '#cbb08a');
   yield;
   for (const s of rafters) {
     marks.push({ poly: s, alpha: rng.range(0.4, 0.62), pigment: TIMBER.body });
-    marks.push({ poly: box(s[0]!.x, s[0]!.y, s[1]!.x, s[0]!.y + 2.8), alpha: 0.6, pigment: TIMBER.deep });
+    marks.push({ poly: [{ x: s[1]!.x - 1.3, y: s[1]!.y }, s[1]!, s[2]!, { x: s[2]!.x - 1.3, y: s[2]!.y }], alpha: 0.7, pigment: TIMBER.deep });
   }
+  marks.push(...fall(nose - 6, f.right, (x) => r.low(x) - 2, 9, 0.6, TIMBER.deep, rng, 4));
   marks.push({ poly: beam, alpha: 0.6, pigment: TIMBER.body });
   marks.push({ poly: band(nose, f.right, r.beamTop, (x) => r.beamTop(x) + 4.5, 9), alpha: 0.6, pigment: TIMBER.deep });
   marks.push({ poly: sliver(nose, f.right, (x) => r.beamLow(x) - 0.7, 1.7, rng), alpha: 0.8, pigment: TIMBER.deep });
@@ -434,23 +444,31 @@ function* paintRoof(p: Painter, rng: Rng, f: Frame): Strokes {
     const w = rng.range(12, 40);
     tone.push({ poly: rough(band(x, x + w, (q) => y - 0.12 * (q - x) - rng.range(3, 6), (q) => y - 0.12 * (q - x) + rng.range(3, 7), 7), rng, 1.4, 5), alpha: rng.range(0.12, 0.34), pigment: rng.pick([BARK.grey, BARK.warm, BARK.deep]) });
   }
-  yield* mixBatch(p, tone, { edge: 0.12, sharpness: 0.45, granulation: 0.65, granules: 0.2, flowScale: 30 });
+  // rain has run down the slope from the ridge
+  for (let k = 0; k < 22; k++) {
+    const x = rng.range(f.ridgeL.x - 10, f.right);
+    const v = rng.range(0.5, 1);
+    tone.push({ poly: hair(x, course(v)(x), course(Math.max(0, v - rng.range(0.3, 0.8)))(x), rng.range(3, 9), rng, rng.range(-7, -3)), alpha: rng.range(0.14, 0.3), pigment: rng.chance(0.7) ? BARK.deep : BARK.grey });
+  }
+  yield* mixBatch(p, tone, { edge: 0.06, sharpness: 0.25, granulation: 0.65, granules: 0.2, flowScale: 30 });
 
   const marks: Wash[] = [];
   const lit: Pt[][] = [];
-  const n = 9;
+  const n = 15;
   for (let k = 1; k < n; k++) {
     const at = course(k / n);
     for (let x = x0 + rng.range(0, 14); x < f.right; ) {
-      const len = rng.range(9, 46);
-      if (rng.chance(0.82)) marks.push({ poly: sliver(x, x + len, at, rng.range(0.7, 1.6), rng), alpha: rng.range(0.3, 0.68), pigment: BARK.deep });
-      if (rng.chance(0.3)) lit.push(sliver(x + 2, x + len * 0.7, (q) => at(q) + 1.4, 0.9, rng));
-      for (let j = 0; j < 2; j++) if (rng.chance(0.6)) {
-        const q = x + rng.range(0, len);
-        marks.push({ poly: hair(q, at(q), at(q) + rng.range(2, 5), 0.6, rng, -0.8), alpha: 0.42, pigment: BARK.deep });
-      }
-      x += len + rng.range(1, 7);
+      const len = rng.range(6, 38);
+      if (rng.chance(0.75)) marks.push({ poly: sliver(x, x + len, at, rng.range(0.5, 1.15), rng), alpha: rng.range(0.22, 0.6), pigment: BARK.deep });
+      if (rng.chance(0.4)) lit.push(sliver(x + 2, x + len * 0.7, (q) => at(q) + 1, 0.7, rng));
+      x += len + rng.range(1, 9);
     }
+  }
+  // the shingles' torn ends: short ticks between the courses, thicker in drifts
+  for (let k = 0; k < 260; k++) {
+    const x = rng.range(x0, f.right);
+    const at = course(rng.range(0.03, 0.93));
+    marks.push({ poly: sliver(x, x + rng.range(2, 7), at, rng.range(0.6, 1.4), rng), alpha: rng.range(0.15, 0.42), pigment: rng.chance(0.6) ? BARK.deep : BARK.grey });
   }
   // the laid bark shows in the cut edge as fine strata
   for (let k = 0; k < 4; k++) for (let x = x0; x < f.right; ) {
@@ -459,11 +477,15 @@ function* paintRoof(p: Painter, rng: Rng, f: Frame): Strokes {
     x += len + rng.range(1, 6);
   }
   // moss where the wet lingers: the hip, the eave, under the ridge
-  for (let k = 0; k < 42; k++) {
-    const corner = k < 16;
+  for (let k = 0; k < 34; k++) {
+    const corner = k < 14;
     const x = corner ? f.eaveL.x + 6 + rng.next() ** 1.6 * 70 : rng.range(f.ridgeL.x, f.right);
-    const v = corner ? rng.range(0.02, 0.5) : rng.chance(0.6) ? rng.range(0.01, 0.14) : rng.range(0.78, 0.95);
-    marks.push({ poly: rough(ellipse(x, course(v)(x), rng.range(2, 7), rng.range(1.1, 2.6), 10), rng, 0.9, 2.5), alpha: rng.range(0.4, 0.75), pigment: rng.chance(0.7) ? BARK.moss : mix(BARK.moss, BARK.deep, 0.35) });
+    const at = course(corner ? rng.range(0.02, 0.5) : rng.chance(0.65) ? rng.range(0.01, 0.12) : rng.range(0.8, 0.95));
+    // a cushion is a drift of small tufts, denser in its middle
+    for (let j = rng.int(4, 11); j > 0; j--) {
+      const dx = rng.gaussian(0, 4.5);
+      marks.push({ poly: ellipse(x + dx, at(x + dx) + rng.gaussian(0, 1), rng.range(0.8, 2.3), rng.range(0.6, 1.4), 8), alpha: rng.range(0.4, 0.8), pigment: rng.pick([BARK.moss, '#929d58', mix(BARK.moss, BARK.deep, 0.4)]) });
+    }
   }
   // the ridge: a boarded cap bound down with cords
   const capLow: LineY = (x) => r.ridge(x) + 2.5;
@@ -477,7 +499,15 @@ function* paintRoof(p: Painter, rng: Rng, f: Frame): Strokes {
   }
   yield* mixBatch(p, marks, { ...CRISP, granulation: 0.35 });
   arris(p, lit, 0.3, '#efe0c2');
-  arris(p, [sliver(f.eaveL.x + 2, f.right, (x) => r.top(x) + 0.6, 1.3, rng), sliver(f.ridgeL.x - 4, f.right, (x) => r.ridge(x) - 6.4, 1.1, rng)], 0.5, '#efe0c2');
+  // light along the two arrises, broken where the bark is worn
+  const worn: Pt[][] = [];
+  for (const [from, y] of [[f.eaveL.x + 2, (x: number) => r.top(x) + 0.6], [f.ridgeL.x - 4, (x: number) => r.ridge(x) - 6.4]] as const)
+    for (let x = from; x < f.right; ) {
+      const len = rng.range(18, 70);
+      worn.push(sliver(x, x + len, y, 1.2, rng));
+      x += len + rng.range(1, 12);
+    }
+  arris(p, worn, 0.42, '#efe0c2');
   p.ctx.restore();
 }
 
@@ -485,49 +515,54 @@ function* paintRoof(p: Painter, rng: Rng, f: Frame): Strokes {
 function* paintShoeStone(p: Painter, rng: Rng, f: Frame): Strokes {
   const cx = f.x0 + 96;
   const cy = f.deckY + 57;
-  const top = rough(ellipse(cx, cy, 36, 8.5, 26).map((q) => ({ x: q.x + (q.y < cy ? 2 : -1), y: q.y - 0.03 * (q.x - cx) })), rng, 1.3, 4);
-  const side = rough([...band(cx - 36.5, cx + 36, () => cy, (x) => cy + 11 - 0.03 * (x - cx) + Math.sqrt(Math.max(0, 1 - ((x - cx) / 37) ** 2)) * 6.5 - 6, 5)], rng, 1, 4);
-  yield* mixBatch(p, [
-    { poly: rough(ellipse(cx + 8, cy + 11, 46, 7, 24), rng, 2, 5), alpha: 0.42, pigment: STONE.shade },
-    { poly: rough(ellipse(cx + 2, cy + 11, 41, 4.5, 24), rng, 1.5, 4), alpha: 0.5, pigment: mix(STONE.shade, STONE.moss, 0.5) },
-  ], SOFT);
+  // a split slab: a level top, its front face a hand deep, the corners worn off
+  const tilt = (x: number) => -0.03 * (x - cx);
+  const top = rough([[-34, 1], [-31, -4.5], [-20, -7.6], [2, -8.6], [22, -8], [33, -4], [36, 1.5], [29, 5.6], [8, 7.6], [-14, 7.8], [-29, 5.2]].map(([x, y]) => ({ x: cx + x!, y: cy + y! + tilt(cx + x!) })), rng, 0.7, 3);
+  const side = rough([[-34.5, 0], [36.5, 0], [35, 7.5], [28, 12.4], [8, 14.4], [-15, 14.6], [-30, 11.8], [-35, 6.5]].map(([x, y]) => ({ x: cx + x!, y: cy + y! + tilt(cx + x!) })), rng, 0.8, 3);
+  yield* mixBatch(p, [...spot(cx + 7, cy + 11, 50, 9, 0.5, STONE.shade, rng), ...spot(cx + 2, cy + 12, 41, 5, 0.55, mix(STONE.shade, STONE.moss, 0.5), rng)], SOFT);
   fillUnder(p, side, STONE.under);
   fillUnder(p, top, '#ece6d8');
   const marks: Wash[] = [
     { poly: side, alpha: 0.6, pigment: STONE.body },
     { poly: side, alpha: 0.45, pigment: STONE.shade },
     { poly: top, alpha: 0.34, pigment: STONE.body },
-    { poly: rough(ellipse(cx + 14, cy + 1, 18, 4, 16), rng, 1.6, 4), alpha: 0.25, pigment: '#a89070' },
-    { poly: rough(ellipse(cx - 20, cy + 1, 10, 3.4, 14), rng, 1.2, 3), alpha: 0.28, pigment: STONE.body },
+    ...spot(cx + 16, cy, 16, 4.5, 0.3, '#a89070', rng),
+    ...spot(cx - 22, cy + 1, 11, 4, 0.35, STONE.body, rng),
     { poly: hair(cx - 9, cy + 8, cy + 13, 0.9, rng, 1.5), alpha: 0.6, pigment: TIMBER.deep },
     { poly: hair(cx + 21, cy + 7, cy + 11, 0.8, rng, -1), alpha: 0.5, pigment: TIMBER.deep },
-    { poly: sliver(cx - 34, cx + 33, (x) => cy + 0.6 - 0.03 * (x - cx) + Math.sqrt(Math.max(0, 1 - ((x - cx) / 36) ** 2)) * 8.2, 1.1, rng), alpha: 0.5, pigment: STONE.shade },
+    ...fall(cx - 36, cx + 37, (x) => cy + 5 + tilt(x) + Math.sqrt(Math.max(0, 1 - ((x - cx) / 37) ** 2)) * 2.4, 9, 0.5, STONE.shade, rng, 4),
   ];
   for (let k = 0; k < 16; k++) {
     const t = rng.range(-1, 1);
-    marks.push({ poly: rough(ellipse(cx + t * 37, cy + 5.5 + Math.sqrt(1 - t * t) * 6.5, rng.range(2, 6), rng.range(1.2, 2.6), 10), rng, 0.8, 2.5), alpha: rng.range(0.45, 0.75), pigment: rng.chance(0.6) ? STONE.moss : '#a4ad66' });
+    marks.push({ poly: rough(ellipse(cx + t * 37, cy + 7 + tilt(cx + t * 37) + Math.sqrt(1 - t * t) * 7, rng.range(2, 6), rng.range(1.2, 2.4), 10), rng, 0.5, 2), alpha: rng.range(0.45, 0.75), pigment: rng.chance(0.6) ? STONE.moss : '#a4ad66' });
   }
   yield* mixBatch(p, marks, { ...CRISP, granulation: 0.7, granules: 0.25 });
 
-  // geta, toes to the garden, one a little askew
+  // geta, toes to the garden, one a little askew: a board on two teeth, the thong a V from the toe
   const ink: Wash[] = [];
+  const limb = (a: Pt, b: Pt, w: number): Pt[] => {
+    const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const n = { x: (-(b.y - a.y) / l) * (w / 2), y: ((b.x - a.x) / l) * (w / 2) };
+    return [{ x: a.x + n.x, y: a.y + n.y }, { x: b.x + n.x, y: b.y + n.y }, { x: b.x - n.x, y: b.y - n.y }, { x: a.x - n.x, y: a.y - n.y }];
+  };
   const geta = (x: number, y: number, skew: number): void => {
-    const board = [{ x: x - 4.6 + skew, y: y - 8 }, { x: x + 4 + skew, y: y - 8.2 }, { x: x + 5.4, y }, { x: x - 5.4, y: y + 0.3 }];
-    const tooth = box(x - 5, y + 1.6, x + 5, y + 4.4);
-    fillUnder(p, tooth, '#8a6b4d');
-    fillUnder(p, board, '#d9b98a');
-    ink.push({ poly: board, alpha: 0.4, pigment: TIMBER.honey }, { poly: band(x - 5.4, x + 5.4, () => y - 0.2, () => y + 1.8, 4), alpha: 0.75, pigment: TIMBER.body });
-    ink.push({ poly: tooth, alpha: 0.7, pigment: TIMBER.deep }, { poly: ellipse(x + 2.5, y + 4.7, 7, 1.3, 12), alpha: 0.5, pigment: TIMBER.deep });
-    // the thong: a V from between the toes back to both sides
-    const toe = { x: x + skew * 0.3, y: y - 2.4 };
-    for (const s of [-1, 1]) {
-      const heel = { x: x + s * 3.7 + skew * 0.8, y: y - 6.2 };
-      const mid = { x: (toe.x + heel.x) / 2 + s * 1.1, y: (toe.y + heel.y) / 2 - 1.6 };
-      ink.push({ poly: [{ x: toe.x - 0.6, y: toe.y }, { x: mid.x - 0.6, y: mid.y - 0.7 }, { x: heel.x - 0.4, y: heel.y - 0.4 }, { x: heel.x + 0.5, y: heel.y + 0.4 }, { x: mid.x + 0.5, y: mid.y + 0.9 }, { x: toe.x + 0.6, y: toe.y + 0.5 }], alpha: 0.95, pigment: '#8c3b3a' });
+    const board = [[-3.4, -10.6], [-1.6, -11.6], [1.6, -11.6], [3.4, -10.6], [4.4, -1.4], [3.2, 0], [-3.2, 0], [-4.4, -1.4]].map(([bx, by]) => ({ x: x + bx! + (skew * -by!) / 11, y: y + by! }));
+    const edge = band(x - 4.4, x + 4.4, () => y - 1, () => y + 1.5, 3);
+    const tooth = box(x - 3.9, y + 1.2, x + 3.9, y + 4);
+    fillUnder(p, tooth, '#7c6350');
+    fillUnder(p, edge, '#b89873');
+    fillUnder(p, board, '#dcc19a');
+    ink.push(...spot(x + 2, y + 4, 7, 1.6, 0.6, TIMBER.deep, rng, 3));
+    ink.push({ poly: board, alpha: 0.3, pigment: TIMBER.honey }, { poly: edge, alpha: 0.6, pigment: TIMBER.body }, { poly: tooth, alpha: 0.7, pigment: TIMBER.deep });
+    const toe = { x: x + skew * 0.25, y: y - 3 };
+    for (const side of [-1, 1]) {
+      const knee = { x: x + side * 2.9 + skew * 0.5, y: y - 6.8 };
+      const heel = { x: x + side * 3.3 + skew * 0.75, y: y - 9 };
+      ink.push({ poly: limb(toe, knee, 1.3), alpha: 0.95, pigment: '#7c3a40' }, { poly: limb(knee, heel, 1.1), alpha: 0.95, pigment: '#7c3a40' });
     }
   };
-  geta(cx - 8, cy + 0.2, 0.4);
-  geta(cx + 5.5, cy - 0.6, 1.8);
+  geta(cx - 9, cy + 1.6, 0.4);
+  geta(cx + 2.5, cy + 0.8, 2);
   yield* mixBatch(p, ink, CRISP);
 }
 
@@ -550,7 +585,7 @@ function* paintTea(p: Painter, rng: Rng, f: Frame): Strokes {
   for (const s of [loop, spout, body, lid, knob]) fillUnder(p, s, '#8b8784');
   for (const c of cups) fillUnder(p, c, '#e6ece2');
   yield* mixBatch(p, [
-    { poly: ellipse(x + 5, y + 2.6, 20, 3.6, 20), alpha: 0.4, pigment: TIMBER.shade },
+    ...spot(x + 5, y + 2.6, 21, 4.2, 0.45, TIMBER.shade, rng, 5),
     { poly: tray, alpha: 0.6, pigment: '#5b2f28' },
     { poly: ellipse(x - 2, y - 0.6, 11, 2.4, 16), alpha: 0.6, pigment: TIMBER.deep },
     ...[loop, spout, body, lid, knob].map((poly) => ({ poly, alpha: 0.75, pigment: '#4b4a4e' })),
