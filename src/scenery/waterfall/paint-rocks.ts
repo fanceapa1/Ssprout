@@ -338,7 +338,7 @@ export function* paintCliff(p: Painter, rng: Rng): Strokes {
   clipTo(p, body);
   yield* settle(p);
   yield* p.parts.wetInWet(box(-90, 190, 712, 660), mix(STONE.dry, STONE.body, 0.35), mix(STONE.cool, STONE.body, 0.3), {
-    rng, angle: 0.35, split: 0.45, softness: 0.8, deform: 0.03, spread: 0.03, opacity: 0.34, edge: 0, granulation: 0.55, granules: 0.18, flow: 0.6, flowScale: 90,
+    rng, layers: 8, angle: 0.35, split: 0.45, softness: 0.8, deform: 0.03, spread: 0.03, opacity: 0.34, edge: 0, granulation: 0.55, granules: 0.18, flow: 0.6, flowScale: 90,
   });
   yield* settle(p);
   yield* paintFace(p, rng.fork('face'), LEFT_FACE);
@@ -366,7 +366,7 @@ export function* paintButtress(p: Painter, rng: Rng): Strokes {
   const shape = rough(buttressShape(), 1.5);
   clipTo(p, shape);
   yield* p.parts.wetInWet(around(bounds(shape)), mix(STONE.cool, STONE.wet, 0.35), mix(STONE.dry, STONE.body, 0.25), {
-    rng, angle: -0.15, split: 0.42, softness: 0.8, deform: 0.03, spread: 0.03, opacity: 0.42, edge: 0, granulation: 0.55, granules: 0.22, flow: 0.55, flowScale: 80,
+    rng, layers: 8, angle: -0.15, split: 0.42, softness: 0.8, deform: 0.03, spread: 0.03, opacity: 0.42, edge: 0, granulation: 0.55, granules: 0.22, flow: 0.55, flowScale: 80,
   });
   yield* settle(p);
   yield* paintFace(p, rng.fork('face'), BUTTRESS_FACE);
