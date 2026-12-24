@@ -11,6 +11,8 @@
  *   pre-paints into the paint cache in idle time (ADR 0339; no plants, no sky), or painted small
  *   when there is no paint cache;
  * - `waiting`: nothing yet; the card shows a pale wash.
+ *
+ * A stored thumbnail and a shipped still (ADR 0399) need no painting: `show` puts them on a card at once.
  */
 import { paintScene, type PaintResult, type PaintView, type SceneArt } from '../scene/background';
 import { makeCanvas, paperTexture, type AnyCanvas } from '../paint';
@@ -50,6 +52,10 @@ export interface ThumbnailsOptions<Img> {
    * painting only), or null
    */
   paint(id: SceneryId, thumb: boolean): Promise<Img | null>;
+  /** the garden's shipped picture, or null (ADR 0399) */
+  still?(id: SceneryId): Promise<Img | null>;
+  /** whether the garden's card is in the window: `fill` takes those first */
+  onScreen?(id: SceneryId): boolean;
 }
 
 export interface Thumbnails<Img> {
@@ -57,6 +63,8 @@ export interface Thumbnails<Img> {
   source(id: SceneryId): ThumbSource;
   /** take the garden on view now; false when the renderer cannot draw it yet */
   takeLive(): boolean;
+  /** what needs no painting: the stored thumbnail, else the shipped still */
+  show(id: SceneryId): Promise<void>;
   /**
    * pre-paint every garden not on view and give each without a thumbnail its stored one, else one
    * made from its painting
@@ -78,11 +86,22 @@ export function createThumbnails<Img>(opts: ThumbnailsOptions<Img>): Thumbnails<
     return true;
   };
 
+  const looking = new Map<SceneryId, Promise<void>>();
+  const lookUp = async (id: SceneryId) => {
+    if (source(id) !== 'waiting') return;
+    const stored = await opts.stored(id);
+    if (stored) return void set(id, stored, 'stored');
+    const still = await opts.still?.(id);
+    if (still) set(id, still, 'painted');
+  };
+  const show = (id: SceneryId): Promise<void> => {
+    let p = looking.get(id);
+    if (!p) looking.set(id, (p = lookUp(id).finally(() => looking.delete(id))));
+    return p;
+  };
+
   const fillOne = async (id: SceneryId) => {
-    if (source(id) === 'waiting') {
-      const stored = await opts.stored(id);
-      if (stored) set(id, stored, 'stored');
-    }
+    await show(id);
     // the garden on view gets its live thumbnail instead (and is painted already)
     if (opts.viewed() === id) return;
     const painted = await opts.paint(id, source(id) === 'waiting');
@@ -92,6 +111,7 @@ export function createThumbnails<Img>(opts: ThumbnailsOptions<Img>): Thumbnails<
   return {
     image: (id) => got.get(id)?.img ?? null,
     source,
+    show,
     takeLive() {
       const id = opts.viewed();
       const img = opts.live();
@@ -102,7 +122,12 @@ export function createThumbnails<Img>(opts: ThumbnailsOptions<Img>): Thumbnails<
     },
     fill() {
       filling ??= (async () => {
-        for (const id of opts.ids) await fillOne(id);
+        const left = [...opts.ids];
+        while (left.length) {
+          // asked each time: the window moves while a garden is painted
+          const next = Math.max(0, left.findIndex((id) => opts.onScreen?.(id)));
+          await fillOne(left.splice(next, 1)[0]!);
+        }
       })().finally(() => (filling = null));
       return filling;
     },

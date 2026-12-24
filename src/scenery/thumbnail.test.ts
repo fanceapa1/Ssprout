@@ -111,6 +111,34 @@ describe('garden thumbnails: where each comes from (ADR 0285)', () => {
     expect(seen).toEqual(['waterfall', 'japanese-garden']);
   });
 
+  it('a shipped still shows while another garden is still being painted; a stored one wins over it', async () => {
+    const s = setup({ paint: () => new Promise(() => {}), still: async (id) => (id === 'coast' ? { from: 'still' } : null), ids: ['waterfall', 'coast'] });
+    void s.t.fill();
+    await s.t.show('coast');
+    expect(s.t.image('coast')).toEqual({ from: 'still' });
+    expect(s.t.source('coast')).toBe('painted');
+    expect(s.t.source('waterfall')).toBe('waiting');
+    const back = setup({ still: async () => ({ from: 'still' }) });
+    back.stored.set('waterfall', { from: 'stored:waterfall' });
+    await back.t.show('waterfall');
+    expect(back.t.source('waterfall')).toBe('stored');
+  });
+
+  it('fills the cards in the window first, asked anew before each garden', async () => {
+    const seen = new Set<SceneryId>(['oasis']);
+    const s = setup({
+      ids: ['waterfall', 'oasis', 'coast'],
+      onScreen: (id) => seen.has(id),
+      paint: async (id) => {
+        s.calls.paint.push(id);
+        seen.add('coast');
+        return null;
+      },
+    });
+    await s.t.fill();
+    expect(s.calls.paint).toEqual(['oasis', 'coast', 'waterfall']);
+  });
+
   it('stores under scenery-thumb with the scenery first in the key (ADR 0242)', async () => {
     const puts: string[] = [];
     const gets: string[] = [];

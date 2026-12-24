@@ -2812,7 +2812,11 @@ dialog.book::after {
   }
 }
 .garden-thumb[data-still='waiting'] {
-  background: radial-gradient(ellipse at 50% 60%, rgba(120, 140, 120, 0.22), rgba(120, 140, 120, 0.06) 70%, transparent);
+  /* a pale sky, two far hills and the ground: a picture not yet come, never a hole */
+  background:
+    radial-gradient(ellipse 52% 30% at 32% 70%, rgba(104, 128, 104, 0.24), transparent 100%),
+    radial-gradient(ellipse 46% 24% at 72% 66%, rgba(108, 128, 130, 0.2), transparent 100%),
+    linear-gradient(rgba(124, 148, 168, 0.22), rgba(124, 148, 168, 0.07) 55%, rgba(148, 136, 108, 0.22));
 }
 .garden-name {
   font-family: var(--ui-display);
@@ -2863,6 +2867,7 @@ dialog.book::after {
   display: flex;
   align-items: center;
   gap: 10px;
+  box-sizing: border-box;
   width: max-content;
   max-width: calc(100% - 32px);
   padding: 12px 22px;
