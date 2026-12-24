@@ -4,7 +4,7 @@
  * Lit from the upper left; far trees paler and quieter. docs/systems/scene.md › Trees.
  */
 import type { Rng } from '../core/rng';
-import { PIGMENTS, bounds, createSimplex2D, lighten, mix, padRect, ribbon, rgba, smoothPath, type Ctx2D, type DryOptions, type FoliagePigments, type Painter, type Pigment, type WetLayer } from '../paint';
+import { PIGMENTS, blob, bounds, createSimplex2D, lighten, mix, padRect, ribbon, rgba, smoothPath, type Ctx2D, type DryOptions, type FoliagePigments, type Painter, type Pigment, type WetLayer } from '../paint';
 import { pathNormals } from '../paint/geometry';
 import type { Pt } from '../render/viewport';
 import type { ShrubSpec, TreeSpec } from './layout';
@@ -81,7 +81,7 @@ function layLeaves(c: Ctx2D, byTone: readonly LeafMark[][], tones: readonly Pigm
       if (maple) mapleLeaf(c, m.x, m.y, m.r, m.rot, m.k);
       else ovalLeaf(c, m.x, m.y, m.r * 1.9, m.r * 0.95 * m.k, m.rot);
     }
-    c.fillStyle = rgba(tones[i]!, 0.95);
+    c.fillStyle = rgba(tones[i]!, 0.86);
     c.fill();
   }
 }
@@ -102,7 +102,7 @@ interface Tier {
 }
 
 /** Each pad as a few thinned sprays inside its old extent, no two alike, the lower ones shaded by the upper. */
-function tiersOf(tree: TreeSpec, rng: Rng): Tier[] {
+export function tiersOf(tree: TreeSpec, rng: Rng): Tier[] {
   const b = bounds(tree.pads.map(([x, y]) => ({ x, y })));
   const out: Tier[] = [];
   for (const [i, [x, y, r]] of tree.pads.entries()) {
@@ -156,7 +156,14 @@ function layTier(L: WetLayer, t: Tier, tones: readonly Pigment[], rng: Rng, bias
   const drift = createSimplex2D(rng.fork('drift'));
   const n = tones.length;
   const light = t.light + bias;
-  L.fill(mass(t, 0.84, 0.74, t.h * 0.1, rng, size), tones[toneOf(light - 0.3, n)]!, 0.9);
+  // the dark heart in three uneven coats, so its edge steps down like a wash; neighbouring tones run into it
+  for (const k of [0.92, 0.8, 0.64]) L.fill(mass(t, k * rng.range(0.92, 1.04), k * 0.86, t.h * 0.1, rng, size), tones[toneOf(light - 0.3, n)]!, 0.62);
+  for (let i = 0; i < 4; i++) {
+    const u = rng.range(-0.7, 0.7);
+    const v = rng.range(-0.5, 0.5);
+    const at = { x: t.x + u * t.w, y: t.y + v * t.h + t.w * t.tilt * u + t.droop * u * u };
+    L.fill(blob(at.x, at.y, t.w * rng.range(0.14, 0.3), t.h * rng.range(0.25, 0.45), rng, { points: 12, irregularity: 0.4 }), tones[toneOf(light - 0.28 - v * 0.4, n)]!, 0.45);
+  }
   const marks: LeafMark[][] = tones.map(() => []);
   const count = Math.round((Math.PI * t.w * t.h) / (size * size * 0.85));
   for (let i = 0; i < count; i++) {
@@ -235,7 +242,7 @@ function nearest(woods: readonly Wood[], q: Pt): { w: Wood; i: number; d: number
 }
 
 /** Everything the tree stands on: roots, stems, limbs, and the twigs that carry the leaf tiers. */
-function woodOf(tree: TreeSpec, tiers: readonly Tier[], rng: Rng): { roots: Wood[]; stems: Wood[]; limbs: Wood[]; twigs: Wood[] } {
+export function woodOf(tree: TreeSpec, tiers: readonly Tier[], rng: Rng): { roots: Wood[]; stems: Wood[]; limbs: Wood[]; twigs: Wood[] } {
   const w = tree.width;
   const stems = tree.stems.map((s, k): Wood => {
     const path = grown(s, rng.fork(`stem-${k}`), w * 0.12);
@@ -365,11 +372,11 @@ function* paintWood(p: Painter, tree: TreeSpec, form: ReturnType<typeof woodOf>,
       }
       // moss up the damp side of the foot
       const top = Math.max(3, Math.round((tree.width * 4.5) / 4));
-      for (let m = 0; m < tree.width * 4; m++) {
+      for (let m = 0; m < tree.width * 7; m++) {
         const i = Math.min(n, Math.floor(top * r.next() ** 1.6));
         const q = on(i, r.range(-0.95, 0.75));
         c.beginPath();
-        ovalLeaf(c, q.x, q.y, r.range(2, 4.4), r.range(1, 2), r.range(1, 2.1));
+        ovalLeaf(c, q.x, q.y, r.range(1.4, 3), r.range(0.8, 1.6), r.range(0.4, 2.6));
         c.fillStyle = rgba(tone(r.next() < 0.4 ? MOSS.lit : WOOD.moss), r.range(0.4, 0.75));
         c.fill();
       }
@@ -388,7 +395,7 @@ function* paintFoot(p: Painter, tree: TreeSpec, form: ReturnType<typeof woodOf>,
   const d = tree.distance;
   const w = tree.width;
   const b = tree.base;
-  const rx = 30 + w * 6.5;
+  const rx = 24 + w * 4.8;
   const ry = 5 + w * 0.9;
   const tone = (pig: Pigment) => atmos(pig, d);
   const L = p.layer({ x: b.x - rx * 1.3, y: b.y - ry * 2.2, w: rx * 2.6, h: ry * 5 });
@@ -401,22 +408,21 @@ function* paintFoot(p: Painter, tree: TreeSpec, form: ReturnType<typeof woodOf>,
       c.fill();
     };
     if (!after) {
-      const rise = (k: number, h: number, dy: number): Pt[] =>
-        mass({ x: b.x + w * 0.3, y: b.y + dy, w: rx * k, h, droop: ry * 0.5, tilt: 0 }, 1, 1, 0, rng, 2);
+      const rise = (k: number, h: number, dy: number): Pt[] => blob(b.x + w * 0.3, b.y + dy, rx * k, h, rng, { points: 26, irregularity: 0.2 });
       L.fill(rise(1, ry * 1.1, ry * 0.25), MOSS.body, 0.42);
       L.fill(rise(0.74, ry * 0.9, -ry * 0.1), MOSS.body, 0.5);
       L.fill(rise(0.6, ry * 0.5, ry * 0.62), MOSS.shade, 0.5);
       // the roots' shadow, falling to the right
       fillTogether(c, form.roots.map((r) => ribbon(r.path.map((q) => ({ x: q.x + w * 0.35, y: q.y + w * 0.28 })), (_, i) => r.hw[i]! * 1.15)), tone(MOSS.deep), 0.6);
     }
-    for (let i = 0; i < rx * (after ? 0.7 : 2.2); i++) {
+    for (let i = 0; i < rx * (after ? 1.1 : 3); i++) {
       const u = rng.gaussian(0, 0.42);
       if (Math.abs(u) > 1.05) continue;
       const v = rng.range(-0.85, 1.3) * Math.sqrt(Math.max(0.1, 1 - u * u));
       const x = b.x + u * rx;
       const y = b.y + (after ? Math.abs(v) * ry * 0.7 + ry * 0.35 : v * ry) + ry * 0.4 * u * u;
       const lit = -v - u * 0.5 + rng.range(-0.5, 0.5);
-      dab(x, y, rng.range(3, 6), rng.range(1, 1.9), -Math.PI / 2 + u * 0.8 + rng.range(-0.5, 0.5), lit > 0.35 ? MOSS.lit : lit > -0.4 ? MOSS.body : MOSS.shade, 0.75);
+      dab(x, y, rng.range(1.8, 3.8), rng.range(0.9, 1.7), -Math.PI / 2 + u * 0.9 + rng.range(-0.9, 0.9), lit > 0.35 ? MOSS.lit : lit > -0.4 ? MOSS.body : MOSS.shade, 0.75);
     }
     if (after) {
       for (let i = 0; i < 4 + w; i++) {
