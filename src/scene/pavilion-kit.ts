@@ -83,7 +83,14 @@ export function* mixBatch(p: Painter, marks: readonly Wash[], dry: DryOptions): 
   if (!marks.length) return;
   const r = bounds(marks.flatMap((m) => m.poly));
   const L = p.layer({ x: r.x - 6, y: r.y - 6, w: r.w + 12, h: r.h + 12 });
-  for (const m of marks) L.fill(m.poly, m.pigment, m.alpha);
+  // many small marks are rasterised a few at a time, each lot in a part of its own
+  for (let i = 0; i < marks.length; i++) {
+    L.fill(marks[i]!.poly, marks[i]!.pigment, marks[i]!.alpha);
+    if (i % 180 === 179) {
+      L.flush();
+      yield;
+    }
+  }
   L.flush();
   yield;
   yield* L.dryParts(dry);

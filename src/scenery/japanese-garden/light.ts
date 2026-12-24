@@ -44,11 +44,11 @@ function shojiLight(p: Painter, rng: Rng, scene: SceneGeometry, phase: string): 
   const panes = shojiPanes(f);
   const { x: sx, y: sy } = panes[0]![0]!;
   // the room's light through every screen's paper (its lattice stays dark against it)
-  for (const q of panes) p.lift(insetPolygon(q, -2.5), { rng, amount: 0.85 * k, paper: glow, deform: 0.01, spread: 0.03, layers: 6, sharpness: 0.6 });
-  // its warmth on the wall round them, never past the post into the open bay
+  for (const q of panes) p.lift(insetPolygon(q, -4), { rng, amount: 0.85 * k, paper: glow, deform: 0.01, spread: 0.03, layers: 6, sharpness: 0.6 });
+  // its warmth on the woodwork round them: under the lintel, never past the post into the open bay
   p.ctx.save();
   p.ctx.beginPath();
-  p.ctx.rect(f.inner.x - 4, f.eaveAt(f.inner.x) - 20, f.right - f.inner.x + 4, f.deckY - f.eaveAt(f.inner.x) + 14);
+  p.ctx.rect(f.inner.x - 4, sy - 14, f.right - f.inner.x + 4, f.deckY - sy + 8);
   p.ctx.clip();
   p.lift({ cx: sx + 30, cy: sy + 54, rx: 74, ry: 96 }, { rng, amount: 0.26 * k, paper: '#ffe2b8', deform: 0.12, spread: 0.3, layers: 10, sharpness: 0.05 });
   p.ctx.restore();
