@@ -46,8 +46,10 @@ zoom, with the line that made each big canvas; `--profile` adds the main thread'
 - **Read `gpuCpu` and `gpu` for a garden at rest.** Its script is about 1 ms a frame; what makes it lag on a
   busy machine is what the frame asks of the GPU process (ADR 0427).
 - **`drawn`** counts the garden's own frames (600 at most): half of `frames` while everything is calm.
+  **`patches`** of them redrew only the parts round the fast creatures. `--only fly` puts one butterfly in the air.
+- One run says little: `--plants 40,40,40` records three warm visits; alternate the builds.
 - `window.sprout.fauna.art().slow` lists the creature pieces, and sets made in one go, that took over 8 ms from
-  the idle queue: what to split next (`paintSpriteParts`). Ask it before suspecting a creature.
+  the idle queue: what to split next (`paintSpriteParts`). `zoom` prints them. Ask it before suspecting a creature.
 - The frame interval of a *blank page* measured this way has a p95 of 18.1–18.5 ms: the clock is read
   in the callback, a little late now and then. So 18 is a full 60 a second.
 - `?scenery=<id>` only offers a garden. The script puts it on view with `showScenery` and opens it again.
@@ -57,6 +59,20 @@ zoom, with the line that made each big canvas; `--profile` adds the main thread'
 What a frame may not do, each found once here: redraw a canvas of its own and blit it (upload and a pass
 each; use the fauna's sheet), blit a painted canvas instead of its bitmap (`sealed`), read a GPU canvas
 back (it waits for the frame), compose a picture larger than the canvas it lands on.
+
+## Is half rate smooth enough (`scripts/perf/motion.ts`)
+
+```sh
+npx vite build --minify false --outDir <dir>
+npx tsx scripts/perf/motion.ts --dist <dir> --sceneries japanese-garden,coast --zooms 1 --min 0.5
+```
+
+Pumps the page's frames by hand, 60 a second, and matches every `drawImage` with the nearest one of the same
+picture in the frame before. For what moved at half rate it prints the largest step in device px, the 95th
+percentile and how many steps passed 1.5 px, with the functions that drew it. `--creatures` brings each kind in alone.
+**The rule: a sharp thing drawn at half rate steps one device px at most** (half a CSS px at DPR 2). Read the 95th
+percentile: a leap's first instant is one large step in either case, and the coast's glints and the shoal are
+many copies of one picture, where the nearest is often a neighbour.
 
 ## Why fresh-profile and headless-shell numbers mislead
 - **A fresh profile is a cold paint cache.** Every plate is painted in the page, and what the

@@ -6,6 +6,7 @@
 import { createRng, hashString, type Rng } from '../core/rng';
 import type { PlantInstance } from '../core/state';
 import { createSimplex2D, PIGMENTS } from '../paint';
+import { unionRect } from '../paint/geometry';
 import type { Drawable, LayerId } from '../render/types';
 import type { Pt, Rect } from '../render/viewport';
 import type { SceneGeometry } from '../scene/geometry';
@@ -17,6 +18,7 @@ import { rosterFor, type Roster, type RosterRow } from './roster';
 import { CALM_MODE, dueVisits, groupSize, isNight, residentTarget, visitTuning, type Census, type FaunaMode, type Schedule } from './schedule';
 import { ArtCache, drawSprite, paintSprite, type Sprite } from './sprite';
 import { flowerTargets, heronStands, lilyPads, perchesOf, perspectiveFit, type Stand, type TargetLookup } from './targets';
+import { lookOf, paceBetween, type Look } from './look';
 import { FAUNA_TUNING, type FaunaKind, type VisitorKind } from './tuning';
 import type { Creature, Ctx, FaunaWorld, PondInfo, WaterInfo } from './types';
 
@@ -100,6 +102,16 @@ function perspectiveOf(scene: SceneGeometry, habitat: SceneryFauna | undefined, 
   return (y, x = pond.centre.x) => own(x, y);
 }
 
+/** Creatures' looks further apart than this (s) say nothing of their speed. */
+const LOOK_GAP = 0.12;
+
+interface Looks {
+  t: number;
+  of: Map<Creature, { look: Look | null; pace: number }>;
+}
+
+const seen = (r: Rect, view: Rect) => r.w > 0 && r.x < view.x + view.w && r.x + r.w > view.x && r.y < view.y + view.h && r.y + r.h > view.y;
+
 /** How far (world units) a fish and its shadow reach from its head, with room to spare. */
 const SHEET_REACH = 120;
 
@@ -131,8 +143,11 @@ export class FaunaSim {
   /** simulation seconds (advanced by update; dev `step` and studio presimulation share it) */
   time = 0;
   private lastId = 0;
-  /** the fastest creature's speed in the last step, world units a second (one on the wing counts four times) */
-  quickest = 0;
+  /** how the creatures looked when last asked, and the time before that */
+  private looks: Looks = { t: -1, of: new Map() };
+  private last: Looks = this.looks;
+  /** the step the frame's sheet was composed for */
+  private sheetKey = '';
   readonly rng: Rng;
 
   constructor(opts: SimOptions) {
@@ -307,14 +322,7 @@ export class FaunaSim {
         this.spawn(kind, { forced: false, count: n });
       }
     }
-    this.quickest = 0;
-    for (const c of this.creatures) {
-      const { x, y } = c;
-      c.update(step, w);
-      // wings beat in the air even where the body hangs still
-      const v = Math.hypot(c.x - x, c.y - y) / step;
-      this.quickest = Math.max(this.quickest, c.layer === 'air' && v > 2 ? v * 4 : v);
-    }
+    for (const c of this.creatures) c.update(step, w);
     this.creatures = this.creatures.filter((c) => !c.done);
     for (const r of this.ripples) r.age += step;
     this.ripples = this.ripples.filter((r) => r.age < r.life);
@@ -362,6 +370,51 @@ export class FaunaSim {
     return this.creatures.map((c) => ({ id: c.id, kind: c.kind, x: c.x, y: c.y, layer: c.layer, state: c.state, visitor: c.visitor, variant: c.variant }));
   }
 
+  /** How every creature looks now and how fast it moves, worked out once a step and only when asked. */
+  private look(): Looks {
+    const was = this.looks;
+    if (was.t === this.time) return was;
+    const w = this.world;
+    const dt = this.time - was.t;
+    const next: Looks = { t: this.time, of: new Map() };
+    for (const c of this.creatures) {
+      const look = lookOf(w.art, (ctx) => {
+        if (c.depth() !== null) c.draw('entities', ctx, w);
+        for (const layer of ['underwater', 'waterSurface', 'air'] as const) c.draw(layer, ctx, w);
+        c.drawLights?.(ctx, w);
+      });
+      const before = dt > 0 && dt <= LOOK_GAP ? was.of.get(c)?.look : undefined;
+      const shows = !look || seen(look.rect, w.view) || (!!before && seen(before.rect, w.view));
+      next.of.set(c, { look, pace: !shows ? 0 : look && before ? paceBetween(before, look, dt, c.layer === 'air') : Infinity });
+    }
+    this.last = was;
+    return (this.looks = next);
+  }
+
+  /** Whether a creature in view moves (its body, a fin, a wing) at `limit` world units a second or more. */
+  anyFaster(limit: number): boolean {
+    return [...this.look().of.values()].some((l) => l.pace >= limit);
+  }
+
+  /**
+   * After a step: a world rect round each creature that moves at `limit` or more, or did a step ago, where
+   * it was and where it is (ADR 0427). Null when one's look then or now is not known.
+   */
+  fastAreas(limit: number): Rect[] | null {
+    const { of } = this.look();
+    const was = this.last.of;
+    const out: Rect[] = [];
+    for (const c of new Set([...was.keys(), ...of.keys()])) {
+      const a = was.get(c);
+      const b = of.get(c);
+      if ((a?.pace ?? 0) < limit && (b?.pace ?? 0) < limit) continue;
+      if (!a?.look || (b && !b.look)) return null;
+      const r = [a.look.rect, b?.look?.rect].filter((q): q is Rect => !!q && q.w > 0);
+      if (r.length) out.push(r.reduce(unionRect));
+    }
+    return out;
+  }
+
   // -------------------------------------------------------------------------------------------
   // drawing
 
@@ -382,8 +435,20 @@ export class FaunaSim {
     );
   }
 
-  draw(layer: LayerId, ctx: Ctx): void {
+  /** the creatures a pass over `area` can show (all without one), when the looks are this step's */
+  private within(area: Rect | undefined): Creature[] {
+    const { t, of } = this.looks;
+    if (!area || t !== this.time) return this.creatures;
+    return this.creatures.filter((c) => {
+      const look = of.get(c)?.look;
+      return !look || seen(look.rect, area);
+    });
+  }
+
+  /** `area`: only this world rect is redrawn (ADR 0427). */
+  draw(layer: LayerId, ctx: Ctx, area?: Rect): void {
     const w = this.world;
+    const here = this.within(area);
     if (layer === 'underwater' || layer === 'waterSurface') {
       if (w.water.clip.length === 0) return;
       ctx.save();
@@ -400,22 +465,25 @@ export class FaunaSim {
       const shown = this.creatures.filter((c) => !c.sheet || !seen || (c.x > seen.x - SHEET_REACH && c.x < seen.x + seen.w + SHEET_REACH && c.y > seen.y - SHEET_REACH && c.y < seen.y + seen.h + SHEET_REACH));
       const sheet = shown.some((c) => c.sheet);
       if (sheet) {
-        w.art.openSheet();
+        // one sheet a step, also for a frame drawn in several parts: cleared while in use, it is copied
+        const key = `${this.time}:${w.art.res}:${w.art.painted}`;
+        w.art.openSheet(key !== this.sheetKey);
+        this.sheetKey = key;
         for (const c of shown) c.sheet?.(layer, w);
       }
-      for (const c of shown) c.draw(layer, ctx, w);
+      for (const c of shown) if (here.includes(c)) c.draw(layer, ctx, w);
       if (sheet) w.art.closeSheet();
       ctx.restore();
       return;
     }
-    if (layer === 'air') for (const c of this.creatures) c.draw(layer, ctx, w);
-    else if (layer === 'lights') for (const c of this.creatures) c.drawLights?.(ctx, w);
+    if (layer === 'air') for (const c of here) c.draw(layer, ctx, w);
+    else if (layer === 'lights') for (const c of here) c.drawLights?.(ctx, w);
   }
 
-  entities(): Drawable[] {
+  entities(area?: Rect): Drawable[] {
     const out: Drawable[] = [];
     const w = this.world;
-    for (const c of this.creatures) {
+    for (const c of this.within(area)) {
       const d = c.depth();
       if (d !== null) out.push({ depth: d, draw: (ctx) => c.draw('entities', ctx, w) });
     }

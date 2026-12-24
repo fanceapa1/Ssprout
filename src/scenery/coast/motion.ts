@@ -1435,9 +1435,9 @@ export function createCoastMotion(opts: CoastMotionOptions = {}): CoastMotion {
       ctx.restore();
       ctx.globalAlpha = outer;
     },
-    draw(ctx, t, light) {
+    draw(ctx, t, light, area) {
       if (!ready) return;
-      const view = viewOf(ctx);
+      const view = area ?? viewOf(ctx);
       // what perches on the boat rides it (ADR 0373)
       caiquePose(t, COAST_CARRIERS.caique!.pose);
       if (!meets(view, MOTION_BOUNDS)) return;

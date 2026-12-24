@@ -64,8 +64,11 @@ export interface SceneryMotion {
   readonly fast?: boolean;
   /** paint its sprites once, in parts (the scene runs them between frames) */
   prepare(): Generator<void, void, undefined>;
-  /** draw at animation time `t` (seconds) in world units: a pure function of `t` and the daylight it is given (ADR 0362) */
-  draw(ctx: CanvasRenderingContext2D, t: number, light?: DaylightState | null): void;
+  /**
+   * draw at animation time `t` (seconds) in world units: a pure function of `t` and the daylight it is given
+   * (ADR 0362). `area`: only this world rect is redrawn, the rest may be left out (ADR 0427)
+   */
+  draw(ctx: CanvasRenderingContext2D, t: number, light?: DaylightState | null, area?: Rect): void;
   /** draw under the mirrored sky and the generic water surface, pure in `t` (ADR 0374) */
   under?(ctx: CanvasRenderingContext2D, t: number): void;
 }

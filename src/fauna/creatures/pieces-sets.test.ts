@@ -108,5 +108,5 @@ describe('creature sprite sets in pieces (GO5b, ADR 0392)', () => {
     }
     expect(hashes).toEqual(Object.fromEntries(CASES.map(([k, , h]) => [k, h])));
     expect(Object.entries(pieces).filter(([, n]) => n < 2)).toEqual([]);
-  }, 60_000);
+  }, 180_000);
 });

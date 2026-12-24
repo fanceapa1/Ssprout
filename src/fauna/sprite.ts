@@ -108,6 +108,8 @@ export interface SheetCell {
   y: number;
 }
 
+const NO_CELL: SheetCell = { canvas: { width: 0, height: 0 } as AnyCanvas, x: 0, y: 0 };
+
 /** The sheet's width, px: three koi side by side at the overview. */
 const SHEET_W = 1024;
 
@@ -265,9 +267,10 @@ export class ArtCache {
   /**
    * Between `openSheet` and `closeSheet` every multi-part creature composes into its own cell of
    * one canvas before any is laid down: a frame then uploads one picture, not one each (ADR 0427).
+   * `fresh` false goes on with the cells already there.
    */
-  openSheet(): void {
-    this.clearSheet();
+  openSheet(fresh = true): void {
+    if (fresh) this.clearSheet();
     this.sheetOpen = true;
   }
 
@@ -275,8 +278,15 @@ export class ArtCache {
     this.sheetOpen = false;
   }
 
+  /** set while a creature's look is worked out (`lookOf`): takes a cell's painter, and nothing is composed */
+  rehearsal: ((paint: (ctx: CanvasRenderingContext2D, x: number, y: number) => void) => void) | null = null;
+
   /** `owner`'s `n`th picture this frame, `px` square: composed by `paint` (origin: the cell's corner) unless it is there. */
   cell(owner: object, n: number, px: number, paint: (ctx: CanvasRenderingContext2D, x: number, y: number) => void): SheetCell {
+    if (this.rehearsal) {
+      this.rehearsal(paint);
+      return NO_CELL;
+    }
     if (!this.sheetOpen) this.clearSheet();
     const known = this.cells.get(owner)?.[n];
     if (known) return known;

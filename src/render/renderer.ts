@@ -3,9 +3,10 @@ import type { EventBus } from '../core/events';
 import type { Store } from '../core/state';
 import type { SceneGeometry } from '../scene/geometry';
 import type { Scenery } from '../scenery/types';
+import { unionRect } from '../paint/geometry';
 import { createCamera, MAX_ZOOM, type Camera } from './camera';
 import { CACHED_LAYERS, LAYERS, type Drawable, type FrameInfo, type LayerId, type System, type SystemContext } from './types';
-import { createViewport, DEFAULT_FOCUS, type Pt, type Viewport } from './viewport';
+import { createViewport, DEFAULT_FOCUS, type Pt, type Rect, type Viewport } from './viewport';
 
 /**
  * One visible canvas. `background` and `paper` are painted once per resize into offscreen
@@ -104,7 +105,9 @@ export interface Renderer {
 }
 
 export interface FrameStats {
+  /** frames drawn, whole or in part (600 at most), and how many drew only a part since the last reset (ADR 0427) */
   frames: number;
+  patches: number;
   workAvg: number;
   workP95: number;
   workMax: number;
@@ -117,6 +120,30 @@ export interface FrameStats {
 const STAT_FRAMES = 600;
 /** Shortest gap (ms) between drawn frames while everything is calm: every other frame at 60 Hz (ADR 0427). */
 export const CALM_FRAME_MS = 24;
+/** Between two calm frames the parts redrawn are at most this share of the stage and this many; past it the whole stage is (ADR 0427). */
+export const PATCH_SHARE = 0.25;
+export const PATCH_MAX = 4;
+/** Two parts are drawn as one when that adds less than this share of the stage: a part has its own cost. */
+const PATCH_JOIN = 0.03;
+
+const areaOf = (r: Rect) => r.w * r.h;
+
+/** The parts to redraw for `boxes` (device px), near ones joined; null when the whole `stage` (px²) is as good. */
+export function patchBoxes(boxes: readonly Rect[], stage: number): Rect[] | null {
+  const out: Rect[] = [];
+  for (let b of boxes) {
+    if (b.w <= 0 || b.h <= 0) continue;
+    for (let i = 0; i < out.length; i++) {
+      const u = unionRect(out[i]!, b);
+      if (areaOf(u) > areaOf(out[i]!) + areaOf(b) + PATCH_JOIN * stage) continue;
+      out.splice(i, 1);
+      b = u;
+      i = -1;
+    }
+    out.push(b);
+  }
+  return out.length > PATCH_MAX || out.reduce((n, r) => n + areaOf(r), 0) > PATCH_SHARE * stage ? null : out;
+}
 /** Seconds the previous garden takes to fade out once the new one is ready (ADR 0243). */
 export const SCENERY_FADE_S = 0.9;
 
@@ -190,6 +217,9 @@ export function createRenderer(opts: RendererOptions): Renderer {
   let visible = true;
   let visibilityObserver: IntersectionObserver | null = null;
   let lastTs: number | null = null;
+  /** the last whole frame: when it was, what it was drawn with, and the time the systems left out since are behind by */
+  let whole: { ts: number; f: FrameInfo } | null = null;
+  const behind = new Map<Entry, number>();
   let t = 0;
   let resizeTimer: ReturnType<typeof setTimeout> | null = null;
   let disposed = false;
@@ -283,31 +313,35 @@ export function createRenderer(opts: RendererOptions): Renderer {
     viewCacheFor = null;
   };
 
+  /** between whole frames: the systems that moved on, and their frame */
+  let patching: { moved: ReadonlySet<Entry>; f: FrameInfo } | null = null;
+  const frameOf = (e: Entry, f: FrameInfo): FrameInfo => (patching?.moved.has(e) ? patching.f : f);
+
   const drawLayer = (cx: CanvasRenderingContext2D, layer: LayerId, f: FrameInfo, vp: Viewport = camera.view()) => {
     for (const e of entries) {
       const s = e.system;
       if (!e.ready || !s.draw) continue;
       cx.save();
       vp.applyTo(cx);
-      guard(s.id, `draw:${layer}`, () => s.draw!(layer, cx, f));
+      guard(s.id, `draw:${layer}`, () => s.draw!(layer, cx, frameOf(e, f)));
       cx.restore();
     }
   };
 
   const drawEntities = (cx: CanvasRenderingContext2D, f: FrameInfo, view: Viewport = camera.view()) => {
     drawLayer(cx, 'entities', f, view);
-    const items: { d: Drawable; id: string; i: number }[] = [];
+    const items: { d: Drawable; e: Entry; i: number }[] = [];
     for (const e of entries) {
       if (!e.ready || !e.system.entities) continue;
-      const list = guard(e.system.id, 'entities', () => e.system.entities!(f)) ?? [];
-      for (const d of list) items.push({ d, id: e.system.id, i: items.length });
+      const list = guard(e.system.id, 'entities', () => e.system.entities!(frameOf(e, f))) ?? [];
+      for (const d of list) items.push({ d, e, i: items.length });
     }
     // stable depth sort: equal depths keep registration/contribution order
     items.sort((a, b) => a.d.depth - b.d.depth || a.i - b.i);
-    for (const { d, id } of items) {
+    for (const { d, e } of items) {
       cx.save();
       view.applyTo(cx);
-      guard(id, 'draw:entity', () => d.draw(cx, f));
+      guard(e.system.id, 'draw:entity', () => d.draw(cx, frameOf(e, f)));
       cx.restore();
     }
   };
@@ -396,6 +430,7 @@ export function createRenderer(opts: RendererOptions): Renderer {
     snapshotFading = false;
   };
 
+  let patches = 0;
   const work: number[] = [];
   const intervals: number[] = [];
   const perfNow = () => (typeof performance !== 'undefined' ? performance.now() : 0);
@@ -408,25 +443,81 @@ export function createRenderer(opts: RendererOptions): Renderer {
       if (snapshotAlpha <= 0) endSnapshot();
     }
     const f = frameInfo(dt);
-    for (const e of entries) {
-      if (e.ready && e.system.update) guard(e.system.id, 'update', () => e.system.update!(f));
-    }
+    for (const e of entries) update(e, f);
+    behind.clear();
     composite(f);
+    whole = lastTs === null ? null : { ts: lastTs, f };
+    record(t0, dt);
+  };
+  const update = (e: Entry, f: FrameInfo) => {
+    const late = behind.get(e) ?? 0;
+    if (e.ready && e.system.update) guard(e.system.id, 'update', () => e.system.update!(late > 0 ? { ...f, dt: f.dt + late } : f));
+  };
+  const record = (t0: number, dt: number) => {
     work.push(perfNow() - t0);
     if (dt > 0) intervals.push(dt * 1000);
     if (work.length > STAT_FRAMES) work.shift();
     if (intervals.length > STAT_FRAMES) intervals.shift();
   };
 
-  /** nothing on the stage moves fast enough for a skipped frame to show, and no painting waits to be shown */
-  const calm = () => !snapshot && !camera.moving() && (overviewBackground() ? dirty.size === 0 : !viewCacheDirty) && entries.every((e) => !e.ready || e.system.calm?.() === true);
+  /** the device px `r` covers in the view, two to spare all round */
+  const boxOf = (r: Rect): Rect => {
+    const v = viewport;
+    const at = (n: number, off: number) => (n * v.scale + off) * v.dpr;
+    const x = Math.max(0, Math.floor(at(r.x, v.offsetX)) - 2);
+    const y = Math.max(0, Math.floor(at(r.y, v.offsetY)) - 2);
+    return { x, y, w: Math.min(v.pixelW, Math.ceil(at(r.x + r.w, v.offsetX)) + 2) - x, h: Math.min(v.pixelH, Math.ceil(at(r.y + r.h, v.offsetY)) + 2) - y };
+  };
+
+  /** Between two whole frames: only `moved` go on, and only the part of the stage round what is fast in them is drawn. */
+  const patchFrame = (dt: number, moved: ReadonlySet<Entry>) => {
+    const t0 = perfNow();
+    const f = frameInfo(dt);
+    for (const e of moved) update(e, f);
+    const areas = [...moved].map((e) => guard(e.system.id, 'patch', () => e.system.patch!()) ?? null);
+    const boxes = areas.every((a) => a !== null) ? patchBoxes(areas.flat().map(boxOf), viewport.pixelW * viewport.pixelH) : null;
+    if (!boxes) {
+      for (const e of entries) if (!moved.has(e)) update(e, f);
+      behind.clear();
+      composite(f);
+      whole = { ts: lastTs!, f };
+      return record(t0, dt);
+    }
+    for (const e of entries) if (!moved.has(e)) behind.set(e, (behind.get(e) ?? 0) + dt);
+    const v = viewport;
+    for (const box of boxes) {
+      const area = { x: (box.x / v.dpr - v.offsetX) / v.scale, y: (box.y / v.dpr - v.offsetY) / v.scale, w: box.w / v.pixelScale, h: box.h / v.pixelScale };
+      patching = { moved, f: { ...f, area } };
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.beginPath();
+      ctx.rect(box.x, box.y, box.w, box.h);
+      ctx.clip();
+      composite({ ...whole!.f, area });
+      ctx.restore();
+    }
+    patching = null;
+    patches++;
+    record(t0, dt);
+  };
+
+  /** the overview rests and no painting waits to be shown; a closer view magnifies every step, so it gets every frame */
+  const atRest = () => !snapshot && !camera.moving() && camera.view() === viewport && dirty.size === 0;
 
   const loop = (ts: number) => {
     rafId = null;
     if (!running || frozen || disposed || !visible) return;
     rafId = requestFrame(loop);
-    if (lastTs !== null && ts - lastTs < CALM_FRAME_MS && calm()) return;
     const dt = lastTs === null ? 0 : Math.min(maxDt, Math.max(0, (ts - lastTs) / 1000));
+    if (whole && whole.f.view === camera.view() && ts - whole.ts < CALM_FRAME_MS && atRest()) {
+      const moved = new Set(entries.filter((e) => e.ready && e.system.calm?.() !== true));
+      if (moved.size === 0) return;
+      if ([...moved].every((e) => e.system.patch)) {
+        lastTs = ts;
+        t += dt;
+        return patchFrame(dt, moved);
+      }
+    }
     lastTs = ts;
     t += dt;
     frame(dt);
@@ -435,7 +526,7 @@ export function createRenderer(opts: RendererOptions): Renderer {
   /** `fresh`: the next frame starts time over (dt 0); otherwise it continues from the last one */
   const schedule = (fresh = true) => {
     if (running && !frozen && !disposed && visible && rafId === null) {
-      if (fresh) lastTs = null;
+      if (fresh) lastTs = whole = null;
       rafId = requestFrame(loop);
     }
   };
@@ -446,6 +537,7 @@ export function createRenderer(opts: RendererOptions): Renderer {
     viewport = createViewport(m.w, m.h, m.dpr, focus);
     camera.setBase(viewport);
     viewCacheDirty = true;
+    whole = null; // sizing the canvas clears it
     if (canvas.width !== viewport.pixelW) canvas.width = viewport.pixelW;
     if (canvas.height !== viewport.pixelH) canvas.height = viewport.pixelH;
     sized = true;
@@ -660,6 +752,7 @@ export function createRenderer(opts: RendererOptions): Renderer {
     },
     frameStats: () => ({
       frames: work.length,
+      patches,
       workAvg: r2(avg(work)),
       workP95: r2(percentile(work, 0.95)),
       workMax: r2(Math.max(0, ...work)),
@@ -669,6 +762,7 @@ export function createRenderer(opts: RendererOptions): Renderer {
     }),
     resetFrameStats() {
       work.length = 0;
+      patches = 0;
       intervals.length = 0;
     },
     invalidate(layer) {
