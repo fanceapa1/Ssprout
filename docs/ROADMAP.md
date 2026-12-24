@@ -450,7 +450,7 @@ Art refresh (owner: "revisit older gardens and make their artwork better and mor
 | AW3 | Waterfall: banks, meadow edge, distance (after AW2 and AJ5) | `waterfall/{paint-veg,sky,paint-trail}.ts` | queued |
 | AW4 | Waterfall: falls, plunge and pool | `waterfall/paint-water.ts` | queued |
 | AW5 | Waterfall: boulders (after AJ4) | `waterfall/sprites.ts` | queued |
-| AO1 | Oasis: terraces, walls, plots and foreground | `oasis/paint-land.ts` | queued |
+| AO1 | Oasis: terraces, walls, plots and foreground | `oasis/paint-land.ts` | done 2026-12-24 (devlog 282): plots split by earth ridges, rammed walls on rubble footings, a trodden yard with a date mat, baskets, jar and hoe; paints much faster. Merge `f4439956`. Pictures: `artifacts/art-refresh/AO1-{before,after}-noon-{full,bl}.png`. Left: the basin face, channels and oued are now the plainest things (AO2) |
 | AO2 | Oasis: oued, basin and seguia | `oasis/paint-water.ts` | queued |
 | AO3 | Oasis: palms and grove | `oasis/paint-veg.ts` | queued |
 | AO4 | Oasis: ksar and bluff finish | `oasis/paint-rocks.ts` | queued |
