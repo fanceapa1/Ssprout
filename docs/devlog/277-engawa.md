@@ -24,11 +24,13 @@ wall and deck; noon, sunset, sunrise, night, rain; 0 and 15 plants; 390×844 at 
 
 | | Before | After |
 |---|---|---|
-| `pavilion` step, median | 200 ms | READ_STEP |
-| Longest part of the step | 5.7–12 ms | READ_PART |
-| Stored painting (PNG) | 9.33 MB | READ_PNG |
+| `pavilion` step, median of 6 | 207 ms | 105 ms |
+| Longest part of the step | 5.7–12.3 ms | 5.6–11.2 ms |
+| All steps, median of 4 | 2.73 s | 2.75 s |
+| Stored painting (PNG, 2940 px wide) | 9.33 MB | 9.42 MB |
 
-One laptop, dev server, headless, other jobs running.
+One laptop, dev server, headless, other jobs running. The phone's overview does not reach the house: nothing
+changes there.
 
 ## Left
 - The boulder by the front post throws its midday shadow across the post's foot (the light plate paints ground
