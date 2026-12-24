@@ -22,7 +22,9 @@ Look at it: studio → **Scene · painted garden** (`npm run shots -- --studio s
 | `paint-trees.ts` | trees (leaf sprays, limbs, turned trunks, roots on a mossy rise) and clipped shrubs (AJ1, see *Trees*) |
 | `paint-pavilion.ts` | the engawa: bark roof, eave and beam, posts, plaster wall, shoji, deck, shoe stone, tea tray, lantern (› The engawa); `pavilionFrame`, `pavilionSolids`, `shojiPanes` |
 | `pavilion-kit.ts` | the engawa painter's shape and layer helpers (a copy: importing the coast's kit would load that garden's chunk on every page) |
-| `sprites.ts` | foreground sprites: boulders (+ moss, base tufts, contact shadow) and tufts |
+| `sprites.ts` | the `Sprite` and `RockSprites` types, foreground tufts |
+| `boulder-forms.ts` | the eleven boulders' forms as data (planes, splits, beds, moss, wet foot) and `cutBoulder`, which cuts them inside `rockOutline` (› Boulders) |
+| `paint-boulder.ts` | `paintBoulder`: one boulder's sprite, from its cut (AJ4) |
 | `background.ts` | `SceneArt` (with its `scenery` and `steps`), `GARDEN_ART` and its `gardenSteps`, `backgroundSteps` (= `art.steps`), `paintJob` generator (one part of a step per `next()`), `paintSceneSync`, cooperative `paintScene`, `StepTiming`; the paint cache's `SCENE_CACHE` kinds, `paintingKey`, `spritesKey`, the sprite atlas (`spriteAtlasLayout`, `packSprites`, `unpackSprites`) and `canvasOf` (ADR 0228) |
 | `paint-record.ts` | test-only recording canvas: hashes every canvas call with its arguments (fractions to 7 significant digits by default, exact on request) and counts the work between pauses (ADR 0226, docs/TESTING.md) |
 | `water.ts` | `createWaterSurface`: shimmer bands, ripple rings, glints following the sun (per frame); `strength` (the scenery's `pondSurface`, ADR 0302) scales them, 0 turns them off |
@@ -112,6 +114,20 @@ unchanged, because the reflections (`foliageFor`), the cast shadows and the crow
   of width), because drying is what costs.
 - **Shrubs** are three clipped domes (*karikomi*), wider than tall: tiny leaves by height and side,
   a shaded foot with the stems showing.
+
+## Boulders
+`paint-boulder.ts`, repainted in AJ4 (devlog 283). A garden stone is set with a good part buried and its widest
+part at the ground, so it seems to grow there; the old ones were eggs resting on grey ellipses.
+- **Form first** (`boulder-forms.ts`): each boulder has a hand-written form. `cutBoulder` turns it into three
+  lines over x: the crown (straight runs between corners), the lip where the lit top breaks into the faces, and
+  the ground. All of it stays inside `rockOutline`, which the reflections and the light read, and the crown keeps
+  the height birds perch at. The ends are cut blunt, a little inside the outline's points.
+- **Two stones**: weathered granite (warm, pits and mica, short cracks) and blue-green schist (cool, tilted beds).
+- **Light** from the upper left: a pale top, faces darker from left to right (`tones`), shade gathering at the foot.
+- **The foot**: moss on the bank; where the stone stands in the pond (`wet`) a dark tide instead. The contact
+  shade follows the ground line, so it is joined to the stone.
+- **Order**: shade on the ground → opaque underlayer → faces → line work → light left on the stone and lichen →
+  moss → a tuft or two. Five wet layers a boulder, since drying is what costs.
 
 ## Layers
 | Layer | What the scene draws |

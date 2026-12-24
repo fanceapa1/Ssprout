@@ -5,6 +5,7 @@
 import { createRng } from '../../core/rng';
 import type { Painter } from '../../paint';
 import type { ElementId, PaintStep, SceneArt } from '../../scene/background';
+import { paintBoulder } from '../../scene/paint-boulder';
 import { pavilionOf } from '../../scene/geometry';
 import { PATH_GROUND, paintBanks, paintHills, paintMargins, paintPath, paintSky, paintStones, paintTufts } from '../../scene/paint-land';
 import { paintMeadow, paintMeadowGrass } from '../../scene/paint-ground';
@@ -13,7 +14,7 @@ import { paintReflections, paintWater, paintWaterDetail } from '../../scene/pain
 import { paintShore, reservePond } from '../../scene/paint-shore-garden';
 import { paintSkyPlate, paintWaterSkyPlate } from '../../scene/paint-sky';
 import { paintShrub, paintTree } from '../../scene/paint-trees';
-import { paintRockSprite, paintTuftSprite } from '../../scene/sprites';
+import { paintTuftSprite } from '../../scene/sprites';
 import type { GardenPainters } from '../types';
 import { ENGAWA_LIGHT } from './light';
 
@@ -62,7 +63,7 @@ export function gardenSteps(art: SceneArt, only?: readonly string[]): PaintStep[
 
 export const GARDEN_PAINTERS_LOADED: GardenPainters = {
   steps: gardenSteps,
-  rock: paintRockSprite,
+  rock: paintBoulder,
   tuft: paintTuftSprite,
   sky: { paint: paintSkyPlate, paintWater: paintWaterSkyPlate },
   light: ENGAWA_LIGHT,

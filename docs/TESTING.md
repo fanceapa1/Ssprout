@@ -1199,6 +1199,9 @@ daylight › plantsReady waits for plants added just before it…).
 | AR2.1 | The engawa is solid: no phase's sky is painted over its roof, posts, wall or lantern, the bay between the posts stays open, and no night star shines on it | scene/paint-pavilion › the engawa against the sky (all); ambience/sky-layout › are a few, seeded… | — | ✔ (looked at in each light, devlog 277) |
 | AR2.2 | The shoji panes are taller than wide, in the wall above the deck; the lamp light uses the same panes | scene/paint-pavilion › the shoji | — | ✔ |
 | AR2.3 | The engawa paints in parts within the work limits | scene/paint-slices (all) | scene › paints in parts… | ✔ |
+| AR4.1 | The garden's boulders are cut inside `rockOutline` for several seeds and fill most of it; crown, lip and ground lie in order; each is about as wide at the ground as anywhere and has a form of its own | scene/paint-boulder › the cut stone…, crown, lip and ground…, gives every boulder… | — | ✔ (looked at in each light, devlog 283) |
+| AR4.2 | There is stone under a perched bird's feet; the boulder by the house stands clear of its front post | scene/paint-boulder › keeps stone under…, stands clear… | — | ✔ |
+| AR4.3 | A boulder paints in parts, with the same work twice, into its atlas box | scene/paint-boulder › paints in many parts…; scene/paint-slices (all) | scene › paints in parts… | ✔ |
 
 ### Friends dialogs (phase 16, A2, `tests/e2e/accounts-friends.spec.ts`, docs/systems/friends.md › The dialogs)
 | ID | Behaviour | Unit | E2E | Status |
