@@ -187,7 +187,8 @@ const dandelion: SpeciesDef = {
       greens.dry(GREENS.dry);
       settle(p, box, { amount: 0.8 });
       const heads = p.layer(box);
-      plan.heads.forEach((h, i) => drawHead(heads, r.fork(`head-${i}`), h, plan, g));
+      // a seed clock is see-through, so it stands behind the flowers
+      for (const clock of [true, false]) plan.heads.forEach((h, i) => h.clock === clock && drawHead(heads, r.fork(`head-${i}`), h, plan, g));
       heads.dry(PETALS.dry);
       settle(p, box, { amount: 0.3 });
     } finally {
