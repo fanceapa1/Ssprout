@@ -68,11 +68,21 @@ export interface Joint {
   x: number;
   lean: number;
   seed: number;
+  /** 0 a hairline … 1 a cleft that splits the face */
+  weight: number;
+  /** offsets every `KINK` units down from `RIM_TOP`: rock breaks in straight runs, not in waves */
+  kinks: readonly number[];
 }
 
-/** A joint's x at height y: nearly plumb, wandering at two scales. */
+const RIM_TOP = 190;
+const KINK = 23;
+
+/** A joint's x at height y: nearly plumb, in straight runs that change direction. */
 export function jointAt(j: Joint, y: number): number {
-  return j.x + j.lean * (y - 430) + ROCK_NOISE(y / 46, j.seed) * 3.6 + ROCK_NOISE(y / 12, j.seed + 5) * 1.1;
+  const t = Math.max(0, (y - RIM_TOP) / KINK);
+  const i = Math.min(j.kinks.length - 2, Math.floor(t));
+  const k = j.kinks[i]! + (j.kinks[i + 1]! - j.kinks[i]!) * Math.min(1, t - i);
+  return j.x + j.lean * (y - 430) + k + ROCK_NOISE(y / 5, j.seed) * 0.35;
 }
 
 /** A bed's top line; `ledge` when it carries one (exact along it), `thick` its slab's height there. */
@@ -113,12 +123,16 @@ function bedOf(l: Ledge | null, y = 0, slope = 0, seed = y): Bed {
 
 function face(name: string, xs: readonly number[], beds: readonly Bed[]): Face {
   const rng = createRng(`waterfall-face-${name}`);
-  const joints = xs.map((x) => ({ x, lean: rng.range(-0.05, 0.05), seed: rng.range(0, 100) }));
+  const joints = xs.map((x) => {
+    // it holds its line for a while, then steps aside
+    let at = 0;
+    const kinks = Array.from({ length: 22 }, () => (at = rng.chance(0.45) ? at + rng.range(-0.6, 0.6) : Math.max(-4.5, Math.min(4.5, at + rng.range(-4, 4)))));
+    return { x, lean: rng.range(-0.05, 0.05), seed: rng.range(0, 100), weight: rng.chance(0.3) ? rng.range(0.8, 1) : rng.range(0.1, 0.55), kinks };
+  });
   const columns: Column[] = [];
   for (let i = 0; i + 1 < joints.length; i++) {
     const [a, b] = [joints[i]!, joints[i + 1]!];
     const m = (a.x + b.x) / 2;
-    const bias = rng.range(-0.18, 0.18);
     const cuts: { at: (x: number) => number; slab: boolean }[] = [];
     for (const bed of beds) {
       const l = bed.ledge;
@@ -126,16 +140,18 @@ function face(name: string, xs: readonly number[], beds: readonly Bed[]): Face {
         cuts.push({ at: bed.at, slab: true }, { at: (x) => bed.at(x) + 15 * l.scale, slab: false });
         continue;
       }
-      if (rng.chance(l ? 0.3 : 0.42)) continue;
-      const jog = rng.range(-7, 7);
+      if (rng.chance(l ? 0.45 : 0.5)) continue;
+      const jog = rng.range(-16, 16);
       const y = bed.at(m) + jog;
       const last = cuts.at(-1);
       if (y < rimAt(m) + 16 || y > footAt(m) - 14 || (last && y - last.at(m) < 14)) continue;
       cuts.push({ at: (x) => bed.at(x) + jog, slab: false });
     }
     const rows: Row[] = [];
+    // depths go in broad masses, so blocks gather into buttresses and recesses
+    const mass = (y: number) => 0.46 + 0.42 * ROCK_NOISE(m / 95, y / 150) + 0.12 * ROCK_NOISE(m / 40, 7);
     const add = (y0: Row['y0'], y1: Row['y1'], slab: boolean) =>
-      rows.push({ y0, y1, slab, depth: slab ? 0.95 : Math.min(0.88, Math.max(0.06, rng.range(0.1, 0.85) + bias)), tone: rng.next() });
+      rows.push({ y0, y1, slab, depth: slab ? 0.95 : Math.min(0.88, Math.max(0.06, mass((y0(m) + y1(m)) / 2) + rng.range(-0.16, 0.16))), tone: rng.next() });
     let from: Row['y0'] = (x) => rimAt(x) - 12;
     let slab = false;
     for (const c of cuts) {
