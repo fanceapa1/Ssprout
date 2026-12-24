@@ -261,12 +261,10 @@ test.describe('visiting a friend', () => {
   test('"Only me", a friendship that ended, and no connection say why; a visit under way stays', async ({ device, newUser }) => {
     const { mika, noor } = await friends(device, newUser);
     const own = await onStage(noor);
-    const forget = () => noor.page.evaluate(() => window.sprout!.advance(11 * 60_000)); // past the client's ten minutes
 
     const gone = "Mika's garden is private right now.";
     await visit(noor);
     ok(await mika.page.evaluate(() => window.sprout!.account!.friends!.setVisibility('private')));
-    await forget();
     await refused(noor, gone, 'private');
     await expect(bar(noor), 'the visit stays until left, and Esc closed only the list').toBeVisible();
     expect(await onStage(noor)).toHaveLength(7);

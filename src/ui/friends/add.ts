@@ -129,6 +129,8 @@ export function createAddPanel({ friends, copy, reload, share }: AddDeps): Panel
       }
     },
     reset() {
+      field.value = '';
+      form.setError(null);
       setText(sent, '');
       say(codeNote, '');
       say(linkNote, '');

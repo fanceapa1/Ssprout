@@ -162,7 +162,7 @@ This browser has a garden and so does your account. Which do you want to keep?
   this garden.* with the action *Download backup* (`lifecycle.backupFile`); it stays until closed.
 
 ## 5. Settings, log out, delete (owner: account; Profile tab: friends)
-One 680 px dialog with four tabs.
+One 680 px dialog with four tabs. It hangs from the top, like Friends: the tabs do not move when a panel is taller.
 ```
 Settings                                                       ×
  Profile   Account   Devices   Data
@@ -264,7 +264,8 @@ Add friend  Friend's code  [________________]  [ Send request ]
   They'll be removed and can't send you requests. They won't be told.* — *Block* · *Report this name? You'll stop seeing
   it, and we'll review it.* — *Report*. A received request has the same menu without *Remove friend*.
 - **States:** *No friends yet. Share your code or send an invite link.* + *Add friend* · *No requests.* · *Loading
-  friends…* (a refresh keeps the last list) · *Can't load your friends. Check your internet connection.* + *Try again*.
+  friends…* (a refresh keeps the last list) · *Can't load your friends. Check your internet connection.* + *Try again*; above lists
+  that are already here *Can't update this list. Check your internet connection.* + *Try again*.
   A null name reads *A gardener*.
 - **Sent requests:** the server gives only an id and a time; keep the typed code per request id in
   `studysprout:sent-codes` (this browser; cleared on log out), else *Friend request*. A decline is never shown.

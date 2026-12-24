@@ -391,7 +391,7 @@ v1: look, switch between their gardens, open plant cards, go home. That is the "
 owner asked for, with nothing to moderate.
 
 ### 4.5 Caching
-A snapshot is fetched when visiting and cached in memory for 10 minutes. The server keeps the
+A snapshot is fetched at every visit (a 10-minute cache made *Only me* look ignored, devlog 281). The server keeps the
 snapshot derived and stored on each garden write, so a visit read is one row.
 
 ### 4.6 Later (phase D, not in the first release)

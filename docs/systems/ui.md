@@ -378,6 +378,8 @@ signatures are in `docs/research/accounts-ux.md` §10. What they leave to know:
   gives it the page lock and the focus return. It focuses the first empty field with a fine pointer,
   else the title; when the opener is gone, focus goes to the account button. A press that began
   inside the paper never closes it. `onClose` also runs when another dialog takes its place.
+- A dialog with tabs hangs from the top (`--kit-top`) instead of being centred, so the tabs stay under
+  the pointer when a panel is taller.
 - `createForm` takes fields and plain nodes in `fields`, in order. Validate in `onSubmit` with
   `field.setError`: the first wrong field gets the focus when it settles. Typing clears both kinds of
   error.

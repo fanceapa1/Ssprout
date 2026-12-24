@@ -5,7 +5,7 @@ import type { AccountShell } from '../account/shell';
 import { h, setText, show } from '../dom';
 import { confirmRow, type MenuItem } from '../kit';
 import { askFor, blockedTitle, inviteText, NO_FRIENDS, NO_REQUESTS, nameOf, nowFriends, sentText, sinceText, wantsText, type FriendAction } from './model';
-import { createRow, keyedRows, moreButton, type Row, type RowParts } from './rows';
+import { createRow, hushRows, keyedRows, moreButton, type Row, type RowParts } from './rows';
 
 export interface PanelDeps {
   shell: AccountShell;
@@ -130,7 +130,11 @@ export function createFriendsPanel(deps: PanelDeps & { add(): void; close(): voi
       show(blocked, state.blocked.length > 0);
       setText(summary, blockedTitle(state.blocked.length));
     },
-    reset: () => tell(''),
+    reset() {
+      tell('');
+      hushRows(list);
+      hushRows(blockedList);
+    },
   };
 }
 
@@ -218,6 +222,9 @@ export function createRequestsPanel(deps: PanelDeps): Panel {
       show(links.el, state.invites.length > 0);
       show(empty, state.incoming.length + state.outgoing.length + state.invites.length === 0);
     },
-    reset: () => tell(''),
+    reset() {
+      tell('');
+      for (const { list } of [received, sent, links]) hushRows(list);
+    },
   };
 }

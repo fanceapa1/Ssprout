@@ -44,16 +44,22 @@ test.describe('settings', () => {
     await b.logIn(user);
     await a.choose('settings');
     const settings = a.dialog('settings');
-    await settings.getByRole('tab', { name: 'Devices' }).click();
+    const devicesTab = settings.getByRole('tab', { name: 'Devices' });
+    const before = await devicesTab.boundingBox();
+    await devicesTab.click();
     const rows = settings.locator('[data-device-id]');
     await expect(rows).toHaveCount(2);
     await expect(rows.filter({ hasText: 'This device' })).toHaveCount(1);
+    expect(await devicesTab.boundingBox(), 'the tabs stay under the pointer').toEqual(before);
     await look(a, 'settings-devices');
     await rows.filter({ hasText: 'Last active' }).getByRole('button').click();
     await expect(rows).toHaveCount(1);
     await expect(settings.getByRole('status').filter({ hasText: 'was logged out' })).toBeVisible();
-    await b.sync();
-    expect(await b.settled()).toMatchObject({ state: 'paused', reason: 'device-removed' });
+    // the other device is opened later: refused before its account button is there, and told so
+    await b.page.reload();
+    await expect(b.toast()).toContainText('You were logged out on this device.');
+    await b.toast().getByRole('button', { name: 'Log in' }).click();
+    await expect(b.dialog('log-in').getByLabel('Username')).toHaveValue(user.name);
   });
 
   test('a new recovery code, and back in Settings', async ({ device, newUser }) => {

@@ -77,7 +77,7 @@ export interface Friends {
   block(accountId: string): Promise<ApiResult<undefined>>;
   unblock(accountId: string): Promise<ApiResult<undefined>>;
   report(accountId: string): Promise<ApiResult<undefined>>;
-  /** kept in memory for 10 minutes; failures are not kept */
+  /** asked every time, so *Only me* holds at once; a fetch in flight is shared */
   getFriendGarden(friendId: string): Promise<ApiResult<FriendGarden>>;
 }
 
@@ -95,7 +95,6 @@ export interface FriendsDeps {
 }
 
 export const SENT_CODES_KEY = 'studysprout:sent-codes';
-export const GARDEN_CACHE_MS = 10 * 60_000;
 export const LISTS_OLD_MS = 5 * 60_000;
 
 /** refusals that mean the lists held here are not the server's */
@@ -112,6 +111,9 @@ const STALE: ReadonlySet<ApiErrorCode | 'unknown'> = new Set([
 /** refusals after which an invite can never work for this person */
 const SPENT: ReadonlySet<ApiErrorCode | 'unknown'> = new Set(['invite_gone', 'own_invite', 'already_friends']);
 
+/** a code typed with capitals or spaces, written as codes are (`plum-wren-moss-73`) */
+const asCode = (typed: string): string => (typed.normalize('NFKC').toLowerCase().match(/[a-z]+|[0-9]+/g) ?? []).join('-');
+
 type Patch = (list: Lists) => Lists;
 const without = <T extends { id: string }>(list: T[], id: string): T[] => list.filter((x) => x.id !== id);
 const withFriend = (l: Lists, friend: ListedFriend): Lists => ({
@@ -125,7 +127,6 @@ const noName = <T extends { displayName: string | null }>(list: T[], is: (x: T) 
 export function createFriends(deps: FriendsDeps): Friends {
   const { api, accounts, clock, storage } = deps;
   const listeners = new Set<(state: FriendsState) => void>();
-  const gardens = new Map<string, { at: number; value: FriendGarden }>();
   const fetching = new Map<string, Promise<ApiResult<FriendGarden>>>();
   const named = (): string | null => {
     const s = accounts.status();
@@ -199,7 +200,6 @@ export function createFriends(deps: FriendsDeps): Friends {
     readAt = clock.now();
     const waiting = new Set(list.outgoing.map((r) => r.id));
     saveCodes(Object.fromEntries(Object.entries(codes).filter(([id]) => waiting.has(id))));
-    for (const id of gardens.keys()) if (!list.friends.some((f) => f.id === id)) gardens.delete(id);
   }
 
   async function read(mine: number): Promise<void> {
@@ -272,12 +272,6 @@ export function createFriends(deps: FriendsDeps): Friends {
       (l) => ({ ...l, incoming: without(l.incoming, id), outgoing: without(l.outgoing, id) }),
     );
 
-  const forgetting = async (id: string, result: Promise<ApiResult<undefined>>): Promise<ApiResult<undefined>> => {
-    const r = await result;
-    if (r.kind === 'ok') gardens.delete(id);
-    return r;
-  };
-
   accounts.subscribe(() => {
     const next = named();
     if (next === who) return;
@@ -287,7 +281,6 @@ export function createFriends(deps: FriendsDeps): Friends {
     optimistic = [];
     failure = null;
     loading = null;
-    gardens.clear();
     fetching.clear();
     if (loggedOut) {
       saveCodes({});
@@ -329,7 +322,7 @@ export function createFriends(deps: FriendsDeps): Friends {
       if (result.kind !== 'ok' || mine !== era) return result;
       if (result.value.status === 'friends') void refresh();
       else {
-        saveCodes({ ...codes, [result.value.request.id]: code.trim().toLowerCase() });
+        saveCodes({ ...codes, [result.value.request.id]: asCode(code) });
         publish();
       }
       return result;
@@ -386,27 +379,21 @@ export function createFriends(deps: FriendsDeps): Friends {
       publish();
     },
     remove: (id) =>
-      forgetting(
-        id,
-        change(
-          () => api.removeFriend(id),
-          (l) => ({ ...l, friends: without(l.friends, id) }),
-        ),
+      change(
+        () => api.removeFriend(id),
+        (l) => ({ ...l, friends: without(l.friends, id) }),
       ),
     block(accountId) {
       const known = current.friends.find((f) => f.id === accountId) ?? current.incoming.find((r) => r.accountId === accountId);
       const gone = { id: accountId, displayName: known?.displayName ?? null, since: new Date(clock.now()).toISOString() };
-      return forgetting(
-        accountId,
-        change(
-          () => api.block(accountId),
-          (l) => ({
-            ...l,
-            friends: without(l.friends, accountId),
-            incoming: l.incoming.filter((r) => r.accountId !== accountId),
-            blocked: [...without(l.blocked, accountId), gone],
-          }),
-        ),
+      return change(
+        () => api.block(accountId),
+        (l) => ({
+          ...l,
+          friends: without(l.friends, accountId),
+          incoming: l.incoming.filter((r) => r.accountId !== accountId),
+          blocked: [...without(l.blocked, accountId), gone],
+        }),
       );
     },
     unblock: (accountId) =>
@@ -425,18 +412,11 @@ export function createFriends(deps: FriendsDeps): Friends {
         }),
       ),
     getFriendGarden(friendId) {
-      const hit = gardens.get(friendId);
-      const age = hit ? clock.now() - hit.at : -1;
-      if (hit && age >= 0 && age < GARDEN_CACHE_MS) return Promise.resolve({ kind: 'ok', status: 200, value: hit.value });
       const running = fetching.get(friendId);
       if (running) return running;
       const mine = era;
-      const before = changes;
       const run = api.getFriendGarden(friendId).then((result) => {
-        if (mine !== era) return result;
-        fetching.delete(friendId);
-        if (result.kind === 'ok' && before === changes) gardens.set(friendId, { at: clock.now(), value: result.value });
-        else if (result.kind === 'error') gardens.delete(friendId);
+        if (mine === era) fetching.delete(friendId);
         return result;
       });
       fetching.set(friendId, run);

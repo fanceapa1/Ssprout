@@ -9,7 +9,7 @@ import { openTestDb } from '../../server/src/test/helpers';
 import { createAccountStore, type AccountStorage } from './account-store';
 import { createApi, type Api, type ApiResult } from './api';
 import { takeInviteParam } from './friend-invite';
-import { createFriends, GARDEN_CACHE_MS, LISTS_OLD_MS, SENT_CODES_KEY, type Friends, type FriendsPhase } from './friends';
+import { createFriends, LISTS_OLD_MS, SENT_CODES_KEY, type Friends, type FriendsPhase } from './friends';
 import { injectFetch, TEST_API, type SeenRequest } from './testing';
 
 const PASSWORD = 'three quiet cranes';
@@ -127,7 +127,7 @@ describe('friends store', () => {
   it('three accounts: codes, the badge, accept, decline and withdraw', async () => {
     const [a, b, c] = [await person('Ash'), await person('Bea'), await person('Cai')];
     const code = a.friends.state().me!.friendCode!;
-    ok(await b.friends.sendRequest(` ${code.toUpperCase()} `));
+    ok(await b.friends.sendRequest(` ${code.toUpperCase().replaceAll('-', ' ')} `));
     ok(await c.friends.sendRequest(code));
     expect(b.friends.state().outgoing).toMatchObject([{ code }]);
     expect(b.friends.state().phase).toBe('ready');
@@ -347,7 +347,7 @@ describe('invite links', () => {
 describe('a friend’s garden', () => {
   const fetched = (d: Device) => d.calls().filter((c) => c.endsWith('/garden') && c.includes('/friends/')).length;
 
-  it('is kept for 10 minutes, shared while in flight, and dropped with the friendship', async () => {
+  it('is asked every visit, shared while in flight, and refused at once when it goes private', async () => {
     const [a, b] = [await person('Uma'), await person('Val')];
     ok(await b.api.putGarden('*', GARDEN));
     await befriend(a, b);
@@ -362,10 +362,6 @@ describe('a friend’s garden', () => {
     expect(fetched(a)).toBe(1);
 
     ok(await b.friends.setVisibility('private'));
-    clock.advance(GARDEN_CACHE_MS - 1);
-    ok(await a.friends.getFriendGarden(friend.id));
-    expect(fetched(a)).toBe(1);
-    clock.advance(1);
     expect(await a.friends.getFriendGarden(friend.id)).toMatchObject({ kind: 'error', code: 'resting' });
     expect((await load(a)).friends[0]!.garden).toBeNull();
 

@@ -237,8 +237,8 @@ work (`invite_gone`, `own_invite`, `already_friends`), on `dismissInvite()` and 
 and removes the waiting invite and the sent codes (`studysprout:sent-codes`). An answer still on its
 way for the old account is dropped.
 
-**`getFriendGarden(friendId)`** keeps an answer for 10 minutes in memory, drops it with the
-friendship, and shares a fetch in flight. It gives `VisitAnswer`, the snapshot already through
+**`getFriendGarden(friendId)`** asks the server at every visit, so *Only me* and a removal
+hold at once and new plants show; it shares a fetch in flight. It gives `VisitAnswer`, the snapshot already through
 `readSnapshot`; the visit reads it again with what its build can show. A refusal is `resting`. Each
 entry of `friends` carries the list's `garden` summary (`null`: resting; missing just after
 `accept()`, until the lists are read).

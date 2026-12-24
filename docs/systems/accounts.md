@@ -314,15 +314,19 @@ are as they always were.
   backup and is never called an account.
 - **After a login** the dialog stays busy until `lifecycle.signedIn` resolves, so the garden is there
   when it closes. If two gardens meet, the choice opens next; `openAuth`'s `then` runs once that dialog
-  has closed and the person is still logged in.
+  has closed and the person is still logged in. With a `then` there is no toast: the next dialog would hold
+  it back until it is stale.
 - **The code** stays in memory until its box is ticked; the menu then has *Save your recovery code* and
   the avatar an *!*. A reload or a log out forgets it.
+- **Settings comes back** after a new code and after a cancelled delete: one dialog is open at a time, so
+  opening either closes it. A new code closed without the tick does not: the *!* must be in view.
 - **Two gardens** (ADR 0411's numbers, choices and backups). It opens by itself only after the
   person's own login or import, else it waits behind the *!*. A **guest** is never asked: after their
   import `choose('local')`, and for any other reason their backup stopped `choose('combine')`, which
   loses nothing.
 - **Logged out elsewhere:** the username stays in the page for the login field; the toast waits for the
-  end of a session.
+  end of a session. The server often refuses the device before the UI's chunk is here, so `start()` passes on
+  who the page opened as (`startedAs`).
 - **Rules shown before sending** are checked against the server's own validators
   (`model.test.ts`, a table and 2,000 seeded strings each). Reserved names and common passwords stay the
   server's to refuse. Server text is never shown.
