@@ -5,6 +5,7 @@
  */
 import { createPainter, makeCanvas, PAINTED_ON, type AnyCanvas, type PaintImage, type Painter, type Quality } from '../paint';
 import type { FrameShare } from '../paint/frame-budget';
+import { watchPicture, type Fault } from '../paint/sound';
 import { WORLD_W, type Rect } from '../render/viewport';
 import type { SceneryId } from '../scenery/ids';
 import { GARDEN_PAINTERS } from '../scenery/japanese-garden/art';
@@ -96,6 +97,8 @@ export interface PaintResult {
   timings: StepTiming[];
   /** the longest uninterrupted part of any step: what one slice of the cooperative painter can't split */
   longest: { name: string; ms: number };
+  /** why it cannot be trusted: never stored (looked for once `checkPictures` is on) */
+  fault?: Fault;
   /** wall time from start to finish (includes time yielded to the browser) */
   totalMs: number;
   /** time spent painting (sum of the steps) */
@@ -114,6 +117,8 @@ export interface PaintRunOptions {
   sprites?: boolean;
   /** monotonic ms clock for timings (default performance.now) */
   now?: () => number;
+  /** a closer look at part of the garden: it may show nothing but sky, which is a plate of its own */
+  closeView?: boolean;
 }
 
 /** Set a painter's transform so world units land on `view`. */
@@ -144,6 +149,7 @@ export function* paintJob(art: SceneArt, view: PaintView, opts: PaintRunOptions 
   };
   const painters = loaded(art.painters, art.scenery);
   const canvas = makeCanvas(view.rect.w * view.scale, view.rect.h * view.scale);
+  const judge = watchPicture(canvas);
   const p = createPainter(canvas, { seed: art.seed, quality });
   const soft = quality === 'high' ? p : createPainter(canvas, { seed: art.seed, quality: 'draft' });
   for (const step of backgroundSteps(art, opts.only)) {
@@ -189,7 +195,8 @@ export function* paintJob(art: SceneArt, view: PaintView, opts: PaintRunOptions 
     }
     timings.push(t);
   }
-  return { view, canvas, sprites, timings, longest, totalMs: now() - t0, cpuMs: timings.reduce((a, t) => a + t.ms, 0) };
+  const fault = judge?.({ mayBeBare: opts.closeView });
+  return { view, canvas, sprites, timings, longest, ...(fault ? { fault } : {}), totalMs: now() - t0, cpuMs: timings.reduce((a, t) => a + t.ms, 0) };
 }
 
 /** World units over which a painting's cut side fades to paper (beyond what the overview shows). */

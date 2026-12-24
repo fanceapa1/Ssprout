@@ -19,6 +19,7 @@ import type { ShrubSpec, TreeSpec } from '../scene/layout';
 import { URGENCY, paintWorkers, type PaintWorkers } from '../scene/paint-workers';
 import { gpuEpoch } from '../paint/gpu-loss';
 import type { PaintCache } from '../paint/persist';
+import { noteFault, watchPicture, type Fault } from '../paint/sound';
 import { DEFAULT_SCENERY, type SceneryId } from '../scenery/ids';
 import { GARDEN_SKY_LAYOUT } from '../scenery/japanese-garden/sky';
 import { loaded, type Painters } from '../scenery/painters';
@@ -172,14 +173,16 @@ export function* castPlateParts(p: Painter, rng: Rng, phase: DayPhase, scene: Sc
 }
 
 /** One phase's light plate and the grade wash under its marks, from nothing but the scenery (a paint job, ADR 0426). */
-export function castPlate(scene: SceneGeometry, art: LightArt, seed: string, phase: DayPhase, field: WashField = washField(scene, `${seed}-wash`, CAST_SCALE)): { plate: AnyCanvas; grade: AnyCanvas } {
+export function castPlate(scene: SceneGeometry, art: LightArt, seed: string, phase: DayPhase, field: WashField = washField(scene, `${seed}-wash`, CAST_SCALE)): { plate: AnyCanvas; grade: AnyCanvas; fault: Fault | null } {
   const plate = gradePlate(art.grades?.[phase] ?? PHASE_GRADES[phase], field);
   const grade = makeCanvas(plate.width, plate.height);
+  // the plate holds its wash already: the wash's own copy, made alike, is tried for it
+  const judge = watchPicture(grade);
   (grade.getContext('2d', PAINTED_ON) as Ctx).drawImage(plate as CanvasImageSource, 0, 0);
   const p = createPainter(plate, { seed: `${seed}:${phase}` });
   p.ctx.setTransform(CAST_SCALE, 0, 0, CAST_SCALE, 0, 0);
   paintCastPlate(p, createRng(`${seed}:${phase}`), phase, scene, art);
-  return { plate, grade };
+  return { plate, grade, fault: judge?.({ mayBeBare: true }) ?? null };
 }
 
 /** Something that stands on the ground: the middle of its foot, its width and height. */
@@ -431,7 +434,10 @@ export function createCastLight(scene: SceneGeometry, art: LightArt, seed = 'cas
         totals.painted++;
         store.encoded(phase, stored.then(([blob]) => blob ?? null));
       },
-      () => void (remote = null),
+      (err: unknown) => {
+        remote = null;
+        noteFault(`light ${phase} in a worker: ${String(err)}`);
+      },
     );
     const settledAway = landed.then(() => {
       away--;
@@ -503,13 +509,14 @@ export function createCastLight(scene: SceneGeometry, art: LightArt, seed = 'cas
       return gradeOf(phase);
     }
     const t0 = now();
-    const { plate: c, grade } = castPlate(scene, art, seed, phase, field());
+    const { plate: c, grade, fault } = castPlate(scene, art, seed, phase, field());
     grades.set(phase, grade);
     plates.set(phase, c);
     paintMs += now() - t0;
     painted++;
     totals.painted++;
-    store.painted(phase, () => c);
+    if (fault) noteFault(`light ${phase}: ${fault.kind}, ${fault.detail}`);
+    else store.painted(phase, () => c);
     return c;
   };
 

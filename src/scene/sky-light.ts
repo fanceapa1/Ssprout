@@ -14,6 +14,7 @@ import { createPlateCache, cutImage, defaultPlateCache } from '../ambience/plate
 import { bounds, createPainter, createSimplex2D, insetPolygon, makeCanvas, PAINTED_ON, type AnyCanvas, type PaintImage } from '../paint';
 import { gpuEpoch } from '../paint/gpu-loss';
 import type { PaintCache } from '../paint/persist';
+import { noteFault, watchPicture, type Fault } from '../paint/sound';
 import type { Pt, Rect } from '../render/viewport';
 import { DEFAULT_SCENERY, type SceneryId } from '../scenery/ids';
 import { loaded } from '../scenery/painters';
@@ -135,10 +136,11 @@ export function skyPlateSizes(spec: ScenerySky, pond: readonly Pt[]): SkyPlateSi
 }
 
 /** Paint one phase's sky and water plates (the sky's painters must be loaded). */
-export function skyPlate(spec: ScenerySky, sizes: SkyPlateSizes, seed: number, phase: DayPhase): { sky: AnyCanvas; water: AnyCanvas } {
+export function skyPlate(spec: ScenerySky, sizes: SkyPlateSizes, seed: number, phase: DayPhase): { sky: AnyCanvas; water: AnyCanvas; fault: Fault | null } {
   const { sw, sh, ww, wh, waterRect, pondBox } = sizes;
   const painters = loaded(spec.painters, 'sky').sky;
   const sky = makeCanvas(sw, sh);
+  const judge = watchPicture(sky);
   const sp = createPainter(sky, { seed: `${seed}:sky:${phase}` });
   sp.ctx.fillStyle = '#ffffff';
   sp.ctx.fillRect(0, 0, sw, sh);
@@ -150,7 +152,7 @@ export function skyPlate(spec: ScenerySky, sizes: SkyPlateSizes, seed: number, p
   wp.ctx.fillRect(0, 0, ww, wh);
   wp.ctx.setTransform(WATER_SCALE, 0, 0, WATER_SCALE, -waterRect.x * WATER_SCALE, -waterRect.y * WATER_SCALE);
   painters.paintWater(wp, createRng(`${seed}:water-sky:${phase}`), phase, pondBox);
-  return { sky, water };
+  return { sky, water, fault: judge?.() ?? null };
 }
 
 /** The paint cache's copy of a plate: the sky on top, the water plate below it, in one image. */
@@ -270,7 +272,10 @@ export function createSkyLight(opts: SkyLightOptions): SkyLight {
         painted++;
         store.encoded(phase, stored.then(([blob]) => blob ?? null));
       },
-      () => void (remote = null),
+      (err: unknown) => {
+        remote = null;
+        noteFault(`sky ${phase} in a worker: ${String(err)}`);
+      },
     );
     const settledAway = away.then(() => {
       painting.delete(phase);
@@ -323,7 +328,8 @@ export function createSkyLight(opts: SkyLightOptions): SkyLight {
     plates.set(phase, plate);
     paintMs += now() - t0;
     painted++;
-    store.painted(phase, () => packSkyPlate(plate, sizes));
+    if (plate.fault) noteFault(`sky ${phase}: ${plate.fault.kind}, ${plate.fault.detail}`);
+    else store.painted(phase, () => packSkyPlate(plate, sizes));
     return plate;
   };
 

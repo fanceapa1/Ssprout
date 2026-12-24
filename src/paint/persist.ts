@@ -1,8 +1,6 @@
 /**
  * Persistent paint cache (ADR 0227, docs/systems/paint.md › Persistence).
  *
- * Pictures stored before 2026-12-24 noon may miss washes (ADR 0426); this line gives them a new version.
- *
  * Finished paintings (the landscape, sky and light plates) are deterministic: the same paint code,
  * seed, view and scale give the same pixels. This module keeps them across reloads as lossless
  * PNG Blobs in IndexedDB, so a repeat visit decodes one (~40 ms) instead of painting it (~1 s).
@@ -168,6 +166,9 @@ export function paintCacheOff(search: string, paintVersion: string = PAINT_VERSI
 
 /** PNG, lossless. `OffscreenCanvas.convertToBlob` / `canvas.toBlob` encode asynchronously. */
 export function encodePng(canvas: AnyCanvas): Promise<Blob> {
+  // a canvas whose pixels are gone encodes as an empty picture: never store that
+  const ctx = canvas.getContext('2d') as { isContextLost?: () => boolean } | null;
+  if (ctx?.isContextLost?.()) return Promise.reject(new Error('the canvas was lost before it was stored'));
   if ('convertToBlob' in canvas) return canvas.convertToBlob({ type: 'image/png' });
   return new Promise((done, fail) => canvas.toBlob((b) => (b ? done(b) : fail(new Error('toBlob gave null'))), 'image/png'));
 }

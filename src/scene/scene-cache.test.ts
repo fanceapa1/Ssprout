@@ -6,13 +6,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AnyCanvas } from '../paint';
 import { createNullPaintCache, type PaintCache } from '../paint/persist';
+import { checkPictures, paintFaults } from '../paint/sound';
 import { createManualClock } from '../core/clock';
 import { createViewport, type Viewport } from '../render/viewport';
 import { makeCanvas } from '../paint';
 import type { SystemContext } from '../render/types';
 import { GARDEN_ART, SCENE_CACHE, paintingKey, spriteAtlasLayout, spritesKey, type PaintView } from './background';
 import { gardenScene } from './geometry';
-import { PaintRecorder } from './paint-record';
+import { PaintRecorder, RecordingCanvas } from './paint-record';
 import { rockBox, tuftBox } from './sprites';
 import { createSceneSystem, paintViewFor } from './system';
 import { getScenery } from '../scenery/registry';
@@ -146,6 +147,49 @@ describe('scene system and the paint cache (ADR 0228)', () => {
     await scene.init!(context());
     expect(scene.stats()).toMatchObject({ paints: 1, cacheHits: 0, cacheMisses: 1 });
     expect(mem.puts.sort()).toEqual([`${SCENE_CACHE.overview}:${paintingKey(GARDEN_ART, view, 'normal')}`, `${SCENE_CACHE.sprites}:${spritesKey(GARDEN_ART, view.scale, 'normal')}`].sort());
+  });
+
+  it('shows a painting from a canvas that drops clipped washes at its full size, but never stores it (ADR 0426)', async () => {
+    // a recording canvas reads back a pattern, not the wash that was tried on it
+    checkPictures();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const mem = memoryCache();
+      const scene = createSceneSystem({ ...opts, cache: mem.cache });
+      await scene.init!(context());
+      expect(paintFaults().some((f) => f.startsWith('japanese-garden: clip'))).toBe(true);
+      expect(scene.stats()).toMatchObject({ paints: 1, lastView: view });
+      expect(mem.puts).toEqual([]);
+    } finally {
+      checkPictures(false);
+      warn.mockRestore();
+    }
+  });
+
+  it('paints at half the scale when the full size cannot be had (ADR 0426)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const real = RecordingCanvas.prototype.getContext;
+    const short = vi.spyOn(RecordingCanvas.prototype, 'getContext').mockImplementation(function (this: RecordingCanvas) {
+      // a phone short of memory gives no context for the landscape's canvas
+      return this.width / this.height === 1.6 && this.width >= 160 ? (null as unknown as object) : real.call(this);
+    });
+    try {
+      const mem = memoryCache();
+      const scene = createSceneSystem({ ...opts, cache: mem.cache });
+      await scene.init!(context());
+      expect(paintFaults().at(-1)).toMatch(/^japanese-garden: lost, .*context unavailable/);
+      expect(scene.stats()).toMatchObject({ paints: 1, lastView: { rect: view.rect, scale: view.scale / 2 } });
+      expect(mem.puts).toEqual([]);
+      // a bigger window: it knows by now, and does not try in vain again
+      const tried = paintFaults().length;
+      await scene.init!({ ...context(), viewport: createViewport(240, 150, 1) });
+      await scene.whenPainted();
+      expect(scene.stats()).toMatchObject({ paints: 2, lastView: { scale: 0.075 } });
+      expect(paintFaults()).toHaveLength(tried);
+    } finally {
+      short.mockRestore();
+      warn.mockRestore();
+    }
   });
 
   it('takes a stored painting without painting a step', async () => {

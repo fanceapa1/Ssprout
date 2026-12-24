@@ -3,6 +3,7 @@
  * bitmaps at once, then the PNGs the paint cache keeps.
  */
 import { encodePng } from '../paint/persist';
+import { checkPictures } from '../paint/sound';
 import { runPaintJob } from './paint-jobs';
 import type { PaintReply, PaintRequest } from './paint-workers';
 
@@ -12,6 +13,7 @@ interface WorkerScope {
 }
 const scope = self as unknown as WorkerScope;
 const cancelled = new Set<number>();
+checkPictures();
 
 const { port1, port2 } = new MessageChannel();
 let turn: (() => void) | null = null;

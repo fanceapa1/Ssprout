@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-23
-- Amended: 2026-12-24 (devlog 286): paintings are painted in main memory
+- Amended: 2026-12-24 (devlog 286): paintings are painted in main memory and checked before they are stored
 - Amends: ADR 0227 and 0251 (what the paint version hashes), 0228 (the scene's paint cache), 0232 (boot order), 0236 (daylight plates), 0337 and 0339 (a switch's light, the pre-paint), 0341 (lazy painters), 0396 (the scene's share of a frame)
 
 ## Context
@@ -51,9 +51,25 @@ phone's GPU is the likely cause and the workers are not (not yet confirmed on th
   already were. The browser's own rasteriser paints, the same on every device.
 - What is drawn from it afterwards is a GPU copy or a bitmap, laid without a clip.
 - Left on the GPU: the coast's moving swell is multiplied under the sea's outline on the stage itself. Where
-  the fault exists, only that faint moving shade is missing.
+  the fault exists, only that faint moving shade is missing: in two still frames at phone size 0.03 % of the
+  pixels differ without it, by 12 of 255 at most. Cutting it out on a sheet of its own would cost every frame.
+
+### Amended 2026-12-24: checked before it is stored
+Nothing looked at a picture before it was stored, so a bad one came back on every visit.
+- **Only what is certain counts** (`src/paint/sound.ts`). Before a landscape or a plate is painted, a wash is laid with
+  `multiply` under a clip over that very canvas, read back and cleared: the fault of the phone, where it would
+  strike. Afterwards the canvas is lost or not, and an overview is wholly bare or not (a close view may show only sky, a plate).
+- **A picture with a fault is never stored.** A worker's is thrown away and the page paints it. The page's own shows
+  at its full size when the canvas drops clipped washes, as some of a garden is better than less of it. Only a landscape
+  that cannot be had, or shows nothing, is painted again at half the scale. The page remembers: that size is not tried
+  again after a resize, nor a worker that was wrong once.
+- `?dev&paintinfo` puts a readout over the garden, with a clipped wash tried on that device's own GPU.
 
 ### Rejected
+- **Judging a painting by its washes** (was each to be seen where it was laid?). A wash may leave no trace for good
+  reasons: off the crop, under later paint, very pale. In close views it accused a sound oasis and a sound waterfall.
+- **Letting a GPU paint once it passes a trial.** Main memory turned out as fast (within 5 %, devlog 286), so a
+  trial could only bring the fault back.
 - **Splitting one landscape between workers.** Marks and blurs cross any seam, and the marks are
   multiplied onto what is under them: neither strips nor layers give the same pixels.
 - **Shipping a small picture of each garden in the build.** The fastest first look, but a second copy

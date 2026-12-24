@@ -10,7 +10,7 @@ A crashed GPU process left the garden blank but for a few boulders, until a relo
 
 ## Seen in the installed Chrome
 - Its GPU process crashed in 40 cases: each garden, at phone size and on desktop, at rest, with a session, close up, at
-  night, and in a page frozen like a hidden tab. The garden was back in all of them, 0.9 to 2.3 s after the crash.
+  night, and in a page frozen like a hidden tab. The garden was back in all of them, 0.9 to 2.4 s after the crash.
 - Five crashes, 3 s apart: back each time, and the page's CPU never above 55 % after the first. Chrome quits itself at the sixth.
 - Frames at rest, zooming and panning are as before in all four gardens. On the way they were not: the coast's caustics,
   a pattern made from a picture in main memory, took it to 15 frames a second.

@@ -17,9 +17,10 @@ import { freeImage, paperGrain, paperTexture, type PaintImage, type PaperOptions
 import { sharpenShare, type FrameShare } from '../paint/frame-budget';
 import { paintCache, paintCacheOff, type PaintCache } from '../paint/persist';
 import { sealed } from '../paint/seal';
+import { noteFault, unusable, type Fault } from '../paint/sound';
 import { nextTask } from '../paint/task';
 import type { Drawable, LayerId, System, SystemContext } from '../render/types';
-import { WORLD_H, WORLD_W, type Rect, type Viewport } from '../render/viewport';
+import { createViewport, WORLD_H, WORLD_W, type Rect, type Viewport } from '../render/viewport';
 import {
   GARDEN_ART,
   PaintCancelled,
@@ -33,6 +34,7 @@ import {
   spriteAtlasLayout,
   spritesKey,
   unpackSprites,
+  type CooperativeOptions,
   type Painted,
   type PaintResult,
   type PaintView,
@@ -176,6 +178,8 @@ export interface SceneSystem extends System {
   /** resolves once a landscape can be drawn: the painting, or on a first visit its quick draft (ADR 0426) */
   whenShown(): Promise<void>;
   stats(): SceneStats;
+  /** dev: paint the garden on view for a window of this size, look at the picture and let it go (ADR 0426) */
+  checkFor(w: number, h: number, dpr: number): Promise<Fault | null>;
   /** sky plates painted, composites built, ms spent painting skies */
   skyStats(): ReturnType<SkyLight['stats']> | null;
   /** the detail painting for the camera's resting view: its view, whether it is painting, how far it has faded in */
@@ -214,6 +218,8 @@ export function freePainting(p: Painted): void {
 const FIRST_FADE_S = 0.35;
 /** A first visit's draft is painted at this share of the painting's scale (a sixth of its pixels). */
 const DRAFT_SCALE = 0.4;
+/** A painting that cannot be had is painted at this share of its scale (a quarter of its pixels). */
+const SAFE_SCALE = 0.5;
 
 /** The answer of a cache lookup: the painting when both parts were found, and which were. */
 interface Lookup {
@@ -390,6 +396,41 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
     return Promise.all(puts).catch(() => {});
   };
 
+  /** pixels of the smallest landscape that could not be had: this device is not asked for one as big again */
+  let tooBig = Infinity;
+  const pixelsOf = (v: PaintView) => v.rect.w * v.rect.h * v.scale * v.scale;
+  const fit = (v: PaintView): PaintView => (pixelsOf(v) >= tooBig ? { rect: v.rect, scale: v.scale * SAFE_SCALE } : v);
+  /** what `checkFor` has painted */
+  const checked = new Map<string, Fault | null>();
+  /** a worker got a landscape wrong: the page paints them from then on */
+  let workersWrong = false;
+
+  /**
+   * Paint on this thread, and look whether the picture can be trusted (ADR 0426): a doubtful one is shown and not
+   * stored. Only one that shows nothing, or cannot be had, is painted again at half the scale, and that size is not tried again.
+   */
+  const paintHere = async (of: SceneArt, asked: PaintView, o: CooperativeOptions): Promise<PaintResult> => {
+    const view = fit(asked);
+    // painters that cannot be fetched are no bad picture: that rejects (ADR 0429)
+    if (!of.painters.get()) await of.painters.load();
+    let res: PaintResult | null = null;
+    let fault: Fault | undefined;
+    try {
+      res = await paintScene(of, view, o);
+      fault = res.fault;
+    } catch (err) {
+      if (err instanceof PaintCancelled) throw err;
+      fault = { kind: 'lost', detail: String(err) };
+    }
+    if (res && !fault) return res;
+    noteFault(`${of.scenery}: ${fault!.kind}, ${fault!.detail}`);
+    console.warn('[scene] a painting came out wrong', fault);
+    if (res && !unusable(fault!)) return res;
+    if (res) freePainting(res);
+    tooBig = Math.min(tooBig, pixelsOf(view));
+    return { ...(await paintScene(of, fit(view), o)), fault };
+  };
+
   /**
    * A painting made on this thread, ready to be drawn: bitmaps, which stay on the GPU between frames and
    * outlive it (ADR 0431). The painted canvas itself goes once the cache has stored it.
@@ -409,7 +450,7 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
     view: PaintView,
     o: { quality: Quality; soften: boolean; urgency: number; cancelled: () => boolean; kind?: string; found?: () => Omit<Lookup, 'painting'> | null },
   ): Promise<Painting | null> => {
-    if (!workers?.knows(of.scenery, of)) return null;
+    if (workersWrong || !workers?.knows(of.scenery, of)) return null;
     const { kind } = o;
     const task = workers.paint({ kind: 'scene', scenery: of.scenery, view, quality: o.quality, soften: o.soften }, { urgency: o.urgency, store: keeps && kind !== undefined });
     const entry = { task, cancelled: o.cancelled };
@@ -429,6 +470,8 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
     } catch (err) {
       if (err instanceof PaintJobCancelled) throw new PaintCancelled();
       // painted here instead: painters that cannot be fetched fail here too, and `init` rejects (ADR 0429)
+      workersWrong = true;
+      noteFault(`${of.scenery} in a worker: ${String(err)}`);
       console.warn('[scene] paint worker failed; painting on the main thread', err);
       return null;
     } finally {
@@ -479,10 +522,10 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
         return away;
       }
       const share = kind === SCENE_CACHE.detail ? detailShare : null;
-      const res = await paintScene(art, view, { quality, yieldTo, now, cancelled: superseded, share });
+      const res = await paintHere(art, view, { quality, yieldTo, now, cancelled: superseded, share, closeView: kind === SCENE_CACHE.detail });
       counts.cacheMisses++;
       if (soften) softenCutEdges(res);
-      return lift(res, store(kind, res, answer));
+      return lift(res, res.fault ? undefined : store(kind, res, answer));
     } catch (err) {
       if (err instanceof PaintCancelled && lateHit && !cancelled()) {
         counts.cacheHits++;
@@ -588,7 +631,7 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
     const cancelled = () => id !== detailJobId;
     const made: Promise<Painting> = cacheDetail
       ? produce(SCENE_CACHE.detail, view, cancelled, false, detailCounts)
-      : paintScene(art, view, { quality, yieldTo, now, cancelled, share: detailShare }).then((res) => lift(res));
+      : paintHere(art, view, { quality, yieldTo, now, cancelled, share: detailShare, closeView: true }).then((res) => lift(res));
     detailJob = made
       .then((res) => {
         if (cancelled()) return retire(res);
@@ -745,7 +788,7 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
         skyVersion = daylight.version;
         sinceSky = 0;
       }
-      if (current && canReuse(current.view, paintViewFor(ctx.viewport, maxScale, CUT_FADE), tolerance)) {
+      if (current && canReuse(current.view, fit(paintViewFor(ctx.viewport, maxScale, CUT_FADE)), tolerance)) {
         // close enough: keep the bitmap and let drawImage rescale it (never showing the faded cut
         // of a strip painting); drop any repaint that was started for an intermediate size
         jobId++;
@@ -755,7 +798,7 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
         return;
       }
       const first = !current || !!current.draft;
-      const view = paintViewFor(ctx.viewport, maxScale, margin);
+      const view = fit(paintViewFor(ctx.viewport, maxScale, margin));
       const p = startPaint(view);
       if (!current && !switchedIn) void startDraft(view);
       // while the first look is on its way, not in the frame that shows it
@@ -924,9 +967,9 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
         if (cancelled()) throw new PaintCancelled();
         let res: Painted | null = await paintAway(a, view, { quality, soften: true, urgency: URGENCY.ahead, cancelled, kind: SCENE_CACHE.overview, found: () => ({ background, sprites }) });
         if (!res) {
-          const here = await paintScene(a, view, { quality, yieldTo: gate, now, cancelled, sliceMs: o.sliceMs ?? 8 });
+          const here = await paintHere(a, view, { quality, yieldTo: gate, now, cancelled, sliceMs: o.sliceMs ?? 8 });
           softenCutEdges(here);
-          void store(SCENE_CACHE.overview, here, { background, sprites }, a);
+          if (!here.fault) void store(SCENE_CACHE.overview, here, { background, sprites }, a);
           res = here;
         }
         prepaints.painted++;
@@ -940,6 +983,17 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
       } finally {
         prepaints.painting = null;
       }
+    },
+    async checkFor(w, h, dpr) {
+      const view = paintViewFor(createViewport(w, h, dpr, overview?.focus), maxScale, margin);
+      // densities above the cap give the same painting
+      const key = paintingKey(art, view, quality);
+      const known = checked.get(key);
+      if (known !== undefined) return known;
+      const res = await paintScene(art, view, { quality, yieldTo, now });
+      freePainting(res);
+      checked.set(key, res.fault ?? null);
+      return res.fault ?? null;
     },
     prepaintStats: () => ({ ...prepaints, longest: { ...prepaints.longest } }),
     stats: () => ({ ...stats, timings: stats.timings.map((t) => ({ ...t })), longest: { ...stats.longest } }),

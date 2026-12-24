@@ -310,6 +310,20 @@ const [png] = await stored;                    // for `paintCache().putBlob(kind
 - `nextTask()` (`src/paint/task.ts`) is how cooperative work hands over to the browser: a message, not
   a timer, since a hidden tab's timers wake once a second.
 
+## Checked before it is stored (`src/paint/sound.ts`, ADR 0426)
+`checkPictures()` turns the check on (the app and its workers do; unit tests with pinned hashes and the studio
+go without). `watchPicture(canvas)`, called before anything is painted, tries a clipped `multiply` on that canvas and
+clears it; what it returns gives the verdict at the end: `clip`, `lost`, `bare` or null. `PaintResult.fault` carries it
+to the scene, which stores nothing that has one and paints again, at half the scale, only what is `unusable`.
+`sprout.paintFaults()` lists them; `sprout.paintCheck(w, h, dpr)` tries a window's landscape off the stage. The light
+plate is tried on its wash's copy, since it holds paint before its painter comes. Not looked at: the boulders and
+tufts, the paper, the water's plate, and pictures read back from the cache.
+
+### Readout
+`?dev&paintinfo` lays a text panel over the garden; a tap reads it again. It shows a clipped `multiply` tried on
+the device's GPU (small and large) and in main memory, the workers, lost canvases, bad pictures, the painting's
+and the stage's size, the cache's version and the GPU's name.
+
 ## Persistence: the paint cache (`persist.ts`, ADR 0227)
 Finished paintings that depend only on code, seed, view and scale (the landscape, the sky and
 light plates) can be kept across reloads, so a repeat visit decodes them (~40 ms) instead of

@@ -6,6 +6,7 @@
 import { castPlate } from '../ambience/cast';
 import type { DayPhase } from '../ambience/daylight';
 import { paperTexture, type AnyCanvas, type PaperOptions, type Quality } from '../paint';
+import { PaintFault } from '../paint/sound';
 import type { SceneryId } from '../scenery/ids';
 import { getScenery } from '../scenery/registry';
 import { packSprites, paintScene, softenCutEdges, spriteAtlasLayout, type PaintResult, type PaintView } from './background';
@@ -51,13 +52,16 @@ export async function runPaintJob(job: PaintJob, ctl: PaintJobControl): Promise<
   if (job.kind === 'sky') {
     const sizes = skyPlateSizes(s.sky, s.geometry.pond);
     const plate = skyPlate(s.sky, sizes, job.seed, job.phase);
+    if (plate.fault) throw new PaintFault(plate.fault);
     return { images: [plate.sky, plate.water], store: [packSkyPlate(plate, sizes)] };
   }
   if (job.kind === 'light') {
-    const { plate, grade } = castPlate(s.geometry, s.light, job.seed, job.phase);
+    const { plate, grade, fault } = castPlate(s.geometry, s.light, job.seed, job.phase);
+    if (fault) throw new PaintFault(fault);
     return { images: [plate, grade], store: [plate] };
   }
-  const res = await paintScene(s.art, job.view, { quality: job.quality, sliceMs: SLICE_MS, ...ctl });
+  const res = await paintScene(s.art, job.view, { quality: job.quality, sliceMs: SLICE_MS, closeView: !job.soften, ...ctl });
+  if (res.fault) throw new PaintFault(res.fault);
   if (job.soften) softenCutEdges(res);
   const { canvas, sprites, ...rest } = res;
   return {
