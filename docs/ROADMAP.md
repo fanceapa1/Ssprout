@@ -454,7 +454,7 @@ Art refresh (owner: "revisit older gardens and make their artwork better and mor
 | AO2 | Oasis: oued, basin and seguia | `oasis/paint-water.ts` | queued |
 | AO3 | Oasis: palms and grove | `oasis/paint-veg.ts` | queued |
 | AO4 | Oasis: ksar and bluff finish | `oasis/paint-rocks.ts` | queued |
-| AP1 | Plants: the six tier 1 species | `plants/lib/<id>-paint.ts` | in progress |
+| AP1 | Plants: the six tier 1 species | `plants/lib/<id>-paint.ts` | done 2026-12-24 (devlog 280): violet, white clover, maidenhair fern, wild strawberry, forget-me-not and dandelion with solid, veined leaves and real flower parts; same plans, sizes and colours, paint cost within budget. Merge `a039a112`. Pictures (before above, after below): `artifacts/art-refresh/AP1-before-after-{close,noon}.png`. Left: facets on violet petals at the closest zoom; rain, mist and the waterfall garden not looked at |
 | AP2 | Plants: chrysanthemum, hydrangea, tree peony, camellia, azalea | `plants/lib/<id>-paint.ts` | queued |
 | AP3 | Plants: lotus, water lily, Japanese iris | `plants/lib/<id>-paint.ts` | queued |
 | AP4 | Plants: black pine, ginkgo, maple, plum, weeping cherry | `plants/lib/<id>-paint.ts` | queued |
