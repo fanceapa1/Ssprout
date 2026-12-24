@@ -56,6 +56,12 @@ export function shadowBox(g: ShadowGeometry, s: CastShadow): { len: number; thic
   return { len, thick, angle, back };
 }
 
+/** How far from the base the blot can reach: along the ground either way, and down the picture (world units). */
+export function shadowReach(g: ShadowGeometry, s: CastShadow): { along: number; down: number } {
+  const { len, thick, back } = shadowBox(g, s);
+  return { along: len + back + thick / 2, down: thick / 2 + (len + back) * 0.22 };
+}
+
 /** Multiply the blot under a plant (call before drawing the plant). */
 export function drawPlantShadow(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, g: ShadowGeometry, s: CastShadow, alpha: number): void {
   const a = s.alpha * alpha;

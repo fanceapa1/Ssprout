@@ -6,7 +6,7 @@
  *
  * Serves the build itself. One fresh profile per run: each garden is planted, painted and stored
  * first, then opened again (a warm visit) for every plant count, and each scenario is recorded:
- * idle, zoom in, pan, zoom out, creatures arriving, a session's plant growing, a day phase blend, a
+ * idle, one butterfly in the air, zoom in, pan, zoom out, creatures arriving, a session's plant growing, a day phase blend, a
  * scenery switch, and memory after 3 simulated minutes. Prints one line per scenario.
  * Options: --only idle,zoom,... · --at HH:MM · --profile (top functions of the main thread) ·
  * --memory (the 3-minute growth, at the last plant count) · --json <file> · --profiles <dir> · --headed · --query <extra>.
@@ -27,7 +27,7 @@ const { values: opt } = parseArgs({
     port: { type: 'string', default: '4413' },
     sceneries: { type: 'string', default: 'japanese-garden,waterfall,oasis,coast' },
     plants: { type: 'string', default: '0,15,40' },
-    only: { type: 'string', default: 'idle,zoom,pan,out,arrive,grow,phase,switch' },
+    only: { type: 'string', default: 'idle,fly,zoom,pan,out,arrive,grow,phase,switch' },
     at: { type: 'string', default: '14:00' },
     profile: { type: 'boolean', default: false },
     memory: { type: 'boolean', default: false },
@@ -233,7 +233,7 @@ async function main(): Promise<void> {
         await page.waitForTimeout(Math.min(500, Math.max(1, end - Date.now())));
         gpu.push(await gpuBusy());
       }
-      const { rec, drawn } = await page.evaluate(() => ({ rec: __perf.stop(), drawn: window.sprout!.frameStats().frames }));
+      const { rec, drawn, patches } = await page.evaluate(() => ({ rec: __perf.stop(), drawn: window.sprout!.frameStats().frames, patches: window.sprout!.frameStats().patches }));
       const cpu1 = await cpuOf();
       const after = await metrics(cdp);
       const wall = after.Timestamp! - before.Timestamp!;
@@ -245,7 +245,7 @@ async function main(): Promise<void> {
         slow.push({ ms: l.ms, by });
       }
       const row = {
-        ...tags, name, load, frames: f.length, drawn,
+        ...tags, name, load, frames: f.length, drawn, patches,
         p50: r1(pct(f, 0.5)), p95: r1(pct(f, 0.95)), worst: r1(Math.max(...f)),
         over20: f.filter((x) => x > 20).length, over33: f.filter((x) => x > 33.4).length,
         busy: r1(((after.TaskDuration! - before.TaskDuration!) / wall) * 100),
@@ -291,7 +291,18 @@ async function main(): Promise<void> {
         await quiet(2500);
         const tags = { scenery, plants };
         await scenario('idle', tags, 4000, async () => {});
+        if (only.has('fly')) {
+          await page.evaluate(() => {
+            const f = window.sprout!.fauna;
+            f.clear();
+            f.step(1);
+            f.spawn('butterfly', 1);
+          });
+          await quiet(1000);
+          await scenario('fly', tags, 4000, async () => {});
+        }
         await scenario('zoom', tags, 4500, (p) => p.evaluate(() => window.sprout!.camera.zoomTo(2.5, window.sprout!.camera.toClient({ x: 1000, y: 700 }), { animate: true })));
+        if (only.has('zoom')) console.log(`    creature pieces over 8 ms so far: ${(await page.evaluate(() => window.sprout!.fauna.art().slow.slice(0, 8).map((x) => `${x.piece} ${Math.round(x.ms)}`))).join(', ') || 'none'}`);
         if (only.has('pan') || only.has('out')) {
           if (!only.has('zoom')) await page.evaluate(() => window.sprout!.camera.zoomTo(2.5, window.sprout!.camera.toClient({ x: 1000, y: 700 }), { animate: false }));
           await quiet(500);

@@ -4,8 +4,9 @@ import { createEventBus } from '../core/events';
 import { createDefaultState, createStore, reducer } from '../core/state';
 import { gardenScene } from '../scene/geometry';
 import { getScenery } from '../scenery/registry';
-import { CALM_FRAME_MS, createRenderer, SCENERY_FADE_S, type RendererOptions } from './renderer';
+import { CALM_FRAME_MS, createRenderer, PATCH_MAX, patchBoxes, SCENERY_FADE_S, type RendererOptions } from './renderer';
 import type { LayerId, System } from './types';
+import type { Rect } from './viewport';
 
 interface FakeCanvas {
   name: string;
@@ -23,6 +24,9 @@ function fakeCanvas(name: string): FakeCanvas {
     setTransform: () => {},
     save: () => {},
     restore: () => {},
+    beginPath: () => {},
+    rect: (...r: number[]) => log.push(`rect:${r.join(',')}`),
+    clip: () => log.push('clip'),
     clearRect: () => log.push('clear'),
     fillRect: () => log.push('fill'),
     drawImage(src: FakeCanvas, ...args: number[]) {
@@ -698,6 +702,72 @@ describe('calm frames (ADR 0427)', () => {
   it('shows a repainted background at the next display frame', async () => {
     const r = await drawn([], 1, 1000 / 60, (renderer) => renderer.invalidate('background'));
     expect(r.frames).toBe(1);
+  });
+
+  describe('a small fast thing on a calm stage', () => {
+    /** `n` display frames with one system that is never calm and says `patch`; what each system saw */
+    async function run(patch: () => Rect[] | null, n = 4, between: (r: ReturnType<typeof setup>['renderer'], i: number) => void = () => {}) {
+      const { renderer, tick, main } = setup();
+      const slow: string[] = [];
+      const fast: string[] = [];
+      const ms = (x: number) => Math.round(x * 1000);
+      await renderer.add({ id: 'slow', calm: () => true, update: (f) => slow.push(`update +${ms(f.dt)}`), draw: (layer, _c, f) => layer === 'air' && slow.push(`draw ${ms(f.t)}${f.area ? ` in ${[f.area.x, f.area.y, f.area.w, f.area.h].join()}` : ''}`) });
+      await renderer.add({ id: 'fast', calm: () => false, patch, update: (f) => fast.push(`update +${ms(f.dt)}`), draw: (layer, _c, f) => layer === 'air' && fast.push(`draw ${ms(f.t)}`) });
+      renderer.start();
+      await renderer.whenReady();
+      tick(0);
+      for (const log of [slow, fast, main.log]) log.length = 0;
+      renderer.resetFrameStats();
+      for (let i = 1; i <= n; i++) {
+        between(renderer, i);
+        tick(i * 16);
+      }
+      return { slow, fast, clips: main.log.filter((l) => l.startsWith('rect')), stats: renderer.frameStats() };
+    }
+
+    it('redraws only its part between two whole frames, the rest as the last whole frame had it', async () => {
+      const r = await run(() => [{ x: 100, y: 200, w: 40, h: 20 }]);
+      expect(r.stats).toMatchObject({ frames: 4, patches: 2 });
+      // 1 device px a world unit here, two px to spare all round
+      expect(r.clips).toEqual(['rect:98,198,44,24', 'rect:98,198,44,24']);
+      expect(r.fast).toEqual(['update +16', 'draw 16', 'update +16', 'draw 32', 'update +16', 'draw 48', 'update +16', 'draw 64']);
+      expect(r.slow).toEqual(['draw 0 in 98,198,44,24', 'update +32', 'draw 32', 'draw 32 in 98,198,44,24', 'update +32', 'draw 64']);
+    });
+
+    it('draws the whole stage when the part is not known or too large, and nobody loses time', async () => {
+      for (const patch of [() => null, () => [{ x: 0, y: 0, w: 1600, h: 900 }]]) {
+        const r = await run(patch);
+        expect(r.stats).toMatchObject({ frames: 4, patches: 0 });
+        expect(r.clips).toEqual([]);
+        expect(r.slow.filter((l) => l.startsWith('update'))).toEqual(Array(4).fill('update +16'));
+      }
+    });
+
+    it('draws the whole stage after a cut to another view, a resize or a new painting', async () => {
+      const spot = () => [{ x: 100, y: 200, w: 40, h: 20 }];
+      const cut = await run(spot, 1, (r) => void r.camera.zoomTo(2, { x: 400, y: 250 }, { animate: false }));
+      const resized = await run(spot, 1, (r) => void r.resize());
+      const painted = await run(spot, 1, (r) => r.invalidate('background'));
+      for (const r of [cut, resized, painted]) expect(r.clips).toEqual([]);
+    });
+  });
+
+  it('joins parts that lie close together, and gives up when they are many or large', () => {
+    const at = (x: number, w = 40) => ({ x, y: 0, w, h: 40 });
+    const stage = 1600 * 1000;
+    expect(patchBoxes([at(0), at(60)], stage)).toEqual([at(0, 100)]);
+    expect(patchBoxes([at(0), at(1500)], stage)).toHaveLength(2);
+    expect(patchBoxes([at(0, 0), at(1500)], stage)).toEqual([at(1500)]);
+    expect(patchBoxes([], stage)).toEqual([]);
+    expect(patchBoxes([{ x: 0, y: 0, w: 1000, h: 500 }], stage)).toBeNull();
+    const far = Array.from({ length: PATCH_MAX + 1 }, (_, i) => ({ x: (i % 3) * 700, y: Math.floor(i / 3) * 800, w: 100, h: 200 }));
+    expect(patchBoxes(far, stage)).toBeNull();
+    expect(patchBoxes(far.slice(1), stage)).toHaveLength(PATCH_MAX);
+  });
+
+  it('draws every frame of a view closer than the overview', async () => {
+    const r = await drawn([], 10, 1000 / 60, (renderer) => void renderer.camera.zoomTo(2, { x: 400, y: 250 }, { animate: false }));
+    expect(r.frames).toBe(10);
   });
 
   it('keeps every frame of a slow display', async () => {

@@ -57,7 +57,7 @@ export function sightedFauna(creatures: readonly Creature[], view: Rect, rows: r
   return ids;
 }
 
-/** Creatures slower than this (device px a second) move under two pixels between every other frame (ADR 0427). */
+/** Slower than this (device px a second), no part of a creature moves two pixels between every other frame (ADR 0427). */
 const CALM_PX_S = 50;
 
 /** How often (s) to look for first sightings. */
@@ -106,6 +106,7 @@ export function createFaunaSystem(opts: FaunaSystemOptions): FaunaSystem {
   const emitted = new Set<string>();
   let sightT = 0;
   let camera: CameraView | null = null;
+  const scale = () => camera?.view().pixelScale ?? viewport?.pixelScale ?? 1;
   let seenDetail = -1;
   let painting = false;
   const share = sharpenShare('fauna');
@@ -198,7 +199,8 @@ export function createFaunaSystem(opts: FaunaSystemOptions): FaunaSystem {
 
   return {
     id: 'fauna',
-    calm: () => !sim || sim.quickest * (camera?.view().pixelScale ?? viewport?.pixelScale ?? 1) < CALM_PX_S,
+    calm: () => !sim?.anyFaster(CALM_PX_S / scale()),
+    patch: () => (sim ? sim.fastAreas(CALM_PX_S / scale()) : []),
     get sim() {
       return sim;
     },
@@ -237,11 +239,11 @@ export function createFaunaSystem(opts: FaunaSystemOptions): FaunaSystem {
         lookForArrivals();
       }
     },
-    draw(layer, ctx) {
-      if (sim && LAYERS_DRAWN.has(layer)) sim.draw(layer, ctx);
+    draw(layer, ctx, f) {
+      if (sim && LAYERS_DRAWN.has(layer)) sim.draw(layer, ctx, f.area);
     },
-    entities(): Drawable[] {
-      return sim ? sim.entities() : [];
+    entities(f): Drawable[] {
+      return sim ? sim.entities(f.area) : [];
     },
     dispose() {
       unsubscribe?.();

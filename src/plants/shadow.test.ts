@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { only, pinnedState } from '../ambience/daylight';
 import { castShadow, type CastShadow } from '../ambience/sky-layout';
 import { GARDEN_SKY_LAYOUT } from '../scenery/japanese-garden/sky';
-import { drawPlantShadow, shadowBox } from './shadow';
+import { drawPlantShadow, shadowBox, shadowReach } from './shadow';
 import { installFakeOffscreenCanvas } from './test-canvas';
 
 const plant = { x: 500, y: 700, w: 60, h: 120 };
@@ -39,6 +39,21 @@ describe('plant cast shadows', () => {
       expect(b.len).toBeLessThanOrEqual(plant.h * 1.3 + 1e-9);
       expect(b.thick).toBeGreaterThanOrEqual(4);
       expect(Math.abs(Math.sin(b.angle))).toBeLessThan(0.25);
+    }
+  });
+
+  it('stay within the reach a partly drawn frame trusts, whatever the sun', () => {
+    const restore = installFakeOffscreenCanvas();
+    try {
+      for (const p of ['sunrise', 'midday', 'sunset', 'night'] as const) {
+        const { along, down } = shadowReach(plant, shadow(p));
+        for (const q of blotCorners(shadow(p))) {
+          expect(Math.abs(q.x - plant.x)).toBeLessThanOrEqual(along + 1e-6);
+          expect(Math.abs(q.y - plant.y)).toBeLessThanOrEqual(down + 1e-6);
+        }
+      }
+    } finally {
+      restore();
     }
   });
 

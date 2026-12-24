@@ -410,7 +410,8 @@ the sharp one is painted from idle callbacks, 8 ms at a time (`ArtCache.paintPen
 frame's shared sharpening budget (ADR 0396). A big
 set registered with `getParts` is painted a sprite at a time, so one idle callback never paints a
 whole set (ADR 0391), and the cat's and the green lizard's big sprites pause inside their marks too
-(`paintSpriteParts`, ADR 0427); every creature with more than one sprite does (`paintXParts`, a generator over
+(`paintSpriteParts`, ADR 0427), as do the martin's, the koi's and the iwana's. `art().slow` lists what took over
+8 ms from the queue, also for a set still made in one go (`get`). Every creature with more than one sprite pauses between them (`paintXParts`, a generator over
 `paintSet`, with `paintX` its drained form for the studio, ADR 0392). A creature drawn for the first
 time is not drawn until its sprites are in (`ArtCache.getPartsSoon` returns null while the running
 app's `stagger` queues them, ADR 0394; `fauna.settleArt()` paints them at once). Two
@@ -422,8 +423,14 @@ resolutions are kept (current and previous): a return to the overview repaints n
 compose before any creature draws, so one canvas is drawn once a frame and read from. `draw` asks for
 the same cell and lays it down. Never redraw a canvas per creature per frame.
 
-**Calm** (ADR 0427): `FaunaSim.quickest` is the fastest creature's speed in the last step (one on the wing
-counts four times); under 50 device px a second the garden may draw every other frame.
+**Fast or calm** (ADR 0427, `look.ts`): after a step the sim draws every creature on a context that paints
+nothing and notes where each image lands (`lookOf`; what a koi composes on the sheet is noted too). The
+image corner that went farthest since the last step gives the creature's pace, so a fin, a claw or a leg
+counts, not only the body. A creature at 30 device px a second or more (a whole pixel between every other
+frame), in a quick fade, or beating its wings in the air is fast: `fastAreas` returns a rect round each,
+and the renderer redraws those at the full rate. Creatures out of view never count. A creature may use
+only images, transforms and clips in `draw`; anything else makes its look unknown and the whole stage
+is drawn every frame.
 
 ## Dev API (`window.sprout.fauna`, ?dev)
 `kinds()` (the loaded kinds: the gardens shown or pre-painted so far), `loadAll()` (every garden's
@@ -436,7 +443,7 @@ the sim without rendering), `setHour(h | null)` (pins an hour over the daylight)
 counts by kind, visiting kinds enabled now, every kind the rows bring that has a module),
 `schedule()` (seconds until each visit), `pond()` (the still water), `water()` (`{ still, moving,
 clip }`), `view()`, `targets()` (flowers, pads, perches, heron stands), `bench(frames?)` (update +
-draw ms), `art()` (resolution, parts waiting to be painted sharper, parts painted), `settleArt()`
+draw ms), `art()` (resolution, parts waiting to be painted sharper, parts painted, the slow pieces), `settleArt()`
 (paint the waiting parts now, for screenshots).
 ```js
 sprout.fauna.setHour(12); sprout.fauna.spawn('heron'); sprout.fauna.step(25); await sprout.freeze();

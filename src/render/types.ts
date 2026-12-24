@@ -4,7 +4,7 @@ import type { Store } from '../core/state';
 import type { SceneGeometry } from '../scene/geometry';
 import type { Scenery } from '../scenery/types';
 import type { CameraView } from './camera';
-import type { Viewport } from './viewport';
+import type { Rect, Viewport } from './viewport';
 
 /**
  * Back → front. `background` and `paper` are cached per resize; the rest redraw every frame.
@@ -47,6 +47,8 @@ export interface FrameInfo {
    * the overview while the renderer builds its overview cache (ADR 0161). Absent in old tests.
    */
   view?: Viewport;
+  /** the world rect this pass redraws, when it is only a part of the view: what lies outside may be left out (ADR 0427) */
+  area?: Rect;
 }
 
 export interface Drawable {
@@ -67,6 +69,12 @@ export interface System {
    * every system is calm the renderer draws every other frame (ADR 0427). Left out: never calm.
    */
   calm?(): boolean;
+  /**
+   * Asked after `update` of a system that is not calm while the rest of the stage is: a world rect round
+   * each of its fast things, where it was last drawn and where it is now, so only those are redrawn
+   * between two calm frames (ADR 0427). Null, or left out: the whole stage.
+   */
+  patch?(): readonly Rect[] | null;
   /** draw directly into a layer (ctx already transformed to world units) */
   draw?(layer: LayerId, ctx: CanvasRenderingContext2D, f: FrameInfo): void;
   /** contribute depth-sorted drawables to the `entities` layer */

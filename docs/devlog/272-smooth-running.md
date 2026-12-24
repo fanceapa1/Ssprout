@@ -24,3 +24,18 @@ Pins for the sets that had none were taken from the painters before the change, 
 | worst frame, ms | 51 (41–72) | 21 (20–35) |
 
 Left: pieces of 8–14 ms in the damselfly, the dipper, the wagtail and the bunting. No frame passes 33 ms for them.
+
+## 2. One small flyer no longer costs the whole stage
+A frame between two whole ones now redraws only the parts round the fast creatures, up to four, every layer inside a
+clip (ADR 0427, amended). Tried first with one butterfly to see whether it pays, then kept.
+
+| 4 each; before is this branch after part 1 | garden, at rest | garden, one butterfly | coast, at rest | coast, one butterfly |
+|---|---|---|---|---|
+| GPU busy (whole machine), before | 45.5 % (44–47) | 44 % (42–47) | 40 % (23–41) | 39.5 % (38–41) |
+| after | 37.5 % (36–40) | 33 % (33–35) | 33 % (28–33) | 33 % (31–35) |
+| main thread, before | 11.7 % (11.1–12.6) | 11.7 % (9.4–13.4) | 11.9 % (8.6–12.4) | 11 % (9.9–12.6) |
+| after | 11.3 % (11.2–12.3) | 10.3 % (8.7–12.6) | 11 % (8.6–12.3) | 11 % (9.5–12.5) |
+
+All 60 frames a second come in both. The first version cost the main thread 2–3 points: a part ran the whole
+stage's script again. Plants, the coast's sea and creatures that cannot touch the part are now left out.
+The waterfall and the oasis gain nothing: their falls are never calm, so every frame is whole.

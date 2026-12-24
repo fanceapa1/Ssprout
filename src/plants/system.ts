@@ -40,7 +40,7 @@ import { pinnedSource, type DaylightSource } from '../ambience/daylight-source';
 import type { DaylightState } from '../ambience/daylight';
 import { castShadow, rimLight, type CastShadow, type RimLight, type SkyLayout } from '../ambience/sky-layout';
 import { createRimCache } from '../paint/rim';
-import { drawPlantShadow } from './shadow';
+import { drawPlantShadow, shadowReach } from './shadow';
 import { drawWithering, WITHER_SECONDS } from './wither';
 
 /**
@@ -404,6 +404,20 @@ export function createPlantSystem(opts: PlantSystemOptions): PlantSystem {
     return box.x + box.w * 1.2 >= v.x && box.x - box.w * 0.2 <= v.x + v.w && box.y + box.h * 1.1 >= v.y && box.y <= v.y + v.h + 40;
   };
 
+  /** whether a finished plant, swaying, with its shadow, can touch `area` (a frame drawn in part; ADR 0427) */
+  const touches = (inst: Inst, area: Rect | undefined): boolean => {
+    if (!area) return true;
+    const b = inst.box;
+    const { along, down } = shadowReach({ x: inst.slot.x, y: inst.slot.y, w: b.w, h: b.h }, shadow);
+    const lean = b.h * 0.12;
+    return (
+      Math.max(b.x + b.w + lean, inst.slot.x + along) >= area.x &&
+      Math.min(b.x - lean, inst.slot.x - along) <= area.x + area.w &&
+      Math.max(b.y + b.h, inst.slot.y + down) >= area.y &&
+      Math.min(b.y, inst.slot.y - down) <= area.y + area.h
+    );
+  };
+
   // --- state sync --------------------------------------------------------------------------
 
   function growthTarget(s: ActiveSession, at: number): number {
@@ -727,11 +741,13 @@ export function createPlantSystem(opts: PlantSystemOptions): PlantSystem {
     }
   }
 
-  function drawReflections(ctx: CanvasRenderingContext2D, t: number): void {
+  function drawReflections(ctx: CanvasRenderingContext2D, t: number, area?: Rect): void {
+    /** a reflection wavers a few units to either side of its plant's box */
+    const beside = ({ box: b }: Inst) => !!area && (b.x + b.w * 1.1 + b.h * 0.12 + 12 < area.x || b.x - b.w * 0.1 - b.h * 0.12 - 12 > area.x + area.w);
     if (!scene || scene.pond.length < 3) return;
     const list: Array<{ inst: Inst; sprite: Sprite; alpha: number; lean: number }> = [];
     for (const rec of finished.values()) {
-      if (rec.inst.axis === null) continue;
+      if (rec.inst.axis === null || beside(rec.inst)) continue;
       const a = fadeValue(rec.presence, t) * (rec.appear && rec.appear !== 'waiting' ? fadeValue(rec.appear, t) : rec.appear === 'waiting' ? 0 : 1);
       if (a <= 0.003) continue;
       const sprite = imageFor(rec.inst, FINAL_STEP, PRIORITY.visible);
@@ -860,7 +876,7 @@ export function createPlantSystem(opts: PlantSystemOptions): PlantSystem {
       });
     },
     draw(layer: LayerId, ctx: CanvasRenderingContext2D, f: FrameInfo) {
-      if (layer === 'waterSurface') timed(() => drawReflections(ctx, f.t));
+      if (layer === 'waterSurface') timed(() => drawReflections(ctx, f.t, f.area));
       else if (layer === 'entities') timed(() => drawHighlight(ctx, f.t));
       else if (layer === 'air' && watering && !reduced) {
         const g = growing.get(watering.id);
@@ -878,7 +894,7 @@ export function createPlantSystem(opts: PlantSystemOptions): PlantSystem {
         moving = 0;
         for (const rec of finished.values()) {
           if (rec.appear || rec.bloom || !fadeDone(rec.presence, f.t)) moving++;
-          const d = finishedDrawable(rec, f.t);
+          const d = touches(rec.inst, f.area) ? finishedDrawable(rec, f.t) : null;
           if (d) out.push(d);
         }
         for (const g of growing.values()) out.push(growingDrawable(g, f.t));

@@ -391,6 +391,7 @@ test.describe('camera · cost at rest', () => {
     // canvas is rasterised on the main thread, inside or after the frame callback depending on
     // when Chromium flushes, so `frameStats().workAvg` alone can hide it or show it. Relative to
     // the overview on the same page, so a loaded machine slows both alike.
+    test.slow(); // 160 whole frames on a CPU rasteriser
     await openUi(page);
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Performance.enable');
@@ -398,12 +399,15 @@ test.describe('camera · cost at rest', () => {
     const perFrame = async () => {
       await page.evaluate(() => window.sprout!.resetFrameStats());
       const t0 = await busyMs();
-      await page.waitForFunction(() => window.sprout!.frameStats().frames >= 40, null, { polling: 100 });
+      // the frames counted when the wait ends: counted after the clock is read, a stall adds to them
+      const enough = await page.waitForFunction(() => Math.floor(window.sprout!.frameStats().frames / 40) && window.sprout!.frameStats().frames, null, { polling: 100 });
       const t1 = await busyMs();
-      return (t1 - t0) / (await page.evaluate(() => window.sprout!.frameStats().frames));
+      return (t1 - t0) / (await enough.jsonValue());
     };
     await page.evaluate(async () => {
       window.sprout!.setTime('noon');
+      // in the rain every frame is drawn whole: the overview's partial ones (ADR 0427) are no yardstick
+      window.sprout!.setWeather('rain');
       window.sprout!.addPlants(30);
       await window.sprout!.plantsReady();
     });
@@ -417,6 +421,7 @@ test.describe('camera · cost at rest', () => {
       return Math.min(await perFrame(), await perFrame());
     };
     const overview = await rest(1);
+    expect(await page.evaluate(() => window.sprout!.frameStats().patches)).toBe(0);
     const close = await rest(2.6);
     console.log(`rest: overview ${overview.toFixed(1)} ms/frame, 2.6× ${close.toFixed(1)} ms/frame (main thread, raster included)`);
     // measured 1.1–1.5× (CPU rasteriser, DPR 1 and 2); a close view drawing far more than it shows fails

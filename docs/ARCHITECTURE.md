@@ -189,7 +189,7 @@ Rules:
 ### System contract (`src/render/types.ts`)
 ```ts
 export type LayerId = 'background'|'underwater'|'waterSurface'|'entities'|'air'|'ambience'|'lighting'|'paper';
-export interface FrameInfo { t: number; dt: number; /* seconds */ now: number; /* epoch ms via Clock */ view?: Viewport /* the view this draw is for */ }
+export interface FrameInfo { t: number; dt: number; /* seconds */ now: number; /* epoch ms via Clock */ view?: Viewport /* the view this draw is for */; area?: Rect /* world units: only this part is redrawn (ADR 0427) */ }
 export interface Drawable { depth: number; draw(ctx: CanvasRenderingContext2D, f: FrameInfo): void; }
 export interface System {
   id: string;
@@ -202,6 +202,8 @@ export interface System {
   entities?(f: FrameInfo): Drawable[];
   /** nothing it draws now moves fast or fades: when every system is calm, every other frame is drawn (ADR 0427) */
   calm?(): boolean;
+  /** not calm, but only for a few small things: a world rect round each, where it was drawn and where it is; null: redraw the whole stage */
+  patch?(): readonly Rect[] | null;
   dispose?(): void;
 }
 export interface SystemContext { viewport: Viewport /* the overview */; camera?: CameraView /* live */; store: Store; bus: EventBus; clock: Clock; scene: SceneGeometry /* = scenery.geometry */; scenery?: Scenery /* on view */; visit?: number /* 0: yours */; reducedMotion: boolean; }
