@@ -39,8 +39,12 @@ test.describe('off-screen stage', () => {
     await toBottom(page);
     await expect.poll(() => stageVisible(page)).toBe(false);
     await page.evaluate(() => window.sprout!.resetFrameStats());
+    await waitBrowserFrames(page, 10);
+    expect(await frames(page)).toBe(0);
     await page.evaluate(() => window.sprout!.freeze());
-    // the still frame, then twice more with what the paint workers were still painting (ADR 0426)
+    // freeze's own: the still frame, then twice more with what the paint workers were painting (ADR 0426)
+    expect(await frames(page)).toBe(3);
+    await waitBrowserFrames(page, 10);
     expect(await frames(page)).toBe(3);
     await page.evaluate(() => window.sprout!.unfreeze());
     await page.evaluate(() => window.sprout!.camera.settle());
