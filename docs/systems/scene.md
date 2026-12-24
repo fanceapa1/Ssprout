@@ -18,7 +18,7 @@ Look at it: studio → **Scene · painted garden** (`npm run shots -- --studio s
 | `paint-land.ts` | sky, hills, far tree line, banks, path (`PATH_GROUND`), stepping stones, background tufts, pond reserve, paper margins (`marginField`, `MARGIN`) |
 | `paint-ground.ts` | the meadow's close-up texture: wet-in-wet patches with back-runs and granulation, sparse grass strokes, from a world-anchored cell grid (ADR 0186) |
 | `paint-pond.ts` | water body, static reflections, water detail (sky band, ripples, far-shore ink) |
-| `paint-trees.ts` | trees (stems, limbs, twigs, cloud pads) and shrubs |
+| `paint-trees.ts` | trees (leaf sprays, limbs, turned trunks, roots on a mossy rise) and clipped shrubs (AJ1, see *Trees*) |
 | `paint-pavilion.ts` | engawa corner: roof, eave, posts, wall, shoji, deck, hanging lantern |
 | `sprites.ts` | foreground sprites: boulders (+ moss, base tufts, contact shadow) and tufts |
 | `background.ts` | `SceneArt` (with its `scenery` and `steps`), `GARDEN_ART` and its `gardenSteps`, `backgroundSteps` (= `art.steps`), `paintJob` generator (one part of a step per `next()`), `paintSceneSync`, cooperative `paintScene`, `StepTiming`; the paint cache's `SCENE_CACHE` kinds, `paintingKey`, `spritesKey`, the sprite atlas (`spriteAtlasLayout`, `packSprites`, `unpackSprites`) and `canvasOf` (ADR 0228) |
@@ -73,13 +73,31 @@ y    0 ┌───────────────────────�
     back-runs in about one in five; sparse grass strokes in drifts, denser and larger toward the
     viewer. Every mark comes from a world-anchored cell (`fork('p<i>,<j>')`), only cells near the
     painted rect are painted, and marks stay off the water, the path and the engawa (`onGrass`).
-  - **Trunks** (`paint-trees.ts`): a cool shadow flank bled into the wet stem, dry-brush
-    striations along the grain, a knot or two, flanks on thick limbs; stems keep their width almost
-    to the top and forks get a faint node, so joints never show square-cut ends.
+  - **Trunks** (`paint-trees.ts`): a lit and a shaded flank, broken grain along the stem, a knot or
+    two, moss creeping up the foot (*Trees* below).
   - **Paper margins** are one continuous field (`marginField`): a ramp from each sheet edge (sides
     200 units, deeper toward the bottom; top 77; bottom 166) whose front wanders with
     world-anchored noise, combined as a soft maximum and eased in — not nine nested straight bands,
     whose sides read as seams zoomed in.
+
+## Trees
+`paint-trees.ts`, repainted in AJ1 (devlog 276) in the manner of *sukashi* pruning: thinned layers of
+leaves with the branch line showing through. The layout (`TREES`: bases, stems, limbs, **pads**) is
+unchanged, because the reflections (`foliageFor`), the cast shadows and the crown lights read it.
+- **Form** is data first: `tiersOf` splits each pad into 3–8 tilted sprays inside its old extent (upper
+  and left ones get more light); `woodOf` grows stems, limbs that leave their parent along its grain,
+  one bough a pad with a twig to each of its sprays, and five roots. All from forks of the tree's own rng.
+- **Order**: the mossy rise and the roots' shadow → about a third of the sprays, darker, behind the
+  branches → all the wood → moss and fallen leaves over the roots → the other sprays in front.
+- **A spray** is a dark heart in three uneven coats, then small leaves whose tone follows the light in
+  noise drifts, laid dark to light, one path a tone. The big tree has maple leaves, the others plain ones.
+- **Opaque, but wet**: sprays and wood dry with `source-over`, so a leaf hides the branch, the hill and the
+  grass behind it; only the edge, granulation and flow of the drying pass let paper through. The
+  daylight sky is still multiplied over the whole painting, so the greens are mixed a little warm.
+- **Cost**: many marks share one wet layer (a crown is one layer behind and one in front per 190 units
+  of width), because drying is what costs.
+- **Shrubs** are three clipped domes (*karikomi*), wider than tall: tiny leaves by height and side,
+  a shaded foot with the stems showing.
 
 ## Layers
 | Layer | What the scene draws |
@@ -298,7 +316,8 @@ the detail repaint from 49–52 ms (water) to 11–14 ms. At 4× CPU throttle: 3
   does more than 130 k canvas calls or 0.4 Mpx of pixel passes. Before the split the meadow was
   1.3 M calls in one part and the big tree 5.1 Mpx; before ADR 0238 the water was 310 k calls and a
   boulder 0.82 Mpx. The heavy steps, the water, the pond reserve, the boulders and the trees come
-  in parts, no part dries more than one wet layer (bar grass tufts and ripple lines), and
+  in parts, no part dries more than one wet layer (bar grass tufts and ripple lines), no part of the
+  big tree does over 15 % of its work (AJ1: its leaves share a few layers), and
   `paintScene` yields between the parts of a step.
 - `margins.test.ts`: the paper margins' field — most at the edge, none in the middle, deeper at the
   bottom corners, a continuous ramp (no step between neighbouring units over 0.03), a wandering front.
