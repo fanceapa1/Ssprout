@@ -1,9 +1,11 @@
 import type { Rng } from '../../core/rng';
-import { PIGMENTS, jitter, lighten, mix, type Painter, type Pigment } from '../../paint';
-import { ease, lerp, phase, smooth, stagger, visible } from '../lib/small-growth';
-import { groundShadow, paintLeaf, paintStem, plantFrame, seedMound, smallBlossom } from '../lib/small-paint';
+import { PIGMENTS, jitter, lighten, mix, ribbon, saturate, shade, type Pigment, type WetLayer } from '../../paint';
+import { FORGET_LEAF, forgetBud, forgetFlower } from '../lib/forget-me-not-paint';
+import { ease, easeOut, lerp, phase, smooth, stagger, visible } from '../lib/small-growth';
+import { plantFrame, seedMound } from '../lib/small-paint';
 import { SMALL_DESIGN, SMALL_SIZE } from '../lib/small-size';
-import { UP, makeStem, petalRing, pointAt, stemPoints, type PetalPlan, type StemPlan } from '../lib/small-structure';
+import { UP, lerpAngle, makeStem, petalRing, pointAt, stemPoints, type PetalPlan, type StemPlan } from '../lib/small-structure';
+import { PETALS, foot, leafTones, paintBlade, paintStalk, settle } from '../lib/wildflower-paint';
 import type { SpeciesDef } from '../types';
 
 /**
@@ -130,21 +132,39 @@ export function planForgetMeNot(rng: Rng): ForgetMeNotPlan {
   return { basal, sprays, blue, spread: 12 + ns * 2 };
 }
 
-function drawSpray(p: Painter, rng: Rng, s: Spray, plan: ForgetMeNotPlan, g: number) {
+const STEM = mix(PIGMENTS.sage, PIGMENTS.sap, 0.3);
+const STALK = { lit: mix(STEM, '#dfe2a8', 0.5), body: STEM, deep: shade(STEM, 0.42) };
+
+function drawLeaf(L: WetLayer, rng: Rng, at: { x: number; y: number }, l: Pick<Leaf, 'length' | 'width' | 'curve' | 'tone'>, angle: number, fold: number, back: number, k: number) {
+  if (!visible(k)) return;
+  const held = rng.fork('held');
+  const e = easeOut(k);
+  paintBlade(
+    L,
+    rng.fork('blade'),
+    FORGET_LEAF,
+    {
+      at,
+      angle: lerpAngle(fold, angle, smooth(k)),
+      length: l.length * e * 1.08,
+      width: l.width * e * 1.16 * lerp(0.4, 1, smooth(k)),
+      curve: (l.curve + held.range(-0.12, 0.12)) * k,
+      lit: held.range(0.7, 1),
+      dark: held.range(0.7, 1),
+    },
+    leafTones(mix(saturate(l.tone, 1.14), '#3f6547', 0.32 * back)),
+    { alpha: smooth(k * 5), midrib: 1.5, veins: 2, sweep: 0.4, veinSpan: [0.12, 0.4] },
+  );
+}
+
+function drawSpray(L: WetLayer, rng: Rng, s: Spray, plan: ForgetMeNotPlan, back: number, g: number) {
   const ext = ease(g, s.window[0], s.window[1]);
   if (!visible(ext)) return;
   const pts = stemPoints(s.stem, ext, lerp(0.5, 1, ext));
-  paintStem(p, rng.fork('stem'), pts, { width: 0.55, opacity: 0.7, ink: 0.18 * ext, inkReach: 0.6, pigment: mix(PIGMENTS.sage, PIGMENTS.sap, 0.3) });
+  paintStalk(L, pts, 0.72, STALK, { alpha: smooth(ext * 5), tip: 0.62 });
   s.leaves.forEach((l, i) => {
-    const k = smooth(phase(ext, l.t + 0.05, l.t + 0.5));
     const at = pointAt(pts, l.t);
-    paintLeaf(
-      p,
-      rng.fork(`leaf-${i}`),
-      at,
-      { angle: at.angle + l.side * 0.8, length: l.length, width: l.width, curve: l.curve - l.side * 0.15, k, fold: at.angle },
-      { pigment: l.tone, vein: 0.15 },
-    );
+    drawLeaf(L, rng.fork(`leaf-${i}`), at, { ...l, curve: l.curve - l.side * 0.15 }, at.angle + l.side * 0.8, at.angle, back, smooth(phase(ext, l.t + 0.05, l.t + 0.5)));
   });
   // the flower spray unrolls from a tight curl as it lengthens
   const cy = ease(g, 0.38 + s.window[0] * 0.2, 0.74);
@@ -152,42 +172,29 @@ function drawSpray(p: Painter, rng: Rng, s: Spray, plan: ForgetMeNotPlan, g: num
   const tip = pointAt(pts, 1);
   const cyme: StemPlan = { ...s.cyme, base: { x: tip.x, y: tip.y }, angle: tip.angle + s.cymeTurn };
   const cpts = stemPoints(cyme, cy, lerp(1.6, 1, cy));
-  paintStem(p, rng.fork('cyme'), cpts, { width: 0.38, opacity: 0.5, pigment: mix(PIGMENTS.sap, PIGMENTS.sage, 0.5) });
+  paintStalk(L, cpts, 0.46, STALK, { alpha: smooth(cy * 5), tip: 0.5, foot: 0 });
   const n = s.blossoms.length;
-  s.blossoms.forEach((b, j) => {
+  const nOpen = n - s.blossoms.filter((x) => x.bud).length;
+  // from the curled tip down, so the open flowers lie over the buds
+  for (let j = n - 1; j >= 0; j--) {
+    const b = s.blossoms[j]!;
     const budK = ease(g, 0.42 + (j / n) * 0.12, 0.72);
-    if (!visible(budK)) return;
+    if (!visible(budK)) continue;
     const at = pointAt(cpts, b.t);
-    const off = (b.bud ? 0.5 : lerp(0.4, 1.4, budK)) * b.side;
+    const off = (b.bud ? 0.7 : lerp(0.4, 1.5, budK)) * b.side;
     const c = { x: at.x - Math.sin(at.angle) * off, y: at.y + Math.cos(at.angle) * off };
-    const nOpen = n - s.blossoms.filter((x) => x.bud).length;
     const open = b.bud ? 0 : smooth(ease(g, 0.74 + (0.2 * j) / Math.max(1, nOpen), 0.86 + (0.14 * j) / Math.max(1, nOpen)));
     // young flowers open pink and turn blue
-    const pink = mix(PIGMENTS.sakuraLight, PIGMENTS.irisLight, 0.35 + b.pink * 0.3);
-    const colour = mix(mix(PIGMENTS.sage, pink, smooth(budK * 1.2)), plan.blue, open * lerp(0.75, 1, b.pink));
-    const size = b.size * lerp(0.4, 0.6, budK) * lerp(1, 1 / 0.6, open);
-    smallBlossom(p, rng.fork(`fl-${j}`), c, {
-      petals: b.petals,
-      view: { tilt: lerp(0.5, b.tilt, open), roll: lerpRoll(at.angle, b.roll, open) },
-      open,
-      size,
-      width: 0.72,
-      closedLen: 0.75,
-      pigment: colour,
-      inner: lighten(colour, 0.5 * open),
-      opacity: 0.95,
-    });
-    if (open > 0.25) {
-      p.dab(c, mix(PIGMENTS.gold, PIGMENTS.petalWhite, 0.25), { rng: rng.fork(`eye-${j}`), variant: 'round', angle: 0.3, length: size * 0.3, width: size * 0.26, opacity: 0.9 * smooth((open - 0.25) / 0.5), edge: 0.35 });
-    }
-  });
-}
-
-function lerpRoll(a: number, b: number, t: number) {
-  let d = b - a;
-  while (d > Math.PI) d -= Math.PI * 2;
-  while (d < -Math.PI) d += Math.PI * 2;
-  return a + d * t;
+    const pink = mix(PIGMENTS.sakura, PIGMENTS.irisLight, 0.3 + b.pink * 0.35);
+    const colour = mix(mix(PIGMENTS.sage, pink, smooth(budK * 1.2)), saturate(plan.blue, 1.12), open * lerp(0.82, 1, b.pink));
+    const size = b.size * lerp(0.4, 0.62, budK) * lerp(1, 1.12 / 0.62, open);
+    const face = lerpAngle(at.angle + b.side * 0.7, b.roll, open);
+    const a = smooth(budK * 5);
+    L.fill(ribbon([at, c], () => 0.13), STALK.body, a);
+    const shut = 1 - smooth(open / 0.4);
+    if (visible(shut)) forgetBud(L, { at: { x: c.x - Math.cos(face) * size * 0.3, y: c.y - Math.sin(face) * size * 0.3 }, angle: face, size: size * 1.1, colour, alpha: a * shut });
+    if (visible(open)) forgetFlower(L, rng.fork(`fl-${j}`), { c, petals: b.petals, view: { tilt: lerp(0.5, b.tilt, open), roll: face }, size, open, colour, alpha: a * smooth(open / 0.25) });
+  }
 }
 
 const forgetMeNot: SpeciesDef = {
@@ -211,13 +218,16 @@ const forgetMeNot: SpeciesDef = {
     const end = plantFrame(p, this, opts, SMALL_DESIGN);
     try {
       const r = rng.fork('paint');
-      groundShadow(p, r, { rx: plan.spread * 0.8, k: ease(g, 0.08, 0.6) });
+      foot(p, r, { rx: plan.spread * 0.8, k: ease(g, 0.08, 0.6) });
       seedMound(p, r, g, { rx: 6 });
-      plan.basal.forEach((b, i) => {
-        const k = ease(g, b.window[0], b.window[1]);
-        paintLeaf(p, r.fork(`basal-${i}`), { x: 0, y: 0 }, { angle: b.angle, length: b.length, width: b.width, curve: b.curve, k, fold: UP }, { pigment: b.tone, vein: 0.2 });
-      });
-      plan.sprays.forEach((s, i) => drawSpray(p, r.fork(`spray-${i}`), s, plan, g));
+      const box = { x: -35, y: -61, w: 70, h: 69 };
+      const n = plan.sprays.length;
+      const L = p.layer(box);
+      plan.sprays.forEach((s, i) => i % 2 === 1 && drawSpray(L, r.fork(`spray-${i}`), s, plan, 1 - i / n, g));
+      plan.sprays.forEach((s, i) => i % 2 === 0 && drawSpray(L, r.fork(`spray-${i}`), s, plan, 0.4, g));
+      plan.basal.forEach((b, i) => drawLeaf(L, r.fork(`basal-${i}`), { x: 0, y: 0 }, { ...b, width: b.width * 1.1 }, b.angle, UP, 0, ease(g, b.window[0], b.window[1])));
+      L.dry(PETALS.dry);
+      settle(p, box, { amount: 0.6 });
     } finally {
       end();
     }

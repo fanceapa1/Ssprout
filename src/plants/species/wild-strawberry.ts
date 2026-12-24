@@ -1,9 +1,11 @@
 import type { Rng } from '../../core/rng';
-import { PIGMENTS, jitter, lighten, mix, type Painter, type Pigment, type Pt } from '../../paint';
+import { PIGMENTS, jitter, mix, ribbon, saturate, shade, type Pigment, type Pt, type WetLayer } from '../../paint';
 import { ease, easeOut, lerp, smooth, stagger, visible } from '../lib/small-growth';
-import { bloom, groundShadow, leafletFan, paintLeaf, paintStem, plantFrame, seedMound } from '../lib/small-paint';
+import { plantFrame, seedMound } from '../lib/small-paint';
 import { SMALL_DESIGN, SMALL_SIZE } from '../lib/small-size';
-import { UP, arc, makeStem, petalRing, pointAt, stemPoints, subPath, type PetalPlan, type StemPlan } from '../lib/small-structure';
+import { UP, arc, lerpAngle, makeStem, petalRing, pointAt, stemPoints, subPath, type PetalPlan, type StemPlan } from '../lib/small-structure';
+import { strawberry, strawberryFlower, strawberryLeaf } from '../lib/wild-strawberry-paint';
+import { GREENS, PETALS, foot, leafTones, paintStalk, settle } from '../lib/wildflower-paint';
 import type { SpeciesDef } from '../types';
 
 /**
@@ -50,6 +52,8 @@ export interface StrawberryPlan {
 
 const BERRY = mix(PIGMENTS.vermilion, PIGMENTS.sakura, 0.35);
 const RUNNER = mix(PIGMENTS.sakura, PIGMENTS.wood, 0.55);
+const STEM = mix(PIGMENTS.sage, PIGMENTS.olive, 0.25);
+const STALK = { lit: mix(STEM, '#dfe0a4', 0.55), body: STEM, deep: shade(STEM, 0.4) };
 
 function trifoliate(rng: Rng): PetalPlan[] {
   return [UP, UP + 1.45, UP - 1.45].map((b, j) => ({
@@ -116,91 +120,77 @@ export function planWildStrawberry(rng: Rng): StrawberryPlan {
   return { leaves, flowers, berries, runner, green };
 }
 
-function drawLeaf(p: Painter, rng: Rng, l: Leaf, g: number) {
+function drawLeaf(L: WetLayer, rng: Rng, l: Leaf, back: number, g: number) {
   const k = ease(g, l.window[0], l.window[1]);
   if (!visible(k)) return;
+  const t = leafTones(mix(saturate(l.tone, 1.15), '#375f45', 0.34 * back));
   const pts = stemPoints(l.stem, lerp(0.12, 1, k) * smooth(k * 3), lerp(0.4, 1, k));
-  paintStem(p, rng.fork('stalk'), pts, { width: 0.6, opacity: 0.65, pigment: mix(PIGMENTS.sage, RUNNER, 0.15), ink: 0.25 * k, inkReach: 0.7 });
-  const tip = pointAt(pts, 1);
-  leafletFan(p, rng.fork('leaflets'), tip, l.leaflets, { tilt: l.tilt, roll: l.roll }, ease(g, lerp(l.window[0], l.window[1], 0.3), l.window[1] + 0.06), l.size * easeOut(k), l.tone, { vein: 0.25 });
+  paintStalk(L, pts, 0.72, { lit: mix(t.lit, '#d8a48e', 0.35), body: mix(t.body, RUNNER, 0.28), deep: mix(t.deep, '#5a2f33', 0.3) }, { alpha: smooth(k * 4), tip: 0.75 });
+  strawberryLeaf(L, rng.fork('leaflets'), pointAt(pts, 1), {
+    leaflets: l.leaflets,
+    view: { tilt: l.tilt, roll: l.roll },
+    open: ease(g, lerp(l.window[0], l.window[1], 0.3), l.window[1] + 0.06),
+    size: l.size * easeOut(k),
+    tone: t.body,
+    alpha: smooth(k * 5),
+  });
 }
 
-function drawFlower(p: Painter, rng: Rng, f: Flower, g: number) {
+function drawFlower(L: WetLayer, rng: Rng, f: Flower, g: number) {
   const grow = ease(g, f.bud[0] - 0.15, f.open[0]);
   if (!visible(grow)) return;
   const budK = ease(g, f.bud[0], f.bud[1]);
-  const openK = smooth(ease(g, f.open[0], f.open[1]));
   const pts = stemPoints(f.stem, grow, lerp(0.3, 1, budK));
-  paintStem(p, rng.fork('stem'), pts, { width: 0.5, opacity: 0.65, ink: 0.3 * budK, inkReach: 0.6 });
+  paintStalk(L, pts, 0.62, STALK, { alpha: smooth(grow * 4), tip: 0.7 });
   if (!visible(budK)) return;
   const tip = pointAt(pts, 1);
-  const c = { x: tip.x, y: tip.y };
-  bloom(p, rng.fork('flower'), c, {
+  const openK = smooth(ease(g, f.open[0], f.open[1]));
+  strawberryFlower(L, rng.fork('flower'), {
+    c: { x: tip.x, y: tip.y },
     petals: f.petals,
     view: { tilt: lerp(0.4, f.tilt, openK), roll: f.roll },
-    budK,
-    openK,
+    size: f.size * 1.06,
+    bud: budK,
+    open: openK,
     budAngle: tip.angle,
-    budLen: f.size * 0.7,
-    budWidth: f.size * 0.6,
-    colourK: ease(g, f.bud[1] - 0.1, f.open[0] + 0.05),
-    size: f.size,
-    width: 0.95,
-    closedLen: 0.6,
-    sepals: 3,
-    style: { pigment: PIGMENTS.petalWhite, inner: PIGMENTS.petalShade, innerReach: 0.4, white: true, opacity: 0.92, variant: 'round', edge: 0.45 },
   });
-  if (visible(openK)) {
-    // a green-gold dome ringed with stamens
-    p.dab(c, mix(PIGMENTS.gold, PIGMENTS.sageLight, 0.3), { rng: rng.fork('dome'), variant: 'round', angle: f.roll, length: f.size * 0.5 * openK, width: f.size * 0.46 * openK, opacity: 0.85, edge: 0.25, darken: 0.12 });
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * Math.PI * 2;
-      const r = f.size * 0.36 * openK;
-      p.dab({ x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r * f.tilt }, mix(PIGMENTS.gold, PIGMENTS.petalWhite, 0.15), { rng: rng.fork(`an-${i}`), variant: 'round', angle: a, length: 0.7, width: 0.6, opacity: 0.85 * openK, edge: 0.3 });
-    }
-  }
 }
 
-function drawBerry(p: Painter, rng: Rng, b: Berry, g: number) {
+function drawBerry(L: WetLayer, rng: Rng, b: Berry, g: number) {
   const k = ease(g, b.window[0], b.window[1]);
   if (!visible(k)) return;
   const pts = stemPoints(b.stem, easeOut(k), lerp(0.2, 1, k));
-  paintStem(p, rng.fork('stem'), pts, { width: 0.45, opacity: 0.6 });
+  paintStalk(L, pts, 0.55, STALK, { alpha: smooth(k * 4), tip: 0.8 });
   const tip = pointAt(pts, 1);
-  const ripe = ease(g, b.window[0] + 0.25, 1);
-  const s = b.size * easeOut(k);
-  const colour = mix(PIGMENTS.sageLight, BERRY, ripe);
-  const angle = tip.angle;
-  // the berry: a rounded cone hanging from the stalk end, darker on its shaded flank
-  p.dab(tip, colour, { rng: rng.fork('berry'), variant: 'petal', angle, length: s * 1.2, width: s, pool: 0.6, basePool: 0.2, opacity: 0.88, edge: 0.5, blend: 'source-over' });
-  if (ripe > 0.3) {
-    for (const [i, sd] of b.seeds.entries()) {
-      const u = { x: Math.cos(angle), y: Math.sin(angle) };
-      const at = { x: tip.x + u.x * s * 1.2 * sd.v - u.y * s * 0.4 * sd.u, y: tip.y + u.y * s * 1.2 * sd.v + u.x * s * 0.4 * sd.u };
-      p.dab(at, mix(PIGMENTS.gold, PIGMENTS.petalWhite, 0.3), { rng: rng.fork(`seed-${i}`), variant: 'round', angle: 0, length: 0.45, width: 0.35, opacity: (ripe - 0.3) * 1.2, blend: 'source-over', edge: 0.2 });
-    }
-  }
-  // green calyx star at the top
-  for (let i = 0; i < 4; i++) {
-    const a = angle + Math.PI + (i - 1.5) * 0.75;
-    paintLeaf(p, rng.fork(`cal-${i}`), tip, { angle: a, length: s * 0.65, width: s * 0.28, k }, { pigment: PIGMENTS.sage, shadow: null, opacity: 0.8 });
-  }
+  strawberry(L, rng.fork('berry'), {
+    at: tip,
+    // the weight of the fruit pulls it down
+    angle: lerpAngle(tip.angle, Math.PI / 2, 0.55 * k),
+    size: b.size * easeOut(k) * 1.12,
+    ripe: ease(g, b.window[0] + 0.25, 1),
+    red: BERRY,
+    alpha: smooth(k * 5),
+  });
 }
 
-function drawRunner(p: Painter, rng: Rng, plan: StrawberryPlan, g: number) {
+function drawRunner(L: WetLayer, rng: Rng, plan: StrawberryPlan, g: number) {
   const r = plan.runner;
   if (!r) return;
   const k = ease(g, 0.32, 0.8);
   if (!visible(k)) return;
   const full = arc({ x: 0, y: -1 }, r.to, r.bow, 10);
-  const pts = subPath(full, k);
-  paintStem(p, rng.fork('runner'), pts, { width: 0.45, opacity: 0.6, pigment: RUNNER });
+  const red = { lit: '#dba597', body: RUNNER, deep: mix(RUNNER, '#4d2530', 0.6) };
+  paintStalk(L, subPath(full, k), 0.55, red, { alpha: smooth(k * 5), tip: 0.8 });
   const leaf = ease(g, 0.62, 0.95);
-  if (visible(leaf)) {
-    const at = full[10]!;
-    paintStem(p, rng.fork('plantlet-stalk'), [at, { x: at.x, y: at.y - 4 * leaf }], { width: 0.4, opacity: 0.6 });
-    leafletFan(p, rng.fork('plantlet'), { x: at.x, y: at.y - 4 * leaf }, r.leaflets, { tilt: 0.7, roll: UP }, leaf, 4.5 * leaf, lighten(plan.green, 0.15));
+  if (!visible(leaf)) return;
+  // where the runner touches down it roots and lifts a new small leaf
+  const at = pointAt(subPath(full, k), 1);
+  for (const [dx, dy] of [[-0.9, 1.1], [0.2, 1.5], [1, 0.9]] as const) {
+    L.fill(ribbon([at, { x: at.x + dx * 0.6 * leaf, y: at.y + dy * 0.5 * leaf }, { x: at.x + dx * leaf, y: at.y + dy * leaf }], (t) => 0.12 * (1 - t) + 0.02), red.deep, leaf);
   }
+  const top = { x: at.x, y: at.y - 4 * leaf };
+  paintStalk(L, [at, { x: at.x + 0.25, y: at.y - 2 * leaf }, top], 0.5, STALK, { alpha: leaf });
+  strawberryLeaf(L, rng.fork('plantlet'), top, { leaflets: r.leaflets, view: { tilt: 0.7, roll: UP }, open: leaf, size: 5 * leaf, tone: mix(plan.green, '#b5cf62', 0.35), alpha: smooth(leaf * 4) });
 }
 
 const wildStrawberry: SpeciesDef = {
@@ -224,13 +214,23 @@ const wildStrawberry: SpeciesDef = {
     const end = plantFrame(p, this, opts, SMALL_DESIGN);
     try {
       const r = rng.fork('paint');
-      groundShadow(p, r, { rx: 20, k: ease(g, 0.08, 0.6) });
+      foot(p, r, { rx: 18, k: ease(g, 0.08, 0.6) });
       seedMound(p, r, g, { rx: 6 });
-      drawRunner(p, r.fork('runner'), plan, g);
-      plan.leaves.forEach((l, i) => !l.front && drawLeaf(p, r.fork(`leaf-${i}`), l, g));
-      plan.berries.forEach((b, i) => drawBerry(p, r.fork(`berry-${i}`), b, g));
-      plan.flowers.forEach((f, i) => drawFlower(p, r.fork(`flower-${i}`), f, g));
-      plan.leaves.forEach((l, i) => l.front && drawLeaf(p, r.fork(`leaf-${i}`), l, g));
+      const box = { x: -35, y: -60, w: 70, h: 69 };
+      const order = plan.leaves.map((l, i) => ({ l, i })).sort((a, b) => b.l.stem.length - a.l.stem.length);
+      const greens = p.layer(box);
+      drawRunner(greens, r.fork('runner'), plan, g);
+      order.forEach(({ l, i }, d) => !l.front && drawLeaf(greens, r.fork(`leaf-${i}`), l, 1 - d / order.length, g));
+      greens.dry(GREENS.dry);
+      settle(p, box);
+      const heads = p.layer(box);
+      plan.berries.forEach((b, i) => drawBerry(heads, r.fork(`berry-${i}`), b, g));
+      plan.flowers.forEach((f, i) => drawFlower(heads, r.fork(`flower-${i}`), f, g));
+      heads.dry(PETALS.dry);
+      const front = p.layer(box);
+      order.forEach(({ l, i }) => l.front && drawLeaf(front, r.fork(`leaf-${i}`), l, 0, g));
+      front.dry(GREENS.dry);
+      settle(p, box, { amount: 0.34 });
     } finally {
       end();
     }

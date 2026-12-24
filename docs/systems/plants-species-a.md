@@ -18,12 +18,12 @@ npm run shots -- --entry plants-a-review/strip-balloon-flower --seed 3
 
 | id | name · native | tier | habitats | size (w×h) · anchor | bloom colour | pollinators | signature |
 |---|---|---|---|---|---|---|---|
-| `violet` | Violet · Sumire | 1 | meadow, path, rock | 86×86 · .5/.9 | `#715aae` | yes | heart leaves on stalks; hooked stems; 5 petals, pale veined lip |
-| `white-clover` | White Clover · Shirotsumekusa | 1 | meadow, path | 86×86 · .5/.88 | `#f5f0e0` | yes | trifoliate leaves on runners; ball heads, old florets droop blush |
-| `forget-me-not` | Forget-me-not · Wasurenagusa | 1 | shore, meadow | 86×86 · .5/.88 | `#8ca9e3` | yes | curled sprays, open from the bottom, pink buds at the tip |
-| `wild-strawberry` | Wild Strawberry · No-ichigo | 1 | meadow, path, rock | 86×86 · .5/.86 | `#f7f1e3` | yes | toothed trifoliate leaves, runner + plantlet, white flowers, a berry |
-| `dandelion` | Dandelion · Tanpopo | 1 | meadow, path | 86×86 · .5/.88 | `#e8bc1f` | yes | runcinate rosette; ringed gold heads; 40 % of seeds hold a seed clock |
-| `maidenhair-fern` | Maidenhair Fern · Kujakushida | 1 | rock, shore | 70×70 · .5/.88 | `#a7b66e` | no | near-black wiry stipes, fan leaflets in tiers; fiddleheads uncurl |
+| `violet` | Violet · Sumire | 1 | meadow, path, rock | 86×86 · .5/.9 | `#715aae` | yes | scalloped heart leaves on stalks, some turned or with a curled margin; hooked stems with two bracts; front flowers with a veined white-throated lip and bearded side petals, others in profile with their spur |
+| `white-clover` | White Clover · Shirotsumekusa | 1 | meadow, path | 86×86 · .5/.88 | `#f5f0e0` | yes | notched leaflets with a pale chevron, on runners; round heads of 62 pea florets opening from below, the lowest turned down and browning |
+| `forget-me-not` | Forget-me-not · Wasurenagusa | 1 | shore, meadow | 86×86 · .5/.88 | `#8ca9e3` | yes | blunt narrow leaves; curled sprays open from the bottom, flat five-lobed flowers with a yellow eye in a white star, pink buds in green cups at the tip |
+| `wild-strawberry` | Wild Strawberry · No-ichigo | 1 | meadow, path, rock | 86×86 · .5/.86 | `#f7f1e3` | yes | pleated, coarsely toothed three-part leaves; red runner rooting a plantlet; white flowers with a green-gold heart and 18 stamens; hanging fruit set with seeds |
+| `dandelion` | Dandelion · Tanpopo | 1 | meadow, path | 86×86 · .5/.88 | `#e8bc1f` | yes | back-toothed rosette with pale midribs; strap florets in four rings over thrown-back bracts; 40 % of seeds hold a seed clock with parachutes |
+| `maidenhair-fern` | Maidenhair Fern · Kujakushida | 1 | rock, shore | 70×70 · .5/.88 | `#a7b66e` | no | near-black wiry stalks that fork into a level fan of 5–7 fingers (as *Adiantum pedatum* does), each a ladder of notched leaflets; one young bronze frond; curled shoots |
 | `japanese-iris` | Japanese Iris · Hanashōbu | 2 | shore | 120×160 · .5/.94 | `#7d66b6` | yes | sword-leaf fan; 3 broad falls with gold signal + veins, small standards; 4 colourways |
 | `anemone` | Anemone · Shūmeigiku | 2 | meadow, path | 120×160 · .5/.94 | `#f7f0e8` | yes | cut-leaf mound, tall wiry stems with a ruff; white/blush with dark eye, or pink with gold |
 | `balloon-flower` | Balloon Flower · Kikyō | 2 | meadow, path | 120×160 · .5/.94 | `#7a82cc` | yes | five-seamed balloon buds that split into veined blue-violet stars; top buds stay balloons |
@@ -117,6 +117,21 @@ from the closed bud direction to its foreshortened open direction).
   `paintBud` (body greens → colour, merged sepals), `bloom` (bud → flower dissolve),
   `smallBlossom` (tiny flower in one layer — forget-me-not), `stamens`.
 
+`wildflower-paint.ts` (devlog 280) — the six first plants only (violet, white clover, forget-me-not,
+wild strawberry, dandelion, maidenhair fern), with a `<id>-paint.ts` each for their own flowers and
+leaf forms. Marks are **opaque** fills laid back to front in one wet layer per depth (back leaves,
+heads, front leaves), so a leaf hides what is behind it and a plant takes 3–8 drying passes:
+- `leafForm` (half an outline, with teeth or scallops), `blade` / `mappedBlade` (a leaf placed by
+  angle and curve, or by a perspective map), `paintBlade` (body, lit half, shaded half, pooled base,
+  veins dark in the light and pale in the shade, midrib, optional pale mark and curled margin),
+  `leafTones`, `paintStalk`, `petalMap` + `petalOutline` (a petal from bud to open face).
+- `castOn` / `atop`: shade that falls only on paint already in the layer (`source-atop`).
+- `foot`: the edgeless pool of shade; `settle`: a cool and a warm mottled wash dried onto the plant
+  alone (`source-atop`), which turns the solid marks back into watercolour. Use less of it
+  (`amount` 0.3) over white and yellow flowers.
+- Random choices the plan does not hold (which violet hangs in profile, how a leaf is turned) come
+  from `rng.fork('held')`, so the plans, and with them every grown plant's shape, are unchanged.
+
 `small-size.ts` — `SMALL_SIZE` (86, the garden box of the tier-1 flowers) and `SMALL_DESIGN`
 (70×70, the box they are drawn in).
 
@@ -149,12 +164,6 @@ Headless Chromium (Apple M-series), 300×400 px canvas, `quality: 'normal'`, med
 
 | species | growth 1 | growth 0.55 |
 |---|---|---|
-| violet | 13.9 (16.4) | 6.9 |
-| white-clover | 16.6 (26.6) | 14.2 |
-| forget-me-not | 15.2 (21.2) | 13.8 |
-| wild-strawberry | 17.9 (19.1) | 10.7 |
-| dandelion | 13.3 (17.8) | 7.6 |
-| maidenhair-fern | 26.8 (35.9) | 26.5 |
 | japanese-iris | 13.9 (19.5) | 11.2 |
 | anemone | 25.7 (28.2) | 12.5 |
 | balloon-flower | 24.8 (26.8) | 13.0 |
@@ -163,12 +172,11 @@ Headless Chromium (Apple M-series), 300×400 px canvas, `quality: 'normal'`, med
 | water-lily | 21.5 (35.4) | 17.9 |
 | susuki-grass | 34.1 (39.3) | 27.7 |
 
+The six repainted tier 1 plants take 12–18 ms at growth 1 (devlog 280).
+
 All under the 40 ms target; cost is dominated by the number of drying passes (one per petal /
 leaf layer), so batch tiny marks into one `layer()`.
 
 ## What's left
 - Sprites are cached by `sprites.ts` (other owner); sway, reflections and the watering
   "leaves lift" response are not part of `draw`.
-- Weakest: white clover reads faintly at garden size (white on pale paper by design) and the
-  maidenhair fern's leaflets float slightly off their rachis; both acceptable, both candidates
-  for the phase-5 art pass.

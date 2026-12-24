@@ -1,13 +1,15 @@
 import type { Rng } from '../../core/rng';
-import { PIGMENTS, jitter, lighten, mix, type Painter, type Pigment } from '../../paint';
-import { ease, lerp, phase, smooth, stagger, visible } from '../lib/small-growth';
-import { groundShadow, plantFrame, seedMound } from '../lib/small-paint';
-import { UP, makeStem, pointAt, stemPoints, type StemPlan } from '../lib/small-structure';
+import { PIGMENTS, jitter, mix, saturate, type Pigment, type WetLayer } from '../../paint';
+import { fernFan } from '../lib/maidenhair-fern-paint';
+import { ease, lerp, smooth, stagger, visible } from '../lib/small-growth';
+import { plantFrame, seedMound } from '../lib/small-paint';
+import { UP, makeStem, pointAt, stemPoints, subPath, type StemPlan } from '../lib/small-structure';
+import { GREENS, foot, paintStalk, settle } from '../lib/wildflower-paint';
 import type { SpeciesDef } from '../types';
 
 /**
- * Maidenhair fern (kujakushida): fine, glossy near-black stalks that arch out and fork into
- * airy sprays of small fan-shaped leaflets in fresh green. It grows by uncurling: tight
+ * Maidenhair fern (kujakushida): fine, glossy near-black stalks that arch out and fork at the
+ * top into a level fan of fingers, each lined with small notched leaflets in fresh green. It grows by uncurling: tight
  * fiddleheads unroll as each frond lengthens and the leaflets open along it; the youngest frond
  * keeps a blush of bronze.
  */
@@ -38,7 +40,7 @@ export interface FernPlan {
   fronds: Frond[];
 }
 
-const STIPE = mix(PIGMENTS.sumi, '#603b4b', 0.4);
+const STIPE = { lit: '#9c8076', body: mix(PIGMENTS.sumi, '#4a2a34', 0.55), deep: '#2b2024' };
 const BRONZE = mix(PIGMENTS.sakura, PIGMENTS.woodLight, 0.5);
 
 export function planMaidenhairFern(rng: Rng): FernPlan {
@@ -88,58 +90,37 @@ export function planMaidenhairFern(rng: Rng): FernPlan {
   return { fronds };
 }
 
-function drawFrond(p: Painter, rng: Rng, f: Frond, g: number) {
+/** where along the planned stem a frond forks */
+const FORK = 0.7;
+
+/**
+ * One frond: the stalk rises curled, then its top forks into a flat fan of leaflet fingers held
+ * level, seen a little from above. The plan's pinnae are the fan's fingers, in their order.
+ */
+function frondPose(f: Frond, g: number) {
   const e = ease(g, f.window[0], f.window[1]);
-  if (!visible(e)) return;
-  // a fiddlehead: the tip is curled tight while short and unrolls as the frond lengthens
   const curl = lerp(6, 1, smooth(e));
-  const tipPts = stemPoints({ ...f.stem, bends: f.stem.bends.map((b, i) => b * (i > f.stem.bends.length * 0.65 ? curl : 1)) }, e, 1);
-  p.inkLine(tipPts, { rng: rng.fork('stipe'), width: 0.42, pigment: STIPE, opacity: 0.8, breaks: 0.05, wobble: 0.15, pressureVar: 0.25, taper: [0.02, 0.5], pressure: [1.1, 0.8, 0.5] });
-  const colour = f.young ? mix(f.tone, BRONZE, 0.35 * (1 - 0.4 * ease(g, 0.8, 1))) : f.tone;
-  f.pinnae.forEach((pn, j) => {
-    // pinnae appear once the unrolling stalk has passed them, and open over the next stretch
-    const k = smooth(phase(e, pn.t * 0.8, pn.t * 0.8 + 0.35)) * lerp(0.75, 1, ease(g, 0.45, 0.75));
-    if (!visible(k)) return;
-    const at = pointAt(tipPts, pn.t);
-    // pinnae spread to near-horizontal tiers
-    const out = at.angle + pn.side * 1.1;
-    const level = Math.cos(out) >= 0 ? -0.15 : Math.PI + 0.15;
-    const ang = lerpAng(at.angle, lerpAng(out, level, 0.45), lerp(0.25, 1, k));
-    const ppts = stemPoints({ ...pn.stem, base: { x: at.x, y: at.y }, angle: ang }, k, lerp(2.5, 1, k));
-    p.inkLine(ppts, { rng: rng.fork(`rachis-${j}`), width: 0.24, pigment: STIPE, opacity: 0.7, breaks: 0, wobble: 0.1, taper: [0.05, 0.6] });
-    // alternate leaflets dry in two separate layers so neighbours keep their own edges
-    const R = 14;
-    const layers = [0, 1].map(() => p.layer({ x: at.x - R, y: at.y - R, w: R * 2, h: R * 2 }));
-    pn.pinnules.forEach((q, qi) => {
-      const qk = smooth(phase(k, q.t * 0.6, q.t * 0.6 + 0.4));
-      if (!visible(qk)) return;
-      const qa = pointAt(ppts, q.t);
-      // fan-shaped leaflets hang on short stalks below the rachis, splayed alternately
-      const hang = Math.PI / 2 + q.side * 0.6 + q.turn;
-      const stalk = 0.7 * qk;
-      const base = { x: qa.x + Math.cos(hang) * stalk, y: qa.y + Math.sin(hang) * stalk };
-      const tone = jitter(qi % 3 === 0 ? lighten(colour, 0.12) : colour, rng.fork(`pt-${j}-${qi}`), 0.04);
-      p.dabInto(layers[qi % 2]!, base, tone, {
-        rng: rng.fork(`pinnule-${j}-${qi}`),
-        variant: 'petal',
-        angle: hang,
-        length: q.size * qk,
-        width: q.size * 1.25 * qk * lerp(0.4, 1, qk),
-        curve: q.side * 0.1,
-        pool: 0.45,
-        basePool: 0.35,
-        layers: 3,
-      });
-    });
-    for (const L of layers) L.dry({ opacity: 0.8, edge: 0.6, edgeWidth: 0.3, sharpness: 0.75, centreLift: 0.3, granulation: 0.08, flow: 0.35, flowScale: 4, darken: 0.32 });
-  });
+  const pts = stemPoints({ ...f.stem, bends: f.stem.bends.map((b, i) => b * (i > f.stem.bends.length * 0.65 ? curl : 1)) }, e, 1);
+  // the stalk ends where it forks: the fan reaches on from there
+  const stalk = subPath(pts, lerp(1, FORK, smooth(e)));
+  return { e, pts: stalk, top: pointAt(stalk, 1) };
 }
 
-function lerpAng(a: number, b: number, t: number) {
-  let d = b - a;
-  while (d > Math.PI) d -= Math.PI * 2;
-  while (d < -Math.PI) d += Math.PI * 2;
-  return a + d * t;
+function drawFrond(L: WetLayer, rng: Rng, f: Frond, back: number, g: number) {
+  const { e, pts, top } = frondPose(f, g);
+  if (!visible(e)) return;
+  paintStalk(L, pts, 0.46, STIPE, { alpha: smooth(e * 5), tip: 0.62, foot: 0.4 });
+  const spread = ease(e, 0.55, 1) * lerp(0.7, 1, ease(g, 0.45, 0.8));
+  if (!visible(spread)) return;
+  const colour = mix(mix(saturate(f.tone, 1.2), '#a0cb5c', 0.42), '#3f6b4c', 0.36 * back);
+  fernFan(L, rng.fork('fan'), top, {
+    // the fan opens the way the stalk leans, turned a little toward us
+    facing: Math.cos(pointAt(stemPoints(f.stem, 1), FORK).angle) >= 0 ? 0.55 : Math.PI - 0.55,
+    fingers: f.pinnae.map((pn) => ({ length: pn.stem.length * 1.42, leaflets: pn.pinnules, side: pn.side })),
+    open: spread,
+    tone: f.young ? mix(colour, BRONZE, 0.42 * (1 - 0.4 * ease(g, 0.8, 1))) : colour,
+    stalk: STIPE,
+  });
 }
 
 const maidenhairFern: SpeciesDef = {
@@ -162,9 +143,15 @@ const maidenhairFern: SpeciesDef = {
     const end = plantFrame(p, this, opts);
     try {
       const r = rng.fork('paint');
-      groundShadow(p, r, { rx: 15, k: ease(g, 0.08, 0.6) });
+      foot(p, r, { rx: 15, k: ease(g, 0.08, 0.6) });
       seedMound(p, r, g, { rx: 6 });
-      plan.fronds.forEach((f, i) => drawFrond(p, r.fork(`frond-${i}`), f, g));
+      const box = { x: -35, y: -61, w: 70, h: 69 };
+      const L = p.layer(box);
+      // the highest fans stand behind the lower ones
+      const order = plan.fronds.map((f, i) => ({ f, i, y: pointAt(stemPoints(f.stem, 1), FORK).y })).sort((a, b) => a.y - b.y);
+      order.forEach(({ f, i }, d) => drawFrond(L, r.fork(`frond-${i}`), f, 1 - d / (order.length - 1), g));
+      L.dry(GREENS.dry);
+      settle(p, box);
     } finally {
       end();
     }

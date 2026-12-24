@@ -13,12 +13,17 @@ export interface PaintCall {
   args: unknown[];
 }
 
+const round = (v: number) => Math.round(v * 1e6) / 1e6;
+
+/** Outlines: most of what a plant of plain fills records, so they skip the general walk. */
+const isPoints = (v: unknown[]): v is { x: number; y: number }[] => v.length > 0 && v.every((q) => typeof (q as { x?: unknown } | null)?.x === 'number' && Object.keys(q as object).length === 2 && 'y' in (q as object));
+
 const isRng = (v: unknown): v is Rng => typeof v === 'object' && v !== null && typeof (v as Rng).fork === 'function' && typeof (v as Rng).seed === 'number';
 
 function clean(v: unknown): unknown {
   if (isRng(v)) return `rng:${v.seed}`;
-  if (typeof v === 'number') return Math.round(v * 1e6) / 1e6;
-  if (Array.isArray(v)) return v.map(clean);
+  if (typeof v === 'number') return round(v);
+  if (Array.isArray(v)) return isPoints(v) ? v.map((q) => ({ x: round(q.x), y: round(q.y) })) : v.map(clean);
   if (v && typeof v === 'object') {
     const out: Record<string, unknown> = {};
     for (const k of Object.keys(v).sort()) out[k] = clean((v as Record<string, unknown>)[k]);
