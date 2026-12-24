@@ -12,7 +12,7 @@ import { choiceWaiting, loggedOutElsewhere } from './status';
 export function createAccount(host: AccountHost, deps: AccountDeps): AccountShell {
   const { accounts, sync, store, lifecycle } = deps;
   /** the last username on this page, for the login field after being logged out elsewhere */
-  let lastUsername: string | null = accounts.status().claimed ? accounts.status().username : null;
+  let lastUsername: string | null = deps.startedAs.claimed ? deps.startedAs.username : null;
 
   const shell = createShell(host, deps, (made, changed) => {
     const garden = createChooseGarden(made, deps);
@@ -50,7 +50,7 @@ export function createAccount(host: AccountHost, deps: AccountDeps): AccountShel
 
   // ── what the engine reports ─────────────────────────────────────────────────────────────────
   let loggedOut = false;
-  let wasNamed = false;
+  let wasNamed = deps.startedAs.claimed;
   const tell = (): void => {
     if (!loggedOut || shell.busyStudying()) return;
     loggedOut = false;

@@ -18,7 +18,7 @@ export interface Settings {
 export function createSettings(
   shell: AccountShell,
   deps: AccountDeps,
-  parts: { tabs: readonly SettingsTab[]; code: RecoveryCode; deleteAccount(opener?: HTMLElement): void },
+  parts: { tabs: readonly SettingsTab[]; code: RecoveryCode; deleteAccount(opener: HTMLElement | undefined, back: () => void): void },
 ): Settings {
   const { api, accounts, sync, clock } = deps;
   let tabs: Tabs | null = null;
@@ -49,7 +49,7 @@ export function createSettings(
     row('Password', '', passwordBtn, 'password'),
     row('Recovery code', h('p.account-note', {}, "We can't show your code again. If you've lost it, get a new one."), codeBtn, 'recovery-code'),
     accountNote,
-    row('Delete account', h('p', {}, 'Permanently deletes your account.'), button('Delete account…', () => parts.deleteAccount(opener), true), 'delete'),
+    row('Delete account', h('p', {}, 'Permanently deletes your account.'), button('Delete account…', () => parts.deleteAccount(opener, () => open('account', opener)), true), 'delete'),
   );
 
   let spokenKey = '';
@@ -135,8 +135,11 @@ export function createSettings(
         if (password.value === '') return password.setError(PASSWORD_TEXT.empty);
         const r = await api.newGardenKey(password.value);
         if (r.kind !== 'ok') return showProblem(form, { password }, r, 'new-code', deps.reload);
-        leaveView(true); // the code shows over the tab it came from
-        parts.code.show(r.value.gardenKey, codeBtn, () => setText(accountNote, "You have a new recovery code. The old one doesn't work any more."));
+        parts.code.show(r.value.gardenKey, opener, () => {
+          if (parts.code.waiting()) return; // closed without saving it: the account button has the mark
+          open('account', opener);
+          setText(accountNote, "You have a new recovery code. The old one doesn't work any more.");
+        });
       },
     });
     openView('Get a new recovery code', codeBtn, h('p', {}, 'Your old code will stop working.'), form.el);
@@ -283,18 +286,18 @@ export function createSettings(
   });
   sync.subscribe(render);
 
-  return {
-    changed: () => (tabs = null),
-    open(tab, from) {
-      opener = from;
-      tabs ??= build();
-      devices = null;
-      for (const note of [accountNote, deviceNote, dataNote]) setText(note, '');
-      leaveView(false);
-      render();
-      dialog.open(from);
-      tabs.show(tab && (added.has(tab) || own.some((t) => t.id === tab)) ? tab : 'account');
-      if (tabs.current() === 'devices') void loadDevices();
-    },
-  };
+  function open(tab: string | undefined, from: HTMLElement | undefined): void {
+    opener = from;
+    tabs ??= build();
+    devices = null;
+    for (const note of [accountNote, deviceNote, dataNote]) setText(note, '');
+    leaveView(false);
+    render();
+    // before opening: the first focus goes to something on this tab
+    tabs.show(tab && (added.has(tab) || own.some((t) => t.id === tab)) ? tab : 'account');
+    dialog.open(from);
+    if (tabs.current() === 'devices') void loadDevices();
+  }
+
+  return { changed: () => (tabs = null), open };
 }
