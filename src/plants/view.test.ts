@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { partCrop, visiblePart } from './draw';
 import { FakeCanvas, installFakeOffscreenCanvas } from './test-canvas';
-import { GROWTH_STEPS, growthZoom, MAX_GROWTH_ZOOM, plantLayout, quantiseGrowth, renderPlantView, SEED_BED_END, SEED_BED_START, seedBedAlpha, setPlantViewSpecies } from './view';
+import { FRAME_MARGIN, frameInk, GROWTH_STEPS, keepInside, MAX_GROWTH_ZOOM, MAX_SPECIES_ZOOM, plantLayout, quantiseGrowth, renderPlantView, SEED_BED_END, SEED_BED_START, seedBedAlpha, setPlantViewSpecies } from './view';
 import type { SpeciesDef } from './types';
 import { placeholderSprout } from '../dev/placeholder-sprout';
 
@@ -105,23 +105,46 @@ describe('plant view', () => {
 });
 
 describe('growth framing (thumbnails)', () => {
-  const L = { w: 100, h: 100 };
-  it('enlarges a small seedling so it fills the frame, within the cap', () => {
-    // a seedling: content 6 % of the box tall and 10 % wide, anchored at 0.92
-    const z = growthZoom({ left: 0.45, top: 0.86, right: 0.55 }, 0.92, L, 100, 100);
-    expect(z).toBe(MAX_GROWTH_ZOOM);
-    const mid = growthZoom({ left: 0.3, top: 0.6, right: 0.7 }, 0.92, L, 100, 100);
-    expect(mid).toBeGreaterThan(1.5);
-    expect(mid).toBeLessThan(MAX_GROWTH_ZOOM);
+  const def = { size: { w: 100, h: 120 }, anchor: { x: 0.5, y: 0.9 } };
+  const placed = (L: ReturnType<typeof frameInk>, ink: { left: number; top: number; right: number; bottom: number }) => ({
+    left: L.x + ink.left * L.w,
+    right: L.x + ink.right * L.w,
+    top: L.y + ink.top * L.h,
+    bottom: L.y + ink.bottom * L.h,
   });
 
-  it('leaves a grown plant at the species framing', () => {
-    expect(growthZoom({ left: 0.05, top: 0.05, right: 0.95 }, 0.92, L, 100, 100)).toBe(1);
-    expect(growthZoom(null, 0.92, L, 100, 100)).toBe(1);
+  it('puts what is painted whole in the middle of the frame, wherever it stands in its box', () => {
+    // a low, wide plant that reaches under its base; one off to a side; one that fills its box
+    for (const ink of [{ left: 0.2, top: 0.8, right: 0.8, bottom: 1 }, { left: 0.5, top: 0.3, right: 1, bottom: 0.9 }, { left: 0, top: 0, right: 1, bottom: 1 }]) {
+      for (const [W, H] of [[96, 84], [88, 88], [184, 300]] as const) {
+        const at = placed(frameInk(def, ink, W, H, MAX_SPECIES_ZOOM), ink);
+        expect(at.left).toBeGreaterThanOrEqual(W * FRAME_MARGIN - 1);
+        expect(at.top).toBeGreaterThanOrEqual(H * FRAME_MARGIN - 1);
+        expect(at.left).toBeCloseTo(W - at.right, 5);
+        expect(at.top).toBeCloseTo(H - at.bottom, 5);
+      }
+    }
+  });
+
+  it('enlarges a small seedling up to the cap', () => {
+    const ink = { left: 0.45, top: 0.86, right: 0.55, bottom: 0.92 };
+    expect(frameInk(def, ink, 100, 100, MAX_GROWTH_ZOOM).scale).toBeCloseTo(plantLayout(def, 100, 100).scale * MAX_GROWTH_ZOOM, 5);
+    expect(frameInk(def, ink, 100, 100, MAX_SPECIES_ZOOM).scale).toBeCloseTo(plantLayout(def, 100, 100).scale * MAX_SPECIES_ZOOM, 5);
+  });
+
+  it('moves a picture that reaches over the edge back in, and leaves one that is inside alone', () => {
+    const L = plantLayout(def, 100, 100);
+    const low = { left: 0.1, top: 0.5, right: 0.9, bottom: 1 };
+    const at = placed(keepInside(L, low, 100, 100), low);
+    expect(at.bottom).toBeLessThanOrEqual(100 - 3);
+    const inside = { left: 0.3, top: 0.3, right: 0.7, bottom: 0.8 };
+    expect(keepInside(L, inside, 100, 100)).toEqual(L);
+    // wider than the frame: smaller, about its base
+    const wide = keepInside({ ...L, w: 300, h: 360, x: -100, y: -200, baseX: 50, baseY: 124 }, low, 100, 100);
+    expect(placed(wide, low).right - placed(wide, low).left).toBeLessThanOrEqual(94);
   });
 
   it('zooms about the base: the plant stands on the same ground line', () => {
-    const def = { size: { w: 100, h: 120 }, anchor: { x: 0.5, y: 0.9 } };
     const a = plantLayout(def, 64, 64);
     const b = plantLayout(def, 64, 64, 3);
     expect(b.baseY).toBe(a.baseY);

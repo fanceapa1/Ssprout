@@ -1,6 +1,7 @@
 import { createRng } from '../core/rng';
 import { createPainter, mix, PAINTED_ON, PIGMENTS } from '../paint';
-import { drawPlantView, prewarmPlantView, renderPlantView } from '../plants/view';
+import { GROWTH_STEPS, paintSprite } from '../plants/sprites';
+import { drawPlantView, frameInk, keepInside, MAX_SPECIES_ZOOM, prewarmPlantView, renderPlantView } from '../plants/view';
 import { loadPainter, painterReady } from '../plants/painter';
 import type { SpeciesDef } from '../plants/types';
 import { h } from './dom';
@@ -141,22 +142,21 @@ const defaultCanvas: CanvasFactory = (w, h) => {
   return c;
 };
 
-/** Fit the species' sprite box into a W×H area, base near the bottom. */
-export function fitSprite(def: Pick<SpeciesDef, 'size' | 'anchor'>, W: number, H: number): { sw: number; sh: number; x: number; y: number } {
-  const aspect = def.size.w / def.size.h;
-  let sh = H * 0.9;
-  let sw = sh * aspect;
-  if (sw > W * 0.92) {
-    sw = W * 0.92;
-    sh = sw / aspect;
-  }
-  sw = Math.max(1, Math.round(sw));
-  sh = Math.max(1, Math.round(sh));
-  // base point (anchor) sits at the horizontal centre, 5 % above the bottom edge
-  const x = Math.round(W / 2 - def.anchor.x * sw);
-  const y = Math.round(H * 0.95 - def.anchor.y * sh);
-  return { sw, sh, x, y };
+/**
+ * Paint a plant on this thread, whole and in the middle of a W×H frame: painted small first to see
+ * how far it reaches, then at the size that fits (ADR 0444).
+ */
+function paintWhole(def: SpeciesDef, seed: number | string, growth: number, W: number, H: number): { image: CanvasImageSource; x: number; y: number; w: number; h: number } | null {
+  const spec = { speciesId: def.id, seed: previewSeed(seed), step: Math.round(Math.min(1, Math.max(0, growth)) * GROWTH_STEPS) };
+  const k = 96 / Math.max(def.size.w, def.size.h);
+  const small = paintSprite(def, { ...spec, w: Math.max(1, Math.round(def.size.w * k)), h: Math.max(1, Math.round(def.size.h * k)) });
+  const L = frameInk(def, small?.bounds, W, H, MAX_SPECIES_ZOOM);
+  const sprite = paintSprite(def, { ...spec, w: L.w, h: L.h });
+  return sprite && { image: sprite.canvas as CanvasImageSource, ...keepInside(L, sprite.bounds, W, H) };
 }
+
+/** How far a pressed flower is turned at most (radians), and how it is flattened. */
+const PRESS = { tilt: 0.12, sx: 1.04, sy: 0.94 };
 
 /** Pressed-flower treatment on raw RGBA: towards a warm sepia, lower saturation, a touch faded. */
 export function pressPixels(data: Uint8ClampedArray): void {
@@ -179,15 +179,13 @@ export function pressPixels(data: Uint8ClampedArray): void {
 
 /**
  * Paint `species` at `growth` (0 seed … 1 full bloom) into `canvas` (its pixel size), fitted
- * and standing on a baseline near the bottom. The shared start-sheet / herbarium preview helper
- * until the plants task provides a PlantView.
+ * and whole: for a species the plant view does not know.
  */
 export function renderPlantPreview(
   canvas: HTMLCanvasElement,
   species: SpeciesDef,
   seed: number | string,
   growth = 1,
-  createCanvas: CanvasFactory = defaultCanvas,
 ): void {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
@@ -196,10 +194,8 @@ export function renderPlantPreview(
     void loadPainter(species);
     return;
   }
-  const { sw, sh, x, y } = fitSprite(species, canvas.width, canvas.height);
-  const sprite = createCanvas(sw, sh);
-  species.draw(createPainter(sprite), createRng(seed), { w: sw, h: sh, growth: Math.min(1, Math.max(0, growth)) });
-  ctx.drawImage(sprite, x, y);
+  const s = paintWhole(species, seed, growth, canvas.width, canvas.height);
+  if (s) ctx.drawImage(s.image, s.x, s.y, s.w, s.h);
 }
 
 export function createPreviewCache(
@@ -243,22 +239,22 @@ export function createPreviewCache(
     if (!opts.pressed) {
       // the shared PlantView (same renderer as the widget); dev fixtures aren't in its registry
       if (!renderPlantView(out, viewOptions(def.id, opts))) {
-        renderPlantPreview(out, def, opts.seed, opts.growth ?? 1, createCanvas);
+        renderPlantPreview(out, def, opts.seed, opts.growth ?? 1);
       }
       return out;
     }
-    const { sw, sh, x, y } = fitSprite(def, W, H);
-    const sprite = createCanvas(sw, sh);
-    def.draw(createPainter(sprite), createRng(opts.seed), { w: sw, h: sh, growth: opts.growth ?? 1 });
-    {
+    // the frame a turned and flattened plant still fits in
+    const inW = (W - PRESS.tilt * H) / PRESS.sx;
+    const inH = Math.min(H, (H - PRESS.tilt * W) / PRESS.sy);
+    const s = paintWhole(def, opts.seed, opts.growth ?? 1, inW, inH);
+    if (s) {
       // laid flat on the page: a small seeded tilt, slightly squashed
-      const tilt = createRng(`press:${opts.seed}`).range(-0.12, 0.12);
+      const tilt = createRng(`press:${opts.seed}`).range(-PRESS.tilt, PRESS.tilt);
       ctx.save();
-      ctx.translate(W / 2, H * 0.55);
+      ctx.translate(W / 2, H / 2);
       ctx.rotate(tilt);
-      ctx.scale(1.04, 0.94);
-      ctx.translate(-W / 2, -H * 0.55);
-      ctx.drawImage(sprite, x, y);
+      ctx.scale(PRESS.sx, PRESS.sy);
+      ctx.drawImage(s.image, s.x - inW / 2, s.y - inH / 2, s.w, s.h);
       ctx.restore();
       try {
         const img = ctx.getImageData(0, 0, W, H);
