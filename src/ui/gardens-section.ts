@@ -229,7 +229,7 @@ export function createGardensSection(ctx: UIContext, choices: readonly GardenCho
           taken = null;
         }
       };
-      if (inView.has(store.get().scenery)) void frameSlice().then(take);
+      if (inView.has(viewedId())) void frameSlice().then(take);
       else idle(take);
     }, ms);
   };
