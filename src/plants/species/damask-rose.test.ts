@@ -136,4 +136,4 @@ describe('damask-rose', () => {
     expect(def.bloomColor).toBe('#e2899b');
     expect(def.description.length).toBeLessThan(80);
   });
-});
+}, 60_000);

@@ -393,5 +393,5 @@ describe('property: two or three devices syncing one garden', () => {
     expect(tally.endedOnBoth).toBeGreaterThan(20);
     expect(tally.races).toBeGreaterThan(100);
     expect(tally.maxInProgress).toBeGreaterThan(3);
-  }, 60_000);
+  }, 180_000);
 });

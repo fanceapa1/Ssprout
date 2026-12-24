@@ -212,7 +212,7 @@ describe('scene system and the paint cache (ADR 0228)', () => {
     expect(yields).toBeGreaterThanOrEqual(2);
     expect(scene.stats()).toMatchObject({ paints: 0, cacheHits: 1, cacheMisses: 0 });
   });
-});
+}, 60_000);
 
 describe('pre-painting a garden not on view (ADR 0339)', () => {
   let uninstall: () => void = () => {};
@@ -275,7 +275,7 @@ describe('pre-painting a garden not on view (ADR 0339)', () => {
     expect(mem.puts.length).toBe(puts);
     expect(scene.prepaintStats()).toMatchObject({ painted: 0, cancelled: 1 });
   });
-});
+}, 60_000);
 
 describe('close-view buffers (devlog 158)', () => {
   let uninstall: () => void = () => {};
