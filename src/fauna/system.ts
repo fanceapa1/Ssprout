@@ -57,8 +57,8 @@ export function sightedFauna(creatures: readonly Creature[], view: Rect, rows: r
   return ids;
 }
 
-/** Slower than this (device px a second), no part of a creature moves two pixels between every other frame (ADR 0427). */
-const CALM_PX_S = 50;
+/** Slower than this (device px a second), no part of a creature moves a whole pixel between every other frame (ADR 0427). */
+const CALM_PX_S = 30;
 
 /** How often (s) to look for first sightings. */
 const SIGHT_EVERY = 0.5;
