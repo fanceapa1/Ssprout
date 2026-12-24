@@ -6,10 +6,11 @@ import { createRng } from '../../core/rng';
 import type { Painter } from '../../paint';
 import type { ElementId, PaintStep, SceneArt } from '../../scene/background';
 import { pavilionOf } from '../../scene/geometry';
-import { PATH_GROUND, paintBanks, paintHills, paintMargins, paintPath, paintSky, paintStones, paintTufts, reservePond } from '../../scene/paint-land';
+import { PATH_GROUND, paintBanks, paintHills, paintMargins, paintPath, paintSky, paintStones, paintTufts } from '../../scene/paint-land';
 import { paintMeadow, paintMeadowGrass } from '../../scene/paint-ground';
 import { paintPavilion } from '../../scene/paint-pavilion';
 import { paintReflections, paintWater, paintWaterDetail } from '../../scene/paint-pond';
+import { paintShore, reservePond } from '../../scene/paint-shore-garden';
 import { paintSkyPlate, paintWaterSkyPlate } from '../../scene/paint-sky';
 import { paintShrub, paintTree } from '../../scene/paint-trees';
 import { paintRockSprite, paintTuftSprite } from '../../scene/sprites';
@@ -45,6 +46,7 @@ export function gardenSteps(art: SceneArt, only?: readonly string[]): PaintStep[
     },
     { el: 'pond', name: 'water-detail', run: (p) => paintWaterDetail(p, r('water-detail'), scene.pond) },
     { el: 'path', name: 'path', run: (p) => paintPath(p, r('path'), scene.path) },
+    { el: 'pond', name: 'shore', run: (p) => paintShore(p, r('shore'), scene.pond) },
     ...art.shrubs.map((s, i) => ({ el: 'shrubs' as const, name: `shrub-${i}`, run: (p: Painter) => paintShrub(p, r(`shrub-${i}`), s) })),
     ...art.trees
       .filter((t) => t.distance < 0.4)
