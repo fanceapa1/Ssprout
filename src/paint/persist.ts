@@ -1,6 +1,8 @@
 /**
  * Persistent paint cache (ADR 0227, docs/systems/paint.md › Persistence).
  *
+ * Pictures stored before 2026-12-24 noon may miss washes (ADR 0426); this line gives them a new version.
+ *
  * Finished paintings (the landscape, sky and light plates) are deterministic: the same paint code,
  * seed, view and scale give the same pixels. This module keeps them across reloads as lossless
  * PNG Blobs in IndexedDB, so a repeat visit decodes one (~40 ms) instead of painting it (~1 s).

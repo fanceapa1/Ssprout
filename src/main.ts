@@ -85,8 +85,9 @@ async function boot(): Promise<void> {
 
   const params = new URLSearchParams(location.search);
   const dev = isDev(location.search);
-  // the big paintings paint off the main thread from the first task on (ADR 0426)
-  if (!(dev && params.has('nopaintworkers'))) startPaintWorkers((id, part) => {
+  // paint workers (ADR 0426) are off for visitors: on an Android phone they left washes out of the
+  // picture (2026-12-24). `?dev` keeps them until that is understood.
+  if (dev && !params.has('nopaintworkers')) startPaintWorkers((id, part) => {
     const s = hasScenery(id as SceneryId) ? getScenery(id as SceneryId) : null;
     return !!s && (part === s.art || part === s.sky || part === s.light || part === s.geometry);
   });
