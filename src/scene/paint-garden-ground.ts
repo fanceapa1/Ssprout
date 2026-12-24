@@ -5,7 +5,7 @@
  */
 import type { Rng } from '../core/rng';
 import { PIGMENTS, blob, bounds, createSimplex2D, mix, padRect, pointInPolygon, type DryOptions, type Painter, type Pigment, type Rect, type WetLayer } from '../paint';
-import type { Pt } from '../render/viewport';
+import { WORLD_W, type Pt } from '../render/viewport';
 import type { SceneGeometry, Stone } from './geometry';
 import { GROUND_TOP, bareAt, calmAt, lightAt, lipAt, nearness, smooth, stepStones, type StepStone } from './ground-forms';
 import type { TuftSpec } from './layout';
@@ -107,6 +107,9 @@ function mossTable(): Uint8Array {
   return out;
 }
 
+/** Thinner paint toward the sides of the sheet, where the paper margins take it off. */
+const sideAt = (x: number): number => 0.55 + 0.45 * smooth(20, 400, Math.min(x, WORLD_W - x));
+
 /** Grid spacing (layer pixels) of the ground's field, and the rows painted in one part. */
 const STEP = 4;
 const BAND = 10;
@@ -139,7 +142,7 @@ export function* paintBanks(p: Painter, rng: Rng): Strokes {
       out[gx * 4] = table[i]!;
       out[gx * 4 + 1] = table[i + 1]!;
       out[gx * 4 + 2] = table[i + 2]!;
-      out[gx * 4 + 3] = (1 - 0.5 * v) * (0.68 + 0.32 * near) * smooth(-1, 16, y - lip) * (1 - 0.94 * bareAt(x, y));
+      out[gx * 4 + 3] = (1 - 0.5 * v) * (0.68 + 0.32 * near) * sideAt(x) * smooth(-1, 16, y - lip) * (1 - 0.94 * bareAt(x, y));
     }
     return out;
   };
@@ -168,7 +171,7 @@ export function* paintBanks(p: Painter, rng: Rng): Strokes {
     c.putImageData(img, 0, top);
     yield;
   }
-  yield* L.dryParts({ opacity: 0.86, edge: 0.05, edgeWidth: 2.5, sharpness: 0.05, centreLift: 0, granulation: 0.42, granules: 0.08, flow: 0.42, flowScale: 60 });
+  yield* L.dryParts({ opacity: 0.86, edge: 0.05, edgeWidth: 2.5, sharpness: 0.05, centreLift: 0, granulation: 0.42, granules: 0.08, flow: 0.18, flowScale: 60 });
   yield;
 }
 
@@ -203,7 +206,7 @@ export function* paintMoss(p: Painter, rng: Rng, scene: SceneGeometry): Strokes 
         // the pile: a shaded dab low, a lit one on its shoulder
         const lit = tone > 0.1 && v > 0.42;
         const pig = moss(lit ? v + 0.3 : v - 0.2 - 0.14 * d, y);
-        L.fill(dab(x, y, 3 * k, 1.05 * k, turn), pig, (lit ? 0.55 : 0.4) * (1 - 0.55 * calm) * (0.55 + 0.45 * near));
+        L.fill(dab(x, y, 3 * k, 1.05 * k, turn), pig, (lit ? 0.55 : 0.4) * (1 - 0.55 * calm) * (0.55 + 0.45 * near) * sideAt(x));
       }
     }
     L.flush();

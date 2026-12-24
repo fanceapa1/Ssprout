@@ -1,7 +1,6 @@
 /**
- * The land: sky, distant hills, the waterfall's stepping stones and the unpainted-paper margins (the
- * garden's own ground is in `paint-garden-ground.ts`). Every function paints in world units on a painter whose
- * transform maps world → bitmap. Painted on white; the renderer multiplies the paper last.
+ * The land: sky, distant hills, the waterfall's stepping stones, the unpainted-paper margins. Painted
+ * on white in world units (the painter's transform maps world → bitmap); the paper is multiplied last.
  */
 import type { Rng } from '../core/rng';
 import { PIGMENTS, createSimplex2D, lighten, mix, smoothPath, type Painter, type Pigment } from '../paint';

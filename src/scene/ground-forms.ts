@@ -74,8 +74,8 @@ export function lightAt(x: number, y: number): number {
     if (Math.abs(u) >= 1) continue;
     const d = y - crestAt(m, x);
     if (d > m.fall * 1.6 || d < -m.fall) continue;
-    // both ends lost, and the crest found and lost along its length
-    const k = m.k * (1 - u ** 4) ** 2 * (0.72 + 0.5 * noise(x / 95, m.y + 40));
+    // both ends lost, the crest found and lost along its length (slanted: no upright edges in the shade)
+    const k = m.k * (1 - u ** 4) ** 2 * (0.72 + 0.5 * noise((x + d * 2.4) / 95, m.y + 67 + d / 60));
     if (d >= 0) v += k * (0.34 * Math.exp((-d / m.fall) * 2.8) - 0.2 * smooth(0.45, 0.95, d / m.fall) * smooth(1.6, 1, d / m.fall) - 0.09 * smooth(0, 0.8, u));
     else v -= k * 0.5 * Math.exp((d / m.fall) * 3.6);
   }

@@ -23,6 +23,8 @@ lawn was lime lobes with hard top edges, equal grass ticks and flat brown ovals 
 ## Rounds
 Three offline previews and three in the app. Wrong on the way: blots like fish scales; mounds too faint to see; moss
 round the stones like clover leaves; a ruled far bank; stones like bars of soap; shadows falling on the next boulder.
+`close-view.spec.ts` then found a step of 2.8 levels down the left margin (limit 2.2, 1.7 before): the ground there was
+loaded more than the old one, so the margin's front showed. It is thinner toward the sides now: 1.75.
 
 ## Cost
 CPU ms on the overview at 1.84 px per unit, median of 4, old and new interleaved, alone on the machine:
