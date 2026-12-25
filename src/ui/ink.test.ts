@@ -61,7 +61,7 @@ describe.each(['day', 'night'] as const)('the theme by %s', (name) => {
   it.each(['ink', 'ink-2', 'stone', 'water', 'danger'])('%s still reads where the strongest fibre and grain lie under it', (top) => {
     const over = (mark: Rgb, opacity: number, under: Rgb): Rgb => [0, 1, 2].map((i) => mark[i]! * opacity + under[i]! * (1 - opacity)) as unknown as Rgb;
     for (const [fibre, opacity] of Object.values(FIBRES[name])) {
-      for (const [shade, alpha] of GRAIN_LEVELS) {
+      for (const [shade, alpha] of name === 'day' ? GRAIN_LEVELS : [[0, 0] as const]) {
         const paper = over([shade, shade, shade], alpha / 255, over(rgb(fibre), opacity, colour('surface')));
         // a fleck is a few pixels long: large marks' 3 : 1 is enough there
         expect(ratio(colour(top), paper), fibre).toBeGreaterThanOrEqual(fibre === FIBRES[name].fleck[0] ? 3 : 4.5);

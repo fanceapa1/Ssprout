@@ -166,7 +166,7 @@ field's line gets thicker instead). Plants and pictures stand on the paper itsel
 ### Paper (`src/ui/paper.ts`)
 The fibres, grain, torn edges, ring, rules and the seal's cut are seeded shapes. `npx tsx scripts/paper.ts` writes them to
 `theme/paper/` as small files, and `paper.test.ts` fails while a file is older than its shape. The page draws none of them.
-Masks stay under 4 KB: Vite puts those into the stylesheet, so a control never waits for its shape. The paper's colour is a
+Masks stay under 4 KB: Vite puts those into the stylesheet, so a control never waits for its shape. The grain is on the paper by day only: on indigo it reads as sand. The paper's colour is a
 plain colour under the fibres, there from the first frame and part of the cross-fade. `ink.test.ts` checks every ink on
 both papers, also over the strongest fibre and grain. Do not put `filter` or `mask` on something that scrolls or moves:
 the sheets have them on a still `::before`.
