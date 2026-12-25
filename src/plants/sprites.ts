@@ -1,3 +1,4 @@
+import { paintCacheOff } from '../paint/persist';
 import { sealed } from '../paint/seal';
 import { GROWTH_STEPS, paintSprite, stepGrowth, type PixelRect, type SpriteBounds, type SpriteSpec } from './paint-sprite';
 import { loadPainter, painterReady } from './painter';
@@ -292,6 +293,9 @@ export interface SpriteCacheStats {
   evicted: number;
   workers: number;
   failed: number;
+  /** sprites that came from the store instead of being painted, and painted ones written to it (ADR 0433) */
+  fromStore: number;
+  stored: number;
 }
 
 export interface SpriteCache {
@@ -345,9 +349,11 @@ interface WorkerSlot {
 export const DEFAULT_BUDGET = 96 * 1024 * 1024;
 
 /** Message protocol of `sprite-worker.ts`. */
-export type WorkerRequest = { type: 'render'; id: number } & SpriteSpec;
+export type WorkerRequest = { type: 'render'; id: number; /** look in the sprite store first, and keep what is painted */ kept: boolean } & SpriteSpec;
 export type WorkerReply =
-  | { type: 'done'; id: number; bitmap: ImageBitmap; bounds: SpriteBounds | null }
+  | { type: 'done'; id: number; bitmap: ImageBitmap; bounds: SpriteBounds | null; /** from an earlier visit */ kept?: boolean }
+  /** a painted sprite was written to the store */
+  | { type: 'kept' }
   | { type: 'error'; id: number; reason: 'unknown' | 'failed'; message?: string };
 
 function defaultWorkerFactory(): WorkerLike | null {
@@ -391,6 +397,9 @@ export function createSpriteCache(opts: SpriteCacheOptions): SpriteCache {
   let seq = 0;
   let nextId = 1;
   let rendered = 0;
+  let fromStore = 0;
+  let stored = 0;
+  const kept = typeof location !== 'undefined' && paintCacheOff(location.search) === null;
   let idleScheduled = false;
   let disposed = false;
 
@@ -496,7 +505,7 @@ export function createSpriteCache(opts: SpriteCacheOptions): SpriteCache {
       const id = nextId++;
       slot.busy = job;
       inFlight.set(id, { job, slot });
-      const msg: WorkerRequest = { type: 'render', id, ...job.spec };
+      const msg: WorkerRequest = { type: 'render', id, kept, ...job.spec };
       slot.worker.postMessage(msg);
     }
     const hold = othersBusy();
@@ -533,11 +542,13 @@ export function createSpriteCache(opts: SpriteCacheOptions): SpriteCache {
   }
 
   function onReply(slot: WorkerSlot, msg: WorkerReply): void {
+    if (msg.type === 'kept') return void stored++;
     const entry = inFlight.get(msg.id);
     if (!entry) return;
     inFlight.delete(msg.id);
     slot.busy = null;
     if (msg.type === 'done') {
+      if (msg.kept) fromStore++;
       if (!disposed) store(entry.job, msg.bitmap, msg.bounds);
       else msg.bitmap.close?.();
     } else {
@@ -641,6 +652,8 @@ export function createSpriteCache(opts: SpriteCacheOptions): SpriteCache {
       evicted: lru.evicted,
       workers: liveWorkers().length,
       failed: failedKeys.size,
+      fromStore,
+      stored,
     }),
     setBudget(bytes) {
       lru.budget = bytes;

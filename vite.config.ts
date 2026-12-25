@@ -9,6 +9,7 @@ import { blanks, fillPage, headTags, LEGAL_PAGES, robotsTxt, sitemapXml, webMani
 import { headersFile, siteHeaders } from './src/build/site-headers.ts';
 import { buildPrecacheManifest, describeBundle, injectPrecache, type OutputFileLike } from './src/build/sw-manifest.ts';
 import { computePaintVersion } from './src/paint/paint-version.ts';
+import { computeSpriteVersions } from './src/plants/sprite-version.ts';
 import { speciesMetaPlugin } from './src/build/species-meta.ts';
 
 const root = import.meta.dirname;
@@ -136,6 +137,8 @@ export default defineConfig(({ command }) => ({
     // (src/paint/persist.ts, ADR 0227). The dev server and Vitest get 'dev', which turns the
     // cache off: their sources change without a rebuild.
     __PAINT_VERSION__: JSON.stringify(command === 'build' ? computePaintVersion(root) : 'dev'),
+    // the same per species, for the sprites kept between visits (ADR 0433)
+    ...(command === 'build' ? { __SPRITE_VERSIONS__: JSON.stringify(computeSpriteVersions(root)) } : {}),
   },
   // the paint worker loads one garden's painters at a time (ADR 0426): its chunks need ES modules
   worker: { format: 'es' },

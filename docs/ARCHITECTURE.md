@@ -55,7 +55,8 @@ src/
     lib/                  shared species helpers (small-*, shrub-*, tree-*)
     sprites.ts            renders + caches plant sprites per instance & growth step (workers, LRU)
     hit-test.ts · notes.ts  painted-pixel hit-test (alpha masks); a note per species for the plant card
-    sprite-worker.ts      the module worker that paints sprites
+    sprite-worker.ts      the module worker that reads kept sprites and paints the others
+    sprite-store.ts       sprites kept between visits, in an IndexedDB of their own (ADR 0433)
     system.ts             PlantSystem: garden drawables, growth, sway, bloom, wither, watering, reflections
     draw.ts · watering.ts · wither.ts · reflection.ts · highlight.ts · bounds.ts · wind-adapter.ts
     view.ts               renderPlantView (widget, previews) — docs/systems/plants.md

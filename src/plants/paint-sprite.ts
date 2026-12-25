@@ -4,8 +4,8 @@ import { PAINTED_ON } from '../paint/canvas';
 import type { SpeciesDef } from './types';
 
 /**
- * Painting one plant sprite. What this file and a species' own file import decides the pixels:
- * keep caches and queues out of here.
+ * Painting one plant sprite. What this file and a species' own file import decides the pixels, so together
+ * they are that species' version in the sprite store (`sprite-version.ts`): keep caches and queues out of here.
  */
 
 export const GROWTH_STEPS = 24;

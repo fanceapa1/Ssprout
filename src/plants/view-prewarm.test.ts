@@ -358,10 +358,13 @@ describe('plant view: the worker paints what the main thread paints', () => {
     // the worker, prewarmed
     setPlantViewCacheOptions({ createWorker: w.factory });
     const b = target(96, 96);
-    const ready = prewarmPlantView(b, opts);
-    w.flush();
-    await flush();
-    w.flush();
+    let landed = false;
+    const ready = prewarmPlantView(b, opts).finally(() => (landed = true));
+    // the worker loads its painters first
+    while (!landed) {
+      w.flush();
+      await flush();
+    }
     expect(await ready).toBe(true);
     expect(drawPlantView(asCanvas(b), opts).state).toBe('drawn');
     expect(plantViewStats().syncPaints).toBe(0);
