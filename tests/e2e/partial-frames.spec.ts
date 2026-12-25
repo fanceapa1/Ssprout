@@ -115,8 +115,8 @@ test.describe('a frame drawn in part (ADR 0427)', () => {
       const r = await fly(page, kind);
       expect(r.parts, 'frames drawn in part').toBeGreaterThan(4);
       expect(r.moved, 'pixels it changed').toBeGreaterThan(least);
-      // residents moving less than a pixel wait for the next whole frame
-      expect(r.off, 'pixels off').toBeLessThan(r.moved * 0.05);
+      // residents moving less than a pixel wait for the next whole frame: 60 px at most, where a part left out is 200 and more
+      expect(r.off, 'pixels off').toBeLessThan(Math.max(r.moved * 0.05, 60));
       console.log(`parts at ${zoom}×: ${r.parts} frames, ${r.off} px off of ${r.moved}`);
     });
   }
