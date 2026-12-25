@@ -24,7 +24,7 @@ const faults = (page: Page): Promise<string[]> =>
     for (const { el, name, r } of parts) {
       if (r.left < 0 || r.right > innerWidth || r.bottom > innerHeight) out.push(`outside: ${name}`);
       if (r.top < garden.bottom - 1) out.push(`on the painting: ${name}`);
-      if (!el.matches('.zoom *') && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).display !== 'inline') out.push(`cut: ${name}`);
+      if (getComputedStyle(el).overflowX !== 'visible' && el.scrollWidth > el.clientWidth + 1) out.push(`cut: ${name}`);
     }
     parts.forEach((a, i) =>
       parts.slice(i + 1).forEach((b) => {
