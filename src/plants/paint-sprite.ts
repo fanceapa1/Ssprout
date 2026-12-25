@@ -1,6 +1,5 @@
 import { createRng } from '../core/rng';
 import { createPainter, makeCanvas } from '../paint';
-import { PAINTED_ON } from '../paint/canvas';
 import type { SpeciesDef } from './types';
 
 /**
@@ -137,21 +136,13 @@ export const SPRITE_BODY = 1;
 
 function layBodyTwice(canvas: HTMLCanvasElement | OffscreenCanvas): void {
   if (SPRITE_BODY <= 0) return;
-  let copy: HTMLCanvasElement | OffscreenCanvas;
-  try {
-    copy = makeCanvas(canvas.width, canvas.height);
-  } catch {
-    return;
-  }
-  // in main memory like the sprite: a worker does not wait for a busy GPU
-  const cctx = copy.getContext('2d', PAINTED_ON) as AnyCtx | null;
   const ctx = canvas.getContext('2d') as AnyCtx | null;
-  if (!cctx || !ctx) return;
-  cctx.drawImage(canvas as CanvasImageSource, 0, 0);
+  if (!ctx) return;
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = SPRITE_BODY;
   ctx.globalCompositeOperation = 'source-over';
-  ctx.drawImage(copy as CanvasImageSource, 0, 0);
+  // onto itself: the canvas is read before it is drawn on
+  ctx.drawImage(canvas as CanvasImageSource, 0, 0);
   ctx.restore();
 }
