@@ -83,4 +83,41 @@ test.describe('plant pictures', () => {
       expect(wrong).toEqual([]);
     });
   }
+
+  test('on every phone a card has 6 % more room than its longest word needs', async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 320, height: 740 });
+    await calmUiMotion(page);
+    await openDev(page, 'uitime=0.02');
+    await page.evaluate(() => window.sprout!.ui.quiet('shown'));
+    await page.locator('[data-ui="timer"] [data-act="start"]').click();
+    const next = page.getByRole('button', { name: 'Choose a plant' });
+    if (await next.isVisible()) await next.click();
+    // cards out of sight are laid out too
+    await page.addStyleTag({ content: '.start-grid > li { content-visibility: visible !important; }' });
+    for (const width of [320, 340, 359, 360, 372, 373, 375, 384, 390, 393, 402, 412, 430, 440]) {
+      await page.setViewportSize({ width, height: 740 });
+      const { least, smallest, words } = await page.evaluate(() => {
+        let [least, smallest, words] = [Infinity, Infinity, 0];
+        for (const line of document.querySelectorAll<HTMLElement>('.start-plant-name, .start-plant-native')) {
+          const css = getComputedStyle(line);
+          const room = line.getBoundingClientRect().width - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+          const text = line.firstChild as Text;
+          for (const m of text.data.matchAll(/[^\s-]+/g)) {
+            const r = document.createRange();
+            r.setStart(text, m.index);
+            r.setEnd(text, m.index + m[0].length);
+            const needs = [...r.getClientRects()].reduce((n, x) => n + x.width, 0);
+            least = Math.min(least, room / needs);
+            words++;
+          }
+          smallest = Math.min(smallest, parseFloat(css.fontSize));
+        }
+        return { least, smallest, words };
+      });
+      expect(words, `${width} px`).toBeGreaterThan(20);
+      expect(least, `${width} px`).toBeGreaterThan(1.06);
+      expect(smallest, `${width} px`).toBeGreaterThan(11.5);
+    }
+  });
 });

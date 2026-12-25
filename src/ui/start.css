@@ -130,6 +130,10 @@
   padding: 0;
   list-style: none;
 }
+/* room for the longest word at a size that reads well: two beside each other up to 372 px */
+[data-layout='phone'] .start-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 6.6rem), 1fr));
+}
 .start-grid > li {
   display: flex;
   /* a card out of sight is neither styled nor laid out (ADR 0428); the room keeps its focus ring */
@@ -170,14 +174,14 @@
   overflow-wrap: anywhere;
 }
 .start-plant-name {
-  /* small enough for its longest word (`--word` letters) to stay whole */
-  font-size: min(var(--t-label), (100cqi - 5px) / (var(--word) * 0.55));
+  /* small enough for its longest word (`--word` letters, 0.55 em each at most) to stay whole, with room to spare */
+  font-size: min(var(--t-label), (100cqi - 5px) / (var(--word) * 0.6));
   font-weight: 600;
   line-height: 1.215;
 }
 .start-plant-native {
   color: var(--ink-2);
-  font-size: var(--t-micro);
+  font-size: min(var(--t-micro), (100cqi - 5px) / (var(--word) * 0.58));
   font-weight: 400;
 }
 /* a preview that landed after the panel opened settles in over its plot (ADR 0222) */
