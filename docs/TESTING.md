@@ -687,6 +687,7 @@ Legend: unit tests as `folder/file › test`, under `src/` (`.test.ts` omitted).
 | 13.27 | A passed plan starts now if it was today's, or moves to tomorrow at its hour | ui/calendar › a passed plan can be started now… | planning › a passed plan starts now, or moves… | ✔ |
 | 13.28 | At rest the timer names the next plan within a day; not while something runs, waits or is due | ui/session/timer-view › at rest: the next plan…; ui/session/timer › the next plan | planning › … and the garden names it | ✔ |
 | 13.29 | A session begun by hand with a plan's name, from two hours before its time until it passes, counts as that plan; given up before its time, the plan waits again (ADR 0456) | core/schedule-controller › a session begun by hand with a plan’s name (all); ui/session/begin › starts what was chosen… | planning › a session begun by hand counts as the plan of its name | ✔ |
+| 13.30 | The week opens on its earliest work, or around now when now would be out of sight there | ui/calendar-model › a week opens at its earliest item while now is in sight there… | calendar · the week opens with now in sight in the evening | ✔ |
 
 ### Performance (phase 9)
 
