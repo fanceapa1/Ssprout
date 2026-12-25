@@ -520,7 +520,7 @@
   [data-layout='phone'] .timer[data-state='done'] :is(.timer-who, .timer-note) {
     font-size: min(1rem, 21px);
   }
-  [data-layout='phone'] .timer[data-state='done'] .btn {
+  [data-layout='phone'] .timer:is([data-state='done'], [data-state='due']) .btn {
     font-size: min(1rem, 24px);
   }
   /* the wide seal's own print */
