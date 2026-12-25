@@ -79,7 +79,6 @@ dialog.sheet.kit-dialog:has(.kit-tablist),
 
 /* ── the menu ───────────────────────────────────────────────────────────────────────────── */
 .ui .kit-menu {
-  --slip-x: 18px;
   position: fixed;
   inset: auto;
   z-index: 6;
@@ -89,7 +88,7 @@ dialog.sheet.kit-dialog:has(.kit-tablist),
   max-width: calc(100vw - 16px);
   max-height: calc(100dvh - 16px);
   margin: 0;
-  padding: 8px var(--slip-x) 10px;
+  padding: 8px 18px 10px;
   overflow: auto;
   border: 0;
   color: var(--ink);
@@ -175,8 +174,9 @@ dialog.sheet.kit-dialog:has(.kit-tablist),
 /* ── toast ──────────────────────────────────────────────────────────────────────────────── */
 .ui .kit-toast {
   position: fixed;
-  left: 50%;
-  bottom: 24px;
+  /* on the painting, above its lower edge: the timer and the menu under it stay free */
+  left: calc(var(--mount-x) + var(--mount-w) / 2);
+  bottom: calc(var(--win-h) - var(--mount-y) - var(--mount-h) + 14px);
   z-index: 5;
   display: flex;
   align-items: center;
@@ -195,12 +195,6 @@ dialog.sheet.kit-dialog:has(.kit-tablist),
   flex: none;
 }
 
-/* where the timer is at the bottom centre, above it */
-@media (max-width: 899px), (max-aspect-ratio: 5/4) {
-  .ui .kit-toast {
-    bottom: 118px;
-  }
-}
 @media (max-width: 600px) {
   dialog.sheet.kit-dialog {
     width: calc(100vw - 16px);
@@ -208,7 +202,7 @@ dialog.sheet.kit-dialog:has(.kit-tablist),
   /* the words and the × on one line, the action under them */
   .ui .kit-toast {
     flex-wrap: wrap;
-    width: calc(100vw - 16px);
+    width: calc(var(--mount-w) - 16px);
   }
   .kit-toast p {
     flex: 1 1 calc(100% - 60px);

@@ -1,4 +1,4 @@
-/* The account button at the end of the top row and its menu (docs/research/accounts-ux.md §3). */
+/* The account's words or button at the end of the menu's row, and its menu (docs/research/accounts-ux.md §3). */
 .account {
   position: relative;
   display: flex;
@@ -26,10 +26,10 @@
   text-decoration-thickness: 1px;
   text-underline-offset: 5px;
 }
+/* what waits for a guest, before the two ways in */
 .account-slip {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
+  position: relative;
+  order: -1;
 }
 .account-slip .kit-badge,
 .account-round .kit-badge {
