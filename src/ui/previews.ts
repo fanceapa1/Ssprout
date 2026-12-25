@@ -1,6 +1,7 @@
 import { createRng } from '../core/rng';
 import { createPainter, mix, PAINTED_ON, PIGMENTS } from '../paint';
 import { GROWTH_STEPS, paintSprite } from '../plants/sprites';
+import { keepPicture, showPicture } from '../plants/picture';
 import { drawPlantView, frameInk, keepInside, MAX_SPECIES_ZOOM, plantFrame, prewarmPlantView, renderPlantView, type PlantFrame } from '../plants/view';
 import { loadPainter, painterReady } from '../plants/painter';
 import type { SpeciesDef } from '../plants/types';
@@ -293,6 +294,7 @@ export function createPreviewCache(
       return { fallback: true };
     }
     if (r.state === 'drawn') {
+      keepPicture(out);
       cache.set(previewKey(speciesId, opts), out);
       frames.set(previewKey(speciesId, opts), r.frame);
       return { canvas: out };
@@ -304,16 +306,6 @@ export function createPreviewCache(
   const withPainter = (speciesId: string): Promise<boolean> => {
     const def = getSpecies(speciesId);
     return def ? loadPainter(def) : Promise.resolve(false);
-  };
-
-  const blit = (target: HTMLCanvasElement, src: HTMLCanvasElement): boolean => {
-    if (target.width !== src.width) target.width = src.width;
-    if (target.height !== src.height) target.height = src.height;
-    const ctx = target.getContext('2d', PAINTED_ON);
-    if (!ctx) return false;
-    ctx.clearRect(0, 0, target.width, target.height);
-    ctx.drawImage(src, 0, 0);
-    return true;
   };
 
   const api: PreviewCache = {
@@ -340,7 +332,7 @@ export function createPreviewCache(
     },
     paint(target, speciesId, opts) {
       const src = api.get(speciesId, opts);
-      return src ? blit(target, src) : false;
+      return src ? showPicture(target, src) : false;
     },
     prewarm(speciesId, opts) {
       const key = previewKey(speciesId, opts);
@@ -368,13 +360,13 @@ export function createPreviewCache(
       if (target.width !== width) target.width = width;
       if (target.height !== height) target.height = height;
       const done = cache.get(key);
-      if (done) return blit(target, done);
+      if (done) return showPicture(target, done);
       if (cache.has(key)) return false; // nothing to draw (unknown species, failed render)
       // pressed previews, and those the worker cannot paint, are drawn the old way
       if (opts.pressed || warmed.get(key) === false) return api.paint(target, speciesId, opts);
       if (warmed.get(key)) {
         const r = tryView(speciesId, opts);
-        if ('canvas' in r) return blit(target, r.canvas);
+        if ('canvas' in r) return showPicture(target, r.canvas);
         if ('fallback' in r) return api.paint(target, speciesId, opts);
         return false;
       }
@@ -383,7 +375,7 @@ export function createPreviewCache(
     },
     paintPlot(target, opts) {
       const plot = plotFor(opts);
-      return plot ? blit(target, plot) : false;
+      return plot ? showPicture(target, plot) : false;
     },
     whenReady(speciesId, opts) {
       const key = previewKey(speciesId, opts);

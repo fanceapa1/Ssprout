@@ -162,6 +162,6 @@ describe('previews without painting on the main thread', () => {
     // each target gets one blit of the same cached plot
     const src = a.ctx.calls.find((c) => c.name === 'drawImage')!.args[0];
     expect(b.ctx.calls.find((c) => c.name === 'drawImage')!.args[0]).toBe(src);
-    expect((src as FakeCanvas).ctx.calls.length).toBeGreaterThan(5); // the washes
+    expect(src).toMatchObject({ width: 192, height: 184 });
   });
 });

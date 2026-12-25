@@ -18,6 +18,7 @@ Look at it: studio sections **Plants · watering**, **· wither**, **· growth t
 | `sprite-worker.ts` | module worker: answers from the sprite store, else paints into `OffscreenCanvas` (`sprite-painting.ts`, loaded then); transfers `ImageBitmap`s (ADRs 0111, 0433) |
 | `sprite-store.ts`, `sprite-version.ts` | sprites kept between visits; each species' version, at build time (ADR 0433) |
 | `roomy-canvas.ts` | the worker's work canvases keep their memory (ADR 0433) |
+| `picture.ts` | `showPicture`, `keepPicture`: a still picture on a page canvas that outlives a lost GPU |
 | `draw.ts` | posed drawing: sway skew, tree bend (seamless slices), lift/droop scale, scratch buffers, exact cross-fade + morph |
 | `system.ts` | `createPlantSystem` — the renderer `System` |
 | `watering.ts` | the jōro: pure timeline + can pose + droplets, painted/cached can, droplet atlas, damp soil |
