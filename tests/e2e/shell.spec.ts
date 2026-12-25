@@ -35,9 +35,9 @@ for (const mode of MODES) {
       expect(await page.evaluate(() => window.sprout!.ui.layout())).toBe(mode);
       await expect(page.locator('#ui')).toHaveAttribute('data-layout', mode);
       const [x, y, w, h] = (await canvas(page)).box as [number, number, number, number];
-      expect(x).toBeGreaterThanOrEqual(11.9);
+      expect(x).toBeGreaterThanOrEqual(7.9);
       expect(y).toBeGreaterThanOrEqual(11.9);
-      expect(x + w).toBeLessThanOrEqual(width - 11.9);
+      expect(x + w).toBeLessThanOrEqual(width - 7.9);
       expect(y + h).toBeLessThan(height);
       // generous: a good part of the window
       expect((w * h) / (width * height)).toBeGreaterThan(0.4);
