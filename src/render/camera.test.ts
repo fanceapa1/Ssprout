@@ -394,6 +394,21 @@ describe('createCamera', () => {
     expect(cam.pose().zoom).toBeCloseTo(2);
   });
 
+  it('a phone that is turned keeps its closeness and what it looks at', () => {
+    const [up, side] = [createViewport(390, 844, 3), createViewport(844, 390, 3)];
+    const cam = createCamera({ base: up });
+    cam.glideTo({ zoom: 1.6 * coverZoom(up), x: 800, y: 500 }, { animate: false });
+    cam.setBase(side);
+    expect(cam.pose()).toMatchObject({ zoom: expect.closeTo(1.6), x: expect.closeTo(800), y: expect.closeTo(500) });
+    cam.setBase(up);
+    expect(cam.pose().zoom).toBeCloseTo(1.6 * coverZoom(up));
+    // a glide goes on to the same place
+    cam.overview();
+    cam.setBase(side);
+    cam.settle();
+    expect(cam.isOverview()).toBe(true);
+  });
+
   it('notifies listeners on every move', () => {
     const cam = createCamera({ base: desk });
     const seen: number[] = [];

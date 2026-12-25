@@ -7,7 +7,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { bounds } from '../../paint/geometry';
 import { paintJob, type PaintView } from '../../scene/background';
 import { PaintRecorder, type RecordedCost } from '../../scene/paint-record';
-import { OASIS_ART, OASIS_ELEMENTS } from '.';
+import { OASIS_ABOVE, OASIS_ART, OASIS_ELEMENTS } from '.';
 import { BIG_PALMS, GROVE_FROM } from './layout';
 import { GROVE_TREES, VEG_SHAPES } from './paint-veg';
 import { BIG_PALM_SHAPES, GROVE_PALMS } from './shapes';
@@ -95,6 +95,13 @@ describe('oasis vegetation painting (O4)', () => {
       expect(c.x + c.w).toBeLessThan(1900);
       expect(c.y + c.h).toBeLessThan(s.base.y);
     }
+  });
+
+  it('paints the crowns above the world to their end (ADR 0434)', () => {
+    expect(OASIS_ART.above).toBe(OASIS_ABOVE);
+    const top = Math.min(...BIG_PALM_SHAPES.flatMap((s) => s.fronds.flatMap((f) => f.path.map((q) => q.y))));
+    expect(top).toBeLessThan(-100);
+    expect(top).toBeGreaterThan(-OASIS_ABOVE + 15);
   });
 
   it('keeps the grove behind the basin, right of the notch, its trees and palms on its floor', () => {

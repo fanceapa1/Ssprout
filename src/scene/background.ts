@@ -27,6 +27,8 @@ export interface SceneArt {
   foregroundTufts: readonly TuftSpec[];
   /** seed for every mark (same seed → same painting) */
   seed: number;
+  /** how far its tallest things go on above the world (units): painted there where a view shows it (ADR 0434) */
+  above?: number;
   /** what paints it, loaded from the scenery's own chunk on the first paint (ADR 0341) */
   painters: Painters<ArtPainters>;
 }

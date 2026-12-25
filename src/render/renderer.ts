@@ -539,8 +539,12 @@ export function createRenderer(opts: RendererOptions): Renderer {
     record(t0, dt);
   };
 
-  /** the overview rests and no painting waits to be shown; a closer view magnifies every step, so it gets every frame */
-  const atRest = () => !snapshot && !camera.moving() && camera.view() === viewport && dirty.size === 0;
+  /** the view rests no closer than the overview (closer, every step is larger) and no painting waits to be shown */
+  const atRest = () => {
+    const view = camera.view();
+    if (snapshot || camera.moving() || view.scale > viewport.scale * 1.001) return false;
+    return view === viewport ? dirty.size === 0 : !dirty.has('paper') && !viewCacheDirty && viewCacheFor === view;
+  };
 
   const loop = (ts: number) => {
     rafId = null;
@@ -551,7 +555,8 @@ export function createRenderer(opts: RendererOptions): Renderer {
     if (whole && whole.f.view === camera.view() && ts - whole.ts < CALM_FRAME_MS && atRest()) {
       const moved = new Set(entries.filter((e) => e.ready && e.system.calm?.() !== true));
       if (moved.size === 0) return;
-      if ([...moved].every((e) => e.system.patch)) {
+      // a part is measured and cut out in the overview's px
+      if (camera.view() === viewport && [...moved].every((e) => e.system.patch)) {
         lastTs = ts;
         t += dt;
         return patchFrame(dt, moved);

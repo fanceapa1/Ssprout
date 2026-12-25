@@ -7,6 +7,7 @@ import { h } from '../dom';
 import { createPreviewCache } from '../previews';
 import type { LayoutMode } from '../shell/layout';
 import { createPanels, type PanelHost } from '../shell/panels';
+import mountCss from '../shell/mount.css?inline';
 import shellCss from '../shell/shell.css?inline';
 import baseCss from '../theme/base.css?inline';
 import controlsCss from '../theme/controls.css?inline';
@@ -19,7 +20,7 @@ import { local, NOW, pressedFlower, studied, WEEK } from './testing';
  * The Progress panel at real window sizes (docs/systems/progress.md), through an SVG `foreignObject`:
  * the pictures paint first, then stand in it as images. Web fonts do not load there.
  */
-const CSS = [tokensCss, baseCss, controlsCss, shellCss, progressCss, '*{transition:none!important}'].join('\n');
+const CSS = [tokensCss, baseCss, controlsCss, mountCss, shellCss, progressCss, '*{transition:none!important}'].join('\n');
 const getSpecies = (id: string) => allSpecies().find((s) => s.id === id);
 const previews = createPreviewCache(getSpecies);
 
@@ -54,7 +55,7 @@ const SCENES: Scene[] = [
   { id: 'phone-pressed', label: 'phone: the pressed flowers', mode: 'phone', state: () => garden(WEEK, { pressed: BOOK }), act: press('[data-act="pressed"]') },
   { id: 'rail', label: 'phone on its side', mode: 'rail', state: () => garden(WEEK) },
 ];
-const SIZES: Record<LayoutMode, [number, number]> = { desk: [460, 880], phone: [390, 844], rail: [560, 390] };
+const SIZES: Record<LayoutMode, [number, number]> = { desk: [860, 820], phone: [390, 844], rail: [560, 390] };
 
 async function markup(s: Scene): Promise<string> {
   const state = s.state();
@@ -77,7 +78,7 @@ async function markup(s: Scene): Promise<string> {
   panels.open('progress');
   s.act?.(root, panels);
   for (let i = 0; i < 300 && root.querySelector('[data-picture="waiting"]'); i++) await new Promise((r) => setTimeout(r, 100));
-  for (const c of root.querySelectorAll('canvas')) c.replaceWith(h('img', { src: c.toDataURL(), style: { display: 'block', width: '100%', height: '100%' } }));
+  for (const c of root.querySelectorAll('canvas')) c.replaceWith(h('img', { src: c.toDataURL() }));
   const html = new XMLSerializer().serializeToString(h('div', {}, h('style', {}, CSS), root));
   panels.dispose();
   return html;
