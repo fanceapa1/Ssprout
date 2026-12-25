@@ -6,6 +6,7 @@
  */
 import type { Rng } from '../../core/rng';
 import { blob, drain, mix, smoothPolygon, PIGMENTS, type Painter, type Pigment, type PaintParts } from '../../paint';
+import { cutTo } from '../../paint/cut';
 import type { LayerId } from '../../render/types';
 import type { Pt } from '../../render/viewport';
 import type { Rock } from '../../scene/geometry';
@@ -126,12 +127,12 @@ function* paintCarapace(p: Painter, k: number, c: Colours): PaintParts {
     blend: 'source-over',
   });
   const M = p.layer({ x: -6 * k, y: -5 * k, w: 12 * k, h: 8.5 * k });
-  M.clip(shell);
   // the shell rounds off into deeper colour on its shaded right flank and along the front margin
   M.fill(blob(5.0 * k, 0.6 * k, 3.6 * k, 4.6 * k, rng, { rotation: 0.25 }), c.deep, 0.42);
   M.fill(blob(-5.2 * k, 0.6 * k, 1.6 * k, 3.2 * k, rng, { rotation: -0.2 }), c.deep, 0.18);
   M.fill(blob(0.4 * k, 2.2 * k, 5.4 * k, 1.3 * k, rng), c.deep, 0.42);
   M.fill(blob(-0.6 * k, -2.0 * k, 3.0 * k, 1.4 * k, rng), c.shell, 0.25);
+  cutTo(M, shell);
   yield* M.dryParts({ opacity: 0.8, edge: 0, edgeWidth: 0.4 * k, sharpness: 0.1, flow: 0.5, flowScale: 2 * k, granulation: 0.3 });
   // wet gloss along the lit back edge
   p.dab(P(-1.6, -2.7), PIGMENTS.petalWhite, { rng, variant: 'leaf', angle: 0.25, length: 1.6 * k, width: 0.4 * k, opacity: 0.3, blend: 'source-over', layers: 3 });

@@ -4,6 +4,7 @@
  * climbs back onto its pad. Painted three-quarter side view facing right.
  */
 import { blob, lighten, mix, PIGMENTS, smoothPolygon, drain, type Painter, type PaintParts } from '../../paint';
+import { cutTo } from '../../paint/cut';
 import type { LayerId } from '../../render/types';
 import type { Pt } from '../../render/viewport';
 import { clamp, easeInOut, insideWithMargin, lerp, rangeOf, toPlane, toWorld } from '../math';
@@ -29,8 +30,8 @@ function* paintSit(p: Painter, L: number): PaintParts {
   yield* p.parts.wetInWet(body, SKIN, mix(PIGMENTS.petalWhite, PIGMENTS.gold, 0.25), { rng, angle: Math.PI / 2 + 0.2, split: 0.72, softness: 0.3, opacity: 0.92, edge: 0.5, edgeWidth: 0.7, deform: 0.06, spread: 0.05, blend: 'source-over' });
   // spots on the back
   const M = p.layer({ x: -L * 0.6, y: -L * 0.7, w: L * 1.3, h: L * 0.8 });
-  M.clip(body);
   for (let i = 0; i < 5; i++) M.fill(blob(rng.range(-0.3, 0.25) * L, rng.range(-0.46, -0.28) * L, L * rng.range(0.03, 0.06), L * rng.range(0.025, 0.04), rng), PIGMENTS.olive, 0.5);
+  cutTo(M, body);
   yield* M.dryParts({ opacity: 0.6, edge: 0.4, edgeWidth: 0.5 });
   // folded hind leg (big thigh), front leg
   p.dab(P(-0.1, -0.06), mix(SKIN, PIGMENTS.olive, 0.25), { rng, variant: 'leaf', angle: Math.PI + 0.25, length: L * 0.42, width: L * 0.2, opacity: 0.85 });

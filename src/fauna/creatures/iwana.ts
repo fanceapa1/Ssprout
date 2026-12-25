@@ -5,6 +5,7 @@
  */
 import { hashString, type Rng } from '../../core/rng';
 import { blob, drain, jitter, lighten, mix, PIGMENTS, shade, smoothPolygon, type Painter, type PaintParts, type Pigment } from '../../paint';
+import { cutTo } from '../../paint/cut';
 import type { LayerId } from '../../render/types';
 import type { Pt } from '../../render/viewport';
 import {
@@ -103,7 +104,6 @@ function* paintBody(p: Painter, rng: Rng, len: number, v: IwanaVariant): PaintPa
 
   // the dark back bled wet-in-wet into the flank, darkest over the head
   const back = p.layer(area);
-  back.clip(poly);
   const band = v === 'iwana' ? 0.56 : 0.5;
   for (let k = 0; k < 5; k++) {
     back.fill(blob(lb * 0.5, hw * rng.range(-0.06, 0.06), lb * 0.53, hw * band, rng, { irregularity: 0.22, points: 30 }), jitter(pal.back, rng, 0.04), 0.2);
@@ -111,6 +111,7 @@ function* paintBody(p: Painter, rng: Rng, len: number, v: IwanaVariant): PaintPa
   }
   back.fill(blob(lb * 0.12, 0, lb * 0.12, hw * 0.5, rng, { irregularity: 0.2 }), shade(pal.back, 0.25), 0.35);
   back.fill(blob(lb * 0.42, 0, lb * 0.3, hw * 0.25, rng, { irregularity: 0.3 }), shade(pal.back, 0.3), 0.25);
+  cutTo(back, poly);
   yield* back.dryParts({ opacity: 0.95, edge: 0.22, edgeWidth: 0.7, sharpness: 0.18, centreLift: 0.12, granulation: 0.3, flow: 0.7, flowScale: 4, blend: 'source-over' });
 
   if (v === 'yamame') {
@@ -118,7 +119,6 @@ function* paintBody(p: Painter, rng: Rng, len: number, v: IwanaVariant): PaintPa
     for (const side of [-1, 1]) yield* p.parts.glaze(blob(lb * 0.5, side * hw * 0.55, lb * 0.36, hw * 0.16, rng), lighten(pal.flank, 0.35), { rng, opacity: 0.4, blend: 'source-over', sharpness: 0.2, edge: 0.1 });
     // parr marks: a row of dark thumbprints along each flank, bleeding a little
     const parr = p.layer(area);
-    parr.clip(poly);
     const n = rng.int(8, 9);
     for (let i = 0; i < n; i++) {
       const s = 0.2 + (i / (n - 1)) * 0.64 + rng.range(-0.015, 0.015);
@@ -128,6 +128,7 @@ function* paintBody(p: Painter, rng: Rng, len: number, v: IwanaVariant): PaintPa
         for (let k = 0; k < 3; k++) parr.fill(shape, jitter(mix(pal.spot, pal.back, 0.3), rng, 0.04), 0.22);
       }
     }
+    cutTo(parr, poly);
     yield* parr.dryParts({ opacity: 0.75, edge: 0.3, edgeWidth: 0.45, sharpness: 0.15, centreLift: 0.25, flow: 0.6, flowScale: 3, blend: 'multiply' });
     // tiny black dots over the back
     for (let i = 0; i < rng.int(9, 13); i++) {
@@ -137,7 +138,6 @@ function* paintBody(p: Painter, rng: Rng, len: number, v: IwanaVariant): PaintPa
   } else {
     // pale cream spots, larger low on the flanks, small over the back: lifted, soft-edged
     const spots = p.layer(area);
-    spots.clip(poly);
     for (let i = 0; i < 46; i++) {
       const s = rng.range(0.2, 0.92);
       const dy = rng.range(-1, 1);
@@ -145,6 +145,7 @@ function* paintBody(p: Painter, rng: Rng, len: number, v: IwanaVariant): PaintPa
       const shape = blob(s * lb, dy * hw * iwanaProfile(s) * 0.82, r, r * 0.9, rng, { irregularity: 0.2, points: 10 });
       for (let k = 0; k < 2; k++) spots.fill(shape, jitter(pal.spot, rng, 0.03), 0.45);
     }
+    cutTo(spots, poly);
     yield* spots.dryParts({ opacity: 0.8, edge: 0.1, edgeWidth: 0.3, sharpness: 0.45, centreLift: 0, flow: 0.4, flowScale: 3, blend: 'source-over' });
   }
 

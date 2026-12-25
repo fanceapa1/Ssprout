@@ -3,6 +3,7 @@
  * flies straight back, slips away low from the cat. By day. docs/devlog/205-rock-thrush.md */
 import type { Rng } from '../../core/rng';
 import { blob, drain, mix, PIGMENTS, smoothPolygon, type Painter, type PaintParts } from '../../paint';
+import { cutTo } from '../../paint/cut';
 import type { LayerId } from '../../render/types';
 import type { Pt } from '../../render/viewport';
 import { clamp, cubic, cubicLength, cubicTangent, dist, easeInOut, lerp, rangeOf } from '../math';
@@ -112,20 +113,20 @@ function* paintBody(p: Painter, r: number, bill: 0 | 1 | 2, folded: boolean): Pa
   });
   // the faint scaling of the plumage and the shade under the belly
   const M = p.layer({ x: -4 * r, y: -17 * r, w: 11 * r, h: 16 * r });
-  M.clip(sil);
   for (let i = 0; i < 9; i++) {
     const q = P(rng.range(-1.5, 4.6), rng.range(-11.5, -3.2));
     M.fill(blob(q.x, q.y, rng.range(0.6, 1.0) * r, rng.range(0.25, 0.4) * r, rng, { rotation: rng.range(-0.3, 0.3), irregularity: 0.35, points: 12 }), C.shade, rng.range(0.14, 0.26));
   }
   M.fill(blob(1.2 * r, -2.6 * r, 3.4 * r, 1.1 * r, rng, { rotation: -0.2, irregularity: 0.25 }), C.shade, 0.4);
+  cutTo(M, sil);
   yield* M.dryParts({ opacity: 0.88, edge: 0.14, edgeWidth: 0.3 * r, sharpness: 0.3, centreLift: 0, granulation: 0.3, granules: 0.1, flow: 0.4, flowScale: 2.5 * r });
   yield* p.parts.glaze(sil, C.shade, { rng, opacity: 0.28, edge: 0.12, edgeWidth: 0.3 * r, sharpness: 0.35, granulation: 0.3, deform: 0.05, spread: 0.08, fade: { angle: -Math.PI / 2 - 0.4, start: 0.4, amount: 1, ragged: 0.7 } });
   p.granulate(sil, C.shade, { rng, strength: 0.18 });
   // the light on the crown and the breast's shoulder
   const Lt = p.layer({ x: -4 * r, y: -17 * r, w: 11 * r, h: 10 * r });
-  Lt.clip(sil);
   Lt.fill(blob(2.8 * r, -15.4 * r, 2.0 * r, 0.6 * r, rng, { irregularity: 0.25 }), '#a6b2c4', 0.45);
   Lt.fill(blob(4.6 * r, -10.4 * r, 0.8 * r, 1.8 * r, rng, { irregularity: 0.3 }), '#9aa7bb', 0.3);
+  cutTo(Lt, sil);
   yield* Lt.dryParts({ opacity: 0.4, edge: 0, sharpness: 0.12, centreLift: 0, granulation: 0.2, flow: 0.5, flowScale: 2 * r, blend: 'source-over' });
   // the long straight bill, parted for the song
   const gape = bill === 0 ? 0 : bill === 1 ? 0.22 : 0.48;

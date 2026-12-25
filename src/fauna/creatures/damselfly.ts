@@ -7,6 +7,7 @@
  */
 import type { Rng } from '../../core/rng';
 import { blob, drain, lighten, mix, smoothPolygon, PIGMENTS, type Painter, type Pigment } from '../../paint';
+import { cutTo } from '../../paint/cut';
 import type { LayerId } from '../../render/types';
 import type { Pt } from '../../render/viewport';
 import { approach, clamp, closestOnPolygon, dist, insideWithMargin, isOffscreen, lerp, offscreenPoint, randomPointInside, springStep, TAU } from '../math';
@@ -123,8 +124,8 @@ function paintWing(p: Painter, c: Colours, sex: DamselflySex): void {
   p.wetInWet(shape, lighten(c.wing, 0.08), c.wingTip, { rng, angle: 0, split: 0.6, softness: 0.45, fingers: 0.45, opacity: sex === 'male' ? 0.8 : 0.64, edge: 0.65, edgeWidth: 0.45, sharpness: 0.55, deform: 0.05, spread: 0.06, granulation: 0.35, flow: 0.5, flowScale: 3, blooms: 1, bloomSize: 0.22, fade: { angle: Math.PI, start: 0.72, amount: 0.55 }, blend: 'source-over' });
   // darker smoke pooled where the wing broadens, a paler lift along the leading edge
   const L = p.layer({ x: -1 * s, y: -3.5 * s, w: 22 * s, h: 7 * s });
-  L.clip(shape);
   L.fill(smoothPolygon([{ x: 9 * s, y: -0.4 * s }, { x: 15 * s, y: -1.5 * s }, { x: 20 * s, y: 0 }, { x: 16 * s, y: 2.6 * s }, { x: 10 * s, y: 1.9 * s }], 2), c.wingTip, sex === 'male' ? 0.35 : 0.2);
+  cutTo(L, shape);
   L.dry({ opacity: 0.6, edge: 0.15, edgeWidth: 0.6, sharpness: 0.2, flow: 0.6, flowScale: 4 });
   // a few long veins, faint and broken
   for (let i = 0; i < 5; i++) {

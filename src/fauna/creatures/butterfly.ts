@@ -4,6 +4,7 @@
  * drift away. Seen from above; each wing is drawn foreshortened by the flap.
  */
 import { blob, mix, PIGMENTS, smoothPolygon, drain, type Painter, type PaintParts } from '../../paint';
+import { cutTo } from '../../paint/cut';
 import type { LayerId } from '../../render/types';
 import type { Pt } from '../../render/viewport';
 import { approach, clamp, dist, isOffscreen, springStep, TAU } from '../math';
@@ -60,15 +61,15 @@ function* paintWing(p: Painter, W: number, species: ButterflySpecies): PaintPart
     yield* p.parts.wash(hw, mix(white, PIGMENTS.gold, 0.12), { rng, blend: 'source-over', opacity: 0.92, edge: 0.4, edgeWidth: 0.8, deform: 0.12 });
     yield* p.parts.wash(fw, white, { rng, blend: 'source-over', opacity: 0.95, edge: 0.4, edgeWidth: 0.8, deform: 0.12 });
     const L = p.layer({ x: -1, y: -W, w: W * 1.2, h: W * 1.8 });
-    L.clip(fw);
     const apex = blob(W * 0.92, -W * 0.72, W * 0.2, W * 0.13, rng, { irregularity: 0.3 });
     for (let k = 0; k < 3; k++) L.fill(apex, mix(PIGMENTS.sumi, PIGMENTS.stone, 0.4), 0.3);
     const spot = blob(W * 0.55, -W * 0.36, W * 0.06, W * 0.055, rng, { irregularity: 0.2 });
     for (let k = 0; k < 3; k++) L.fill(spot, PIGMENTS.sumi, 0.3);
+    cutTo(L, fw);
     yield* L.dryParts({ opacity: 0.8, edge: 0.5, edgeWidth: 0.6 });
     const B = p.layer({ x: -1, y: -W, w: W * 1.2, h: W * 1.8 });
-    B.clip([...fw, ...hw]);
     B.fill(blob(W * 0.08, 0, W * 0.3, W * 0.3, rng), PIGMENTS.petalShade, 0.35);
+    cutTo(B, [...fw, ...hw]);
     yield* B.dryParts({ opacity: 0.5, edge: 0.1, sharpness: 0.2 });
   } else {
     const cream = mix(PIGMENTS.petalWhite, PIGMENTS.gold, 0.42);
@@ -81,12 +82,12 @@ function* paintWing(p: Painter, W: number, species: ButterflySpecies): PaintPart
       [hw, 0.82],
     ] as const) {
       const L = p.layer({ x: -1, y: -W, w: W * 1.2, h: W * 2 });
-      L.clip(poly);
       const outer = poly.map((q) => ({ x: q.x * 1.6, y: q.y * 1.6 }));
       const inner = poly.map((q) => ({ x: q.x * k, y: q.y * k }));
       L.fill(outer, ink, 0.4);
       L.lift(inner, 1);
       L.fill(blob(0, 0, W * 0.22, W * 0.24, rng), ink, 0.35);
+      cutTo(L, poly);
       yield* L.dryParts({ opacity: 0.6, edge: 0.45, edgeWidth: 0.6, flow: 0.5, flowScale: 6 });
     }
     for (let i = 0; i < 4; i++) {

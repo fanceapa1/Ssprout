@@ -6,6 +6,7 @@
  */
 import type { Rng } from '../../core/rng';
 import { blob, drain, mix, smoothPolygon, PIGMENTS, type Painter, type Pigment, type PaintParts } from '../../paint';
+import { cutTo } from '../../paint/cut';
 import type { LayerId } from '../../render/types';
 import type { Pt, Rect } from '../../render/viewport';
 import { clamp, dist, easeInOut, insideWithMargin, isOffscreen, lerp, polygonCentroid, rangeOf, TAU } from '../math';
@@ -136,7 +137,6 @@ function* paintBody(p: Painter, r: number, c: Colours, wing: Wing): PaintParts {
   });
   // feather tracts in one wet layer, so they bleed and dry together
   const M = p.layer({ x: -8 * r, y: -15 * r, w: 18 * r, h: 15 * r });
-  M.clip(sil);
   if (wing === 'fold') {
     // the folded wing: ragged dark masses, coverts to primaries, no outline of its own
     M.fill(blob(-0.8 * r, -8.0 * r, 4.4 * r, 1.9 * r, rng, { rotation: 0.3, irregularity: 0.3 }), c.dark, 0.26);
@@ -150,15 +150,16 @@ function* paintBody(p: Painter, r: number, c: Colours, wing: Wing): PaintParts {
   }
   M.fill(blob(0.8 * r, -1.0 * r, 6.0 * r, 1.6 * r, rng, { rotation: -0.08, irregularity: 0.25 }), c.dark, 0.3);
   M.fill(blob(7.2 * r, -8.6 * r, 1.4 * r, 2.6 * r, rng, { irregularity: 0.25 }), c.dark, 0.14);
+  cutTo(M, sil);
   yield* M.dryParts({ opacity: 0.85, edge: 0.15, edgeWidth: 0.35 * r, sharpness: 0.3, centreLift: 0, granulation: 0.35, granules: 0.12, flow: 0.4, flowScale: 2.5 * r });
   // a chocolate glaze deepens all but the lit top; fine granules settle in it
   yield* p.parts.glaze(sil, c.brown, { rng, opacity: 0.5, edge: 0.12, edgeWidth: 0.3 * r, sharpness: 0.35, granulation: 0.3, deform: 0.05, spread: 0.08, fade: { angle: -Math.PI / 2 - 0.3, start: 0.45, amount: 0.95, ragged: 0.7 } });
   p.granulate(sil, c.dark, { rng, strength: 0.2 });
   // where the light hits: a soft paler wash over the crown and mantle, lost downward
   const Lt = p.layer({ x: -8 * r, y: -15 * r, w: 18 * r, h: 9 * r });
-  Lt.clip(sil);
   Lt.fill(blob(1.6 * r, -12.4 * r, 6.2 * r, 1.9 * r, rng, { rotation: 0.18, irregularity: 0.3 }), c.light, 0.55);
   Lt.fill(blob(5.0 * r, -12.6 * r, 2.4 * r, 1.0 * r, rng, { irregularity: 0.25 }), c.light, 0.35);
+  cutTo(Lt, sil);
   yield* Lt.dryParts({ opacity: 0.4, edge: 0, sharpness: 0.12, centreLift: 0, granulation: 0.25, flow: 0.5, flowScale: 2 * r, blend: 'source-over' });
   // and a dry, broken lift of warm sheen along it
   p.dryBrush([P(-3.8, -9.6), P(-0.6, -11.3), P(2.6, -12.4), P(5.4, -12.4)], { rng, pigment: c.light, width: 0.9 * r, opacity: 0.35, dryness: 0.6 });

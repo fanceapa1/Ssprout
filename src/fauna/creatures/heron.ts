@@ -5,6 +5,7 @@
  * lies faintly on the water in front of it.
  */
 import { drain, mix, ribbon, smoothPath, smoothPolygon, PIGMENTS, type Painter, type Pigment, type PaintParts } from '../../paint';
+import { cutTo } from '../../paint/cut';
 import type { LayerId } from '../../render/types';
 import type { Pt } from '../../render/viewport';
 import { approach, clamp, cubic, cubicLength, cubicTangent, easeInOut, isOffscreen, offscreenPoint, TAU } from '../math';
@@ -46,9 +47,9 @@ function* paintStanding(p: Painter, H: number): PaintParts {
   yield* p.parts.wetInWet(body, GREY, PALE, { rng, angle: Math.PI / 2 - 0.6, split: 0.58, softness: 0.4, opacity: 0.9, edge: 0.45, edgeWidth: 1, deform: 0.07, spread: 0.06, granulation: 0.25, granules: 0.3, blend: 'source-over' });
   // folded wing coverts and dark primaries along the back
   const M = p.layer({ x: -H * 0.3, y: -H * 0.7, w: H * 0.5, h: H * 0.35 });
-  M.clip(body);
   M.fill(smoothPolygon([P(0.1, -0.64), P(-0.06, -0.56), P(-0.2, -0.44), P(-0.05, -0.47), P(0.08, -0.55)], 1), mix(GREY, DARK, 0.35), 0.55);
   M.fill(smoothPolygon([P(0.0, -0.56), P(-0.12, -0.49), P(-0.22, -0.42), P(-0.1, -0.45)], 1), DARK, 0.55);
+  cutTo(M, body);
   yield* M.dryParts({ opacity: 0.7, edge: 0.4, edgeWidth: 0.8, flow: 0.5, flowScale: 10 });
   // drooping breast plumes, ink
   for (let k = 0; k < 4; k++) {
@@ -102,9 +103,9 @@ function* paintWing(p: Painter, H: number): PaintParts {
   );
   yield* p.parts.wash(wing, mix(GREY, PALE, 0.15), { rng, opacity: 0.9, edge: 0.5, edgeWidth: 1, deform: 0.05, spread: 0.04, granulation: 0.3, blend: 'source-over' });
   const L = p.layer({ x: -H * 0.3, y: -H * 0.48, w: H * 0.42, h: H * 0.52 });
-  L.clip(wing);
   // dark flight feathers along the trailing edge and the tip, paler coverts at the root
   L.fill(smoothPolygon([P(0.04, -0.22), P(-0.1, -0.44), P(-0.22, -0.3), P(-0.22, -0.12), P(-0.15, -0.12), P(-0.1, -0.24)], 1), DARK, 0.6);
+  cutTo(L, wing);
   yield* L.dryParts({ opacity: 0.75, edge: 0.45, edgeWidth: 0.7, flow: 0.5, flowScale: 12 });
   for (let k = 0; k < 4; k++) {
     const y = -0.12 - k * 0.07;
