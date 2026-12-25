@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from './fixtures';
+import { expect, test, waitBrowserFrames } from './fixtures';
 import { act, openNav, openUi, panel, reloadUi, studiedBefore } from './ui-helpers';
 
 /**
@@ -21,18 +21,20 @@ async function openFresh(page: Page): Promise<void> {
   await expect.poll(() => shownTips(page)).toEqual(['sound']);
 }
 
-/** A session runs, the bell is known: the floating timer's note speaks first, the one about sound waits. */
+/** In focus, the bell is known: the floating timer's note speaks, the one about sound waits for the break. The clock stands still. */
 async function openRunning(page: Page): Promise<void> {
-  await openUi(page, 'widget=fake');
+  await openUi(page, 'widget=fake&speed=0');
   await studiedBefore(page);
   await page.evaluate(() => {
     window.sprout!.advanceTo('10:00');
     window.sprout!.setState({ tips: { bell: 'seen' } });
-    window.sprout!.start(25);
+    window.sprout!.start(60, { planId: 'pomodoro' });
     window.sprout!.ui.refresh();
   });
   await expect.poll(() => shownTips(page)).toEqual(['widget']);
 }
+
+const toBreak = (page: Page) => page.evaluate(() => window.sprout!.advance(31 * 60_000));
 
 test.describe('tips · dismiss with the ×', () => {
   test('a click retires the tip for good: the next one speaks, More › Tips lists it, a reload keeps it gone', async ({ page }) => {
@@ -63,7 +65,10 @@ test.describe('tips · dismiss with the ×', () => {
     await expect(note).toBeHidden();
     expect(await tooltip()).not.toBe('none');
     expect(await retired(page, 'widget')).toBe('seen');
-    // the next waiting tip takes its turn, alone (ADR 0124)
+    // none takes its place while the focus lasts (ADR 0457); in the break the next one speaks, alone (ADR 0124)
+    await waitBrowserFrames(page, 3);
+    expect(await shownTips(page)).toEqual([]);
+    await toBreak(page);
     await expect.poll(() => shownTips(page)).toEqual(['sound']);
     await expect(page.locator('.tip[data-tip-id="sound"]')).toBeVisible();
     await expect(page.locator('.tip.is-in')).toHaveCount(1);
@@ -77,7 +82,7 @@ test.describe('tips · dismiss with the ×', () => {
     await page.evaluate(() => window.sprout!.ui.closePanel());
 
     // persisted: after a reload it does not come back
-    await page.evaluate(() => window.sprout!.flush());
+    await page.evaluate(() => (window.sprout!.cancel(), window.sprout!.flush()));
     await reloadUi(page);
     expect(await retired(page, 'widget')).toBe('seen');
     await expect.poll(() => shownTips(page)).toEqual(['sound']);
@@ -122,7 +127,7 @@ test.describe('tips · dismiss with the ×', () => {
     expect(await retired(page, 'widget')).toBe('seen');
     // focus returns to the tip's own control (the floating timer), not to the top of the page
     expect(await page.evaluate(() => document.activeElement?.getAttribute('data-anchor'))).toBe('widget');
-    await expect.poll(() => shownTips(page)).toEqual(['sound']);
+    await expect.poll(() => shownTips(page)).toEqual([]);
   });
 
   test('Esc inside a note dismisses that tip, not the panel it speaks about', async ({ page }) => {
@@ -150,6 +155,7 @@ test.describe('tips · dismiss with the ×', () => {
     await page.evaluate(() => window.sprout!.ui.setTimeScale(0.5));
     await dismissX(page, 'widget').click();
     // a creature arrives as the note fades: its line speaks first, and no note shares the moment
+    await toBreak(page);
     await page.evaluate(() => window.sprout!.addPlants(3));
     const line = page.locator('.quiet-line');
     await expect(line).toHaveClass(/is-in/);
@@ -192,6 +198,8 @@ test.describe('the bell’s note on a phone', () => {
       s.ui.quiet('faded');
     });
     await expect.poll(() => shownTips(page)).toEqual(['bell']);
+    // the control it is about has come back with it
+    await expect(page.locator('.sound-speaker')).toHaveCSS('opacity', '1');
     const button = page.locator('.tip[data-tip-id="bell"]').getByRole('button', { name: 'Turn it on' });
     expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await button.tap();
@@ -203,18 +211,19 @@ test.describe('the bell’s note on a phone', () => {
 
 test.describe('tips and messages during focus', () => {
   /** in focus with the controls faded, a tree growing: the tightest case */
-  async function studying(page: Page): Promise<void> {
+  async function studying(page: Page, known: readonly string[] = []): Promise<void> {
     await openUi(page, 'widget=fake');
     await studiedBefore(page);
-    await page.evaluate(async () => {
+    await page.evaluate(async (ids) => {
       const s = window.sprout!;
+      s.setState({ tips: Object.fromEntries(ids.map((id) => [id, 'seen' as const])) });
       const spot = s.placementOptions('weeping-cherry')[0]!.id;
       s.start(180, { speciesId: 'weeping-cherry', slotId: spot });
       s.advance(100 * 60_000);
       s.ui.refresh();
       await s.camera.settle();
       s.ui.quiet('faded');
-    });
+    }, known);
   }
   /** whether an element is clear of the timer's words and of the growing plant */
   const clear = (page: Page, selector: string) =>
@@ -230,18 +239,17 @@ test.describe('tips and messages during focus', () => {
     }, selector);
 
   test('a tip stays with its control, clear of the timer and the plant, and brings nothing else back', async ({ page }) => {
-    await studying(page);
-    // the bell's first (the first session offers it once), then the floating timer's, beside the timer: its button stays, Pause does not
-    await expect.poll(() => shownTips(page)).toEqual(['bell']);
-    await page.evaluate(() => window.sprout!.setState({ tips: { bell: 'seen' } }));
+    // the floating timer's, beside the timer: its button stays, Pause does not
+    await studying(page, ['bell']);
     await expect.poll(() => shownTips(page)).toEqual(['widget']);
     await expect(page.locator('.tip[data-tip-id="widget"]')).toBeVisible();
     expect(await clear(page, '.tip[data-tip-id="widget"]')).toEqual({ plant: true, timer: true });
     await expect(act(page, 'widget')).toHaveCSS('opacity', '1');
     await expect(act(page, 'pause')).toHaveCSS('opacity', '0');
+  });
 
-    // the next one, in the navigation
-    await page.evaluate(() => window.sprout!.setState({ tips: { bell: 'seen', widget: 'seen' } }));
+  test('so does one in the navigation', async ({ page }) => {
+    await studying(page, ['bell', 'widget']);
     await expect.poll(() => shownTips(page)).toEqual(['sound']);
     const note = page.locator('.tip[data-tip-id="sound"]');
     await expect(note).toBeVisible();
@@ -250,6 +258,50 @@ test.describe('tips and messages during focus', () => {
     await expect(page.locator('[data-ui="nav"] [data-panel="more"]')).toHaveCSS('opacity', '0');
     await expect(page.locator('[data-ui="garden-name"]')).toHaveCSS('opacity', '0');
     expect(await page.evaluate(() => window.sprout!.ui.state().resting)).toBe(true);
+  });
+
+  test('a tip leaves by itself after twenty seconds with its control, no other takes its place, and it is back in the break', async ({ page }) => {
+    await openUi(page, 'widget=fake');
+    await studiedBefore(page);
+    await page.evaluate(async () => {
+      const s = window.sprout!;
+      s.start(60, { planId: 'pomodoro' });
+      s.ui.refresh();
+      await s.camera.settle();
+      s.ui.quiet('faded');
+    });
+    const advance = (ms: number) => page.evaluate((t) => window.sprout!.advance(t), ms);
+    const nav = page.locator('[data-ui="nav"]');
+    const note = page.locator('.tip[data-tip-id="bell"]');
+    await expect(note).toBeVisible();
+    await expect(nav).toHaveCSS('opacity', '1');
+    // pointed at, it waits
+    const words = (await note.locator('.tip-copy').boundingBox())!;
+    await page.mouse.move(words.x + 4, words.y + 4);
+    await advance(60_000);
+    await waitBrowserFrames(page, 3);
+    await expect(note).toBeVisible();
+    await page.mouse.move(2, 2);
+    await page.evaluate(() => (window.sprout!.ui.refresh(), window.sprout!.ui.quiet('faded')));
+    await waitBrowserFrames(page, 3);
+
+    await advance(20_000);
+    await expect.poll(() => shownTips(page)).toEqual([]);
+    await expect(note).toHaveCount(0);
+    await expect(nav).toHaveCSS('opacity', '0');
+    expect(await retired(page, 'bell')).toBeNull();
+    // paused it stands as before; back in the same block it has had its time
+    await page.evaluate(() => (window.sprout!.pause(), window.sprout!.ui.refresh()));
+    await expect.poll(() => shownTips(page)).toEqual(['bell']);
+    await page.evaluate(() => (window.sprout!.resume(), window.sprout!.ui.refresh()));
+    await expect.poll(() => shownTips(page)).toEqual([]);
+
+    await advance(29 * 60_000);
+    await expect(page.locator('[data-ui="timer"]')).toHaveAttribute('data-state', 'break');
+    await expect.poll(() => shownTips(page)).toEqual(['bell']);
+    await advance(60_000);
+    await waitBrowserFrames(page, 3);
+    await expect(note).toBeVisible();
   });
 
   test('a creature is announced, clear of the timer and the plant, with the controls still faded', async ({ page }) => {
