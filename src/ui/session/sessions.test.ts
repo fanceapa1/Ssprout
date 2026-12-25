@@ -45,7 +45,7 @@ describe('the Sessions panel', () => {
     expect(rows().map(text)).toEqual(['Biology ch. 4 | Growing now, 41 min left', 'Essay draft | Waiting, 24 min left | Switch']);
   });
 
-  it('Plant another starts one; at three a line says why not', () => {
+  it('Another subject starts one; at three a line says why not', () => {
     page.panels.open('sessions');
     another().click();
     expect(page.starts).toEqual([null]);

@@ -141,11 +141,11 @@ describe('focus', () => {
 
   it('the buttons of each layout; no button is the primary', () => {
     const v = view({ session: viewAt(10) });
-    expect(inMode(v, 'desk')).toEqual(['Pause', 'End', '(floating)', 'Plant another']);
-    expect(inMode(v, 'phone')).toEqual(['Pause', 'End', '(plus)']);
-    expect(inMode(v, 'rail')).toEqual(['(pause)', 'End', '(plus)']);
+    expect(inMode(v, 'desk')).toEqual(['Pause', 'End', '(floating)', 'Another subject']);
+    expect(inMode(v, 'phone')).toEqual(['Pause', 'End', 'Another subject']);
+    expect(inMode(v, 'rail')).toEqual(['(pause)', 'End', 'Another subject']);
     expect(v.actions.some((a) => a.primary)).toBe(false);
-    expect(labels(view({ session: viewAt(10), widget: false }))).toEqual(['Pause', 'End', 'Plant another']);
+    expect(labels(view({ session: viewAt(10), widget: false }))).toEqual(['Pause', 'End', 'Another subject']);
   });
 
   it.each([1, 2])('%i other sessions wait', (n) => {

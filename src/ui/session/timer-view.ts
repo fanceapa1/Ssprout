@@ -222,7 +222,7 @@ function sessionRows(i: TimerInput, v: SessionView, state: TimerState): TimerVie
           { id: 'pause', label: 'Pause', icon: 'pause', iconOnly: ['rail'] },
           END,
           ...(i.widget ? [{ id: 'widget', label: 'Floating timer', icon: 'floating', iconOnly: ['desk'], modes: ['desk'] } satisfies TimerButton] : []),
-          ...(others.length > 0 ? others : [{ id: 'another', label: 'Plant another', icon: 'plus', iconOnly: ['phone', 'rail'] } satisfies TimerButton]),
+          ...(others.length > 0 ? others : [{ id: 'another', label: 'Another subject' } satisfies TimerButton]),
           ...go,
         ],
       };

@@ -26,7 +26,7 @@ export interface SessionsState {
   /** the panel is open */
   visible: boolean;
   rows: SessionRowState[];
-  /** three are growing: the note stands in place of *Plant another* */
+  /** three are growing: the note stands in place of *Another subject* */
   limit: boolean;
 }
 
@@ -37,7 +37,7 @@ export interface Sessions {
   state(): SessionsState;
 }
 
-export const LIMIT_NOTE = 'Three plants can grow at once. Finish one to plant another.';
+export const LIMIT_NOTE = 'Three plants can grow at once. Finish one to start another.';
 const PICTURE = 44;
 const ICONS = iconSet('line');
 const BY_NAME = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
@@ -192,7 +192,7 @@ export function createSessions(ctx: UIContext, deps: { panels: PanelHost; start(
       paint(r, x);
     });
     show(another, canStart);
-    setText(anotherText, session ? 'Plant another' : 'Start another');
+    setText(anotherText, session ? 'Another subject' : 'Start another');
     show(limit, !canStart);
     // the last one ended from here
     if (sessions.length === 0) panels.close();

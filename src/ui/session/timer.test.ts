@@ -46,7 +46,7 @@ describe('the states', () => {
 
     p.begin();
     expect([p.timer.state(), p.timer.el.dataset.kind, words()]).toEqual(['focus', 'session', 'Focus | Biology ch. 4 | 35:00']);
-    expect(acts()).toEqual(['Pause', 'End', 'Plant another']);
+    expect(acts()).toEqual(['Pause', 'End', 'Another subject']);
     const line = p.timer.el.querySelector('.plan-bar')!;
     expect(line.getAttribute('aria-label')).toBe('Block 1 of 2. 1 h 15 min left in all.');
     p.advance(17.5);
@@ -264,14 +264,14 @@ describe('the buttons', () => {
   });
 
   it('show an icon alone where there is no room, with its name', () => {
-    const p = open({ mode: 'phone', widget: { supported: true, open: vi.fn(), isOpen: () => false } });
+    const p = open({ mode: 'rail', widget: { supported: true, open: vi.fn(), isOpen: () => false } });
     p.begin();
-    expect(acts()).toEqual(['Pause', 'End', 'Plant another']);
-    expect([button('another').textContent, button('another').className]).toEqual(['', 'btn btn-icon']);
+    expect(acts()).toEqual(['Pause', 'End', 'Another subject']);
+    expect([button('pause').textContent, button('pause').className]).toEqual(['', 'btn btn-icon']);
     p.setLayout('desk');
-    expect(acts()).toEqual(['Pause', 'End', 'Floating timer', 'Plant another']);
-    expect(button('another').textContent).toBe('Plant another');
-    expect(button('another').hasAttribute('aria-label')).toBe(false);
+    expect(acts()).toEqual(['Pause', 'End', 'Floating timer', 'Another subject']);
+    expect(button('pause').textContent).toBe('Pause');
+    expect(button('pause').hasAttribute('aria-label')).toBe(false);
   });
 
   it('the floating timer opens at once and retires its tip', () => {

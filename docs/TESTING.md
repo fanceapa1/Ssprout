@@ -18,7 +18,7 @@ Helpers:
 - `tests/e2e/fixtures.ts` — the `test` used by every spec. It **fails a test on any console error
   or uncaught page error**. Also `openDev(page, query)`, `waitFrames(page, n)`, `canvasStats(page)`.
 - `tests/e2e/ui-helpers.ts` — `openUi` (garden with `?dev&fixtures&uitime=0.02`, reset, seeded),
-  `plantSession` (the full start flow through the UI, from the timer's Start studying, or with `another: true` from *Plant another*),
+  `plantSession` (the full start flow through the UI, from the timer's Start studying, or with `another: true` from *Another subject*),
   `timer`, `act` (one of the timer's buttons), `panel`, `openNav`, `openSessions`, `askToEnd` (the end question leaves by itself after 0.3 s
   under `uitime=0.02`; this holds it), `setMinutes`, `reloadUi`, `calmUiMotion`.
 - `tests/e2e/accounts-helpers.ts` — `test` for the account specs (below): `device()`, `newUser()`, `ok()`, `summarise()`.
@@ -1296,7 +1296,7 @@ Two real accounts that are friends. `A3_SHOTS=<dir>` writes every state at 1470�
 | VF2 | Their plants, their other garden from its card, yours unchanged to the byte | ui/visit/driver | accounts-visit | ✔ |
 | VF3 | A guest plant card: species, note, *Bloomed in March* (the year when older than twelve months); no task, minutes, day or *Rename* | ui/visit/model, visit | accounts-visit | ✔ |
 | VF4 | Home by the button, `Esc` (after a card or field took it), Back and a reload; one history entry per visit; focus on the account button | ui/visit/visit | accounts-visit | ✔ |
-| VF5 | Your sections and tools are hidden and come back; Study only while a session runs, without *Plant another* | ui/visit/visit | accounts-visit | ✔ |
+| VF5 | Your sections and tools are hidden and come back; Study only while a session runs, without *Another subject* | ui/visit/visit | accounts-visit | ✔ |
 | VF6 | A session of yours can be paused, completes at home and is told by a toast; a planned session's *Start* goes home first | ui/visit/visit | accounts-visit | ✔ |
 | VF7 | *Only me*, a friendship that ended and no connection each say why in the friend's row; a visit under way stays | ui/visit/model | accounts-visit | ✔ |
 
