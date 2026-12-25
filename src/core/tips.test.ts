@@ -33,6 +33,7 @@ describe('tip registry', () => {
       'placement',
       'swap',
       'notifications',
+      'keep-open',
       'widget',
       'switch',
       'pressed',
@@ -66,6 +67,13 @@ describe('activeTips', () => {
     expect(ids(s)).not.toContain('notifications');
   });
 
+  it('a browser without notifications is promised none', () => {
+    const s = ids(idle(), { notificationsSupported: false });
+    expect(s).toContain('keep-open');
+    expect(s).not.toContain('notifications');
+    expect(ids(idle())).not.toContain('keep-open');
+  });
+
   it('during focus: widget (when supported) and sound', () => {
     expect(ids(inSession())).toEqual(['widget', 'sound']);
     expect(ids(inSession(), { widgetSupported: false })).toEqual(['sound']);
@@ -91,9 +99,9 @@ describe('activeTips', () => {
 
   it('allTips lists every tip with its retired flag', () => {
     const list = allTips(run(idle(), { type: 'tip/retire', id: 'swap' }));
-    expect(list.map((t) => t.id)).toEqual(TIP_IDS.filter((id) => id !== 'name-garden'));
+    expect(list.map((t) => t.id)).toEqual(TIP_IDS.filter((id) => id !== 'name-garden' && id !== 'keep-open'));
     expect(list.filter((t) => t.retired).map((t) => t.id)).toEqual(['swap']);
-    expect(allTips(idle(), { accounts: true }).map((t) => t.id)).toEqual(TIP_IDS);
+    expect(allTips(idle(), { accounts: true }).map((t) => t.id)).toEqual(TIP_IDS.filter((id) => id !== 'keep-open'));
   });
 });
 

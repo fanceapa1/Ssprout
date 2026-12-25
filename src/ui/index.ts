@@ -15,6 +15,7 @@ import { createGardensSection, gardensPanel } from './gardens-section';
 import { createTipsView } from './hints';
 import { ICONS } from './icons';
 import { createMore } from './more';
+import { canNotify } from './notifications';
 import { createOpeningNotice } from './opening';
 import { createPlacement } from './placement';
 import { createPlantCard, type PlantCard } from './plant-card';
@@ -356,6 +357,7 @@ export function createUI(deps: UIDeps): UI {
     tipContext: () => ({
       ...accountTipFacts(),
       widgetSupported: !!deps.widget?.supported,
+      notificationsSupported: canNotify(deps),
       swapAvailable: placement.isOpen() ? placement.firstSwapMarker() !== null : undefined,
     }),
     resolve: resolveAnchor,
@@ -407,6 +409,7 @@ export function createUI(deps: UIDeps): UI {
   function begin(): void {
     const started = startFlow.begin();
     if (!started) return;
+    if (!canNotify(deps)) controller.retireTip('keep-open');
     placement.close();
     ctx.setMode('garden');
     ctx.announce(SPOKEN.planted(started.plantName, started.minutes));

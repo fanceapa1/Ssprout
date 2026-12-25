@@ -138,11 +138,14 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
   });
   const duration = createDurationControl(draft.goalMinutes, setMinutes);
   const plans = h('div.start-plans', { role: 'radiogroup', 'aria-labelledby': 'start-breaks', 'data-anchor': 'plan' });
+  const length = h('section', {}, h('h3.t-state', {}, 'How long?'), duration.el);
+  /** the note about notifications waits for a chosen time: picked here, planned, or left as it is */
+  const settleLength = (settled = true): void => void (settled ? (length.dataset.anchor = 'length') : delete length.dataset.anchor);
   const what = h(
     'div.start-what',
     {},
     h('label.field', {}, h('span.field-label', {}, 'What are you studying?'), task),
-    h('section', {}, h('h3.t-state', {}, 'How long?'), duration.el),
+    length,
     h('section', {}, h('h3#start-breaks.t-state', {}, 'Breaks'), plans),
   );
   const stand = createStartStand(ctx.previews, () => layout.mode() === 'phone' && showPlants());
@@ -164,6 +167,7 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
 
   function setMinutes(minutes: number, committed: boolean): void {
     draft.goalMinutes = minutes;
+    if (committed) settleLength();
     refill();
     if (!committed) return;
     controller.updateSettings({ lastGoalMinutes: minutes });
@@ -364,6 +368,8 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
       if (draft.speciesId !== id) draft.slotId = null;
       draft.speciesId = id;
       markChosen();
+      settleLength();
+      ctx.changed();
     }
     renderFoot();
   }
@@ -490,6 +496,8 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
   function showPlants(): void {
     if (!panel || paged || layout.mode() !== 'phone') return;
     paged = true;
+    settleLength();
+    plants.dataset.anchor = 'length';
     page.append(plants);
     panel.push({
       id: PLANT_VIEW,
@@ -498,6 +506,7 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
       footer: foot,
       onBack() {
         paged = false;
+        plants.dataset.anchor = 'species';
         start.append(plants);
       },
     });
@@ -531,6 +540,7 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
         asked = null;
         task.value = draft.taskName;
         duration.set(draft.goalMinutes);
+        settleLength(view === PLANT_VIEW || !!draft.link);
         opening = true;
         refill();
         opening = false;

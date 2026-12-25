@@ -478,7 +478,7 @@ With accounts on, `src/ui/visit/` frames a visit to a friend's garden (docs/rese
   reading `deps.store`. `ctx.setGuest` also closes an open card.
 - During a visit: `.ui-root[data-visiting]` (the friend's id); the section `visit` (order 5) with their
   gardens; `plant`, `gardens`, `calendar` and `tools` hidden, `session` shown only while a session runs;
-  corner tools other than sound, the idle pill and "Plant another" hidden by `visit.css`; tips and quiet
+  corner tools other than sound, the idle pill and "Another subject" hidden by `visit.css`; tips and quiet
   lines held back; the stage's labels name the friend's garden.
 - Home: the bar's button, `Esc`, the browser's Back (one `history` entry per visit), a reload,
   `openPlanting`, the toast after a completed session, logging out, and a garden the engine could not
@@ -495,7 +495,7 @@ idle ── Start studying ──▶ planting sheet ── Choose a spot ──�
 paused ≥ 30 min → "Still with us?" Resume / End session
 
 several sessions (ADRs 0150–0156):
-focus ── Plant another ──▶ planting sheet ── … ── Begin ──▶ new session active, the previous one waits
+focus ── Another subject ──▶ planting sheet ── … ── Begin ──▶ new session active, the previous one waits
   ⇅ Switch (a row)                    at 3 in progress: the limit note, focus on the first Switch
 bloom / End ──▶ nothing active: rows offer Resume (the one left last as a small seal)
 ```
@@ -530,7 +530,7 @@ bloom / End ──▶ nothing active: rows offer Resume (the one left last as a 
 - **Prewarm**: `planting.prewarm()` queues every selectable preview at idle priority in card order.
   `createUI` calls it on the first idle callback after `deps.whenGardenReady()` (main:
   `renderer.whenReady()`), and on `pointerover`/`focusin` of a Start control
-  (`[data-anchor="start"]`, "Plant another"). A preview is composed as soon as its prewarm lands,
+  (`[data-anchor="start"]`, "Another subject"). A preview is composed as soon as its prewarm lands,
   so a later open only blits. The prewarm key is the card canvas's pixel size, DPR included
   (`previewPixels`). `ui.previewsReady()` (dev: `sprout.ui.previewsReady()`) resolves once every
   card shows its preview. The herbarium keeps the synchronous `paint`.
@@ -598,6 +598,10 @@ control (`seat`), so it never lies over the next one. Notes wait while a message
 **During focus** tips show too. The control of a showing note has `data-tipped` and stays while the others fade
 (`tips.css`); nothing else comes back. On a phone the timer sinks into its buttons' place, so a tip about one of them
 goes and comes with the buttons.
+
+**The note about notifications** (ADR 0455) is anchored at `length`, which the start panel sets on *How long?* once a time is
+picked, a plant is chosen or a plan brought one, and on the plants of a phone's second page. It goes before the panel's
+other notes, because the browser asks at Begin. Without notifications (`canNotify`) `keep-open` stands in its place.
 
 **Dismissing** (ADR 0211): a note is `p.tip > span.tip-copy + button.tip-x`; only the ×, 44 px, takes the pointer. It, or
 Esc in the note (stopped there), calls `controller.retireTip(id, 'dismissed')`, and focus goes back to the control. No
@@ -676,10 +680,11 @@ its window at once, and is there only where the browser has one. *Gardens* and *
 `render()` runs with every UI refresh; the rows also look again when the window gets the focus.
 - **Notifications** (`notifications-row.ts`): `notificationState(setting, browser)` is `on`, `off` (the person's own choice, kept as
   `denied` under a browser that allows it, ADR 0091), `blocked`, `unasked` (also after a reset in the browser) or
-  `unsupported`. *Turn on* asks the browser when it has not answered; a dismissed question changes nothing.
+  `unsupported` (then the view says to keep the page open). *Turn on* asks the browser when it has not answered; a dismissed question changes nothing.
 - **Garden data** (`garden-data.ts`): *Save a copy* and *Bring one back*. Before it replaces anything it says what is lost and what the file
   holds. `GardenDataView.el` is the account host's `dataBody`; the account's Settings has a second copy of the rows.
 - **Tips** (`hints.ts`): every tip, the learned ones marked.
+- Under the rows: *This garden lives on this device.*, until there is an account (`TipContext.signedUp`).
 - **Pressed flowers**: the book is `progress/pressed.ts`, through `parts.pressed()`.
 
 Studio: `ui-more` (the three panels by day and night, in all layouts).

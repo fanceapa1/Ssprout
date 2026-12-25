@@ -429,4 +429,26 @@ describe('the start panel on a phone', () => {
     p.open();
     expect([views(p), p.main().textContent]).toEqual([[], 'Choose a plant']);
   });
+
+  it('the time is settled by a pick, a plant or a plan: the note about notifications waits for it', () => {
+    const place = (p: ReturnType<typeof make>) => p.el.querySelector<HTMLElement>('.shell-body:not([hidden]) [data-anchor="length"]')?.className ?? null;
+    const p = make('phone');
+    p.open();
+    expect(place(p)).toBeNull();
+    p.el.querySelector<HTMLElement>('[data-minutes="50"]')!.click();
+    expect(place(p)).toBe('');
+    p.panels.close();
+    p.open();
+    expect(place(p)).toBeNull();
+    p.main().click();
+    expect(place(p)).toBe('start-plants');
+    const desk = make('desk');
+    desk.open();
+    desk.el.querySelector<HTMLElement>('.start-plant[data-species-id="iris"]')!.click();
+    expect(place(desk)).toBe('');
+    desk.panels.close();
+    desk.draft.link = { scheduleId: 's', date: '2026-12-25' };
+    desk.open();
+    expect(place(desk)).toBe('');
+  });
 });
