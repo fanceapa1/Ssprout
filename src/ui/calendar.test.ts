@@ -145,6 +145,25 @@ describe('the calendar’s views', () => {
     expect(document.activeElement).toBe($('.cal-chip[aria-pressed="true"]'));
   });
 
+  it('a plant that is not painted yet has its mark at once', async () => {
+    let land = (_: boolean): void => undefined;
+    const slow = { ready: false };
+    const paintReady = vi.spyOn(previews, 'paintReady').mockImplementation(() => slow.ready);
+    const whenReady = vi.spyOn(previews, 'whenReady').mockImplementation(() => new Promise((r) => (land = r)));
+    const { $, press } = setup('phone');
+    press('.cal-tab[data-view="month"]');
+    press('.cal-day[data-date="2026-12-22"]');
+    const look = () => $('.cal-row .cal-plant').dataset.picture;
+    expect(look()).toBe('waiting');
+    slow.ready = true;
+    land(true);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(look()).toBe('painted');
+    paintReady.mockRestore();
+    whenReady.mockRestore();
+  });
+
   it('arrow keys walk the strip and the month, turning the page', () => {
     const { $, key, press, calendar } = setup('phone');
     $('.cal-chip[aria-pressed="true"]').focus();

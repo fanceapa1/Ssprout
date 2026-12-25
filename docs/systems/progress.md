@@ -45,6 +45,7 @@ A visually hidden table holds the same numbers.
 - It opens on the present week and keeps its place while the page lives. The present week or month follows the clock.
 - It draws on every opening, and again while open only when the log, the plants or the pressed flowers change. The focus
   stays on the same control (`data-key`).
+- Until a picture is painted a small mark stands in its place (`data-picture="waiting"`, also in the calendar).
 - Every picture has one size, so a plant is painted once. The previews paint in the plant view's worker (ADR 0222).
 - `panels.open('progress', { view: 'pressed' })` opens the book directly.
 - A visit does not change it: it always reads your own state.

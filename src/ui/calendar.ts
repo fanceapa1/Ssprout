@@ -416,7 +416,12 @@ export function createCalendar(ctx: UIContext, deps: CalendarDeps): Calendar {
     const opts = { w: PICTURE, h: PICTURE, dpr: typeof devicePixelRatio === 'number' ? devicePixelRatio : 1, seed };
     // painted once and then left alone: kept out of the GPU's memory (ADR 0431)
     canvas.getContext('2d', PAINTED_ON);
-    const paint = () => ctx.previews.paintReady(canvas, id, opts);
+    // until it is painted, a seed stands there (progress.css)
+    const paint = () => {
+      const done = ctx.previews.paintReady(canvas, id, opts);
+      canvas.dataset.picture = done ? 'painted' : 'waiting';
+      return done;
+    };
     if (!paint()) void ctx.previews.whenReady(id, opts).then((ok) => ok && canvas.isConnected && paint());
     return canvas;
   }

@@ -159,6 +159,11 @@ button.progress-col {
   display: block;
 }
 
+/* a plant still being painted: a seed on its line, so a full shelf never looks empty */
+.ui canvas[data-picture='waiting'] {
+  background: radial-gradient(circle 2.5px at 50% calc(100% - 8px), var(--edge) 2px, transparent 2.5px);
+}
+
 /* ── a day's sessions ── */
 .progress-day .picture,
 .progress-day .picture > * {
