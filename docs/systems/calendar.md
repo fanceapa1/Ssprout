@@ -65,7 +65,7 @@ every part exists; `createUI` calls it once at the end.
 
 ## The scheduler (`createScheduler`)
 `add(input)`, `edit(ref, edit, scope)`, `remove(ref, scope)`, `dismiss(ref)`, `link(ref, sessionId)`,
-`get(ref)`, `occurrences(range)`, `due()`, `next()`, `check()`, `onChange(fn)`, `onTick(fn)`,
+`get(ref)`, `occurrences(range)`, `due()`, `next(horizonDays?)`, `check()`, `onChange(fn)`, `onTick(fn)`,
 `setTicker`, `setSeed`, `dispose` — `ref = { scheduleId, date }`. Ticks only while a schedule exists;
 `check()` emits `schedule:due { occurrence }` once per occurrence per page and calls `onChange` when
 the set of due occurrences changes.
@@ -76,7 +76,7 @@ the set of due occurrences changes.
 2. The **timer block** offers it while no session runs: *Planned for 15:00*, its name, *Start* and *Not this time*
    (docs/systems/ui.md › The timer block). During a session it waits, with one notification.
 3. **Start** opens the planting sheet with `startPrefill(o)` applied to the draft: the name; the
-   length and plan when given (else the remembered total and the usual first plan); plant and spot are
+   length and plan when given (else the remembered total and the plan offered for it, `planToOffer`); plant and spot are
    chosen now. The draft keeps `link`.
 4. **Begin** → `controller.start(…)` → `scheduler.link(link, newSessionId)`. The occurrence is
    `started`, then `done` when the session blooms; the calendar draws it as that session's block with
@@ -143,7 +143,12 @@ calendar.api                       // UI.calendar: state(), setView(), go(); wor
 - Name, *Day*, *Time*, *Repeat*, *How long?* (*Decide later*, 25, 50, 90, or another length in fives) and, once a length is chosen, *Breaks*.
 - **Save plan** is in the footer. A change of one occurrence of a repeat asks there: *Change only this one, or this and all later ones?* A new
   repeat always applies from that day on and asks nothing. *Remove* asks too. Esc takes back the question, then leaves the editor.
-- *Start now* shows for today's plans. The name takes the focus on a new plan, but not on touch, where the keyboard would cover the form.
+- **Only *Save plan* saves** (ADR 0450). Return in the name goes on to the day, on touch it puts the keyboard away; in the length it takes the number.
+- ***Today* and *Tomorrow*** stand over the day and the time. Another day also moves the time, to `nextHalfHour` today and `usualTime` on any other
+  day, unless the person chose it: in the picker, by pressing an hour of the calendar, or because the plan has one already.
+- **Under an empty name** stand the last names (`recent-names.ts`, docs/systems/ui.md).
+- *Start now* shows for today's plans. **A plan that passed** has it at the top, with *Move to tomorrow*, which saves at once (also what else was
+  changed in the form) for this one only, and is not there when the repeat has its own plan tomorrow. The name takes the focus on a new plan, but not on touch, where the keyboard would cover the form.
 
 ### Its pickers (ADR 0192)
 Each is a field (a button named by its label and value, `aria-expanded`, `data-value`) that opens on a `PickerSurface`: a popover under the field on
