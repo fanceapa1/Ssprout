@@ -177,6 +177,10 @@
 .timer .timer-acts .btn {
   max-width: 100%;
 }
+/* a sign alone, first in the row, stands on the margin */
+.timer .timer-acts > .btn-icon:first-child {
+  margin-left: -13px;
+}
 .timer-act-text {
   min-width: 0;
   overflow: hidden;
@@ -265,15 +269,26 @@
 :is([data-layout='phone'], [data-layout='rail']) .timer[data-kind='home'] .timer-acts {
   flex: none;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-end;
   max-width: 46%;
 }
 :is([data-layout='phone'], [data-layout='rail']) .timer-who {
   max-width: 100%;
 }
+/* its buttons stand where they will with a note over them, so asking and pausing move nothing */
+:is([data-layout='phone'], [data-layout='rail']) .timer[data-kind='session']:has(.timer-note[hidden]) .timer-acts {
+  margin-bottom: calc(var(--t-body) * 1.467 + 10px);
+}
 /* nothing runs: the few words and the seal are a size larger, so the page is not a hole round them */
 [data-layout='phone'] .timer[data-kind='home'] .timer-total.t-total {
-  font-size: 2.375rem;
+  font-size: min(2.375rem, 9.7vw);
+}
+/* its sign stays beside the time, whatever the width */
+:is([data-layout='phone'], [data-layout='rail']) .timer[data-state='due'] .timer-who {
+  flex-wrap: nowrap;
+}
+.timer[data-state='due'] .timer-note {
+  margin-top: 4px;
 }
 [data-layout='phone'] .timer[data-kind='home'] .btn-square {
   width: 104px;

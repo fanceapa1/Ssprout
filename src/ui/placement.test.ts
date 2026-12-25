@@ -42,7 +42,7 @@ function setup(o: { layout?: string; size?: [number, number]; none?: boolean; sp
   placement.open();
   const spot = (id: string) => placement.layer.querySelector<HTMLButtonElement>(`[data-slot-id="${id}"]`)!;
   const main = placement.bar.querySelector<HTMLButtonElement>('.begin')!;
-  return { placement, draft, begin, back, camera, spot, main, line: () => placement.bar.querySelector('.placement-prompt')!.textContent };
+  return { placement, draft, begin, back, camera, spot, main, line: () => placement.bar.querySelector('.placement-prompt')!.textContent.replace('\n', ' ') };
 }
 
 afterEach(() => document.body.replaceChildren());
