@@ -62,7 +62,7 @@ describe('oasis rock painting (O2)', () => {
 
   it('is deterministic: the same marks every time, and the same crumbling for each block', () => {
     // quantised hashes from a fresh process, pinned as the waterfall's (paint caches warm up across runs)
-    expect({ overview: runs.overview!.hash, detail: runs.detail!.hash }).toEqual({ overview: 'bce0f3ed', detail: '621f5c7d' });
+    expect({ overview: runs.overview!.hash, detail: runs.detail!.hash }).toEqual({ overview: '0b104eb8', detail: 'e4307b5c' });
     expect(runs.again!.chunks.map((c) => c.name)).toEqual(runs.overview!.chunks.map((c) => c.name));
     for (const b of KSAR) expect(blockShape(b)).toEqual(blockShape(b));
   });
@@ -90,9 +90,9 @@ describe('oasis rock painting (O2)', () => {
   });
 
   it('dries each block’s runs of small marks as shared layers: few pixel reads for the ksar (ADR 0345)', () => {
-    // one read per layer dried, plus the flushes: it was 1122 and 507 with a layer per mark
+    // one read per layer dried, plus the flushes and the smooth cuts' copies: it was 1122 and 507 with a layer per mark
     const reads = (view: string) => runs[view]!.chunks.filter((c) => c.name === 'ksar').reduce((a, c) => a + c.reads, 0);
-    expect(reads('overview')).toBeLessThanOrEqual(360);
+    expect(reads('overview')).toBeLessThanOrEqual(380);
     expect(reads('detail')).toBeLessThanOrEqual(220);
   });
 

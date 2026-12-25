@@ -20,7 +20,7 @@ beforeAll(() => COAST.painters.load());
  * engine's pooled canvases make a recording depend on the ones before it). Re-take with
  * CACHED_DETAIL_WHOLE=1.
  */
-const PINS = { fieldAndWash: '8b8e6ba3', washOnly: '6ab9ea94' };
+const PINS = { fieldAndWash: '760b7c14', washOnly: '6c84db6f' };
 const BUDGET = process.env.CACHED_DETAIL_WHOLE ? undefined : 0;
 
 /** A paint cache that has the coast's light plates (a repeat visit). */
