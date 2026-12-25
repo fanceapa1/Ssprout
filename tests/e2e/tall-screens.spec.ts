@@ -106,12 +106,14 @@ test.describe('a phone pinched out to the whole garden', () => {
           // across the edges of the resting view: its top and bottom, and its left side on the paper below
           const [top, bottom, left] = [(rest.y - visible.y) * k, (rest.y + rest.h - visible.y) * k, (rest.x - visible.x) * k];
           const low = (1300 - visible.y) * k;
+          // the step across a line, less how the picture goes on changing just beside it
+          const step = (at: (d: number) => number) => Math.abs(at(-5) - at(1)) - Math.min(Math.abs(at(-13) - at(-5)), Math.abs(at(1) - at(9)));
           return {
             rest: rest.w,
             wide: visible.w,
-            top: Math.abs(mean(0, top - 12, c.width, 8) - mean(0, top + 4, c.width, 8)),
-            bottom: Math.abs(mean(0, bottom - 12, c.width, 8) - mean(0, bottom + 4, c.width, 8)),
-            left: Math.abs(mean(left - 12, low, 8, 200) - mean(left + 4, low, 8, 200)),
+            top: step((d) => mean(0, top + d, c.width, 4)),
+            bottom: step((d) => mean(0, bottom + d, c.width, 4)),
+            left: step((d) => mean(left + d, low, 4, 200)),
           };
         },
         [light, weather] as const,
