@@ -372,6 +372,23 @@ describe('the start panel: choosing', () => {
     expect(one.el.querySelector('.start-plans')!.textContent).toBe('Unbroken, no breaks');
   });
 
+  it('minus and plus move the time by five minutes, stop at the ends and keep the choice', () => {
+    const p = make();
+    p.open();
+    const button = (by: number) => p.el.querySelector<HTMLButtonElement>(`[data-step="${by}"]`)!;
+    button(-5).click();
+    expect([p.draft.goalMinutes, p.el.querySelector('.goal-value')!.textContent]).toEqual([20, '20']);
+    expect(p.controller.updateSettings).toHaveBeenLastCalledWith({ lastGoalMinutes: 20 });
+    expect(p.el.querySelector('.goal-row [aria-live]')!.textContent).toBe('20 minutes');
+    slide(p.el, 10);
+    expect([button(-5).getAttribute('aria-disabled'), button(5).getAttribute('aria-disabled')]).toEqual(['true', 'false']);
+    button(-5).click();
+    expect(p.draft.goalMinutes).toBe(10);
+    slide(p.el, 180);
+    button(5).click();
+    expect([p.draft.goalMinutes, button(5).getAttribute('aria-disabled')]).toEqual([180, 'true']);
+  });
+
   it('from 50 min a plan with breaks is chosen, until the person chooses Unbroken', () => {
     const plans = [
       { id: 'unbroken', name: 'Unbroken', blocks: [{ kind: 'focus', minutes: 75 }] },
