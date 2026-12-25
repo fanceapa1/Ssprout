@@ -66,6 +66,8 @@ Back → front: `background`, `underwater`, `waterSurface`, `entities`, `air`, `
   together; more than four, or a quarter of the stage, and the whole stage is drawn. `FrameInfo.area` is
   the rect a pass redraws: a system may leave out what cannot touch it (the plants do, with their shadows).
   `frameStats().patches` counts these frames. A resize, a camera cut or a new painting forces a whole one.
+  What a part does not cover is a creature under the calm limit: it waits for the next whole frame, up to half a device
+  px behind at half rate and one while faded, and a walking goat's new pose may come that frame late (devlog 339).
 - **Eased frames** (ADR 0427): `ease(true)`, called by `main.ts` while the controls are faded, lengthens the gap to
   `EASED_FRAME_MS` (42 ms, every third frame at 60 Hz) in views up to `EASED_SCALE` (1.9). Fast creatures still move at
   every display frame, in parts. The first real input ends it.
