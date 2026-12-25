@@ -42,7 +42,7 @@ function setup(o: { layout?: string; size?: [number, number]; none?: boolean; sp
   placement.open();
   const spot = (id: string) => placement.layer.querySelector<HTMLButtonElement>(`[data-slot-id="${id}"]`)!;
   const main = placement.bar.querySelector<HTMLButtonElement>('.begin')!;
-  return { placement, draft, begin, back, camera, spot, main, line: () => placement.bar.querySelector('.placement-prompt')!.textContent };
+  return { placement, draft, begin, back, camera, spot, main, line: () => placement.bar.querySelector('.placement-prompt')!.textContent.replace('\n', ' ') };
 }
 
 afterEach(() => document.body.replaceChildren());
@@ -72,6 +72,29 @@ describe('choosing a spot', () => {
     p.spot('free').click();
     p.spot('free').dispatchEvent(new MouseEvent('dblclick'));
     expect([p.draft.slotId, p.begin.mock.calls.length]).toEqual(['free', 1]);
+  });
+
+  it('with a mouse: a spot out of view is not seen, the line says how to see more, and the keyboard brings it in', () => {
+    const p = setup({ size: [1236, 552], spots: [{ slot: { id: 'near', habitat: 'shore', x: 800, y: 500 } }, { slot: { id: 'low', habitat: 'path', x: 800, y: 980 } }] });
+    expect(p.line()).toBe('Choose a spot. Drag the garden for more.');
+    const low = p.spot('low');
+    expect([low.hidden, low.hasAttribute('data-unseen'), document.activeElement === p.spot('near')]).toEqual([false, true, true]);
+    low.focus();
+    const view = p.camera.view();
+    expect(view.worldToScreen({ x: 800, y: 980 }).y).toBeLessThanOrEqual(view.cssH - 12);
+    low.click();
+    expect(p.draft.slotId).toBe('low');
+  });
+
+  it('a spot keeps the focus while the view moves: it is never hidden on the way', async () => {
+    const p = setup();
+    const hidden: string[] = [];
+    const watch = new MutationObserver((all) => hidden.push(...all.map((m) => (m.target as HTMLElement).dataset.slotId!)));
+    watch.observe(p.placement.layer, { attributes: true, attributeFilter: ['hidden'], subtree: true });
+    p.camera.glideTo({ zoom: 1.6, x: 700, y: 600 }, { animate: false });
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    expect(hidden).toEqual([]);
+    watch.disconnect();
   });
 
   it('Esc goes one step back and keeps the draft', () => {

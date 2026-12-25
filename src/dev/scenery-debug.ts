@@ -11,6 +11,8 @@ declare module './debug' {
     scenery(): { viewed: SceneryId; available: SceneryId[]; fade: number };
     /** Show another garden (as `scenery/view`); resolves once it is ready. Rejects an unavailable id. */
     showScenery(id: SceneryId): Promise<void>;
+    /** Draw the garden on view as its card shows it, before the torn edge; false while it cannot be drawn. */
+    drawGarden(target: HTMLCanvasElement): boolean;
     /** Someone else's garden in place of yours, in memory only (ADR 0418). */
     visit: {
       /** show `state`; resolves once it is ready (as `leave` and `view`) */
@@ -24,7 +26,7 @@ declare module './debug' {
 }
 
 /** `?dev` hooks for switching sceneries (ADR 0243). */
-export function installSceneryDebug(deps: { store: Store; view: GardenView; host: SceneryHost; available: readonly Scenery[]; fade: () => number }): void {
+export function installSceneryDebug(deps: { store: Store; view: GardenView; host: SceneryHost; available: readonly Scenery[]; fade: () => number; draw: (target: HTMLCanvasElement) => boolean }): void {
   extendDebug({
     scenery: () => ({ viewed: deps.host.viewed().id, available: deps.available.map((s) => s.id), fade: deps.fade() }),
     showScenery: async (id: SceneryId) => {
@@ -32,6 +34,7 @@ export function installSceneryDebug(deps: { store: Store; view: GardenView; host
       deps.store.dispatch({ type: 'scenery/view', id });
       await deps.host.whenReady();
     },
+    drawGarden: (target: HTMLCanvasElement) => deps.draw(target),
     visit: {
       enter(state: GardenState, label = 'A garden') {
         deps.view.visit.enter(state, label);

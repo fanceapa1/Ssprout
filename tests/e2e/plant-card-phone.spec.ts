@@ -3,7 +3,7 @@ import { expect, test } from './fixtures';
 import { openUi } from './ui-helpers';
 
 /**
- * The plant card on phones: a sheet from the bottom, at most 60 % high, in which the whole card can be
+ * The plant card on phones: on the paper under the painting (ADR 0448), in which the whole card can be
  * read. A taller one keeps its name and scrolls the rest, and the scrolling part is then a
  * keyboard-focusable region (ADR 0190). Checked with the longest species note (the lotus) and the
  * longest growing card (a spider lily that takes a plant's place).
@@ -50,14 +50,15 @@ async function readsWhole(page: Page, id: string): Promise<void> {
   await expect(c).toHaveAttribute('data-placement', 'docked');
   const body = c.locator('.plant-story-body');
 
-  // the card stays on the garden
+  // the card stands on the paper under the painting, never over it, and ends with the window
   const geo = await c.evaluate((el) => {
     const r = el.getBoundingClientRect();
-    const stage = (el as HTMLElement).offsetParent!.getBoundingClientRect();
-    return { top: r.top, bottom: r.bottom, high: r.height / stage.height, stageBottom: stage.bottom };
+    const painting = document.querySelector('#garden')!.getBoundingClientRect();
+    return { top: r.top, bottom: r.bottom, high: r.height / innerHeight, paintingBottom: painting.bottom, window: innerHeight };
   });
   expect(geo.high).toBeLessThanOrEqual(0.601);
-  expect(geo.bottom).toBeCloseTo(geo.stageBottom, 0);
+  expect(geo.top).toBeGreaterThanOrEqual(geo.paintingBottom);
+  expect(geo.bottom).toBeCloseTo(geo.window, 0);
   // in the place of the timer and the navigation
   await expect(page.locator('[data-ui="timer"]')).toBeHidden();
   await expect(page.locator('[data-ui="nav"]')).toBeHidden();
@@ -74,16 +75,19 @@ async function readsWhole(page: Page, id: string): Promise<void> {
     await expect(body).not.toHaveAttribute('tabindex', /.*/);
   }
 
-  // every line of the story is now wholly inside the card's visible part (none half cut)
+  // at the end its last line, and scrolled to each every other one, is wholly inside the card's visible part (none half cut)
   const cut = await body.evaluate((el) => {
-    const box = el.getBoundingClientRect();
-    const lines = [...el.querySelectorAll<HTMLElement>('p:not([hidden]), button:not([hidden])')];
-    return lines
-      .map((n) => ({ text: n.textContent ?? '', r: n.getBoundingClientRect() }))
-      .filter(({ r }) => r.height > 0)
-      .slice(-4)
-      .filter(({ r }) => r.top < box.top - 0.5 || r.bottom > box.bottom + 0.5)
-      .map(({ text }) => text);
+    const lines = [...el.querySelectorAll<HTMLElement>('p:not([hidden]), button:not([hidden])')].filter((n) => n.getBoundingClientRect().height > 0);
+    const isCut = (n: HTMLElement) => {
+      const [box, r] = [el.getBoundingClientRect(), n.getBoundingClientRect()];
+      return r.top < box.top - 0.5 || r.bottom > box.bottom + 0.5;
+    };
+    const out = lines.slice(-1).filter(isCut);
+    for (const n of lines) {
+      n.scrollIntoView({ block: 'nearest' });
+      if (isCut(n)) out.push(n);
+    }
+    return out.map((n) => n.textContent ?? '');
   });
   expect(cut).toEqual([]);
 }

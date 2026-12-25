@@ -11,7 +11,8 @@ export const SPOKEN = {
   break: (focusInMs: number) => `Your break has started. Focus resumes in ${spokenMinutes(Math.ceil(focusInMs / MINUTE_MS))}.`,
   focus: 'Back to focus.',
   ended: 'Session ended.',
-  done: (plant: string, placed = true) => `Done. Your ${plant} ${placed ? 'has bloomed' : 'was pressed and kept'}.`,
+  done: (plant: string, placed = true, today: number | null = null) =>
+    `Done. Your ${plant} ${placed ? 'has bloomed' : 'was pressed and kept'}.${today === null ? '' : ` ${spokenMinutes(today)} today.`}`,
 } as const;
 
 export interface SessionAnnouncer {

@@ -5,10 +5,10 @@ import { createStartFlow } from './begin';
 /** Starting a session: the draft, the order inside the click, and the one question to the browser. */
 const LINK = { scheduleId: 's', date: '2026-12-24' };
 
-function setup(over: { active?: string | null; canStart?: boolean; refuse?: boolean; asked?: 'unasked' | 'granted' | 'denied'; muted?: boolean } = {}) {
+function setup(over: { active?: string | null; canStart?: boolean; refuse?: boolean; asked?: 'unasked' | 'granted' | 'denied'; muted?: boolean; bell?: boolean } = {}) {
   const calls: string[] = [];
   let active = over.active ?? null;
-  const settings = { notifications: over.asked ?? 'unasked' };
+  const settings = { notifications: over.asked ?? 'unasked', bell: over.bell };
   const start = vi.fn(() => {
     calls.push('start');
     if (over.refuse) return false;
@@ -106,6 +106,10 @@ describe('begin', () => {
     const muted = setup({ muted: true });
     muted.flow.begin();
     expect(muted.calls).toEqual(['ask', 'start']);
+    // the bell alone needs this tap too
+    const bell = setup({ muted: true, bell: true });
+    bell.flow.begin();
+    expect(bell.calls).toEqual(['sound', 'ask', 'start']);
   });
 });
 

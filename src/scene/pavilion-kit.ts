@@ -3,7 +3,7 @@
  * kit would load that scenery's chunk on every page. docs/systems/scene.md › The engawa.
  */
 import type { Rng } from '../core/rng';
-import { bounds, closedResample, createSimplex2D, rgba, type DryOptions, type Painter, type Pigment } from '../paint';
+import { bounds, closedResample, createSimplex2D, rgba, type DryOptions, type Painter, type Pigment, type WetLayer } from '../paint';
 import type { Pt } from '../render/viewport';
 import type { Strokes } from './paint-land';
 
@@ -27,6 +27,25 @@ export function fillUnder(p: Painter, shape: readonly Pt[], pigment: Pigment): v
   p.ctx.fillStyle = rgba(pigment);
   p.ctx.fill();
   p.ctx.restore();
+}
+
+/**
+ * Keep only what lies inside `shapes` (they must not overlap). Not a clip: many marks under one clip each cover its edge
+ * pixels again until they are full, and close up the edge is a staircase.
+ */
+export function cutTo(L: WetLayer, ...shapes: readonly (readonly Pt[])[]): void {
+  const c = L.ctx;
+  c.save();
+  c.globalCompositeOperation = 'destination-out';
+  c.fillStyle = '#000';
+  c.beginPath();
+  c.rect(-1e4, -1e4, 2e4, 2e4);
+  for (const shape of shapes) {
+    shape.forEach((q, i) => (i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)));
+    c.closePath();
+  }
+  c.fill('evenodd');
+  c.restore();
 }
 
 /** Clip to `shape`; the caller restores. */

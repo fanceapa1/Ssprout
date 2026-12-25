@@ -115,6 +115,8 @@ export interface Settings {
   muted: boolean;
   /** Absent in older gardens: follow the garden at its original volume. */
   soundscape?: SoundscapeSettings;
+  /** the session bell (ADR 0453); absent: off */
+  bell?: boolean;
   lastGoalMinutes: number;
   notifications: 'unasked' | 'granted' | 'denied';
 }
@@ -559,6 +561,7 @@ export function mergeSettings(current: Settings, patch: Partial<Settings> | null
   if (!patch || typeof patch !== 'object') return current;
   const next: Settings = { ...current };
   if (typeof patch.muted === 'boolean') next.muted = patch.muted;
+  if (typeof patch.bell === 'boolean' && patch.bell !== !!current.bell) next.bell = patch.bell;
   const soundscape = patch.soundscape === undefined ? null : readSoundscape(patch.soundscape);
   if (soundscape && !sameSoundscape(current.soundscape, soundscape)) next.soundscape = soundscape;
   if (finite(patch.lastGoalMinutes)) next.lastGoalMinutes = clampGoalMinutes(patch.lastGoalMinutes);
@@ -568,6 +571,7 @@ export function mergeSettings(current: Settings, patch: Partial<Settings> | null
   const changed =
     next.muted !== current.muted ||
     next.soundscape !== current.soundscape ||
+    next.bell !== current.bell ||
     next.lastGoalMinutes !== current.lastGoalMinutes ||
     next.notifications !== current.notifications;
   return changed ? next : current;

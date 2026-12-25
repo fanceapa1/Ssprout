@@ -16,6 +16,7 @@ import { createGardensSection, gardensPanel } from './gardens-section';
 import { createTipsView } from './hints';
 import { ICONS } from './icons';
 import { createMore } from './more';
+import { canNotify } from './notifications';
 import { createOpeningNotice } from './opening';
 import { createPlacement } from './placement';
 import { createPlantCard, type PlantCard } from './plant-card';
@@ -26,6 +27,7 @@ import { pressedView } from './progress/pressed';
 import { createQuietLine } from './quiet-line';
 import { SPOKEN } from './session/announce';
 import { createStartFlow } from './session/begin';
+import { createKeepAwake } from './session/keep-awake';
 import { createSessions } from './session/sessions';
 import { createTimer } from './session/timer';
 import { createGardenName } from './shell/garden-name';
@@ -213,8 +215,10 @@ export function createUI(deps: UIDeps): UI {
     sessions: openSessions,
   });
   const { quiet } = timer;
+  const awake = createKeepAwake({ running: () => timer.phase() === 'focus' || timer.phase() === 'break' });
   function renderTimer(): void {
     timer.render();
+    awake.sync();
     sessions.render();
   }
   /** keep the controls while the person has something open (the timer holds them for a panel) */
@@ -301,7 +305,7 @@ export function createUI(deps: UIDeps): UI {
   const sound = createSoundView(ctx);
   const speaker = createSpeaker(ctx);
   const data = createGardenDataView(ctx);
-  const more = createMore(ctx, { gardens, sound, data, tips: createTipsView(ctx), pressed: () => pressedView(ctx) });
+  const more = createMore(ctx, { gardens, sound, data, tips: createTipsView(ctx), awake, pressed: () => pressedView(ctx) });
   panels.add(soundPanel(sound));
   panels.add(more.panel);
 
@@ -348,6 +352,12 @@ export function createUI(deps: UIDeps): UI {
   const resolveAnchor = (anchor: string, id: TipId): HTMLElement | HTMLElement[] | null => {
     if (guest) return null;
     if (anchor === 'garden') return id === 'swap' ? placement.firstSwapMarker() : placement.isOpen() ? placement.bar : null;
+    // the way to the bell's switch: Sound in the bar, More on a phone, else where there is room for the words;
+    // beside the switch itself they would say nothing new
+    if (anchor === 'bell') {
+      if (root.querySelector('.shell-panel .sound-bell')?.getClientRects().length) return null;
+      return ['[data-ui="nav"] [data-panel="sound"]', '[data-ui="nav"] [data-panel="more"]', '.sound-speaker', '.timer-acts button:last-of-type'].flatMap((s) => [...root.querySelectorAll<HTMLElement>(s)]);
+    }
     return [...root.querySelectorAll<HTMLElement>(`[data-anchor="${anchor}"]`)];
   };
   tips = createTips(ctx, {
@@ -355,6 +365,7 @@ export function createUI(deps: UIDeps): UI {
       ...accountTipFacts(),
       widgetSupported: !!deps.widget?.supported,
       breaks: controller.recommendPlans(draft.goalMinutes).some((p) => p.id === draft.planId && hasBreaks(p)),
+      notificationsSupported: canNotify(deps),
       swapAvailable: placement.isOpen() ? placement.firstSwapMarker() !== null : undefined,
     }),
     resolve: resolveAnchor,
@@ -406,6 +417,7 @@ export function createUI(deps: UIDeps): UI {
   function begin(): void {
     const started = startFlow.begin();
     if (!started) return;
+    if (!canNotify(deps)) controller.retireTip('keep-open');
     placement.close();
     ctx.setMode('garden');
     ctx.announce(SPOKEN.planted(started.plantName, started.minutes));
@@ -516,6 +528,7 @@ export function createUI(deps: UIDeps): UI {
       disposed = true;
       document.documentElement.classList.remove('has-sheet');
       for (const off of offs) off();
+      awake.dispose();
       window.removeEventListener('pointerdown', unlockOnGesture, true);
       window.removeEventListener('keydown', unlockOnGesture, true);
       root.removeEventListener('pointerover', warmOnIntent);

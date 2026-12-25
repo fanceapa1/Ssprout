@@ -23,7 +23,8 @@ import { OASIS } from '.';
 import { OASIS_SKY_LAYOUT, skylineAt } from './layout';
 import { OASIS_LIGHT_ART, OASIS_SKY } from '.';
 import { OASIS_GRADES, OASIS_LIGHT } from './light';
-import { MILKY_WAY, OASIS_NIGHT_STARS, OASIS_SKY_RECT, OASIS_WATER_SKY, plateSky } from './sky';
+import { MILKY_WAY, OASIS_NIGHT_STARS, OASIS_SKY_RECT, OASIS_WATER_SKY, plateSky, rangeShare } from './sky';
+import { BIG_PALM_SHAPES } from './shapes';
 
 // the painters are a lazy chunk (ADR 0341)
 beforeAll(() => Promise.all([OASIS.painters.load(), WATERFALL.painters.load()]));
@@ -109,10 +110,11 @@ describe('the oasis daylight (O5)', () => {
   });
 
   it('scatters the night’s dense stars in open sky, on the plate', () => {
-    expect(OASIS_NIGHT_STARS.length).toBeGreaterThan(150);
+    expect(OASIS_NIGHT_STARS.length).toBeGreaterThan(110);
     for (const s of OASIS_NIGHT_STARS) {
       expect(s.y + s.r * 2, `${s.x}`).toBeLessThan(skylineAt(s.x) - 10);
       expect(s.y).toBeGreaterThan(OASIS_SKY_RECT.y);
+      for (const palm of BIG_PALM_SHAPES) for (const q of palm.trunk) expect(Math.hypot(s.x - q.x, s.y - q.y), `${s.x},${s.y} on a trunk`).toBeGreaterThan(palm.width / 2);
     }
     expect(MILKY_WAY.y1).toBeLessThan(skylineAt(MILKY_WAY.x1));
   });
@@ -122,9 +124,21 @@ describe('the oasis daylight (O5)', () => {
     const line = plateSky().slice(2);
     for (const q of line) {
       expect(q.y, `${q.x}`).toBeLessThan(bottom - 10);
-      expect(q.y - skylineAt(q.x), `${q.x}`).toBeLessThanOrEqual(44.01);
+      expect(q.y - skylineAt(q.x), `${q.x}`).toBeLessThanOrEqual(60.01);
       // over the bluff and the ksar the hang is short, so the pale pisé takes no sky
       if (q.x < 880) expect(q.y - skylineAt(q.x), `${q.x}`).toBeLessThanOrEqual(4.01);
+    }
+  });
+
+  it('fades out over the far range instead of ending in a line across the palms’ trunks', () => {
+    for (const top of [301, 319, 337]) {
+      expect(rangeShare(top - 2, top)).toBe(1);
+      expect(rangeShare(top + 60, top)).toBe(0);
+      for (let y = top; y < top + 60; y += 1) {
+        const step = rangeShare(y, top) - rangeShare(y + 1, top);
+        expect(step, `${top}: ${y}`).toBeGreaterThanOrEqual(0);
+        expect(step, `${top}: ${y}`).toBeLessThan(0.07);
+      }
     }
   });
 
@@ -166,4 +180,4 @@ describe('the oasis daylight (O5)', () => {
   });
 });
 
-const PINS: Record<DayPhase, string> = { sunrise: 'd5b555a3', midday: '28c347b3', sunset: 'a7776771', night: '13fb4757' };
+const PINS: Record<DayPhase, string> = { sunrise: '6ab77307', midday: '19cb3ac0', sunset: '77e3652f', night: '1c00e5a8' };

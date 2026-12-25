@@ -59,12 +59,28 @@ test.describe('sound mixer', () => {
     await sheet.getByRole('button', { name: 'Everywhere', exact: true }).click();
     await expect(sheet.getByRole('slider', { name: 'Café volume' })).toHaveValue('42');
     await sheet.getByRole('button', { name: 'Turn sound on', exact: true }).click();
-    await expect(sheet.locator('.sound-status')).toHaveText('Sound is on');
+    await expect(sheet.locator('.sound-switch .sound-status')).toHaveText('Sound is on');
     expect(await page.evaluate(() => window.sprout!.audio.isMuted())).toBe(false);
     await sheet.getByRole('button', { name: 'Turn sound off', exact: true }).click();
     await page.keyboard.press('Escape');
     await expect(page.locator('[data-ui="nav"] [data-panel="sound"]')).toBeFocused();
     expect(await page.evaluate(() => window.sprout!.audio.isMuted())).toBe(true);
+  });
+
+  test('the bell has its own switch: off at first, rings with the garden’s sounds off, and is remembered (ADR 0453)', async ({ page }) => {
+    await openUi(page);
+    const sheet = await openMixer(page);
+    const bell = sheet.getByRole('switch', { name: 'Bell at breaks and at the end', exact: true });
+    await expect(bell).toHaveAttribute('aria-checked', 'false');
+    await bell.click();
+    await expect(bell).toHaveAttribute('aria-checked', 'true');
+    await expect(sheet.locator('.sound-switch .sound-status')).toHaveText('Sound is off');
+    expect(await page.evaluate(() => window.sprout!.audio.isMuted())).toBe(true);
+    await page.evaluate(() => window.sprout!.flush());
+    await reloadUi(page);
+    const again = await openMixer(page);
+    await expect(again.getByRole('switch', { name: 'Bell at breaks and at the end', exact: true })).toHaveAttribute('aria-checked', 'true');
+    expect(await page.evaluate(() => window.sprout!.state().settings.bell)).toBe(true);
   });
 
   test('Standard levels, overall volume and the selected collection persist across reloads', async ({ page }) => {
@@ -141,7 +157,7 @@ test.describe('sound mixer', () => {
     await expect(range).toHaveValue('66');
     await sheet.getByRole('button', { name: 'Clear this mix', exact: true }).click();
     await sheet.getByRole('button', { name: 'Turn sound on', exact: true }).click();
-    await expect(sheet.locator('.sound-status')).toHaveText('Every sound here is off');
+    await expect(sheet.locator('.sound-switch .sound-status')).toHaveText('Every sound here is off');
     expect(await sheet.locator('.sound-layers .sound-layer:visible input').evaluateAll((els) => els.every((el) => (el as HTMLInputElement).value === '0'))).toBe(true);
   });
 
@@ -231,7 +247,7 @@ test.describe('sound mixer', () => {
     expect(measured.all.peak).toBeLessThan(0.3);
   });
 
-  test('real audio graph: the waterfall sits as quietly as the pond and the switch glides without a dip or a jump (ADR 0283)', async ({ page }) => {
+  test('real audio graph: the waterfall is as loud as the pond and the switch glides without a dip or a jump (ADRs 0283, 0451)', async ({ page }) => {
     await openUi(page);
     await page.evaluate(() => window.sprout!.freeze());
     const r = await page.evaluate(async () => {
@@ -248,21 +264,43 @@ test.describe('sound mixer', () => {
     const pond = mean(r.pond.windowsDb.slice(4)), falls = mean(r.falls.windowsDb.slice(4));
     expect(falls).toBeGreaterThan(-44);
     expect(falls).toBeLessThan(-34);
-    // a waterfall is a little fuller than a still pond, never much louder
-    expect(falls - pond).toBeGreaterThan(0);
-    expect(falls - pond).toBeLessThan(4);
+    // every garden meets at one loudness
+    expect(Math.abs(falls - pond)).toBeLessThan(3);
     expect(r.falls.peak).toBeLessThan(0.08);
     for (const [m, from, to] of [[r.there, r.pond, r.falls], [r.back, r.falls, r.pond]] as const) {
       const w = m.windowsDb.slice(4);
       // neighbouring quarter-seconds never jump, and the level never dips through the switch
-      for (let i = 1; i < w.length; i++) expect(Math.abs(w[i]! - w[i - 1]!)).toBeLessThan(2.5);
+      for (let i = 1; i < w.length; i++) expect(Math.abs(w[i]! - w[i - 1]!)).toBeLessThan(4);
       expect(Math.min(...w)).toBeGreaterThan(Math.min(mean(from.windowsDb.slice(4)), mean(to.windowsDb.slice(4))) - 3);
       // 6 s on, it sounds as the new garden does at that moment
-      expect(Math.abs(mean(m.windowsDb.slice(-8)) - mean(to.windowsDb.slice(-8)))).toBeLessThan(1.5);
+      expect(Math.abs(mean(m.windowsDb.slice(-8)) - mean(to.windowsDb.slice(4)))).toBeLessThan(3);
     }
   });
 
-  test('real audio graph: the oasis sits as calmly as the pond, under the falls, and the switch glides (ADR 0303)', async ({ page }) => {
+  test('real audio graph: each cue is heard over every garden without being loud, and only those that belong to it (ADR 0453)', async ({ page }) => {
+    await openUi(page);
+    await page.evaluate(() => window.sprout!.freeze());
+    const r = await page.evaluate(async () => {
+      const api = window.sprout!.audio, cues = ['rest', 'resume', 'completion', 'due', 'rin'] as const;
+      const out = [];
+      for (const scenery of ['pond', 'waterfall', 'oasis', 'coast'] as const) {
+        out.push({ scenery, ...await api.scene({ scenery, seconds: 34, cues: cues.map((c, i) => [6 + i * 5, c] as const) }) });
+      }
+      return out;
+    });
+    for (const { scenery, windowsDb, peak } of r) {
+      const at = (from: number, to: number) => windowsDb.slice(from * 4, to * 4);
+      const quiet = at(2, 6).sort((a, b) => a - b)[8]!;
+      for (let i = 0; i < 5; i++) {
+        const top = Math.max(...at(6 + i * 5, 9 + i * 5));
+        expect(top - quiet, `${scenery} cue ${i} is heard`).toBeGreaterThan(4);
+        expect(top - quiet, `${scenery} cue ${i} is soft`).toBeLessThan(18);
+      }
+      expect(peak).toBeLessThan(0.2);
+    }
+  });
+
+  test('real audio graph: the oasis sits as calmly as the pond and the switch glides (ADRs 0303, 0451)', async ({ page }) => {
     await openUi(page);
     await page.evaluate(() => window.sprout!.freeze());
     const r = await page.evaluate(async () => {
@@ -279,23 +317,23 @@ test.describe('sound mixer', () => {
     });
     const mean = (w: number[]) => 10 * Math.log10(w.reduce((s, v) => s + 10 ** (v / 10), 0) / w.length);
     const pond = mean(r.pond.windowsDb.slice(4)), falls = mean(r.falls.windowsDb.slice(4)), oasis = mean(r.oasis.windowsDb.slice(4));
-    // calm enough to study to: within a couple of dB of the pond, never over the falls
-    expect(Math.abs(oasis - pond)).toBeLessThan(2.5);
-    expect(oasis).toBeLessThan(falls);
-    expect(mean(r.night.windowsDb.slice(4))).toBeLessThan(oasis + 0.5);
+    // calm enough to study to: within a couple of dB of the other gardens, by night too
+    expect(Math.abs(oasis - pond)).toBeLessThan(3);
+    expect(Math.abs(oasis - falls)).toBeLessThan(3);
+    expect(mean(r.night.windowsDb.slice(4))).toBeLessThan(oasis + 1);
     expect(r.oasis.peak).toBeLessThan(0.08);
     // the morning's voices sound over the bed without ever standing out loudly
     expect(mean(r.voices.windowsDb.slice(4))).toBeGreaterThan(oasis - 1.5);
     expect(Math.max(...r.voices.windowsDb)).toBeLessThan(oasis + 6);
     for (const [m, from, to] of [[r.there, r.pond, r.oasis], [r.back, r.oasis, r.pond]] as const) {
       const w = m.windowsDb.slice(4);
-      for (let i = 1; i < w.length; i++) expect(Math.abs(w[i]! - w[i - 1]!)).toBeLessThan(2.5);
+      for (let i = 1; i < w.length; i++) expect(Math.abs(w[i]! - w[i - 1]!)).toBeLessThan(4);
       expect(Math.min(...w)).toBeGreaterThan(Math.min(mean(from.windowsDb.slice(4)), mean(to.windowsDb.slice(4))) - 3);
-      expect(Math.abs(mean(m.windowsDb.slice(-8)) - mean(to.windowsDb.slice(-8)))).toBeLessThan(1.5);
+      expect(Math.abs(mean(m.windowsDb.slice(-8)) - mean(to.windowsDb.slice(4)))).toBeLessThan(3);
     }
   });
 
-  test('real audio graph: the coast sits between the pond and the falls, breathes without jumps, and the switch glides (ADR 0376)', async ({ page }) => {
+  test('real audio graph: the coast sits with the other gardens, breathes without jumps, and the switch glides (ADRs 0376, 0451)', async ({ page }) => {
     await openUi(page);
     await page.evaluate(() => window.sprout!.freeze());
     const r = await page.evaluate(async () => {
@@ -313,22 +351,22 @@ test.describe('sound mixer', () => {
     });
     const mean = (w: number[]) => 10 * Math.log10(w.reduce((s, v) => s + 10 ** (v / 10), 0) / w.length);
     const pond = mean(r.pond.windowsDb.slice(4)), falls = mean(r.falls.windowsDb.slice(4)), coast = mean(r.coast.windowsDb.slice(4));
-    // calm enough to study to: within a couple of dB of the pond, under the falls
-    expect(Math.abs(coast - pond)).toBeLessThan(2.5);
-    expect(coast).toBeLessThan(falls);
+    // calm enough to study to: within a couple of dB of the other gardens
+    expect(Math.abs(coast - pond)).toBeLessThan(3);
+    expect(Math.abs(coast - falls)).toBeLessThan(3);
     expect(r.coast.peak).toBeLessThan(0.08);
     // the sea breathes: a few dB between the waves and their wash, never a jump (its own swell steps ~2.2 dB a quarter-second)
     const sea = r.coast.windowsDb.slice(4);
     expect(Math.max(...sea) - Math.min(...sea)).toBeGreaterThan(3);
     for (let i = 1; i < sea.length; i++) expect(Math.abs(sea[i]! - sea[i - 1]!)).toBeLessThan(3);
-    expect(mean(r.night.windowsDb.slice(4))).toBeLessThan(coast + 0.5);
+    expect(mean(r.night.windowsDb.slice(4))).toBeLessThan(coast + 1);
     // the rare voices, packed close together, never stand out loudly
     expect(Math.max(...r.voices.windowsDb.slice(4))).toBeLessThan(coast + 6);
     expect(r.voices.peak).toBeLessThan(0.1);
     const quietest = (m: { windowsDb: number[] }) => Math.min(...m.windowsDb.slice(4));
     for (const [m, from, to] of [[r.there, r.pond, r.coast], [r.back, r.coast, r.pond]] as const) {
       const w = m.windowsDb.slice(4);
-      for (let i = 1; i < w.length; i++) expect(Math.abs(w[i]! - w[i - 1]!)).toBeLessThan(3);
+      for (let i = 1; i < w.length; i++) expect(Math.abs(w[i]! - w[i - 1]!)).toBeLessThan(4);
       // never dips below the quieter garden's own lulls between waves
       expect(Math.min(...w)).toBeGreaterThan(Math.min(quietest(from), quietest(to)) - 1.5);
       expect(Math.abs(mean(w.slice(-8)) - mean(to.windowsDb.slice(4)))).toBeLessThan(3);

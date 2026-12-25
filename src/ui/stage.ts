@@ -21,7 +21,7 @@ const GESTURES = ['gesturestart', 'gesturechange', 'gestureend'];
 export function createStage(el: HTMLElement, canvas: HTMLCanvasElement | null): Stage {
   const layer = h('div.stage-ui');
   // the painting's edge: the page's paper, torn, over the canvas's straight one
-  const edge = h('div.stage-edge', { 'aria-hidden': 'true' });
+  const edge = h('div.stage-edge', { 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i'));
   el.append(edge, layer);
   const zoom = new Set<(e: WheelEvent) => void>();
 

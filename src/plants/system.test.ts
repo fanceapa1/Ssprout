@@ -13,7 +13,7 @@ import type { SceneGeometry, Slot } from '../scene/geometry';
 import { plantWorldBounds } from './bounds';
 import { dabAlpha } from './highlight';
 import { createSpriteCache, spriteKey, type Sprite, type SpriteCache, type SpriteSpec, type WorkerReply, type WorkerRequest } from './sprites';
-import { APPEAR_SECONDS, createPlantSystem, DISPLACE_IN_SECONDS, DISPLACE_OUT_SECONDS, EMPHASIS_SECONDS, PALE, type PlantSystem } from './system';
+import { APPEAR_SECONDS, createPlantSystem, BLOOM_SECONDS, DISPLACE_IN_SECONDS, DISPLACE_OUT_SECONDS, EMPHASIS_SECONDS, PALE, type PlantSystem } from './system';
 import { FakeCanvas, installFakeOffscreenCanvas } from './test-canvas';
 import type { SpeciesDef } from './types';
 import { GARDEN_PLANT_SCALE } from '../scene/slots';
@@ -55,10 +55,12 @@ const DEFS = new Map([species('small', 'small', 70, 70), species('tree', 'tree',
 const getSpecies = (id: string) => DEFS.get(id);
 
 /** Every sprite is "painted" instantly; requests are recorded. */
-function instantCache(): SpriteCache & { requested: SpriteSpec[]; images: Set<unknown> } {
+function instantCache(): SpriteCache & { requested: SpriteSpec[]; images: Set<unknown>; late: Set<number> } {
   const store = new Map<string, Sprite>();
   const requested: SpriteSpec[] = [];
   const images = new Set<unknown>();
+  /** growth steps a slow machine has not painted yet */
+  const late = new Set<number>();
   const make = (s: SpriteSpec): Sprite => {
     const key = spriteKey(s);
     let sp = store.get(key);
@@ -76,12 +78,13 @@ function instantCache(): SpriteCache & { requested: SpriteSpec[]; images: Set<un
   return {
     requested,
     images,
+    late,
     get: (s) => store.get(spriteKey(s)),
     best: (id, seed, step) => [...store.values()].find((s) => s.spec.speciesId === id && s.spec.seed === seed && s.spec.step === step),
     has: (s) => store.has(spriteKey(s)),
     request: (s) => {
       requested.push(s);
-      make(s);
+      if (!late.has(s.step)) make(s);
     },
     pending: () => false,
     whenReady: (s) => Promise.resolve(store.has(spriteKey(s))),
@@ -149,6 +152,12 @@ function setup(opts: { plants?: PlantInstance[]; scene?: SceneGeometry; reducedM
 }
 
 const slot = (id: string): Slot => placeholderScene.slots.find((s) => s.id === id)!;
+
+/** a 2D context that takes every call */
+const quietPen = (): CanvasRenderingContext2D => {
+  const own: Record<string, unknown> = { getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }), createRadialGradient: () => ({ addColorStop() {} }), createLinearGradient: () => ({ addColorStop() {} }) };
+  return new Proxy(own, { get: (o, k: string) => (k in o ? o[k] : () => {}), set: (o, k: string, v) => ((o[k] = v), true) }) as unknown as CanvasRenderingContext2D;
+};
 
 async function ready(env: ReturnType<typeof setup>): Promise<PlantSystem> {
   await env.system.init!(env.ctx);
@@ -281,6 +290,42 @@ describe('plant system', () => {
     expect(st.finished).toHaveLength(1);
     expect(st.finished[0]).toMatchObject({ id: 'session-1', slotId: 'meadow-1', blooming: true, alpha: 1 });
     expect(sys.entities!(env.frame())).toHaveLength(1);
+  });
+
+  it('asks for the plant in bloom as soon as a session grows', async () => {
+    const env = setup();
+    await ready(env);
+    env.start('meadow-1');
+    env.frame();
+    expect(env.cache.requested.map((r) => r.step)).toContain(24);
+  });
+
+  it('on a slow machine the plant stands as it was until its bloom is painted, and no stage between holds it up', async () => {
+    const restore = installFakeOffscreenCanvas();
+    try {
+      const env = setup();
+      const sys = await ready(env);
+      for (let s = 9; s <= 24; s++) env.cache.late.add(s);
+      env.start('meadow-1');
+      env.clock.advance(10 * MIN);
+      env.frame(0);
+      const asked = env.cache.requested.length;
+      env.clock.advance(50 * MIN);
+      env.store.dispatch({ type: 'session/complete', now: env.clock.now() });
+      const drawn = () => {
+        const f = env.frame(0.1);
+        for (const d of sys.entities!(f)) d.draw(quietPen(), f);
+        return sys.debugState().finished[0]!;
+      };
+      for (let i = 0; i < BLOOM_SECONDS * 20; i++) expect(drawn()).toMatchObject({ drawn: true, blooming: true });
+      expect(new Set(env.cache.requested.slice(asked).map((r) => r.step))).toEqual(new Set([24]));
+      env.cache.late.clear();
+      drawn(); // asks again
+      for (let i = 0; i < BLOOM_SECONDS * 10 + 2; i++) expect(drawn().drawn).toBe(true);
+      expect(drawn().blooming).toBe(false);
+    } finally {
+      restore();
+    }
   });
 
   it('reports world bounds for finished and growing plants', async () => {
@@ -908,7 +953,8 @@ describe('the order sprites are painted in, opened during a session', () => {
     expect(last(seedIn)).toBeLessThan(first((r) => others(r) && r.seed !== 98 && !seedIn(r)));
     // nothing painted twice, and every plant of the garden in the end
     expect(new Set(sent.map(({ seed, step, w }) => `${seed}|${step}|${w}`)).size).toBe(sent.length);
-    expect(new Set(sent.filter((r) => r.step === 24).map((r) => r.seed)).size).toBe(20);
+    // (the growing one's own bloom too, ready before it is due)
+    expect(new Set(sent.filter((r) => r.step === 24).map((r) => r.seed)).size).toBe(21);
     cache.dispose();
   });
 

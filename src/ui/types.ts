@@ -50,6 +50,8 @@ export interface AudioIntegration {
   unlock(): void;
   setMuted(muted: boolean): void;
   isMuted(): boolean;
+  /** Ring the session bell once (ADR 0453), after `unlock()`. */
+  playCue?(cue: 'rest'): void;
 }
 
 export type NotificationAnswer = 'granted' | 'denied' | 'default';

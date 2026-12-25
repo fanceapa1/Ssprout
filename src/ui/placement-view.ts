@@ -8,11 +8,10 @@ export const APART = 36;
 export const CLEAR = 44;
 /** the closest the step opens, in CSS px per world unit */
 const CLOSEST = 0.8;
-/** CSS px kept free round the spots of a view that shows them all, and round a circle that counts as seen */
+/** CSS px kept free round the spots of a view that shows them all */
 const SPOTS = { side: 30, top: 34, bottom: 30 };
-const WELL_IN = 24;
-/** a spot this near the painting's edge, in CSS px, can still be pressed with a finger */
-export const SEEN = 8;
+/** a circle this near the painting's edge, in CSS px, is still whole; nearer, the spot counts as beyond it */
+export const SEEN = 12;
 
 /** an upright phone's painting runs on past the world: its lowest spots stand clear of the edge */
 export const SPOT_ROOM = { bottom: 24 };
@@ -88,12 +87,13 @@ export function spotsPose<T extends Pt>(base: Viewport, spots: readonly T[], o: 
     for (const b of circles) {
       const pose = at((a.x + b.x) / 2, (a.y + b.y) / 2 - low);
       const view = composeView(base, pose);
-      let score = -between(pose, middle) / 1e4;
-      for (const c of circles) {
-        if (!inView(view, c, WELL_IN)) continue;
-        if (o.keep && c.of.includes(o.keep)) score += 1e4;
-        score += c.of.some((s) => free.has(s)) ? 100 : 1;
-      }
+      // the middle of the garden is worth a spot or two
+      let score = -between(pose, middle) / 3;
+      const shown = circles.filter((c) => inView(view, c, SEEN));
+      const good = shown.filter((c) => c.of.some((s) => free.has(s))).length;
+      score += good * 100 + shown.length;
+      if (good > 0) score += 1e4;
+      if (o.keep && shown.some((c) => c.of.includes(o.keep!))) score += 1e5;
       if (score > top) [best, top] = [pose, score];
     }
   }

@@ -28,7 +28,7 @@ export function pressedView(ctx: BookContext, o: { eager?: boolean } = {}): Pane
       h('span.pressed-name', {}, def?.name ?? 'A plant'),
       words?.nativeName ? h('span.t-micro', { lang: words.nativeLang }, words.nativeName) : null,
       p.taskName ? h('span.t-small.pressed-task', {}, p.taskName) : null,
-      h('span.t-small', {}, spanTitle({ from: p.plantedAt, to: Math.max(p.plantedAt, p.removedAt) + 1 }, clock.now())),
+      h('span.t-small', {}, spanTitle({ from: p.plantedAt, to: Math.max(p.plantedAt, p.removedAt) + 1 }, clock.now()).replace(/(\d) (?=[A-Z])/g, '$1\u00a0')),
       garden ? h('span.t-small.pressed-garden', {}, garden.name) : null,
     );
   };

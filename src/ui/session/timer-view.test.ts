@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MINUTE_MS } from '../../core/session';
 import { POMODORO, viewAt } from './testing';
-import { durationText, timerView, type TimerInput, type TimerView } from './timer-view';
+import { durationText, endedLine, endingLine, timerView, type TimerInput, type TimerView } from './timer-view';
 
 /** Every state of the timer block and every count of sessions (docs/research/ui-revamp.md §6). */
 const NOW = Date.UTC(2026, 11, 24, 14, 35);
@@ -9,7 +9,7 @@ const essay = { taskName: 'Essay draft', totalRemainingMs: 41 * MINUTE_MS };
 const reading = { taskName: 'Reading', totalRemainingMs: 20 * MINUTE_MS };
 const maths = { taskName: 'Maths', totalRemainingMs: 9 * MINUTE_MS };
 const chemistry = { name: 'Organic chemistry', at: Date.UTC(2026, 11, 24, 15), lengthMinutes: 50, planId: 'pomodoro' };
-const bloomed = { taskName: 'Biology ch. 4', blocks: POMODORO, plantName: 'Japanese Iris', placed: true, replaced: null };
+const bloomed = { taskName: 'Biology ch. 4', blocks: POMODORO, plantName: 'Japanese Iris', placed: true, replaced: null, endedAt: null, today: null };
 
 const view = (over: Partial<TimerInput> = {}): TimerView =>
   timerView({
@@ -33,6 +33,18 @@ const inMode = (v: TimerView, mode: 'desk' | 'phone' | 'rail') =>
 describe('durationText', () => {
   it('minutes under an hour, then hours', () => {
     expect([0, 25, 60, 100, 119.6].map(durationText)).toEqual(['0 min', '25 min', '1 h', '1 h 40 min', '2 h']);
+  });
+});
+
+describe('endingLine', () => {
+  it('first what is kept, then what is not', () => {
+    expect([0, 1, 38, 60, 70].map((m) => endingLine(m, 'Azalea'))).toEqual([
+      'Your azalea won’t bloom this time.',
+      'Your 1 min still counts. The azalea won’t bloom this time.',
+      'Your 38 min still count. The azalea won’t bloom this time.',
+      'Your 1 h still counts. The azalea won’t bloom this time.',
+      'Your 1 h 10 min still count. The azalea won’t bloom this time.',
+    ]);
   });
 });
 
@@ -110,7 +122,7 @@ describe('a planned session is due', () => {
 
   it('is offered in Done, before a waiting session', () => {
     const v = view({ due: chemistry, done: bloomed, waiting: [essay] });
-    expect([v.state, v.note]).toEqual(['done', 'Your Japanese Iris has bloomed. Organic chemistry was planned for 15:00.']);
+    expect([v.state, v.note]).toEqual(['done', 'Your Japanese Iris has bloomed.\nOrganic chemistry was planned for 15:00.']);
     expect(labels(v)).toEqual(['*Start Organic chemistry', 'Close']);
     expect(v.actions[0]!.id).toBe('start-due');
     expect(labels(view({ due: chemistry, done: bloomed, waiting: [essay, reading, maths] }))).toEqual(['*Resume Essay draft', 'Close']);
@@ -130,13 +142,21 @@ describe('focus', () => {
     ]);
   });
 
+  it('says until when, for the whole session; a pause moves it, a break has its own line', () => {
+    expect(view({ session: viewAt(10) }).until).toBe('until 15:40');
+    const session = viewAt(10, { paused: true });
+    expect(view({ session }).until).toBe('until 15:40');
+    expect(view({ session, now: NOW + 20 * MINUTE_MS }).until).toBe('until 16:00');
+    for (const v of [view({ session: viewAt(36) }), view({ session: viewAt(36, { paused: true }) }), view({ session: viewAt(10), confirming: true }), view()]) expect(v.until).toBeNull();
+  });
+
   it('the buttons of each layout; no button is the primary', () => {
     const v = view({ session: viewAt(10) });
-    expect(inMode(v, 'desk')).toEqual(['Pause', 'End', '(floating)', 'Plant another']);
-    expect(inMode(v, 'phone')).toEqual(['Pause', 'End', '(plus)']);
-    expect(inMode(v, 'rail')).toEqual(['(pause)', 'End', '(plus)']);
+    expect(inMode(v, 'desk')).toEqual(['Pause', 'End', '(floating)', 'Another subject']);
+    expect(inMode(v, 'phone')).toEqual(['Pause', 'End', 'Another subject']);
+    expect(inMode(v, 'rail')).toEqual(['(pause)', 'End', 'Another subject']);
     expect(v.actions.some((a) => a.primary)).toBe(false);
-    expect(labels(view({ session: viewAt(10), widget: false }))).toEqual(['Pause', 'End', 'Plant another']);
+    expect(labels(view({ session: viewAt(10), widget: false }))).toEqual(['Pause', 'End', 'Another subject']);
   });
 
   it.each([1, 2])('%i other sessions wait', (n) => {
@@ -191,7 +211,7 @@ describe('paused and asked', () => {
 
   it('the end question keeps the timer and offers to go on first', () => {
     const v = view({ session: viewAt(10), confirming: true });
-    expect([v.state, ...said(v)]).toEqual(['ending', 'End this session?', null, '25:00', 'Your Japanese iris won’t bloom this time.']);
+    expect([v.state, ...said(v)]).toEqual(['ending', 'End this session?', null, '25:00', 'Your 10 min still count. The Japanese iris won’t bloom this time.']);
     expect(labels(v)).toEqual(['*Keep studying', 'End session']);
     expect(v.segments).toHaveLength(3);
   });
@@ -213,6 +233,18 @@ describe('done', () => {
   it('says what became of a replaced plant, and of one with no spot', () => {
     expect(view({ done: { ...bloomed, replaced: 'Camellia' } }).note).toBe('Your Japanese Iris has bloomed. Camellia was pressed and kept.');
     expect(view({ done: { ...bloomed, placed: false } }).note).toBe('Your Japanese Iris was pressed and kept.');
+  });
+
+  it('says when it ended if nobody was looking, and what today adds up to', () => {
+    const at = (h: number, day = 24) => new Date(2026, 11, day, h, 54).getTime();
+    const now = new Date(2026, 11, 24, 22, 30).getTime();
+    const time = (t: number) => `${new Date(t).getHours()}:54`;
+    const note = (over: object, t = now) => view({ now: t, time, done: { ...bloomed, ...over } }).note;
+    expect(note({ endedAt: at(21) })).toBe('Your Japanese Iris has bloomed.\nEnded at 21:54.');
+    expect(note({ endedAt: at(21), today: 100 })).toBe('Your Japanese Iris has bloomed.\nEnded at 21:54. 1 h 40 min today.');
+    expect(note({ today: 100 })).toBe('Your Japanese Iris has bloomed.\n1 h 40 min today.');
+    expect(endedLine(at(21, 23), now, time)).toBe('Ended yesterday at 21:54.');
+    expect(endedLine(at(21, 21), now, time)).toBe('Ended on 21 December at 21:54.');
   });
 
   it('a session that runs again takes its place', () => {

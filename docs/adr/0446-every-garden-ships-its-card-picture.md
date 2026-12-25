@@ -17,5 +17,8 @@ the card laid that strip in a wide picture with bare paper on both sides.
 - The key of stored thumbnails carries a version (2), so the strips phones have stored are not shown again.
 
 ## Consequences
-- A still does not follow its painters. Retake it when a garden's overview changes visibly, as ADR 0399 says
-  (device pixel ratio 2, noon, no plants).
+- A still does not follow its painters. When a garden's overview changes, `npm run stills -- <garden>` takes it
+  again: what the app draws for the garden's card, before its torn edge, at noon, without plants or creatures,
+  painted at a device pixel ratio of 2, in the size of the file it replaces. The same painting gives the same file. This replaces the steps by hand in ADR 0399.
+- `garden-stills.spec.ts` compares each still with the picture the app draws for the card and fails, naming the script, once a
+  part of the garden looks different. So a repaint of any garden's overview now includes its still.

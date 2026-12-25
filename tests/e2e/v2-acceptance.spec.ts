@@ -15,7 +15,7 @@ const seedlings = (page: Page) => page.evaluate(() => window.sprout!.plants.stat
 /** Every tip id but `keep` marked as learned, so only the tip under test can show. */
 async function onlyTip(page: Page, keep: string) {
   await page.evaluate((k) => {
-    const ids = ['task', 'duration', 'plan', 'placement', 'swap', 'notifications', 'widget', 'switch', 'pressed', 'schedule', 'sound'];
+    const ids = ['task', 'duration', 'plan', 'placement', 'swap', 'notifications', 'widget', 'switch', 'pressed', 'schedule', 'sound', 'bell'];
     const tips: Record<string, 'seen'> = {};
     for (const id of ids) if (id !== k) tips[id] = 'seen';
     window.sprout!.setState({ tips });
@@ -206,18 +206,21 @@ test.describe('v2 acceptance · camera', () => {
 test.describe('v2 acceptance · every control answers the pointer and the keyboard (ADR 0440)', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  /** what a hover may change: its own ground, or the veil of ink over it */
+  /** what a hover may change (ADR 0447): the ink, the line drawn under a word, the line cut in a seal; of the control and what is in it */
   const look = (l: Locator) =>
-    l.evaluate((el) => {
-      const [own, veil] = [getComputedStyle(el), getComputedStyle(el, '::before')];
-      return [own.backgroundColor, own.color, veil.content === 'none' ? '' : veil.opacity].join('|');
-    });
+    l.evaluate((el) =>
+      [el, ...el.querySelectorAll('*')]
+        .flatMap((e) => [null, '::before', '::after'].map((pseudo) => getComputedStyle(e, pseudo)).filter((s, i) => i === 0 || s.content !== 'none'))
+        .map((s) => [s.color, s.backgroundColor, s.backgroundSize, s.opacity, s.textDecorationLine, s.textDecorationThickness, s.borderColor, s.boxShadow].join(' '))
+        .join('|'),
+    );
 
-  async function answers(page: Page, l: Locator, name: string): Promise<void> {
+  /** `other`: for what is chosen already, which has nothing to offer the pointer, one that is not */
+  async function answers(page: Page, l: Locator, name: string, other = l): Promise<void> {
     await page.mouse.move(720, 899);
-    const rest = await look(l);
-    await l.hover();
-    await expect.poll(() => look(l), { message: `${name}: under the pointer` }).not.toBe(rest);
+    const rest = await look(other);
+    await other.hover();
+    await expect.poll(() => look(other), { message: `${name}: under the pointer` }).not.toBe(rest);
     // from the keyboard (Tab, Shift+Tab), so `:focus-visible` applies, with the pointer away
     await page.mouse.move(720, 899);
     await l.focus();
@@ -250,7 +253,7 @@ test.describe('v2 acceptance · every control answers the pointer and the keyboa
     await start.getByRole('button', { name: '90 minutes' }).click();
     await answers(page, start.getByRole('button', { name: '50 minutes' }), 'a time');
     // the plans are one stop in the tab order: the chosen one
-    await answers(page, start.locator('.start-plan[aria-checked="true"]'), 'a plan');
+    await answers(page, start.locator('.start-plan[aria-checked="true"]'), 'a plan', start.locator('.start-plan[aria-checked="false"]').first());
     await answers(page, start.locator('[data-species-id][data-locked="false"]').first(), 'a plant');
     await page.keyboard.press('Escape');
     const calendar = await openNav(page, 'calendar');
@@ -304,6 +307,10 @@ test.describe('v2 acceptance · the look in numbers', () => {
           const ground = (el: Element): Rgba => {
             const layers: Rgba[] = [];
             for (let e: Element | null = el; e; e = e.parentElement) {
+              // a seal and a torn sheet are painted by what lies under the words: a filled ::before behind them
+              const print = getComputedStyle(e, '::before');
+              if (print.content !== 'none' && print.position === 'absolute' && Number(print.zIndex) < 0) layers.push(parse(print.backgroundColor));
+              if (layers.at(-1)?.[3]! > 0.99) break;
               const c = parse(getComputedStyle(e).backgroundColor);
               layers.push(c);
               if (c[3] > 0.99) break;

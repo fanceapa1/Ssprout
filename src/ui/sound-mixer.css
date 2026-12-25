@@ -3,6 +3,17 @@
   display: grid;
   gap: 12px;
 }
+.sound-bell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--edge);
+}
+.sound-bell > .sound-status {
+  grid-column: 1 / -1;
+}
 .sound-switch {
   display: flex;
   flex-wrap: wrap;
@@ -16,12 +27,12 @@
   line-height: 1.333;
 }
 .sound-presets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.25rem), 1fr));
+  gap: 0 18px;
 }
-.ui .sound-presets .shortcut {
-  font-size: var(--t-label);
+.ui .sound-presets .choice {
+  border-top: 0;
 }
 .sound-view > .sound-layer {
   margin-bottom: -12px;
@@ -72,7 +83,7 @@ button.sound-name {
 }
 .ui .sound-clear {
   justify-self: start;
-  margin-left: -16px;
+  margin-left: -4px;
 }
 #ui:not([data-layout='phone']) .sound-speaker {
   display: none;

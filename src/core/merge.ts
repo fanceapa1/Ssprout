@@ -533,6 +533,8 @@ function mergeSettings(base: Settings, local: Settings, remote: Settings): Setti
   };
   const soundscape = pick3(base.soundscape, local.soundscape, remote.soundscape);
   if (soundscape) out.soundscape = soundscape;
+  const bell = pick3(base.bell, local.bell, remote.bell);
+  if (bell !== undefined) out.bell = bell;
   return deepEqual(out, local) ? local : out;
 }
 

@@ -1,6 +1,6 @@
 # ADR 0283: The waterfall's sound bed, and a scenery names its sound profile
 
-- Status: accepted
+- Status: accepted; amended by ADRs 0451, 0452
 - Date: 2026-11-03
 - Builds on: ADRs 0100–0103 (procedural soundscape), 0213 (personal mixes), 0240 (schema v4,
   `waterfall:<id>` sightings), 0243 (runtime switching)

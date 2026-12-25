@@ -8,6 +8,8 @@
  * first, then opened again (a warm visit) for every plant count, and each scenario is recorded:
  * idle, one butterfly in the air, zoom in, pan, zoom out, creatures arriving, a session's plant growing, a day phase blend, a
  * scenery switch, and memory after 3 simulated minutes. Prints one line per scenario.
+ * With --screen phone (390×844, DPR 3, touch, a 4× slower CPU) or desktop, --only idle,focus,break,drag,pinch records
+ * the page as a person uses it: at rest, a session, its break, and a finger (a mouse, a wheel) on the painting.
  * Options: --only idle,zoom,... · --at HH:MM · --profile (top functions of the main thread) ·
  * --memory (the 3-minute growth, at the last plant count) · --json <file> · --profiles <dir> · --headed · --query <extra>.
  */
@@ -26,6 +28,7 @@ const { values: opt } = parseArgs({
     dist: { type: 'string', default: 'dist' },
     port: { type: 'string', default: '4413' },
     sceneries: { type: 'string', default: 'japanese-garden,waterfall,oasis,coast' },
+    screen: { type: 'string', default: 'desktop' },
     plants: { type: 'string', default: '0,15,40' },
     only: { type: 'string', default: 'idle,fly,zoom,pan,out,arrive,grow,phase,switch' },
     at: { type: 'string', default: '14:00' },
@@ -41,6 +44,7 @@ const { values: opt } = parseArgs({
 const run = promisify(execFile);
 const base = `http://127.0.0.1:${opt.port}/Ssprout/`;
 const only = new Set(opt.only.split(','));
+const phone = opt.screen === 'phone';
 
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
 const server = createServer((req, res) => {
@@ -181,7 +185,7 @@ const r1 = (x: number) => Math.round(x * 10) / 10;
 async function main(): Promise<void> {
   await new Promise<void>((r) => server.listen(Number(opt.port), '127.0.0.1', r));
   const dir = await mkdtemp(join(resolve(opt.profiles), 'chrome-'));
-  const ctx = await chromium.launchPersistentContext(dir, { channel: 'chrome', headless: !opt.headed, viewport: { width: 1470, height: 752 }, deviceScaleFactor: 2, serviceWorkers: 'block' });
+  const ctx = await chromium.launchPersistentContext(dir, { channel: 'chrome', headless: !opt.headed, viewport: phone ? { width: 390, height: 844 } : { width: 1470, height: 752 }, deviceScaleFactor: phone ? 3 : 2, isMobile: phone, hasTouch: phone, serviceWorkers: 'block' });
   const rows: Record<string, unknown>[] = [];
   try {
     await ctx.addInitScript('globalThis.__name ??= (f) => f;');
@@ -210,6 +214,38 @@ async function main(): Promise<void> {
         await s.camera.settle();
         await s.paintCache.settle();
       }, scenery);
+    };
+
+    /** The middle of the painting in the window, for real input. */
+    const middle = () =>
+      page.evaluate(() => {
+        const r = document.querySelector('#garden')!.getBoundingClientRect();
+        return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
+      });
+    const drag = async () => {
+      const at = await middle();
+      for (const [dx, dy] of [[-110, -40], [110, 40], [90, 30], [-90, -30]]) {
+        if (phone) await cdp.send('Input.synthesizeScrollGesture', { x: at.x - dx! / 2, y: at.y - dy! / 2, xDistance: dx!, yDistance: dy!, speed: 500, preventFling: true, gestureSourceType: 'touch' });
+        else {
+          await page.mouse.move(at.x, at.y);
+          await page.mouse.down();
+          await page.mouse.move(at.x + dx! * 2, at.y + dy! * 2, { steps: 24 });
+          await page.mouse.up();
+        }
+      }
+    };
+    const pinch = async () => {
+      const at = await middle();
+      for (const scaleFactor of [2, 0.5]) {
+        if (phone) await cdp.send('Input.synthesizePinchGesture', { ...at, scaleFactor, relativeSpeed: 400, gestureSourceType: 'touch' });
+        else {
+          await page.mouse.move(at.x, at.y);
+          for (let i = 0; i < 20; i++) {
+            await page.mouse.wheel(0, scaleFactor > 1 ? -30 : 30);
+            await page.waitForTimeout(16);
+          }
+        }
+      }
     };
 
     /** Record `act` and the `ms` after it. */
@@ -268,6 +304,7 @@ async function main(): Promise<void> {
       await page.waitForTimeout(ms);
     };
 
+    if (phone) await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
     const list = opt.sceneries.split(',');
     const counts = opt.plants.split(',').map(Number);
     if (only.has('switch') && list.length === 1) list.push(list[0] === 'japanese-garden' ? 'oasis' : 'japanese-garden');
@@ -323,6 +360,35 @@ async function main(): Promise<void> {
               await new Promise((r) => setTimeout(r, 400));
             }
           }));
+        if (only.has('drag') || only.has('pinch')) {
+          await page.evaluate(() => window.sprout!.camera.zoomTo(1.6, undefined, { animate: false }));
+          await quiet(800);
+          await scenario('drag', tags, 500, drag);
+          await page.evaluate(() => window.sprout!.camera.overview({ animate: false }));
+          await quiet(800);
+          await scenario('pinch', tags, 500, pinch);
+          await page.evaluate(() => window.sprout!.camera.overview({ animate: false }));
+        }
+        if (only.has('focus') || only.has('break')) {
+          await page.evaluate(() => {
+            window.sprout!.camera.autoFocus(true);
+            window.sprout!.start(50);
+          });
+          // the glide to the seedling, and the controls faded out
+          await quiet(7000);
+          await scenario('focus', tags, 5000, async () => {});
+          if (only.has('break')) {
+            await page.evaluate(() => void window.sprout!.toBreak());
+            await quiet(9000);
+            await scenario('break', tags, 5000, async () => {});
+          }
+          await page.evaluate(() => {
+            window.sprout!.cancel();
+            window.sprout!.camera.autoFocus(false);
+            window.sprout!.camera.overview({ animate: false });
+          });
+          await quiet(1500);
+        }
         if (only.has('grow')) {
           await page.evaluate(() => window.sprout!.start(25));
           await quiet(1000);

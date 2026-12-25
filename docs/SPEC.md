@@ -129,17 +129,18 @@ grows live from seed to full bloom while you study. (Revised 2026-10-21, see ADR
    They stand in groups by the time they need, the earned tier first. Higher-tier species are visible but locked; pressing one says
    "Weeping Cherry needs 90 min or more." and offers that time. Cards: painted preview, name, native name. The chosen plant's poetic line and habitat stand beside the button.
 5. **Choose its spot** — placement mode (see §3 Placement). Choosing an occupied spot = swap.
-6. **Begin.** First start asks (gently) for notification permission.
+6. **Begin.** First start asks (gently) for notification permission. The note about it comes once a time is chosen, not
+   before; a browser without notifications says instead "Keep this page open to see when it ends." (ADR 0455).
 
 ### During the session
 | Rule | Behaviour |
 |---|---|
 | Growth | A seedling appears at the chosen spot and **grows live** in the garden and in the widget: growth = focused time ÷ total focus time (0 = seed, 1 = full bloom). Breaks don't grow it. |
-| Focus blocks | Timer shows remaining time of the current block and of the whole session; plan segments show where you are. |
+| Focus blocks | Timer shows remaining time of the current block and, beside the name, the clock time the whole session ends ("until 21:01"; it moves while paused, and a break says instead when focus resumes); plan segments show where you are. |
 | Breaks | Breaks run by themselves and ask for nothing. At each break: soft notification "Your break has started." / "Focus resumes at HH:MM." Three seconds in, the plant is **watered on its own**, once per break → watering animation (can tilts, water arcs in droplets, soil darkens, leaves lift) in the garden, in Your plant and in the floating widget. It waits while paused; a break skipped before it, or passed while away, is let go. It never affects growth. *Status:* done (ADR 0441; tap-to-water is gone). "Skip break" is available (removes the rest of that break; the session ends that much sooner, tier unchanged). Next focus block starts automatically with a soft notification. |
 | Pause | Unlimited, paused time doesn't count (focus or break). After 30 min paused, a soft "Still with us?" prompt offering Resume / End session. |
-| Cancel | Light confirmation ("End this session? Your <plant> won't bloom this time."). The seedling gently withers and fades. A plant it was replacing returns. No penalty, counted in stats only. |
-| Complete | When the plan finishes: the plant reaches full bloom, notification + chime (if unmuted), a quiet line "Your Japanese Iris for “Biology ch. 4” has bloomed." It becomes a permanent plant carrying its task name, minutes and date (shown on hover/tap). If it replaced a plant, the old one is pressed into the herbarium. |
+| Cancel | Light confirmation ("End this session? Your 38 min still count. The <plant> won't bloom this time."): first what is kept, then what is not; before the first minute only the second. The seedling gently withers and fades. A plant it was replacing returns. No penalty, counted in stats only. |
+| Complete | When the plan finishes: the plant reaches full bloom, notification, the bell if it is on, the bowl if sounds are on, a quiet line "Your Japanese Iris for “Biology ch. 4” has bloomed." The timer says *Done* until it is closed; it adds when the session ended if nobody was looking ("Ended yesterday at 21:54.") and what today adds up to once there is more than this session ("1 h 40 min today.", ADR 0455). It becomes a permanent plant carrying its task name, minutes and date (shown on hover/tap). If it replaced a plant, the old one is pressed into the herbarium. |
 | Persistence | Timestamp-based and saved. Reload/close and return → continues correctly (or completes if the plan ended while away). |
 | Focus watering | During focus the plant is watered on its own **every 4–10 minutes of focus time** (random, but the same for a session wherever it is opened): the painted watering can visits it in the garden, in Your plant and in the floating widget. Nothing to tap, no notification, no tip, no sound spike. Never while paused or in a break (a break has its own watering) and not in the last minute of focus. After time away, missed waterings make one quiet watering, not a burst. *Status:* done (ADR 0153); a soft pour plays when the sound is on (ADR 0182). |
 
@@ -150,11 +151,11 @@ weather, Your plant, the widget, the tab title and notifications follow it.
 
 | Rule | Behaviour |
 |---|---|
-| Start another | While a session runs, "Plant another" (in the Study section) opens the same start flow. On Begin the new session becomes active and the one that was active waits, paused. |
+| Start another | While a session runs, "Another subject" (in the Study section) opens the same start flow. On Begin the new session becomes active and the one that was active waits, paused. |
 | Switch | Each session in progress is listed under the controls: a tiny live painting of its plant, the task, its progress and time left, and **Switch**. Switching pauses the active session and resumes the chosen one. The floating widget can switch too (next session in turn). |
 | Paused time | Never counts, whether the pause came from switching or from Pause. A waiting session's plant holds its growth. |
 | Own state | Each session keeps its plant, spot, plan position, break and watering state and paused-at time. |
-| Limit | At three, "Plant another" / "Start studying" say gently: "Three seedlings are growing — as many as can grow at once. Switch to one of them, or let one bloom first." — and offer the rows' Switch. No guilt copy. |
+| Limit | At three, "Another subject" / "Start studying" say gently: "Three seedlings are growing — as many as can grow at once. Switch to one of them, or let one bloom first." — and offer the rows' Switch. No guilt copy. |
 | Spots | The spots of sessions in progress are taken: another session cannot be planted there, not even as a swap. |
 | End one | Ending a session (End, or "Still with us?" → End session) ends only that one; the others are untouched. |
 | Bloom | Completing a session blooms it; the others stay paused and **nothing resumes on its own**. The Study section then says who is waiting and offers **Resume** on each, the one left last as a small seal (ADR 0152). |
@@ -308,6 +309,10 @@ watercolour, never neon.
   the title counts down (`24:13 · Study Sprout`; also `Break 4:10 · …`, `Paused · …`, `Done · …` until
   seen, `Time to study · …` when a planned session is due), and the icon has its own shape in each of
   these states; in focus it fills like a clock.
+- **The screen stays on** while a session runs on a visible page, in focus and breaks, where the browser has the Screen
+  Wake Lock API. It may go dark again when the session is paused or done, or the page is hidden. More › *Keep the screen on* turns it off
+  for this device (ADR 0455).
+- **Where the garden lives.** Without an account More says "This garden lives on this device."
 - **Notifications**: Notification API (via service worker registration when available) at
   completion, and at each break and back-to-focus (§2); only while the page is not visible and
   focused (ADR 0091), and when a scheduled session's time comes (§13). Works with tab in background.
@@ -319,7 +324,7 @@ watercolour, never neon.
   on the garden, whichever is in view; §12), only for non-obvious
   features: duration slider/presets, the floating widget, placement (choose a glowing spot),
   swapping, pressed flowers, sound toggle. (Also: the task name, the study plan, watering and the
-  notification question, switching sessions and scheduling — 12 tips in `src/core/tips.ts`.)
+  notification question, switching sessions and scheduling — 13 tips in `src/core/tips.ts`.)
 - One tip at a time, the most relevant first; tips wait while the quiet line speaks or a plant card
   is open (ADR 0124).
 - A tip stays on its control while the page scrolls, shows only when that control is on screen and
@@ -336,9 +341,17 @@ watercolour, never neon.
   done (ADR 0211).
 
 ## 8. Sound
-Procedural Web Audio ambience (no audio files): soft water, wind in leaves, occasional distant
-bird; light rain during rain sessions (the active session's weather, §2 › Parallel sessions); a gentle bloom chime; a soft, short pour whenever the plant
-is watered (in focus and in breaks, ADR 0182). **Muted by default**, speaker
+Procedural Web Audio ambience (no audio files), made for hours of studying: soft water, wind in
+leaves, birds and insects now and then, light rain during rain sessions (the active session's
+weather, §2 › Parallel sessions). Nothing repeats audibly (ADR 0451), every change fades, all gardens
+are equally loud, and the garden keeps back a little in focus and opens up in a break (ADR 0452). A
+soft, short pour whenever the plant is watered (in focus and in breaks, ADR 0182). A bloom has a bowl, and a planned
+session that is due a small bell.
+
+**A bell at breaks and at the end** (ADR 0453) has its own switch, at the top of Sound, and rings even
+when the garden's sounds are off: two notes down for a break, two up for back to focus, four up for
+done; short, soft and always the same. Off at first, offered once as a tip in the first session. Phones
+with a motor vibrate too. **Muted by default**, speaker
 toggle in the garden's corner and in the dock's Garden tools (one shared state); setting
 remembered.
 
@@ -359,8 +372,8 @@ The **Sound mixer** (corner and Garden tools, ADR 0213) has two collections:
   with splashes, the dipper by day and the kajika after dusk once one has been seen there; its
   starting mixes are "By the falls" and "Dusk in the gorge". The coast plays the sea on the
   pebbles, a breeze in the pines, cicadas, far gulls and goat bells, and an owl at night; its
-  starting mixes are "Along the shore" and "A still night on the cove". *Status:* done; the levels and the glide between gardens are measured, nobody
-  has listened by ear yet (devlog 94).
+  starting mixes are "Along the shore" and "A still night on the cove". *Status:* done; levels, spectra, repetition and the glide between gardens are
+  measured; nobody has listened to the sound of ADRs 0451–0454 by ear yet (devlog 323).
 
 ## 9. Persistence
 - `localStorage` only (key `studysprout:v1`), versioned schema with migrations: schema v3 adds
@@ -403,7 +416,7 @@ The page is no longer only a canvas. It scrolls as a normal document:
   sessions in progress; the plant's window beside its caption):
   - **Study** — the session controls: Start studying; task, block and total time, plan line,
     Pause/Resume, End with its gentle question, Skip break in breaks, "Still with us?";
-    below them the sessions in progress (§2 › Parallel sessions) and "Plant another".
+    below them the sessions in progress (§2 › Parallel sessions) and "Another subject".
     The planting sheet is still a sheet over the page; choosing a spot brings the garden back
     into view. Every sheet sits on a leaf of the page's washi (the page is only a ghost behind it)
     and the page does not scroll under it (ADR 0190).
@@ -437,7 +450,7 @@ The page is no longer only a canvas. It scrolls as a normal document:
     - a break: **Skip break** (a calm slip);
     - paused: **Resume**;
     - a planned session due: its card's **Start**.
-    Secondary words (End, Skip break, Not this time, Plant another, Switch) recede to the soft ink.
+    Secondary words (End, Skip break, Not this time, Another subject, Switch) recede to the soft ink.
   - *The guiding path.* A faint hand-inked line continues the garden's stepping stones out of the
     stage's dissolving edge. It runs down a lane left of the dock's content, with a small stepping
     stone beside each visible section heading, in order. It sits behind the content and never
@@ -460,7 +473,7 @@ The page is no longer only a canvas. It scrolls as a normal document:
   garden (§12a).
 - **Type.** Bigger (base 21 px) and darker: body text ≥ 4.5:1 against the paper.
 - **Marks, not dots** (ADR 0194). No round red "recording" dot anywhere. What begins a planting or
-  is growing (Start studying, Plant another, Schedule a session, "growing now", a planned session's
+  is growing (Start studying, Another subject, Schedule a session, "growing now", a planned session's
   card, due and growing calendar blocks) carries a tiny inked sprout; anything chosen (a chip, a
   plan, a tool that is on, the current tier) gets a short vermilion brush stroke under its words.
   The month view's pigment dabs stay: they are paint.
@@ -504,8 +517,8 @@ The garden can be looked at closely, like leaning into a painting.
   gardens share speaks each garden's words, ADR 0385); and the plant's own story — what it was planted for,
   minutes of study, the day it was planted; for a seedling its growth and time to go (or that it
   rests while paused or waits while another session is active); the plant it replaced. On wide
-  screens the card stands beside the plant; on phones it is a sheet from the bottom,
-  at most 60 % high, that scrolls inside when it is longer. Esc,
+  screens the card stands beside the plant; on phones it stands on the paper under
+  the painting, in the place of the timer and the menu, and scrolls inside when it is longer (ADR 0448). Esc,
   the close mark, or a click elsewhere closes it; it is keyboard accessible (focus moves into it
   and back). The hover label stays as the quick glance on desktop.
 

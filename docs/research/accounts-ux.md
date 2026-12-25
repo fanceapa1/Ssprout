@@ -39,11 +39,13 @@ In the stage's top right corner, right of the garden tools (`.menu` moves left b
 < 1100 px, guest    [mix][sound][book][data][i] [person]   -> menu
 signed in, any width            … [i] (M)²                 -> menu
 ```
-- A guest holding an opened invite (§8) gets one more slip at ≥ 1100 px, under *Log in* and *Sign up*, right edges
-  aligned: *Friend invite* with *!* on its corner, name *Open friend invite, needs your attention*. It sits under the
-  row so the tools do not move (at 1100 px a running timer has no width to give). Below 1100 px the person button has
+- On the paper page (ADR 0448) the corner ends the menu's row under the painting on a wide window, and the row over it on a
+  phone. The words are ink on the page. Between 1100 and 1280 px a running timer leaves room for the person icon only.
+- A guest holding an opened invite (§8) gets one more button at ≥ 1100 px, over the row, left of the garden's name:
+  *Friend invite* with *!* on its corner, name *Open friend invite, needs your attention*. It stands
+  over the row so the menu does not move. Below 1100 px the person button has
   the *!* and the menu the row, as for everyone.
-- `Log in` is a plain paper slip (it must read over a night sky), `Sign up` a bolder one (not the seal: Study owns the page's seal).
+- `Log in` and `Sign up` are words like the menu's, not the seal: Study owns the page's seal.
 - Person icon: name *Account*. Avatar: 40 px disc in a 48 px target; name *Account: Mika*, plus *, 2 friend requests* or
   *, needs your attention*.
 - Seven 48 px targets with 2 px gaps are 348 px, so one row fits 390 px. The quiet line sits under the row (`top: 72px`)

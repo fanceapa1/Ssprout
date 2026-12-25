@@ -32,7 +32,8 @@ export function createStartFlow(deps: StartDeps, draft: PlantingDraft): StartFlo
     begin() {
       const { speciesId, slotId, planId, goalMinutes } = draft;
       if (!speciesId || !slotId || !planId) return null;
-      if (deps.audio && !deps.audio.isMuted()) deps.audio.unlock();
+      // the browser lets sound out only after a tap: this one serves the garden and the bell
+      if (deps.audio && (!deps.audio.isMuted() || store.get().settings.bell)) deps.audio.unlock();
       askForNotifications(deps);
       if (!controller.start({ taskName: draft.taskName.trim() || 'Study session', goalMinutes, planId, speciesId, slotId })) return null;
       // started from a scheduled session: link it back, so the calendar shows it done (ADR 0173)

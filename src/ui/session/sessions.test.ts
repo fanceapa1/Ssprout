@@ -45,7 +45,7 @@ describe('the Sessions panel', () => {
     expect(rows().map(text)).toEqual(['Biology ch. 4 | Growing now, 41 min left', 'Essay draft | Waiting, 24 min left | Switch']);
   });
 
-  it('Plant another starts one; at three a line says why not', () => {
+  it('Another subject starts one; at three a line says why not', () => {
     page.panels.open('sessions');
     another().click();
     expect(page.starts).toEqual([null]);
@@ -64,7 +64,7 @@ describe('the Sessions panel', () => {
     expect([page.store.get().waiting[0]?.taskName, text(row)]).toEqual(['Biology ch. 5', 'Biology ch. 5 | Waiting, 41 min left | Switch']);
     press(row, 'More for Biology ch. 5');
     press(row, 'End session');
-    expect(row.textContent).toContain('Your Japanese iris won’t bloom this time.');
+    expect(row.textContent).toContain('Your 9 min still count. The Japanese iris won’t bloom this time.');
     press(row, 'Cancel');
     expect(page.store.get().waiting).toHaveLength(1);
     press(row, 'More for Biology ch. 5');
