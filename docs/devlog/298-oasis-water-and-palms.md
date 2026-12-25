@@ -15,7 +15,7 @@ Rows AO2 and AO3 of `docs/research/art-refresh.md`, under ADR 0430. Same composi
 ## Why this way
 - **Shared layers.** The old water dried some 1,000 small washes one by one. Now each part is three to six layers, which
   pays for all the new marks.
-- **No `clip()` on an edge you can see**: a layer is trimmed with `destination-in` (`layMarks`'s `keep`), or a point is moved
+- **No `clip()` on an edge you can see**: a layer is cut by its shape (`layMarks`'s `keep`, now `cutTo` of ADR 0435), or a point is moved
   onto the wall it would cross.
 - **What is mirrored goes wet into the water's own layer.** Multiplied over the green afterwards, the red towers turned grey.
 - **The sky lies lighter on the basin** (`OASIS_SKY.waterAlpha`, about 0.6 of the default). The turquoise plate of ADR 0301 stays,

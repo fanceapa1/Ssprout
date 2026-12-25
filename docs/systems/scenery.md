@@ -709,8 +709,8 @@ The shapes are the layout's (`geometry.ts`); `paint-water.ts` holds the palette 
 and motion read, and paints nothing. `paint-basin.ts`, `paint-seguia.ts` and `paint-oued.ts` are the
 painters, `water-kit.ts` their shared marks (slivers, reflections, pebbles, reeds; `DEEPS`).
 - **How it is laid**: marks go wet into a few shared layers (`layMarks`), as on the land. No edge you can
-  see is a canvas `clip()`: some canvases do not smooth it. A layer is trimmed instead (`layMarks`'s `keep`,
-  a `destination-in` fill), and a point that would pass a wall is moved onto it (`Channel.hold`).
+  see is a canvas `clip()`: some canvases do not smooth it. A layer is cut instead (`layMarks`'s `keep`, which is
+  `cutTo`, ADR 0435), and a point that would pass a wall is moved onto it (`Channel.hold`).
 - **Basin**: a tank of mud brick under old lime. `basinForm` cuts its lines by hand (at most 3 units off
   `BASIN_STONE`, 1.6 off `BASIN_WATER`): the worn arris, the lower edge of the lime, the foot. Where the lime has
   fallen the courses show, each brick its own tone; streaks run from the coping, damp climbs from the

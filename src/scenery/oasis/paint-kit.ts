@@ -5,6 +5,7 @@
  */
 import type { Rng } from '../../core/rng';
 import { blob, bounds, closedResample, createSimplex2D, jitter, lighten, mix, padRect, rgba, smoothPolygon, WetLayer, type DryOptions, type Painter, type Pigment, type Rect } from '../../paint';
+import { cutTo } from '../../paint/cut';
 import type { Pt } from '../../render/viewport';
 import type { Strokes } from '../../scene/paint-land';
 
@@ -55,20 +56,12 @@ export function* layMarks(p: Painter, area: Rect, marks: readonly Mark[], dry: D
         yield;
       }
     }
-    if (keep) trimTo(L, keep);
+    if (keep) cutTo(L, keep);
     L.flush();
   }
   yield;
   yield* L.dryParts(dry);
   yield;
-}
-
-/** Take out of the layer all that lies outside `shape`: a smooth edge, which `clip()` does not give on every canvas. */
-function trimTo(L: WetLayer, shape: readonly Pt[]): void {
-  L.ctx.save();
-  L.ctx.globalCompositeOperation = 'destination-in';
-  L.fill(shape, '#000000', 1);
-  L.ctx.restore();
 }
 
 /** The area a run of marks covers. */
