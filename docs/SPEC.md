@@ -478,15 +478,16 @@ The garden can be looked at closely, like leaning into a painting.
 - **Fingers.** One finger moves the garden with it wherever something is off the screen, and it runs on when the finger
   lifts; two fingers zoom and move it at once; a double tap goes closer at the point or back; a double tap held zooms with one
   thumb. At the edges it gives way a little and comes back. A touch stops it at once. A plant can be tapped within 20 px,
-  however small it is drawn. On a phone **"Usual view"** goes back to the resting view.
+  however small it is drawn. On a phone **"Usual view"** goes back to the resting view,
+  and from there **"Growing plant"** goes to the plant of the session.
 - **Motion.** The view glides (a slow eased move that pulls back a little on long moves, never
   linear) and any touch of the wheel, a drag or a pinch takes over at once. With
   `prefers-reduced-motion` the view cuts instead of gliding.
 - **Focus on the plant being grown.** When a session starts or is switched to, the view glides to its plant, in the middle
   of what the timer leaves free and never under it, and every other plant turns pale. A break shows the whole garden in full
   colour, and the view returns when focus resumes. If the person has moved the view, it stays where they put it until the
-  next start or switch. With nothing running it shows the whole garden. Choosing a spot shows the whole garden too; a
-  phone shows all of the plant's spots at once, as close as that allows.
+  next start or switch. With nothing running it shows the whole garden. Choosing a spot shows the whole garden too; on a
+  phone it comes as close as it takes to tell the spots apart. Spots still too close share a circle that opens, and marks on the edge show where more lie.
 - **Close views stay a painting.** Once the view rests, the painting, the sky (moon, stars, sun)
   and the light (shadows, crown lights) are painted again for that view, and the plants in view
   get sharper sprites; the change fades in within a few seconds. Fauna, weather, labels, markers,
