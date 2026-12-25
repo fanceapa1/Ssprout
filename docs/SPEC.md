@@ -304,6 +304,9 @@ watercolour, never neon.
   the title counts down (`24:13 · Study Sprout`; also `Break 4:10 · …`, `Paused · …`, `Done · …` until
   seen, `Time to study · …` when a planned session is due), and the icon has its own shape in each of
   these states; in focus it fills like a clock.
+- **The screen stays on** while a session runs on a visible page, in focus and breaks, where the browser has the Screen
+  Wake Lock API. It may go dark again when the session is paused or done, or the page is hidden. More › *Keep the screen on* turns it off
+  for this device (ADR 0455).
 - **Notifications**: Notification API (via service worker registration when available) at
   completion, and at each break and back-to-focus (§2); only while the page is not visible and
   focused (ADR 0091), and when a scheduled session's time comes (§13). Works with tab in background.

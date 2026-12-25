@@ -25,6 +25,7 @@ import { pressedView } from './progress/pressed';
 import { createQuietLine } from './quiet-line';
 import { SPOKEN } from './session/announce';
 import { createStartFlow } from './session/begin';
+import { createKeepAwake } from './session/keep-awake';
 import { createSessions } from './session/sessions';
 import { createTimer } from './session/timer';
 import { createGardenName } from './shell/garden-name';
@@ -212,8 +213,10 @@ export function createUI(deps: UIDeps): UI {
     sessions: openSessions,
   });
   const { quiet } = timer;
+  const awake = createKeepAwake({ running: () => timer.phase() === 'focus' || timer.phase() === 'break' });
   function renderTimer(): void {
     timer.render();
+    awake.sync();
     sessions.render();
   }
   /** keep the controls while the person has something open (the timer holds them for a panel) */
@@ -300,7 +303,7 @@ export function createUI(deps: UIDeps): UI {
   const sound = createSoundView(ctx);
   const speaker = createSpeaker(ctx);
   const data = createGardenDataView(ctx);
-  const more = createMore(ctx, { gardens, sound, data, tips: createTipsView(ctx), pressed: () => pressedView(ctx) });
+  const more = createMore(ctx, { gardens, sound, data, tips: createTipsView(ctx), awake, pressed: () => pressedView(ctx) });
   panels.add(soundPanel(sound));
   panels.add(more.panel);
 
@@ -514,6 +517,7 @@ export function createUI(deps: UIDeps): UI {
       disposed = true;
       document.documentElement.classList.remove('has-sheet');
       for (const off of offs) off();
+      awake.dispose();
       window.removeEventListener('pointerdown', unlockOnGesture, true);
       window.removeEventListener('keydown', unlockOnGesture, true);
       root.removeEventListener('pointerover', warmOnIntent);

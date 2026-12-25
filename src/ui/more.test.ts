@@ -13,13 +13,13 @@ const part = (text: string) => {
   return { el, refresh: vi.fn(), render: vi.fn(), reset: vi.fn() };
 };
 
-function setup(opts: { widget?: Partial<WidgetIntegration>; state?: Partial<GardenState>; gardens?: null } = {}) {
+function setup(opts: { widget?: Partial<WidgetIntegration>; state?: Partial<GardenState>; gardens?: null; awake?: MoreParts['awake'] } = {}) {
   const store = createStore({ ...createDefaultState(T0), ...opts.state }, reducer);
   const controller = { updateSettings: vi.fn(), retireTip: vi.fn() };
   const notifications = { supported: true, permission: () => 'granted' as const, request: vi.fn() };
   const sceneries = [{ id: 'japanese-garden', name: 'Japanese garden', blurb: '' }];
   const ctx = { deps: { store, controller, notifications, sceneries, widget: opts.widget } } as unknown as UIContext;
-  const parts = { gardens: opts.gardens === null ? null : part('cards'), sound: part('mixer'), data: part('rows'), tips: part('tips') };
+  const parts = { gardens: opts.gardens === null ? null : part('cards'), sound: part('mixer'), data: part('rows'), tips: part('tips'), awake: opts.awake };
   const more = createMore(ctx, { ...parts, pressed: () => ({ id: 'pressed', title: 'Pressed flowers', body: part('book').el }) } as MoreParts);
   const root = document.createElement('div');
   document.body.replaceChildren(root);
@@ -75,6 +75,18 @@ describe('More', () => {
     const t = setup();
     t.panels.open('more', { view: 'data' });
     expect(t.panels.current()).toEqual({ id: 'more', views: ['data'] });
+  });
+
+  it('keeps the screen on with a switch, only where the browser can', () => {
+    let on = true;
+    const t = setup({ awake: { supported: true, on: () => on, set: (next) => void (on = next) } });
+    expect(t.ids()).toEqual(['gardens', 'sound', 'notifications', 'awake', 'pressed', 'data', 'tips']);
+    const row = t.row('awake')!;
+    expect([row.getAttribute('role'), row.getAttribute('aria-checked'), t.line('awake')]).toEqual(['switch', 'true', 'During focus and breaks']);
+    row.click();
+    expect([on, row.getAttribute('aria-checked'), t.panels.current()!.views]).toEqual([false, 'false', []]);
+    cleanup();
+    expect(setup({ awake: { supported: false, on: () => true, set: () => undefined } }).row('awake')).toBeNull();
   });
 
   it('opens the floating timer at once and retires its tip', () => {

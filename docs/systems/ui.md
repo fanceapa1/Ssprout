@@ -356,6 +356,13 @@ Design: docs/research/ui-revamp.md §6, §7, §9.1.
   only while it is open. A waiting row's ⋯ unfolds *Rename* and *End session* under the row.
 - **Studio**: section `ui-timer`, every state in every layout (`testing-page.ts` puts both on a real controller).
 
+### The screen stays on (`session/keep-awake.ts`, ADR 0455)
+`createKeepAwake({ running })` holds one `navigator.wakeLock` sentinel while `running()` (the timer's phase is focus or break),
+the page is visible and the choice is on. `index.ts` calls `sync()` with every timer render: without a change it does nothing.
+The browser takes the lock back when the page is hidden; `visibilitychange` asks again. A refusal (a low battery; Safari
+before a tap) waits for the next click or return. The choice is `localStorage['studysprout:awake'] = 'off'`, on by default: it belongs to
+the device, so it is neither exported nor synced. More shows it as a switch row (`Row.on`), only where the API is.
+
 ## The timer's seams (`src/ui/session/`, ADR 0440)
 Behaviour pulled out of the pill, the Study panel and `index.ts`, so the full-window layout can replace
 the views without touching it. Contracts: `docs/research/ui-revamp.md` §13.
