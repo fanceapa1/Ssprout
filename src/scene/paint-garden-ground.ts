@@ -11,7 +11,7 @@ import { GROUND_TOP, bareAt, calmAt, lightAt, lipAt, nearness, smooth, stepStone
 import type { TuftSpec } from './layout';
 import { paintedRect } from './paint-ground';
 import { atmos, type Strokes } from './paint-land';
-import { fillUnder } from './pavilion-kit';
+import { cutTo, fillUnder } from './pavilion-kit';
 import { perspectiveScale } from './slots';
 
 /** Moss from the deepest hollow to a sunny crest. */
@@ -372,6 +372,12 @@ export function* paintStones(p: Painter, rng: Rng, path: readonly Stone[]): Stro
     for (let q = 0; q <= 4; q++) fillUnder(p, moved(s.top, 0, (s.thick * q) / 4), pig);
   }
   yield;
+  const tops = stones.map((s) => s.top);
+  const faceDry: DryOptions = { opacity: 0.95, edge: 0.2, edgeWidth: 1, sharpness: 0.4, centreLift: 0.03, granulation: 0.42, granules: 0.08, flow: 0.45, flowScale: 18, darken: 0.2 };
+  const E = p.layer(box);
+  for (const s of stones) edgeInto(E, s);
+  yield* E.dryParts(faceDry);
+  yield;
   const B = p.layer(box);
   const noise = createSimplex2D(rng.fork('stone'));
   for (const [i, s] of stones.entries()) {
@@ -379,11 +385,16 @@ export function* paintStones(p: Painter, rng: Rng, path: readonly Stone[]): Stro
     B.flush();
     yield;
   }
-  yield* B.dryParts({ opacity: 0.95, edge: 0.2, edgeWidth: 1, sharpness: 0.4, centreLift: 0.03, granulation: 0.42, granules: 0.08, flow: 0.45, flowScale: 18, darken: 0.2 });
+  cutTo(B, ...tops);
+  yield* B.dryParts(faceDry);
   yield;
   const T = p.layer(box);
+  for (const [i, s] of stones.entries()) lightInto(T, s, rng.fork(`lit${i}`), noise);
+  cutTo(T, ...tops);
+  T.flush();
+  yield;
   for (const [i, s] of stones.entries()) {
-    lightInto(T, s, rng.fork(`lit${i}`), noise);
+    rimInto(T, s, rng.fork(`rim${i}`));
     creepInto(T, s, rng.fork(`moss${i}`), noise);
     T.flush();
     yield;
@@ -392,15 +403,17 @@ export function* paintStones(p: Painter, rng: Rng, path: readonly Stone[]): Stro
   yield;
 }
 
-/** A stone's body: the edge toward the viewer in shade, the top turning from the light, beds, stains and cracks. */
-function faceInto(L: WetLayer, { top, thick, granite, at }: StepStone, rng: Rng, noise: (x: number, y: number) => number): void {
+/** A stone's edge toward the viewer, in shade. */
+function edgeInto(L: WetLayer, { top, thick, granite }: StepStone): void {
   const s = granite ? STONE.granite : STONE.schist;
-  const c = L.ctx;
   for (let q = 0; q <= 4; q++) L.fill(moved(top, 0, (thick * q) / 4), s.shade, 0.3);
   L.fill(moved(top, 0, thick), s.deep, 0.42);
   L.lift(top, 1);
-  c.save();
-  L.clip(top);
+}
+
+/** A stone's top turning from the light, its beds, stains and cracks (cut to the top afterwards). */
+function faceInto(L: WetLayer, { top, granite, at }: StepStone, rng: Rng, noise: (x: number, y: number) => number): void {
+  const s = granite ? STONE.granite : STONE.schist;
   L.fill(top, s.body, 0.44);
   // away from the light: right and near
   for (let q = 0; q < 5; q++) {
@@ -426,14 +439,11 @@ function faceInto(L: WetLayer, { top, thick, granite, at }: StepStone, rng: Rng,
     const xs = Array.from({ length: 9 }, (_, m) => x + (e * m) / 8);
     L.fill([...xs.map((u) => ({ x: u, y: line(u) })), ...xs.reverse().map((u) => ({ x: u, y: line(u) + 0.2 + 0.9 * Math.sin((Math.PI * (u - x)) / e) }))], s.deep, 0.42);
   }
-  c.restore();
 }
 
-/** Paper left on a stone: its worn middle, the broken lit rim along the near edge, grains and lichen. */
-function lightInto(L: WetLayer, { top, granite, at }: StepStone, rng: Rng, noise: (x: number, y: number) => number): void {
+/** Paper left on a stone: its worn middle, grains and lichen (cut to the top afterwards). */
+function lightInto(L: WetLayer, { granite, at }: StepStone, rng: Rng, noise: (x: number, y: number) => number): void {
   const paper: Pigment = granite ? '#fbf5e9' : '#f4f6ea';
-  L.ctx.save();
-  L.clip(top);
   for (let q = 1; q <= 5; q++) L.fill(blob(at.x - at.rx * 0.14, at.y - at.ry * 0.26, (at.rx * 0.62 * q) / 5, (at.ry * 0.42 * q) / 5, rng, { points: 18, irregularity: 0.25 }), paper, 0.075);
   for (let q = 0; q < at.rx * 0.5; q++) {
     const [x, y] = [at.x + rng.range(-0.95, 0.95) * at.rx, at.y + rng.range(-0.95, 0.75) * at.ry];
@@ -447,8 +457,11 @@ function lightInto(L: WetLayer, { top, granite, at }: StepStone, rng: Rng, noise
       L.fill(dab(x + Math.cos(a) * d * w * 1.4, y + Math.sin(a) * d * w * 0.6, w * rng.range(0.16, 0.36), w * rng.range(0.1, 0.2), 0, 7), pig, rng.range(0.35, 0.65));
     }
   }
-  L.ctx.restore();
-  // the near rim catches the light, broken
+}
+
+/** The near rim catches the light, broken. */
+function rimInto(L: WetLayer, { top, granite, at }: StepStone, rng: Rng): void {
+  const paper: Pigment = granite ? '#fbf5e9' : '#f4f6ea';
   const rim = top.filter((q) => q.y > at.y - at.ry * 0.1).sort((a, b) => a.x - b.x);
   for (let q = 0; q < rim.length - 3; ) {
     const seg = rim.slice(q, q + rng.int(4, 9));

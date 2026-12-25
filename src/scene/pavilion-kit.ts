@@ -30,18 +30,20 @@ export function fillUnder(p: Painter, shape: readonly Pt[], pigment: Pigment): v
 }
 
 /**
- * Keep only what lies inside `shape`. Not a clip: many marks under one clip each cover its edge
+ * Keep only what lies inside `shapes` (they must not overlap). Not a clip: many marks under one clip each cover its edge
  * pixels again until they are full, and close up the edge is a staircase.
  */
-export function cutTo(L: WetLayer, shape: readonly Pt[]): void {
+export function cutTo(L: WetLayer, ...shapes: readonly (readonly Pt[])[]): void {
   const c = L.ctx;
   c.save();
   c.globalCompositeOperation = 'destination-out';
   c.fillStyle = '#000';
   c.beginPath();
   c.rect(-1e4, -1e4, 2e4, 2e4);
-  shape.forEach((q, i) => (i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)));
-  c.closePath();
+  for (const shape of shapes) {
+    shape.forEach((q, i) => (i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)));
+    c.closePath();
+  }
   c.fill('evenodd');
   c.restore();
 }
