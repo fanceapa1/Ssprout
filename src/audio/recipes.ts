@@ -18,6 +18,8 @@ export interface ToneVoice {
   env: Point[];
   /** optional frequency modulation (breathy/whistled timbre) */
   fm?: { ratio: number; depth: number };
+  /** optional tremolo: `hz` dips a second down to `floor` of the level (an insect's wing strokes) */
+  am?: { hz: number; floor: number };
 }
 
 export interface NoiseVoice {
@@ -351,26 +353,30 @@ export function cricket(rng: Rng, pan = 0): SoundSpec {
  * ring a shimmer of about thirty strokes a second near 4.3 kHz that swells and stops.
  */
 export function bellCricket(rng: Rng, pan = 0): SoundSpec {
-  const f = rng.range(4050, 4500), rings = rng.int(5, 9), period = rng.range(0.031, 0.036), env: Point[] = [[0, EPS]];
+  const f = rng.range(4050, 4500), rings = rng.int(5, 9), env: Point[] = [[0, EPS]];
   let t = 0;
   for (let k = 0; k < rings; k++) {
-    const strokes = rng.int(16, 25), amp = Math.min(1, 0.45 + 0.25 * k, 0.5 + 0.3 * (rings - 1 - k));
-    t = rub(env, t, strokes, period, 0.35, (i) => amp * (0.15 + 0.85 * ((i + 1) / strokes) ** 0.8)) + rng.range(0.28, 0.46);
+    const length = rng.range(0.52, 0.85), amp = Math.min(1, 0.45 + 0.25 * k, 0.5 + 0.3 * (rings - 1 - k));
+    if (t > 0) env.push([t, EPS]);
+    env.push([t + 0.03, amp * 0.15], [t + length * 0.55, amp * 0.6], [t + length, amp], [t + length + 0.03, EPS]);
+    t += length + rng.range(0.3, 0.48);
   }
   const end = lastT(env);
-  return finish({ name: 'bellcricket', gain: 0.011, pan, reverb: 0.35, lowpass: 6500, voices: [{ kind: 'tone', wave: 'sine', freq: [[0, f], [end, f * 0.99]], env }] });
+  return finish({ name: 'bellcricket', gain: 0.013, pan, reverb: 0.35, lowpass: 6500, voices: [{ kind: 'tone', wave: 'sine', freq: [[0, f], [end, f * 0.99]], env, am: { hz: rng.range(28, 32), floor: 0.25 } }] });
 }
 
 /** A tree cricket of the Mediterranean night (Oecanthus): soft, low trills near 2.5 kHz, about one a second, on and on. */
 export function treeCricket(rng: Rng, pan = 0): SoundSpec {
-  const f = rng.range(2350, 2700), env: Point[] = [[0, EPS]], period = rng.range(0.021, 0.025), end = rng.range(11, 19);
+  const f = rng.range(2350, 2700), env: Point[] = [[0, EPS]], end = rng.range(11, 19);
   let t = 0;
   for (let k = 0; t < end; k++) {
-    const strokes = rng.int(15, 27), amp = Math.min(1, 0.35 + 0.22 * k, 0.3 + 0.35 * (end - t));
-    t = rub(env, t, strokes, period, 0.3, (i) => amp * Math.min(1, 0.4 + i / 6)) + rng.range(0.4, 0.62);
+    const length = rng.range(0.33, 0.62), amp = Math.min(1, 0.35 + 0.22 * k, 0.3 + 0.35 * (end - t));
+    if (t > 0) env.push([t, EPS]);
+    env.push([t + 0.02, amp * 0.4], [t + 0.12, amp], [t + length, amp * 0.9], [t + length + 0.03, EPS]);
+    t += length + rng.range(0.42, 0.65);
   }
   const stop = lastT(env);
-  return finish({ name: 'treecricket', gain: 0.013, pan, reverb: 0.4, lowpass: 5000, voices: [{ kind: 'tone', wave: 'sine', freq: [[0, f], [stop, f * 0.99]], env }] });
+  return finish({ name: 'treecricket', gain: 0.015, pan, reverb: 0.4, lowpass: 5000, voices: [{ kind: 'tone', wave: 'sine', freq: [[0, f], [stop, f * 0.99]], env, am: { hz: rng.range(41, 47), floor: 0.25 } }] });
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -284,6 +284,13 @@
   gap: var(--gap);
   max-width: none;
 }
+/* with large text the digits stop at the window's width */
+[data-layout='phone'] .timer-digits {
+  font-size: min(var(--t-digits), 36vw - 15px);
+}
+[data-layout='phone'] .timer-digits.is-long {
+  font-size: calc(min(var(--t-digits), 36vw - 15px) * 0.78);
+}
 :is([data-layout='phone'], [data-layout='rail']) .timer[data-kind='home'] {
   flex-direction: row;
   align-items: center;

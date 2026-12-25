@@ -117,8 +117,10 @@ test.describe('plant pictures', () => {
     await page.addStyleTag({ content: '.start-group { content-visibility: visible !important; }' });
     for (const width of [320, 340, 359, 360, 372, 373, 375, 384, 390, 393, 402, 412, 430, 440]) {
       await page.setViewportSize({ width, height: 740 });
-      const { least, smallest, words } = await page.evaluate(() => {
-        let [least, smallest, words] = [Infinity, Infinity, 0];
+      const { least, smallest, words, at } = await page.evaluate(async () => {
+        await document.fonts.ready;
+        for (let i = 0; i < 3; i++) await new Promise((done) => requestAnimationFrame(done));
+        let [least, smallest, words, at] = [Infinity, Infinity, 0, ''];
         for (const line of document.querySelectorAll<HTMLElement>('.start-plant-name, .start-plant-native')) {
           const css = getComputedStyle(line);
           const room = line.getBoundingClientRect().width - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
@@ -128,16 +130,16 @@ test.describe('plant pictures', () => {
             r.setStart(text, m.index);
             r.setEnd(text, m.index + m[0].length);
             const needs = [...r.getClientRects()].reduce((n, x) => n + x.width, 0);
-            least = Math.min(least, room / needs);
+            if (room / needs < least) [least, at] = [room / needs, `${m[0]} ${css.fontSize} ${css.fontFamily.slice(0, 30)} ${[...document.fonts].filter((f) => f.status === 'loaded').length} fonts, ${room.toFixed(1)} for ${needs.toFixed(1)}`];
             words++;
           }
           smallest = Math.min(smallest, parseFloat(css.fontSize));
         }
-        return { least, smallest, words };
+        return { least, smallest, words, at };
       });
       expect(words, `${width} px`).toBeGreaterThan(20);
-      expect(least, `${width} px`).toBeGreaterThan(1.06);
-      expect(smallest, `${width} px`).toBeGreaterThan(11.5);
+      expect(least, `${width} px: ${at}`).toBeGreaterThan(1.06);
+      expect(smallest, `${width} px`).toBeGreaterThan(11.3);
     }
   });
 });

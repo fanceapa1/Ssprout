@@ -225,7 +225,17 @@ export function createWebAudioBackend(
         mod.start(t0);
         mod.stop(end);
       }
-      osc.connect(env);
+      if (v.am) {
+        // a sine between the floor and 1, on the note's way to its envelope
+        const wing = ctx.createOscillator(), depth = ctx.createGain(), dips = ctx.createGain();
+        wing.frequency.value = v.am.hz;
+        depth.gain.value = (1 - v.am.floor) / 2;
+        dips.gain.value = (1 + v.am.floor) / 2;
+        wing.connect(depth).connect(dips.gain);
+        osc.connect(dips).connect(env);
+        wing.start(t0);
+        wing.stop(end);
+      } else osc.connect(env);
       osc.start(t0);
       osc.stop(end);
       return osc;

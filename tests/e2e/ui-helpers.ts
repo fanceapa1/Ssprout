@@ -106,9 +106,12 @@ export async function askToEnd(page: Page): Promise<void> {
 export async function pickSpot(page: Page, slotId: string): Promise<void> {
   const marker = page.locator(`button.marker[data-slot-id="${slotId}"]`);
   for (let i = 0; i < 5 && (await marker.getAttribute('aria-pressed')) !== 'true'; i++) {
-    await page.evaluate(() => window.sprout!.camera.settle());
+    // no debug API on a released page: the click itself waits for the marker to stand still
+    await page.evaluate(() => window.sprout?.camera.settle());
     const group = page.locator(`button.marker-group[data-spots~="${slotId}"]`);
-    await ((await group.count()) > 0 ? group : marker).click();
+    // on a desk a spot out of view is reached with Tab, which brings it in
+    if ((await marker.getAttribute('data-unseen')) !== null) await marker.focus();
+    else await ((await group.count()) > 0 ? group : marker).click();
   }
   await expect(marker).toHaveAttribute('aria-pressed', 'true');
 }
