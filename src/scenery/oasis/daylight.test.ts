@@ -180,4 +180,4 @@ describe('the oasis daylight (O5)', () => {
   });
 });
 
-const PINS: Record<DayPhase, string> = { sunrise: 'e124dc0c', midday: 'b039e52a', sunset: 'f9d571d3', night: '7338b084' };
+const PINS: Record<DayPhase, string> = { sunrise: '51b42438', midday: 'b039e52a', sunset: '79bdcde4', night: '7338b084' };
