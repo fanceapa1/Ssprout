@@ -20,7 +20,7 @@ beforeAll(() => Promise.all([COAST.painters.load(), GARDEN_LIGHT_ART.painters?.l
  * from a fresh process in this order (the engine's pooled canvases make a recording depend on
  * the ones before it). Re-take with CAST_DETAIL_WHOLE=1, which paints them at once (the coast's sunset re-taken after devlog 233 moved the village's warm light).
  */
-const PINS = { coastSunset: 'bfe3ba57', coastMidday: '920efb94', gardenSunrise: 'ea43e35d' };
+const PINS = { coastSunset: '999825ae', coastMidday: 'ee57a2f1', gardenSunrise: '28a9d7c7' };
 const BUDGET = process.env.CAST_DETAIL_WHOLE ? undefined : 0;
 const VISIBLE = { x: 620, y: 260, w: 560, h: 300 };
 

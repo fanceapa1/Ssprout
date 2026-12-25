@@ -6,10 +6,11 @@
  */
 import type { Rng } from '../core/rng';
 import { insetPolygon, mix, rgba, type Painter, type Pigment } from '../paint';
+import { holdParts } from '../paint/cut';
 import type { Pt } from '../render/viewport';
 import type { Pavilion } from './geometry';
 import type { Strokes } from './paint-land';
-import { band, box, clipTo, ellipse, fall, fillUnder, mixBatch, rough, spot, trace, type Wash } from './pavilion-kit';
+import { band, box, ellipse, fall, fillUnder, mixBatch, rough, spot, trace, type Wash } from './pavilion-kit';
 
 /** Key points of the structure (world units), derived from the scene's pavilion box. */
 export function pavilionFrame(pv: Pavilion) {
@@ -189,7 +190,7 @@ function* paintWall(p: Painter, rng: Rng, f: Frame): Strokes {
   const lintel: LineY = (x) => panes[0]![0]!.y - 5 - 0.065 * (x - panes[0]![0]!.x);
   const wall = band(x0, f.right, r.beamTop, back, 8);
   fillUnder(p, wall, CLAY.under);
-  clipTo(p, wall);
+  const lay = yield* holdParts(p.ctx, [wall]);
   // the room behind: a dark gap where the near screen is slid aside, a little floor light at its foot
   const gap = [{ x: x0, y: lintel(x0) }, { x: x0 + 29, y: lintel(x0 + 29) }, { x: x0 + 29, y: back(x0 + 29) }, { x: x0, y: back(x0) }];
   fillUnder(p, gap, '#9c8877');
@@ -277,7 +278,7 @@ function* paintWall(p: Painter, rng: Rng, f: Frame): Strokes {
   arris(p, [hair(x0 + 16, f.deckY - 176, f.deckY - 20, 1.4, rng)], 0.14, '#d8b98c');
   yield* mixBatch(p, wood, CRISP);
   arris(p, [sliver(x0 + 4, f.right, (x) => plaster(x) + 0.7, 0.9, rng), ...panes.map((q) => sliver(q[0]!.x - 2, q[1]!.x + 2, (x) => q[3]!.y - 0.065 * (x - q[0]!.x) + 0.3, 0.8, rng))], 0.5);
-  p.ctx.restore();
+  yield* lay();
 }
 
 /** The veranda: boards laid front to back with their end grain showing, the beam set back below, a low rail behind. */
@@ -358,13 +359,13 @@ function* paintPost(p: Painter, rng: Rng, x: number, w: number, y0: number, y1: 
   if (onStone) {
     const stone = rough(ellipse(x + 0.5, y1 + 1.5, 12.5, 5, 20), rng, 0.8, 3);
     fillUnder(p, stone, STONE.under);
-    clipTo(p, stone);
+    const lay = yield* holdParts(p.ctx, [stone]);
     yield* mixBatch(p, [
       { poly: stone, alpha: 0.5, pigment: STONE.body },
       { poly: band(x - 12, x + 14, () => y1 + 2.6, () => y1 + 8, 5), alpha: 0.5, pigment: STONE.shade },
       { poly: rough(ellipse(x + 9, y1 + 5, 9, 2.4, 12), rng, 0.8, 3), alpha: 0.4, pigment: STONE.moss },
     ], CRISP);
-    p.ctx.restore();
+    yield* lay();
   }
   const shape = rough(box(x - hw, y0, x + hw, y1), rng, 0.35, 9);
   fillUnder(p, shape, TIMBER.under);
@@ -426,7 +427,7 @@ function* paintRoof(p: Painter, rng: Rng, f: Frame): Strokes {
   const r = roofLines(f);
   const shape = rough(roofShape(f), rng, 0.6, 5);
   fillUnder(p, shape, BARK.under);
-  clipTo(p, shape);
+  const lay = yield* holdParts(p.ctx, [shape]);
   const x0 = f.eaveL.x - 4;
   const course = (v: number): LineY => (x) => r.top(x) + (r.ridge(x) - r.top(x)) * v;
   const tone: Wash[] = [
@@ -508,7 +509,7 @@ function* paintRoof(p: Painter, rng: Rng, f: Frame): Strokes {
       x += len + rng.range(1, 12);
     }
   arris(p, worn, 0.42, '#efe0c2');
-  p.ctx.restore();
+  yield* lay();
 }
 
 /** The shoe stone (kutsunugi-ishi): a low flat slab sunk in the moss, a pair of geta left on it. */

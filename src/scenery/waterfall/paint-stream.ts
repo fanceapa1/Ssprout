@@ -5,6 +5,7 @@
  */
 import type { Rng } from '../../core/rng';
 import { PAPER_WHITE, PIGMENTS, blob, bounds, createSimplex2D, insetPolygon, mix, padRect, type Painter } from '../../paint';
+import { cutTo, holdParts } from '../../paint/cut';
 import type { Pt } from '../../render/viewport';
 import type { Strokes } from '../../scene/paint-land';
 import { mirrorInto, rockOutline, sliver, spanAt } from '../../scene/paint-pond';
@@ -43,21 +44,13 @@ function ribbon(half: number, mid: (s: number) => number): Pt[] {
 
 export function* paintStream(p: Painter, rng: Rng): Strokes {
   // the banks' washes come off, but not the pool the stream runs out of
-  const { ctx } = p;
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(-1e4, -1e4, 2e4, 2e4);
-  POOL_EDGE.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
-  ctx.closePath();
-  ctx.clip('evenodd');
+  const lay = yield* holdParts(p.ctx, [POOL_EDGE], { outside: true });
   yield* p.parts.lift(STREAM_EDGE, { rng, amount: 0.97, deform: 0.004, spread: 0.01, layers: 10, sharpness: 0.6, edge: 0 });
-  ctx.restore();
+  yield* lay();
   yield;
   const area = padRect(bounds(STREAM_EDGE), 6);
   const wander = createSimplex2D(rng.fork('wander'));
   const L = p.layer(area);
-  L.ctx.save();
-  L.clip(STREAM_EDGE);
   L.fill(box(area.x, area.y, area.x + area.w, area.y + area.h), mix(DEEPS.pale, DEEPS.bed, 0.3), 0.5);
   // the current cuts toward the outside of each bend and is deepest there
   const outside = (s: number) => 0.34 * Math.sin((s - 1.2) * 0.95) * -1;
@@ -72,7 +65,7 @@ export function* paintStream(p: Painter, rng: Rng): Strokes {
   for (let k = 0; k < 6; k++) for (const side of [-1, 1]) L.fill(ribbon(0.16 + k * 0.045, (s) => side * (0.95 + 0.12 * wander(s * 2, side * 3 + k))), DEEPS.bed, 0.06);
   // the mouth: the stream's first water is the pool's
   for (let k = 0; k < 8; k++) L.lift(insetPolygon(POOL_EDGE, -6 + k * 3.4), 0.26);
-  L.ctx.restore();
+  cutTo(L, STREAM_EDGE);
   L.flush();
   yield;
   yield* L.dryParts({ opacity: 0.94, edge: 0.12, edgeWidth: 2.4, sharpness: 0.16, centreLift: 0.03, granulation: 0.36, granules: 0.05, flow: 0.36, flowScale: 50 });
@@ -84,8 +77,6 @@ export function* paintStream(p: Painter, rng: Rng): Strokes {
 /** Cobbles seen through the water, the standing stones' reflections, and dark threads of the current. */
 function* bed(p: Painter, rng: Rng): Strokes {
   const L = p.layer(padRect(bounds(STREAM_EDGE), 6));
-  L.ctx.save();
-  L.clip(STREAM_EDGE);
   for (let i = 0; i < 520; i++) {
     const [s, side] = [rng.range(0.1, LAST), rng.range(-1, 1)];
     const q = streamAt(s, side);
@@ -104,7 +95,7 @@ function* bed(p: Painter, rng: Rng): Strokes {
     const s = rng.range(0, LAST - 0.3);
     L.fill(thread(s, s + rng.range(0.16, 0.6), rng.range(-0.75, 0.75), rng.range(0.8, 2.2) * (0.8 + 0.07 * s), rng.range(-0.05, 0.05)), DEEPS.deep, rng.range(0.16, 0.4));
   }
-  L.ctx.restore();
+  cutTo(L, STREAM_EDGE);
   L.flush();
   yield;
   yield* L.dryParts({ opacity: 0.8, edge: 0.2, edgeWidth: 1.1, sharpness: 0.38, centreLift: 0.04, granulation: 0.3, flow: 0.45, flowScale: 26 });
@@ -117,8 +108,6 @@ const RIFFLES = [1.25, 2.7, 4.7, 6.3] as const;
 /** Light drawn out along the current, the riffles, and the white water round each stone. */
 function* current(p: Painter, rng: Rng): Strokes {
   const L = p.layer(padRect(bounds([...STREAM_EDGE, ...POOL]), 6));
-  L.ctx.save();
-  L.clip(STREAM_EDGE);
   for (let i = 0; i < 120; i++) {
     const s = rng.range(-0.2, LAST - 0.2);
     L.fill(thread(s, s + rng.range(0.1, 0.5), rng.range(-0.86, 0.86), rng.range(0.7, 1.9) * (0.8 + 0.07 * s), rng.range(-0.05, 0.05)), PAPER_WHITE, rng.range(0.2, 0.62));
@@ -153,7 +142,7 @@ function* current(p: Painter, rng: Rng): Strokes {
       }
     }
   }
-  L.ctx.restore();
+  cutTo(L, STREAM_EDGE);
   L.flush();
   yield;
   yield* L.dryParts({ ...LIFT, opacity: 0.76 });

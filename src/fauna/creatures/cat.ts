@@ -2,6 +2,7 @@
  * docs/devlog/185-island-cat.md; docs/systems/fauna.md › Creatures and behaviour. */
 import type { Rng } from '../../core/rng';
 import { blob, drain, mix, PIGMENTS, smoothPolygon, type Painter, type PaintParts, type Pigment } from '../../paint';
+import { cutTo } from '../../paint/cut';
 import type { LayerId } from '../../render/types';
 import type { Pt, Rect } from '../../render/viewport';
 import { clamp, dist, easeInOut, lerp, pointInPolygon, rangeOf, TAU } from '../math';
@@ -133,7 +134,6 @@ function* fur(p: Painter, shape: Pt[], c: Coat, o: FurOpts): PaintParts {
   yield* p.parts.glaze(shape, c.warm, { rng, opacity: 0.22, edge: 0, darken: 0, deform: 0.12, fade: { angle: -Math.PI / 2, start: 0.05, amount: 1, ragged: 0.8 } });
   if (o.patches.length > 0 || o.allOver) {
     const M = p.layer(box);
-    M.clip(shape);
     if (o.allOver) M.fill(shape, c.patch, 0.9);
     for (const [x, y, rx, ry, rot] of o.patches) {
       M.fill(blob(x, y, rx, ry, rng, { rotation: rot, irregularity: 0.28, points: 18 }), c.patch, 0.9);
@@ -147,6 +147,7 @@ function* fur(p: Painter, shape: Pt[], c: Coat, o: FurOpts): PaintParts {
         M.fill(blob(q.x, q.y, rng.range(1.6, 2.6), rng.range(0.32, 0.5), rng, { rotation: o.stripeAngle + rng.range(-0.2, 0.2), irregularity: 0.3, points: 10 }), c.stripe, c.stripes * rng.range(0.5, 0.9));
       }
     }
+    cutTo(M, shape);
     yield* M.dryParts({ opacity: 0.88, edge: 0.1, edgeWidth: 0.4, sharpness: 0.16, centreLift: 0.1, granulation: 0.35, granules: 0.1, flow: 0.55, flowScale: 2.5 });
     if (o.patches.length > 0) yield* p.parts.glaze(shape, c.shade, { rng, opacity: 0.22, edge: 0, darken: 0, deform: 0.06, fade: { angle: -Math.PI / 2, start: 0.35, amount: 1, ragged: 0.6 } });
   }

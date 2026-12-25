@@ -6,9 +6,10 @@
  */
 import type { Rng } from '../../core/rng';
 import { blob, bounds, createSimplex2D, jitter, lighten, mix, padRect, type Painter, type Pigment } from '../../paint';
+import { holdParts } from '../../paint/cut';
 import type { Pt } from '../../render/viewport';
 import type { Strokes } from '../../scene/paint-land';
-import { broken, clipTo, DRY, fillUnder, LAND, layMarks, patch, rough, strip, tick, type Mark } from './paint-kit';
+import { broken, DRY, fillUnder, LAND, layMarks, patch, rough, strip, tick, type Mark } from './paint-kit';
 import { SEGUIA_FALLS, WALLS, type Wall } from './layout';
 import { EARTH } from './paint-rocks';
 import { copingLine } from './shapes';
@@ -91,10 +92,9 @@ export function* paintWalls(p: Painter, rng: Rng): Strokes {
       x += sw + r.range(0.2, 1.4);
     }
     for (const st of stones) body.push({ poly: st, pigment: JOINT, alpha: 0.85, lift: true }, { poly: st, pigment: jitter(r.pick(RUBBLE), r, 0.04), alpha: r.range(0.42, 0.66) });
-    p.ctx.save();
-    clipTo(p, rough(row(() => -0.02, () => 1.06), r, 0.8, 6));
+    const lay = yield* holdParts(p.ctx, [rough(row(() => -0.02, () => 1.06), r, 0.8, 6)]);
     yield* layMarks(p, area, body, DRY.body);
-    p.ctx.restore();
+    yield* lay();
 
     // what is cut into it: joints, putlog holes, board ends, cracks, the dark between the stones
     const dark: Mark[] = [];

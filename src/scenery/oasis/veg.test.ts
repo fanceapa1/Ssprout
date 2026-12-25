@@ -59,7 +59,7 @@ describe('oasis vegetation painting (O4)', () => {
 
   // quantised hashes from a fresh process's first runs (paint caches warm up, so a later run differs)
   it('is deterministic: the same marks every time (recording hash pins)', () => {
-    expect({ overview: runs.overview!.hash, detail: runs.detail!.hash }).toEqual({ overview: '1b004c12', detail: 'a882bfe7' });
+    expect({ overview: runs.overview!.hash, detail: runs.detail!.hash }).toEqual({ overview: 'b042c3cc', detail: 'ebbcde8a' });
     expect(runs.again!.chunks.map((c) => c.name)).toEqual(runs.overview!.chunks.map((c) => c.name));
   });
 
@@ -76,10 +76,10 @@ describe('oasis vegetation painting (O4)', () => {
 
   it('plans each grove palm’s crown in a part of its own: parts with no canvas call (ADR 0330)', () => {
     const planning = runs.overview!.chunks.filter((c) => c.name === 'grove' && c.calls === 0);
-    // 334 drying bands and pauses with no call (bands over empty paper skip drying, ADR 0349),
+    // 99 drying bands and pauses with no call (bands over empty paper skip drying, ADR 0349),
     // and one more after each of the 19 palms’ crowns
     expect(GROVE_PALMS).toHaveLength(19);
-    expect(planning).toHaveLength(334 + 19);
+    expect(planning).toHaveLength(99 + 19);
   });
 
   it('plans the big palms from the layout, their crowns round their tops and within the sheet’s sides', () => {

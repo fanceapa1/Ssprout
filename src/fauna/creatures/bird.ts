@@ -4,6 +4,7 @@
  * depth-sorted entities; in flight they are on the air layer. Side view, painted facing right.
  */
 import { blob, drain, lighten, mix, smoothPolygon, PIGMENTS, type Painter, type Pigment } from '../../paint';
+import { cutTo } from '../../paint/cut';
 import type { LayerId } from '../../render/types';
 import type { Pt } from '../../render/viewport';
 import { clamp, cubic, cubicLength, cubicTangent, easeInOut, isOffscreen, lerp, TAU } from '../math';
@@ -83,7 +84,6 @@ function paintBody(p: Painter, S: number, c: Colours, species: BirdSpecies, opts
   p.wetInWet(sil, c.back, c.belly, { rng, angle: Math.PI / 2 + 0.3, split: 0.6, softness: 0.3, fingers: 0.3, opacity: 0.94, edge: 0.45, edgeWidth: 0.55, deform: 0.08, blend: 'source-over' });
   // markings, clipped to the silhouette
   const M = p.layer({ x: -8 * r, y: -12 * r, w: 18 * r, h: 13 * r });
-  M.clip(sil);
   if (species === 'sparrow') {
     M.fill(blob(head.x - 0.6 * r, head.y - 1.6 * r, 3.4 * r, 1.7 * r, rng, { rotation: -0.2 }), c.cap, 0.85); // chestnut crown
     M.fill(blob(head.x - 0.5 * r, head.y + 0.9 * r, 0.9 * r, 0.8 * r, rng), PIGMENTS.sumi, 0.6); // cheek spot
@@ -92,6 +92,7 @@ function paintBody(p: Painter, S: number, c: Colours, species: BirdSpecies, opts
     M.fill(blob(head.x - 1.2 * r, head.y - 1.4 * r, 3.8 * r, 1.5 * r, rng, { rotation: -0.15 }), c.cap, 0.9); // black crown and nape
     if (c.bib) M.fill(blob(head.x + 0.4 * r, head.y + 3.4 * r, 2.6 * r, 1.8 * r, rng), c.bib, 0.85); // black bib
   }
+  cutTo(M, sil);
   M.dry({ opacity: 0.85, edge: 0.4, edgeWidth: 0.5, flow: 0.4, flowScale: 4 });
   // beak and eye
   p.dab(P(8.0, -8.1), mix(PIGMENTS.sumi, PIGMENTS.stone, 0.3), { rng, variant: 'leaf', angle: 0.12, length: (species === 'sparrow' ? 2 : 2.3) * r, width: 1.05 * r, opacity: 0.85 });

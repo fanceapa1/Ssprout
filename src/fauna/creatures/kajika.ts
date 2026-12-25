@@ -7,6 +7,7 @@
  */
 import type { Rng } from '../../core/rng';
 import { blob, drain, mix, smoothPolygon, type Painter, type PaintParts } from '../../paint';
+import { cutTo } from '../../paint/cut';
 import type { LayerId } from '../../render/types';
 import type { Pt, Rect } from '../../render/viewport';
 import { clamp, closestOnPolygon, dist, distanceToPolygon, easeInOut, insideWithMargin, lerp, pointInPolygon, polygonBounds, rangeOf } from '../math';
@@ -114,7 +115,6 @@ function* paintBody(p: Painter, L: number, raise: number): PaintParts {
   });
   // mottling in one wet layer: the blotches bleed together and dry as one
   const M = p.layer({ x: -L * 0.6, y: -L * 0.5, w: L * 1.25, h: L * 0.6 });
-  M.clip(body);
   for (let i = 0; i < 10; i++) {
     const c = P(rng.range(-0.42, 0.44), rng.range(-0.26, -0.12));
     M.fill(blob(c.x, c.y, L * rng.range(0.035, 0.075), L * rng.range(0.022, 0.045), rng, { irregularity: 0.4 }), rng.chance(0.15) ? C.warm : C.blotch, rng.range(0.38, 0.62));
@@ -123,6 +123,7 @@ function* paintBody(p: Painter, L: number, raise: number): PaintParts {
   // the dark stripe from the eye to the nostril, and the fold over the eardrum
   M.fill(smoothPolygon([P(0.35, -0.255), P(0.53, -0.13), P(0.52, -0.105), P(0.34, -0.215)], 1), C.bar, 0.5);
   M.fill(smoothPolygon([P(0.23, -0.27), P(0.13, -0.235), P(0.07, -0.17), P(0.1, -0.16), P(0.16, -0.215), P(0.23, -0.24)], 1), C.bar, 0.45);
+  cutTo(M, body);
   yield* M.dryParts({ opacity: 0.75, edge: 0.25, edgeWidth: L * 0.015, sharpness: 0.35, granulation: 0.5, flow: 0.5 });
   p.granulate(body, '#7e7a6e', { rng, strength: 0.5 });
   // a cool glaze low on the flank, lost upward: it sits on the stone
@@ -132,11 +133,11 @@ function* paintBody(p: Painter, L: number, raise: number): PaintParts {
   const thigh = smoothPolygon([P(-0.45, -0.12), P(-0.36, -0.19), P(-0.18, -0.175), P(0.0, -0.12), P(0.09, -0.075), P(0.06, -0.04), P(-0.12, -0.035), P(-0.42, -0.03)], 2);
   yield* p.parts.wetInWet(thigh, mix(C.back, C.flank, 0.5), C.leg, { rng, angle: Math.PI / 2 + 0.25, split: 0.5, softness: 0.5, opacity: 0.85, edge: 0.22, edgeWidth: L * 0.014, sharpness: 0.4, granulation: 0.5, flow: 0.5, flowScale: L * 0.2, deform: 0.05 });
   const B = p.layer({ x: -L * 0.55, y: -L * 0.3, w: L * 0.75, h: L * 0.32 });
-  B.clip(thigh);
   for (const u of [-0.33, -0.19, -0.05]) {
     const c = P(u + rng.range(-0.015, 0.015), -0.1);
     B.fill(smoothPolygon([{ x: c.x - L * 0.012, y: c.y - L * 0.09 }, { x: c.x + L * 0.03, y: c.y - L * 0.08 }, { x: c.x + L * 0.03, y: c.y + L * 0.08 }, { x: c.x - L * 0.015, y: c.y + L * 0.08 }], 1), C.bar, rng.range(0.3, 0.42));
   }
+  cutTo(B, thigh);
   yield* B.dryParts({ opacity: 0.7, edge: 0.2, sharpness: 0.3, granulation: 0.45, flow: 0.5 });
   const shank = smoothPolygon([P(0.08, -0.06), P(0.06, -0.02), P(-0.32, 0.004), P(-0.36, -0.025), P(-0.2, -0.045)], 2);
   yield* p.parts.wash(shank, C.leg, { rng, opacity: 0.42, edge: 0.08, edgeWidth: L * 0.01, sharpness: 0.3, granulation: 0.4, deform: 0.05, fade: { angle: Math.PI / 2, start: 0.5, amount: 0.5 } });

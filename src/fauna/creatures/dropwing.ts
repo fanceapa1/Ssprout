@@ -3,6 +3,7 @@
  * abdomen in the heat, and a second male is chased off. Side view, facing right. docs/devlog/161-violet-dropwing.md */
 import type { Rng } from '../../core/rng';
 import { blob, drain, mix, smoothPolygon, PIGMENTS, type Painter, type Pigment } from '../../paint';
+import { cutTo } from '../../paint/cut';
 import type { LayerId } from '../../render/types';
 import type { Pt, Rect } from '../../render/viewport';
 import { approach, arrive, clamp, closestOnPolygon, dist, lerp, pointInPolygon, rangeOf, springStep, TAU } from '../math';
@@ -124,8 +125,8 @@ function paintWing(p: Painter, c: Colours, hind: boolean, sex: DropwingSex): voi
     2,
   );
   const L1 = p.layer({ x: -1 * s, y: -3 * s, w: (L + 2) * s, h: 9 * s });
-  L1.clip(shape);
   L1.fill(patch, c.amber, (sex === 'male' ? 0.7 : 0.55) * (hind ? 1 : 0.6));
+  cutTo(L1, shape);
   L1.dry({ opacity: 0.8, edge: 0.3, edgeWidth: 0.5, sharpness: 0.15, flow: 0.6, flowScale: 2 });
   // red veins: the leading edge, a few long veins, faint and broken
   p.inkLine([{ x: 0.3 * s, y: -0.45 * s }, { x: 0.3 * L * s, y: -1.3 * s }, { x: 0.75 * L * s, y: -1.5 * s }, { x: 0.98 * L * s, y: -0.8 * s }], { rng, width: 0.16 * s, opacity: 0.75, breaks: 0.1, wobble: 0.1, taper: [0.1, 0.4], pigment: c.vein });

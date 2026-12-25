@@ -6,6 +6,7 @@
  */
 import type { Rng } from '../../core/rng';
 import { blob, bounds, closedResample, jitter, lighten, mix, padRect, ribbon, shade, smoothPath, type DryOptions, type Painter, type Pigment, type StrokeOptions } from '../../paint';
+import { holdParts } from '../../paint/cut';
 import type { Pt } from '../../render/viewport';
 import type { Strokes } from '../../scene/paint-land';
 import { perspectiveScale } from '../../scene/slots';
@@ -357,11 +358,7 @@ export function* paintWalls(p: Painter, rng: Rng): Strokes {
     yield* p.parts.glaze([...foot.map((q) => ({ x: q.x, y: q.y - 1 })), ...foot.slice().reverse().map((q) => ({ x: q.x + 3, y: q.y + 5 }))], mix(EARTH.shadow, EARTH.joint, 0.3), { rng: r, opacity: 0.36, deform: 0.08, spread: 0.08, edge: 0.05, fade: { angle: Math.PI / 2, start: 0.4, amount: 0.9, ragged: 0.5 } });
     reserve(p, face);
     // the stones stay inside the face, which steps down into the slope at its seaward end
-    p.ctx.save();
-    p.ctx.beginPath();
-    face.forEach((q, j) => (j ? p.ctx.lineTo(q.x, q.y) : p.ctx.moveTo(q.x, q.y)));
-    p.ctx.closePath();
-    p.ctx.clip();
+    const lay = yield* holdParts(p.ctx, [face]);
     // the face's body: limestone, warmer up top in the sun, cooler and darker at the damp foot
     yield* p.parts.wetInWet(face, mix(EARTH.stone, EARTH.stoneWarm, 0.4), mix(EARTH.stoneCool, EARTH.joint, 0.25), { rng: r, angle: Math.PI / 2, split: 0.55, softness: 0.7, opacity: 0.45, deform: 0.01, spread: 0.01, edge: 0.1, granulation: 0.5, granules: 0.2 });
     const stones = wallStones(i, r.fork('stones'));
@@ -422,7 +419,7 @@ export function* paintWalls(p: Painter, rng: Rng): Strokes {
       yield;
       yield* L.dryParts({ opacity: 0.7, edge: 0.35, edgeWidth: 0.7, sharpness: 0.6, centreLift: 0.15, granulation: 0.5, flow: 0.4, flowScale: 8 });
     }
-    p.ctx.restore();
+    yield* lay();
     // the coping's lit top, broken, and the shade line under its course
     const lit: Pt[][] = [];
     const under: Pt[][] = [];

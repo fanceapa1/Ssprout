@@ -4,17 +4,22 @@
  * slots and later tasks (daylight's basin plate, motion's falls) expect them.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { bounds, closedResample, insetPolygon, pathLength, pointInPolygon } from '../../paint/geometry';
-import type { Pt } from '../../render/viewport';
+import { createRng } from '../../core/rng';
+import { closestOnPolygon } from '../../fauna/math';
+import { bounds, pointInPolygon } from '../../paint/geometry';
 import { paintJob, type PaintView } from '../../scene/background';
 import { PaintRecorder, type RecordedCost } from '../../scene/paint-record';
 import { OASIS_ART, OASIS_ELEMENTS } from '.';
 import { BASIN_STONE, BASIN_WATER, OUED_WATER } from './geometry';
 import { BAR, copingAt, SEGUIA_FALLS, SEGUIA_RUNS, WALLS } from './layout';
-import { BASIN_INLET, fallHalf, OUED_BARS, ouedAt, RIM_WASHES, WATER_BOXES, WATER_SHAPES } from './paint-water';
+import { BASIN_INLET, fallHalf, OUED_BARS, ouedAt, WATER_BOXES, WATER_SHAPES } from './paint-water';
+import { basinForm } from './paint-basin';
+import { OUED_REEDS, OUED_RUSHES } from './paint-oued';
+import { SEGUIA_RUSHES } from './paint-seguia';
 import { BASIN_STEPS, SLUICE_GATE } from './shapes';
 import { OASIS_SLOTS } from './slots';
 import { oasisSteps } from './painters';
+import { OASIS_STANDS } from './wildlife';
 
 // the painters are a lazy chunk (ADR 0341)
 beforeAll(() => OASIS_ART.painters.load());
@@ -63,7 +68,7 @@ describe('oasis water painting (O3)', () => {
   // quantised (paint-record's default rounding), so the pins hold on every platform (docs/TESTING.md)
   // quantised hashes from a fresh process, as the rock's and the waterfall's (paint caches warm up across runs)
   it('is deterministic: the same marks every time (recording hash pins)', () => {
-    expect({ overview: runs.overview!.hash, detail: runs.detail!.hash }).toEqual({ overview: 'adb32980', detail: 'b1374c56' });
+    expect({ overview: runs.overview!.hash, detail: runs.detail!.hash }).toEqual({ overview: '2f5169be', detail: '3d2451fe' });
     // a second run hashes differently (warm caches) but paints in the same parts
     expect(runs.again!.chunks.map((c) => c.name)).toEqual(runs.overview!.chunks.map((c) => c.name));
   });
@@ -91,26 +96,26 @@ describe('oasis water painting (O3)', () => {
     for (const post of SLUICE_GATE.posts) expect(inside(BASIN_STONE, post.slice(2))).toBe(true);
   });
 
-  // a wash resamples its outline every 1/24 of its perimeter (paint/geometry organicOutline), from any start
-  const covers = (wash: readonly Pt[], corners: readonly Pt[]): boolean => {
-    const spacing = pathLength([...wash, wash[0]!]) / 24;
-    const c = { x: corners.reduce((a, q) => a + q.x, 0) / corners.length, y: corners.reduce((a, q) => a + q.y, 0) / corners.length };
-    const near = corners.map((q) => ({ x: q.x + Math.sign(c.x - q.x) * 0.5, y: q.y + Math.sign(c.y - q.y) * 0.5 }));
-    for (let f = 0; f < 1; f += 0.125) {
-      const [a, b] = [wash[0]!, wash[1]!];
-      const loop = closedResample([{ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }, ...wash.slice(1), a], spacing);
-      if (!near.every((q) => pointInPolygon(q, loop))) return false;
+  it('cuts the tank and its water by hand: within a couple of units of the shapes others read, corners covered (O14, AO2)', () => {
+    const f = basinForm(createRng(7));
+    for (const [cut, shape, slack] of [[f.stone, BASIN_STONE, 3], [f.water, BASIN_WATER, 1.6]] as const) {
+      for (const q of cut) expect(closestOnPolygon(q, shape).d).toBeLessThan(slack);
+      const c = bounds(shape);
+      for (const q of shape) expect(pointInPolygon({ x: q.x + Math.sign(c.x + c.w / 2 - q.x) * 5, y: q.y + Math.sign(c.y + c.h / 2 - q.y) * 2.5 }, cut)).toBe(true);
     }
-    return true;
-  };
+    // the lime never hangs below the wall's foot, and some brick shows
+    const xs = Array.from({ length: 100 }, (_, i) => 520 + i * 5.8);
+    for (const x of xs) expect(f.lime(x)).toBeLessThan(f.foot(x) + 2);
+    expect(xs.filter((x) => f.lime(x) < f.foot(x) - 5).length).toBeGreaterThan(20);
+  });
 
-  it('paints the basin’s corners: its washes run past the stone’s, the face’s and the water’s corners (O14)', () => {
-    const face = [BASIN_STONE[5]!, BASIN_STONE[2]!, BASIN_STONE[3]!, BASIN_STONE[4]!];
-    expect(covers(RIM_WASHES.stone, BASIN_STONE)).toBe(true);
-    expect(covers(RIM_WASHES.face, face)).toBe(true);
-    expect(covers(RIM_WASHES.water, BASIN_WATER)).toBe(true);
-    // the washes before O14 left the near face's ends bare (the paper triangle under the gate)
-    expect(covers(insetPolygon(face, -5), face)).toBe(false);
+  it('keeps the reeds and rushes off the slots, the heron’s stands and the bars’ middles (AO2)', () => {
+    const plants = [...OUED_REEDS, ...OUED_RUSHES, ...SEGUIA_RUSHES];
+    expect(OUED_REEDS.length).toBeGreaterThan(6);
+    for (const r of plants) {
+      for (const s of OASIS_SLOTS) expect(Math.hypot(r.x - s.x, (r.y - s.y) * 1.6), `${r.x},${r.y} at ${s.id}`).toBeGreaterThan(17);
+      for (const s of OASIS_STANDS) expect(Math.hypot(r.x - s.x, (r.y - s.y) * 1.6), `${r.x},${r.y} at a stand`).toBeGreaterThan(17);
+    }
   });
 
   it('gives the sluice gate room: posts apart, the foam downstream of the board in the sluice, clear of the posts (O14)', () => {

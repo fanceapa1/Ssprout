@@ -10,13 +10,13 @@ import type { Pt } from '../../render/viewport';
 import type { Strokes } from '../../scene/paint-land';
 import { perspectiveScale } from '../../scene/slots';
 import { areaOf, broken, clod, DRY, fillUnder, LAND, layMarks, patch, rough, strip, tick, tuft, type Mark } from './paint-kit';
-import { DUNE_BASE, DUNE_CRESTS, FAR_RANGE, FOOTPATH, OUED, PATH_HALF_WIDTH, SEGUIA_RUNS, WET_SAND_HALF_WIDTH } from './layout';
+import { DUNE_BASE, DUNE_CRESTS, FAR_RANGE, FOOTPATH, PATH_HALF_WIDTH } from './layout';
+import { boulder, paintHeap } from './paint-basin';
 import { EARTH } from './paint-rocks';
 import { FALLEN_STONES, NEAR_STONES } from './shapes';
 
 export { LAND };
 
-const LIGHT = -0.8;
 const poly = (pts: readonly Pt[]): Pt[] => pts.map((q) => ({ x: q.x, y: q.y }));
 
 /** A line closed down to `bottom`. */
@@ -79,11 +79,7 @@ export function* paintDunes(p: Painter, rng: Rng): Strokes {
 
 // ── ground ────────────────────────────────────────────────────────────────────────────────
 
-/** The bank line of the oued: left (outer) and right, upstream first. */
-const OUED_LEFT = smoothPath(OUED.slice(0, 8), 6);
-const OUED_RIGHT = smoothPath(OUED.slice(8).reverse(), 6);
-
-/** The sand everywhere under the far range: gold, warm and cool in drifts, damp along the seguia and the oued. */
+/** The sand everywhere under the far range: gold, warm and cool in drifts (the channels and the oued wet their own banks). */
 export function* paintGround(p: Painter, rng: Rng): Strokes {
   // one flat gold, a little redder toward the bluff's foot: at half the resolution, for it covers most of the sheet
   const sheet = (y0: number, y1: number): Pt[] => rough([{ x: -40, y: y0 }, { x: 1640, y: y0 }, { x: 1640, y: y1 }, { x: -40, y: y1 }], rng, 5, 40);
@@ -101,23 +97,6 @@ export function* paintGround(p: Painter, rng: Rng): Strokes {
   // the yard before the basin, packed by feet: a long shallow hollow, darker where it dips
   for (const [x, y, rx, ry] of [[690, 742, 180, 16], [1000, 736, 170, 15], [1130, 700, 90, 18], [1180, 560, 120, 20], [560, 770, 90, 12]] as const) drifts.push(...patch(x, y, rx, ry, mix(LAND.sandShade, LAND.soil, 0.4), 0.7, rng));
   yield* layMarks(p, areaOf(drifts), drifts, { ...DRY.soft, opacity: 0.5 }, 0.35);
-  // damp sand along the seguia's last run, wider toward the viewer
-  const run = smoothPath(poly(SEGUIA_RUNS[2]!), 8);
-  const wet = (k: number): Pt[] => ribbon(run, (t) => (WET_SAND_HALF_WIDTH.far + (WET_SAND_HALF_WIDTH.near - WET_SAND_HALF_WIDTH.far) * t) * k * rng.range(0.92, 1.08));
-  const damp = [1, 0.78, 0.55].map((k): Mark => ({ poly: rough(wet(k), rng, 4, 9), pigment: mix(LAND.sandWet, LAND.soilDamp, 0.3 + 0.3 * (1 - k)), alpha: 0.4 }));
-  yield* layMarks(p, areaOf(damp), damp, { ...DRY.soft, sharpness: 0.3, granulation: 0.5, opacity: 0.5 }, 0.5);
-  // the oued's banks: a dark damp band hugging each, a lit cut-bank lip beyond it with its shadow
-  const banks: Mark[] = [];
-  const lips: Mark[] = [];
-  for (const bank of [OUED_LEFT, OUED_RIGHT]) {
-    const side = bank === OUED_LEFT ? -1 : 1;
-    banks.push({ poly: rough(ribbon(bank, (t) => 10 + 20 * t, (t) => 6 + 12 * t), rng, 4, 9), pigment: mix(LAND.sandWet, LAND.soilDamp, 0.45), alpha: 0.6 });
-    banks.push({ poly: rough(ribbon(bank, (t) => 2 + 3 * t, (t) => 26 + 30 * t), rng, 2.5, 7), pigment: mix(LAND.sandShade, EARTH.shade, 0.35), alpha: 0.55 });
-    const lip = bank.map((q, i) => ({ x: q.x + side * (32 + 30 * (i / bank.length)), y: q.y - 2 }));
-    for (const seg of broken(lip, 3, 9, 2, rng)) lips.push({ poly: strip(seg, () => 4.5, rng), pigment: LAND.sandLight, alpha: 0.75 });
-  }
-  yield* layMarks(p, areaOf(banks), banks, { ...DRY.body, opacity: 0.6 }, 0.6);
-  yield* layMarks(p, areaOf(lips), lips, DRY.lit, 0.6);
 }
 
 // ── the yard and the footpath ─────────────────────────────────────────────────────────────
@@ -196,7 +175,7 @@ export function* paintFootpath(p: Painter, rng: Rng): Strokes {
 /** Where the bund meets the seguia: a small stone-lined channel letting water into the left plot. */
 const CULVERT = { from: { x: 372, y: 794 }, to: { x: 324, y: 808 } };
 /** Dry grass at the foot of the basin's stone and by the oued. */
-const TUFTS: readonly (readonly [number, number, number])[] = [[1236, 690, 28], [990, 662, 20], [560, 668, 22], [1128, 664, 15]];
+const TUFTS: readonly (readonly [number, number, number])[] = [[1236, 690, 28], [990, 668, 20], [1128, 668, 15]];
 /** Fronds the palms have dropped: the butt, how long, which way it points, how it bows. */
 const FRONDS: readonly (readonly [number, number, number, number, number])[] = [[1212, 588, 62, 0.16, -0.12], [1330, 602, 50, 2.98, 0.1], [1150, 612, 38, -0.12, 0.14], [1122, 738, 46, 3.24, -0.1]];
 /** The mat spread in the yard, and what stands on it. */
@@ -210,26 +189,29 @@ export const LOOSE_THINGS: readonly { id: string; x0: number; y0: number; x1: nu
 
 /** What people and palms leave about: the stone inlet, fallen earth, dates drying on a mat, a jar, a hoe, dry fronds. */
 export function* paintForeground(p: Painter, rng: Rng): Strokes {
-  // the stone channel: a wet clay cut with flat stones either side
-  const cut = [CULVERT.from, { x: (CULVERT.from.x + CULVERT.to.x) / 2, y: CULVERT.from.y + 6 }, CULVERT.to];
-  yield* p.parts.wash(ribbon(cut, () => 6), mix(LAND.soilDamp, '#5f7d6e', 0.25), { rng, opacity: 0.55, layers: 6, deform: 0.1, spread: 0.1, edge: 0.3, sharpness: 0.6 });
-  for (const [k, side] of [[0, -1], [0.5, -1], [1, -1], [0, 1], [0.5, 1], [1, 1]] as const) {
-    const q = { x: CULVERT.from.x + (CULVERT.to.x - CULVERT.from.x) * k, y: CULVERT.from.y + (CULVERT.to.y - CULVERT.from.y) * k + side * 9 + (k === 0.5 ? 6 : 0) };
-    yield* p.parts.stone({ x: q.x, y: q.y, w: rng.range(14, 20), h: rng.range(7, 10) }, { rng, pigment: mix('#c9ae8a', '#a79a90', 0.4), warm: 0.5, moss: 0, ink: 0.15, light: LIGHT });
-  }
-  // earth fallen from the middle wall's end into the basin's near-left corner
-  yield* p.parts.wash([{ x: 486, y: 612 }, { x: 510, y: 610 }, { x: 518, y: 646 }, { x: 512, y: 666 }, { x: 480, y: 664 }, { x: 474, y: 636 }], mix(LAND.pise, LAND.soil, 0.4), { rng, opacity: 0.6, deform: 0.15, spread: 0.2, edge: 0.15, granulation: 0.5 });
-  for (const [x, y, w] of FALLEN_STONES) yield* p.parts.stone({ x, y, w, h: w * 0.6 }, { rng, pigment: mix(LAND.pise, '#c9ae8a', 0.5), warm: 0.6, moss: 0, ink: 0.1, light: LIGHT });
-  for (const [x, y, w] of NEAR_STONES) yield* p.parts.stone({ x, y, w, h: w * 0.52 }, { rng, pigment: mix('#c9ae8a', EARTH.lit, 0.3), warm: 0.6, moss: 0, ink: 0.12, light: LIGHT });
+  yield* paintHeap(p, rng.fork('heap'), FALLEN_STONES);
   yield* paintYard(p, rng.fork('yard'));
-  const dark: Mark[] = [];
-  const lit: Mark[] = [];
   const r = rng.fork('litter');
-  for (const f of FRONDS) fallenFrond(f, r, dark, lit);
-  for (const [x, y, h] of TUFTS) tuft({ x, y }, h, r, dark, lit);
-  const area = areaOf([...dark, ...lit]);
-  yield* layMarks(p, area, dark, DRY.dark);
-  yield* layMarks(p, area, lit, DRY.lit);
+  // each group of things lies far from the next, so each dries in a small layer of its own
+  const lay = function* (put: (dark: Mark[], lit: Mark[]) => void): Strokes {
+    const [dark, lit]: [Mark[], Mark[]] = [[], []];
+    put(dark, lit);
+    const area = areaOf([...dark, ...lit]);
+    yield* layMarks(p, area, dark, DRY.dark);
+    yield* layMarks(p, area, lit, DRY.lit);
+  };
+  // the stone inlet to the left plot: a wet cut, flat stones either side
+  yield* lay((dark, lit) => {
+    dark.push({ poly: strip([CULVERT.from, { x: (CULVERT.from.x + CULVERT.to.x) / 2, y: CULVERT.from.y + 6 }, CULVERT.to], () => 9, r), pigment: LAND.soilDamp, alpha: 0.7 });
+    for (const [k, side] of [[0, -1], [0.5, -1], [1, -1], [0, 1], [0.5, 1], [1, 1]] as const) {
+      boulder({ x: CULVERT.from.x + (CULVERT.to.x - CULVERT.from.x) * k, y: CULVERT.from.y + (CULVERT.to.y - CULVERT.from.y) * k + side * 8 + (k === 0.5 ? 8 : 3) }, r.range(12, 18), r, dark, lit);
+    }
+  });
+  for (const [x, y, w] of NEAR_STONES) yield* lay((dark, lit) => boulder({ x, y }, w, r, dark, lit));
+  yield* lay((dark, lit) => {
+    for (const f of FRONDS) fallenFrond(f, r, dark, lit);
+    for (const [x, y, h] of TUFTS) tuft({ x, y }, h, r, dark, lit);
+  });
 }
 
 /** A dry frond on the sand: its bowed rib, the leaflets folded back along it, its thin shade. */

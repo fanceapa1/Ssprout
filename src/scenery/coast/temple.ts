@@ -5,10 +5,11 @@
  */
 import { createRng, type Rng } from '../../core/rng';
 import { createSimplex2D, mix, type Painter } from '../../paint';
+import { holdParts } from '../../paint/cut';
 import type { Pt } from '../../render/viewport';
 import type { Strokes } from '../../scene/paint-land';
 import { ARCHITRAVE, COLUMNS, COLUMN_W, DRUM, STYLOBATE } from './layout';
-import { MARBLE, LIME, band, box, clipTo, ellipse, fillUnder, liftBatch, rough, streak, wetBatch, type Mark } from './rock-kit';
+import { MARBLE, LIME, band, box, ellipse, fillUnder, liftBatch, rough, streak, wetBatch, type Mark } from './rock-kit';
 
 const NOISE = createSimplex2D(createRng('coast-temple-noise'));
 const BASE = STYLOBATE.y;
@@ -83,7 +84,7 @@ function* paintKrepis(p: Painter, rng: Rng): Strokes {
     { x: STEPS[2].x0, y: STEPS[2].y0 }, { x: STEPS[1].x0 + 4, y: STEPS[2].y0 - 1 }, { x: STEPS[1].x0, y: STEPS[1].y0 + 1 }, { x: STEPS[0].x0 - 3, y: STEPS[1].y0 - 1.5 },
   ], rng, 0.6, 3);
   fillUnder(p, outline, LIME.under);
-  clipTo(p, outline);
+  const lay = yield* holdParts(p.ctx, [outline]);
   yield* p.parts.wetInWet(box(650, BASE - 4, 860, BASE + 20), MARBLE.ivory, mix(MARBLE.warm, MARBLE.shade, 0.35), { rng, angle: 0.2, split: 0.55, softness: 0.6, opacity: 0.45, edge: 0, deform: 0.02, spread: 0.03, granulation: 0.6, granules: 0.2 });
   const shade: Mark[] = [];
   const joints: Mark[] = [];
@@ -108,7 +109,7 @@ function* paintKrepis(p: Painter, rng: Rng): Strokes {
   yield* liftBatch(p, lips, LIME.lit, { edge: 0.05 });
   yield* wetBatch(p, shade, MARBLE.shade, { edge: 0.15, sharpness: 0.6, granulation: 0.5 });
   yield* wetBatch(p, joints, MARBLE.deep, { edge: 0.25, edgeWidth: 0.8, sharpness: 0.8 });
-  p.ctx.restore();
+  yield* lay();
   // each column throws a short shade to the right along the top step
   yield* wetBatch(p, COLUMNS.map((c) => ({ poly: rough(box(c.x + 4, BASE - 0.5, c.x + COLUMN_W + 6, BASE + 4), rng, 0.8, 3), alpha: 0.35 })), MARBLE.shade, { edge: 0.1, sharpness: 0.4 });
 }
@@ -265,9 +266,9 @@ function* paintArchitrave(p: Painter, rng: Rng): Strokes {
     shade.push({ poly: rough(ellipse(cx, ARCH_TOP(cx) + 0.5, rng.range(1.5, 3), rng.range(0.8, 1.6), 8), rng, 0.3, 1.5), alpha: 0.5 });
   }
   // the shade kept inside the fragment, so none shows past its broken end against the sky
-  clipTo(p, outline);
+  const lay = yield* holdParts(p.ctx, [outline]);
   yield* wetBatch(p, shade, MARBLE.shade, { edge: 0.15, sharpness: 0.6, granulation: 0.5 });
-  p.ctx.restore();
+  yield* lay();
   yield* wetBatch(p, ink, MARBLE.deep, { edge: 0.2, edgeWidth: 0.6, sharpness: 0.8 });
   yield* liftBatch(p, [{ poly: band(x0 + 1, x1 - 10, (x) => ARCH_TOP(x) + 0.4, (x) => ARCH_TOP(x) + 1.5, 3), alpha: 0.6 }], LIME.lit, { edge: 0 });
 }

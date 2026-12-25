@@ -4,6 +4,7 @@
  */
 import type { Rng } from '../../core/rng';
 import { PIGMENTS, blob, jitter, mix, organicOutline, outlineLayer, type Outline, type Painter, type Pigment, type Pt } from '../../paint';
+import { cutTo, holdTo } from '../../paint/cut';
 import { clamp01, easeOut, lerp, smooth, visible } from './small-growth';
 import { LIGHT, shadowSide } from './small-paint';
 
@@ -104,13 +105,12 @@ export function heartLeaf(p: Painter, rng: Rng, shape: HeartShape, pose: HeartPo
   const lx = Math.cos(LIGHT);
   const ly = Math.sin(LIGHT);
   const sr = rng.fork('shade');
-  L.ctx.save();
-  L.clip(base);
+  const lay = holdTo(L.ctx, [base]);
   for (let k = 0; k < 3; k++) {
     const q = place({ x: sr.gaussian(0, 0.6), y: UNIT * sr.range(0.15, 0.4) }, pose);
     L.fill(blob(q.x, q.y, pose.r * sr.range(0.45, 0.7), pose.r * sr.range(0.3, 0.45) * pose.tilt, sr, { rotation: pose.angle + Math.PI / 2 }), s.deep, 0.14);
   }
-  L.ctx.restore();
+  lay();
   // palmate veins fan from the sinus, drawing out as the blade grows past r 2.5
   const vk = smooth((pose.r - 2.5) / 3);
   if (visible(vk)) {
@@ -144,10 +144,8 @@ export function heartLeaf(p: Painter, rng: Rng, shape: HeartShape, pose: HeartPo
     const ry = pose.r * g.range(0.16, 0.24) * pose.tilt;
     const rot = Math.atan2(Math.sin(LIGHT + Math.PI / 2) * pose.tilt, Math.cos(LIGHT + Math.PI / 2)) + g.gaussian(0, 0.15);
     const G = p.layer({ x: cx - rx - 1, y: cy - rx - 1, w: rx * 2 + 2, h: rx * 2 + 2 });
-    G.ctx.save();
-    G.clip(base);
     for (let k = 0; k < 3; k++) G.fill(blob(cx, cy, rx * g.range(0.7, 1), ry * g.range(0.7, 1), g, { rotation: rot, irregularity: 0.3 }), mix(s.pigment, PIGMENTS.petalWhite, 0.6), 0.4);
-    G.ctx.restore();
+    cutTo(G, base);
     G.dry({ opacity: s.gloss, edge: 0.05, edgeWidth: 0.2, sharpness: 0.15, centreLift: 0, granulation: 0, flow: 0.5, flowScale: 2, blend: 'source-over' });
   }
 }

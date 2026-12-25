@@ -59,6 +59,7 @@ Where the sections live today:
 | File | Sections (`order`) |
 |---|---|
 | `src/paint/paint.studio.ts` | `paint`, `paint-recipes`, `paint-vignettes` (10–30) |
+| `src/paint/cut.studio.ts` | `smooth-cuts` (25) |
 | `src/render/camera.studio.ts` | `camera` (60) |
 | `src/scene/camera-detail.studio.ts` | `camera-detail` (61) |
 | `src/scene/close-view.studio.ts` | `close-view` (62) |

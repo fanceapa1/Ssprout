@@ -3,6 +3,7 @@
  * settle and crawl on it, make short hops to the next bloom nearby, and leave. Side view.
  */
 import { blob, lighten, mix, PIGMENTS } from '../../paint';
+import { cutTo } from '../../paint/cut';
 import type { LayerId } from '../../render/types';
 import type { Pt } from '../../render/viewport';
 import { approach, dist, isOffscreen, rangeOf, springStep } from '../math';
@@ -31,11 +32,12 @@ export function paintBee(res: number, seed: number): BeeParts {
     p.dabInto(L1, { x: L * 0.27, y: -L * 0.02 }, mix(dark, gold, 0.45), { rng, variant: 'round', angle: Math.PI, length: L * 0.32, width: L * 0.34 });
     L1.dry({ opacity: 0.9, edge: 0.35, edgeWidth: 0.5, flow: 0.5, flowScale: 3 });
     const S = p.layer({ x: -L * 0.8, y: -L * 0.5, w: L * 1.4, h: L });
-    S.clip(blob(-L * 0.32, L * 0.05, L * 0.25, L * 0.16, rng, { rotation: 0.15, irregularity: 0.04 }));
+    const abdomen = blob(-L * 0.32, L * 0.05, L * 0.25, L * 0.16, rng, { rotation: 0.15, irregularity: 0.04 });
     for (let k = 0; k < 3; k++) {
       const x = -L * (0.2 + k * 0.13);
       S.fill(blob(x, L * 0.05, L * 0.035, L * 0.3, rng, { rotation: 0.2 }), dark, 0.7);
     }
+    cutTo(S, abdomen);
     S.dry({ opacity: 0.6, edge: 0.3, edgeWidth: 0.4 });
     p.dab({ x: L * 0.31, y: -L * 0.03 }, dark, { rng, variant: 'round', angle: 0, length: L * 0.2, width: L * 0.22, opacity: 0.85 });
     p.inkLine([{ x: L * 0.48, y: -L * 0.1 }, { x: L * 0.6, y: -L * 0.3 }], { rng, width: 0.12, opacity: 0.5, breaks: 0 });

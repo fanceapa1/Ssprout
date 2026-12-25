@@ -5,6 +5,7 @@
  */
 import type { Rng } from '../../core/rng';
 import { bounds, closedResample, createSimplex2D, rgba, type DryOptions, type Painter, type Pigment } from '../../paint';
+import { holdParts } from '../../paint/cut';
 import type { Pt } from '../../render/viewport';
 import type { Strokes } from '../../scene/paint-land';
 
@@ -51,17 +52,6 @@ export function fillUnder(p: Painter, shape: readonly Pt[], pigment: Pigment): v
   p.ctx.fillStyle = rgba(pigment);
   p.ctx.fill();
   p.ctx.restore();
-}
-
-/** Clip to `shape` (with `holes` cut out); the caller restores. */
-export function clipTo(p: Painter, shape: readonly Pt[], holes: readonly (readonly Pt[])[] = []): void {
-  p.ctx.save();
-  p.ctx.beginPath();
-  for (const s of [shape, ...holes]) {
-    s.forEach((q, i) => (i ? p.ctx.lineTo(q.x, q.y) : p.ctx.moveTo(q.x, q.y)));
-    p.ctx.closePath();
-  }
-  p.ctx.clip('evenodd');
 }
 
 /** A hand-cut outline: resampled and nudged by noise, so no edge is ruled. */
@@ -142,10 +132,9 @@ export function* clipBatch(p: Painter, groups: readonly { clip: readonly Pt[]; m
   const r = bounds(live.flatMap((g) => g.clip));
   const L = p.layer({ x: r.x - 6, y: r.y - 6, w: r.w + 12, h: r.h + 12 });
   for (const g of live) {
-    L.ctx.save();
-    L.clip(g.clip);
+    const lay = yield* holdParts(L.ctx, [g.clip]);
     for (const m of g.marks) L.fill(m.poly, pigment, m.alpha);
-    L.ctx.restore();
+    yield* lay();
   }
   L.flush();
   yield;

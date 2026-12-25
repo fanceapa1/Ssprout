@@ -7,6 +7,7 @@ import type { DayPhase } from '../../ambience/daylight';
 import { reserveStar, type CastShadow } from '../../ambience/sky-layout';
 import type { Rng } from '../../core/rng';
 import type { PaintParts, Painter, Pt } from '../../paint';
+import { holdParts, holdTo } from '../../paint/cut';
 import type { SceneGeometry } from '../../scene/geometry';
 import { HARBOUR } from './distance';
 import { SEA_WATER } from './geometry';
@@ -35,28 +36,18 @@ function dab(p: Painter, x: number, y: number, rx: number, ry: number, a: number
   ctx.restore();
 }
 
-/** Run `fn` clipped to a shape. */
+/** Run `fn` with its paint kept inside a shape. */
 function within(p: Painter, shape: readonly Pt[], fn: () => void): void {
-  const ctx = p.ctx;
-  ctx.save();
-  ctx.beginPath();
-  shape.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
-  ctx.closePath();
-  ctx.clip();
+  const lay = holdTo(p.ctx, [shape]);
   fn();
-  ctx.restore();
+  lay();
 }
 
-/** Paint `parts` clipped to a shape, pausing with them (ADR 0390). */
+/** Paint `parts` inside a shape, pausing with them (ADR 0390). */
 function* withinParts(p: Painter, shape: readonly Pt[], parts: PaintParts): PaintParts {
-  const ctx = p.ctx;
-  ctx.save();
-  ctx.beginPath();
-  shape.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
-  ctx.closePath();
-  ctx.clip();
+  const lay = yield* holdParts(p.ctx, [shape]);
   yield* parts;
-  ctx.restore();
+  yield* lay();
 }
 
 /**

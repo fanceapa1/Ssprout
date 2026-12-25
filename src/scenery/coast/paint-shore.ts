@@ -6,11 +6,12 @@
  */
 import type { Rng } from '../../core/rng';
 import { PAPER_WHITE, blob, bounds, mix, type DryOptions, type Painter, type Pigment, type WetLayer } from '../../paint';
+import { holdParts } from '../../paint/cut';
 import type { Pt, Rect } from '../../render/viewport';
 import type { Strokes } from '../../scene/paint-land';
 import { inView } from './paint-land';
 import { SAND, SEA } from './paint-water';
-import { LIME, band, box, fillUnder, streak, trace } from './rock-kit';
+import { LIME, band, box, fillUnder, streak } from './rock-kit';
 import { WRACK_LINE } from './sea';
 import {
   BACK_TUFTS, BEACH_X, BURIED, COBBLES, POOL_SHAPES, SEA_BALLS, WRACK_DRIFTS, backAt, foamAt, wetWidth, type PoolShape,
@@ -265,16 +266,13 @@ function* paintPoolStone(p: Painter, rng: Rng): Strokes {
   const b = bounds(covers.flat());
   if (!inView(p, b)) return;
   for (const c of covers) fillUnder(p, c, LIME.under);
-  p.ctx.save();
-  p.ctx.beginPath();
-  for (const c of covers) c.forEach((v, i) => (i ? p.ctx.lineTo(v.x, v.y) : p.ctx.moveTo(v.x, v.y)));
-  p.ctx.clip();
+  const lay = yield* holdParts(p.ctx, covers);
   yield;
   // the shelf's wet-in-wet at the pools' height is mostly its first pigment
   yield* p.parts.wash(box(b.x - 4, b.y - 4, b.x + b.w + 4, b.y + b.h + 4), mix(mix(LIME.cream, LIME.body, 0.5), LIME.grey, 0.15), {
     rng, opacity: 0.5, layers: 4, deform: 0.02, spread: 0.02, edge: 0, centreLift: 0, granulation: 0.7, granules: 0.25, flow: 0.5, flowScale: 60,
   });
-  p.ctx.restore();
+  yield* lay();
   yield;
 }
 
@@ -327,9 +325,7 @@ function* paintPool(p: Painter, q: PoolShape, rng: Rng): Strokes {
   for (const c of q.crust) crust.fill(blob(c.x, c.y, c.r, c.r * 0.45, rng, { points: 8, irregularity: 0.3 }), SHORE.crust, 0.6);
   yield* dry(crust, { opacity: 0.6, edge: 0.3, edgeWidth: 0.5, sharpness: 0.45, centreLift: 0.2, granulation: 0.7, granules: 0.3, flow: 0.5, flowScale: 4 });
   // the water: deep in the middle, shallow and pale over the near ledge, the hollow under the far wall, the floor, weed, the sky
-  p.ctx.save();
-  trace(p, q.water);
-  p.ctx.clip();
+  const lay = yield* holdParts(p.ctx, [q.water]);
   yield* p.parts.glaze(q.water, mix(SEA.deepTeal, SEA.turquoise, 0.3), { rng, opacity: 0.42, layers: 6, deform: 0.05, spread: 0.1, edge: 0, fade: { angle: Math.PI / 2, start: 0.05, amount: 1, ragged: 0.5 } });
   yield;
   const deep = p.layer(area);
@@ -374,5 +370,5 @@ function* paintPool(p: Painter, q: PoolShape, rng: Rng): Strokes {
   }
   sheen.fill(sliver({ x: q.cx - q.rx * 0.62, y: q.cy + q.ry * 0.36 }, { x: q.cx + q.rx * 0.2, y: q.cy + q.ry * 0.4 }, 1.1, 0.3), PAPER_WHITE, 0.8);
   yield* dry(sheen, { ...LIFT, opacity: 0.6, sharpness: 0.25, flow: 0.4, flowScale: 10 });
-  p.ctx.restore();
+  yield* lay();
 }

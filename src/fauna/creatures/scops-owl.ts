@@ -3,6 +3,7 @@
  * puffs), stretches tall and thin when something large comes near, swoops silently to another perch. */
 import { createRng, type Rng } from '../../core/rng';
 import { blob, drain, smoothPolygon, type Painter, type PaintParts } from '../../paint';
+import { cutTo } from '../../paint/cut';
 import type { LayerId } from '../../render/types';
 import type { Pt } from '../../render/viewport';
 import { clamp, cubic, cubicLength, cubicTangent, dist, easeInOut, lerp, rangeOf, smoothstep } from '../math';
@@ -101,9 +102,9 @@ function* paintBody(p: Painter, r: number, tall: boolean): PaintParts {
   yield* p.parts.wetInWet(sil, C.light, C.body, { rng, angle: Math.PI / 2, split: 0.35, softness: 0.5, fingers: 0.4, opacity: 0.95, edge: 0.28, edgeWidth: 0.45 * r, sharpness: 0.4, centreLift: 0.04, granulation: 0.45, flow: 0.45, flowScale: 3 * r, deform: 0.05, spread: 0.05, blend: 'source-over' });
   // the paler breast between the folded wings
   const M = p.layer({ x: -6 * r, y: -16 * r, w: 12 * r, h: 20 * r });
-  M.clip(sil);
   M.fill(blob(0, -5.6 * r * H, 2.9 * r * W, 4.9 * r * H, rng, { irregularity: 0.2 }), C.breast, 0.85);
   M.fill(blob(0, -10.4 * r * H, 2.3 * r * W, 1.2 * r * H, rng, { irregularity: 0.2 }), C.breast, 0.6);
+  cutTo(M, sil);
   yield* M.dryParts({ opacity: 0.85, edge: 0.04, sharpness: 0.12, centreLift: 0, granulation: 0.3, flow: 0.4, flowScale: 2 * r, blend: 'source-over' });
   // bark pattern: dark shaft streaks with fine cross-bars, pale bars between
   for (let y = -10.2; y < -1.4; y += 0.95) {

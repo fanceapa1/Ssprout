@@ -11,7 +11,7 @@ import { paintGreenLizardParts } from './green-lizard';
  * Recording hashes from a fresh process, in this order (the engine's pooled canvases make a
  * recording depend on the ones before it), taken with the one-call painters before they paused.
  */
-const PINS = { cat: '0c21e463', lizard: '59a04257' };
+const PINS = { cat: 'cc93c138', lizard: '59a04257' };
 
 /** Drain `parts`, counting its pauses. */
 function count(parts: Generator<void, unknown, undefined>): number {

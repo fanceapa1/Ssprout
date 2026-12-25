@@ -5,6 +5,7 @@
  */
 import type { Rng } from '../../core/rng';
 import { blob, jitter, lighten, mix, PIGMENTS, shade, smoothPolygon, drain, type Painter, type Pigment, type PaintParts } from '../../paint';
+import { cutTo } from '../../paint/cut';
 import type { LayerId } from '../../render/types';
 import type { Pt } from '../../render/viewport';
 import {
@@ -116,11 +117,11 @@ function* patches(p: Painter, rng: Rng, poly: Pt[], len: number, pigment: Pigmen
   const lb = len * BODY;
   const hw = len * HALF_W;
   const L = p.layer({ x: -3, y: -hw - 3, w: lb + 6, h: hw * 2 + 6 });
-  L.clip(poly);
   for (const q of spots) {
     const shape = blob(q.s * lb, q.dy * hw, q.rx * lb, q.ry * hw, rng, { irregularity: 0.3, points: 22 });
     for (let k = 0; k < 4; k++) L.fill(shape, jitter(pigment, rng, 0.03), (opts.alpha ?? 0.92) / 4 + 0.04);
   }
+  cutTo(L, poly);
   yield* L.dryParts({ opacity: 0.9, edge: 0.42, edgeWidth: 1.2, sharpness: 0.45, centreLift: 0.15, flow: 0.55, flowScale: 6, blend: opts.over ? 'source-over' : 'multiply' });
 }
 

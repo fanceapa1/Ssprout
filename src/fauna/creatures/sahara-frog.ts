@@ -2,6 +2,7 @@
  * docs/devlog/162-sahara-frog.md; docs/systems/fauna.md › Creatures and behaviour. */
 import type { Rng } from '../../core/rng';
 import { blob, drain, mix, smoothPolygon, PIGMENTS, type Painter, type Pigment } from '../../paint';
+import { cutTo } from '../../paint/cut';
 import type { LayerId } from '../../render/types';
 import type { Pt, Rect } from '../../render/viewport';
 import { clamp, closestOnPolygon, dist, distanceToPolygon, easeInOut, lerp, pointInPolygon, rangeOf, TAU } from '../math';
@@ -95,11 +96,11 @@ const pt = (x: number, y: number): Pt => ({ x, y });
 function blotches(p: Painter, shape: Pt[], pigment: Pigment, n: number, xs: [number, number], ys: [number, number], size: number): void {
   const rng = p.rng;
   const M = p.layer({ x: -L, y: -L * 0.6, w: L * 2, h: L * 0.7 });
-  M.clip(shape);
   for (let i = 0; i < n; i++) {
     const r = size * rng.range(0.55, 1.3);
     M.fill(blob(rng.range(xs[0], xs[1]) * L, rng.range(ys[0], ys[1]) * L, L * r * rng.range(1, 1.6), L * r * rng.range(0.6, 0.9), rng, { irregularity: 0.35 }), pigment, rng.range(0.35, 0.7));
   }
+  cutTo(M, shape);
   M.dry({ opacity: 0.8, edge: 0.55, edgeWidth: L * 0.014, sharpness: 0.45, granulation: 0.3 });
 }
 

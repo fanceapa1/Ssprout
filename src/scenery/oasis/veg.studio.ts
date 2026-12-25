@@ -37,7 +37,8 @@ const section: StudioSection = {
   entries: [
     region('veg', 'the vegetation alone: the grove (palms over fruit trees over crops) and the big palms', { x: 900, y: -100, w: 760, h: 700 }, ['grove', 'palms']),
     region('grove', 'the grove close up: hazy back palms, a nearer row, fig, pomegranate and olive masses, the crops', { x: 1040, y: 240, w: 420, h: 260 }, IN_PLACE),
-    region('big-palm', 'a big palm: the leaf-base lattice, the sun on its right flank, its crown and dates', { x: 1300, y: -40, w: 320, h: 640 }, IN_PLACE, 500),
+    region('big-palm', 'a big palm: the stubs of its old leaves, the sun on its right flank, its crown and dates', { x: 1300, y: -40, w: 320, h: 640 }, IN_PLACE, 500),
+    region('trunk', 'a big palm’s foot: cut stubs, fibre, roots, an offshoot', { x: 1360, y: 440, w: 120, h: 160 }, IN_PLACE, 500),
     region('notch-palm', 'the small notch palm right of the low suns, over the grove', { x: 1020, y: 100, w: 300, h: 400 }, IN_PLACE, 500),
     region('scene', 'the painting with the vegetation in it', { x: 0, y: 0, w: WORLD_W, h: WORLD_H }, undefined),
   ],

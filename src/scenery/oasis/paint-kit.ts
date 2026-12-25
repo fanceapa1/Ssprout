@@ -5,6 +5,7 @@
  */
 import type { Rng } from '../../core/rng';
 import { blob, bounds, closedResample, createSimplex2D, jitter, lighten, mix, padRect, rgba, smoothPolygon, WetLayer, type DryOptions, type Painter, type Pigment, type Rect } from '../../paint';
+import { cutTo } from '../../paint/cut';
 import type { Pt } from '../../render/viewport';
 import type { Strokes } from '../../scene/paint-land';
 
@@ -43,8 +44,8 @@ export interface Mark {
 /** Marks laid between two pauses: a few hundred small fills are a few ms. */
 const MARKS_PER_BATCH = 120;
 
-/** Lay `marks` into one wet layer over `area` and dry them once, at `res` work pixels per device pixel. */
-export function* layMarks(p: Painter, area: Rect, marks: readonly Mark[], dry: DryOptions, res?: number): Strokes {
+/** Lay `marks` into one wet layer over `area` and dry them once, at `res` work pixels per device pixel, trimmed to `keep`. */
+export function* layMarks(p: Painter, area: Rect, marks: readonly Mark[], dry: DryOptions, res?: number, keep?: readonly Pt[]): Strokes {
   const L = new WetLayer(p.ctx, area, p.env, res);
   if (!L.empty) {
     for (const [i, m] of marks.entries()) {
@@ -55,6 +56,7 @@ export function* layMarks(p: Painter, area: Rect, marks: readonly Mark[], dry: D
         yield;
       }
     }
+    if (keep) cutTo(L, keep);
     L.flush();
   }
   yield;
@@ -83,14 +85,6 @@ export function fillUnder(p: Painter, shape: readonly Pt[], pigment: Pigment): v
   c.fillStyle = rgba(pigment);
   c.fill();
   c.restore();
-}
-
-/** Keep what follows inside `shape`; the caller saves and restores. */
-export function clipTo(p: Painter, shape: readonly Pt[]): void {
-  p.ctx.beginPath();
-  shape.forEach((q, i) => (i ? p.ctx.lineTo(q.x, q.y) : p.ctx.moveTo(q.x, q.y)));
-  p.ctx.closePath();
-  p.ctx.clip();
 }
 
 /** A hand-cut outline: resampled and nudged by noise, so no edge is ruled. */

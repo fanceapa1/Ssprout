@@ -703,48 +703,39 @@ earth (`EARTH`), so the building grows out of the rock. The sun is on the right 
 - **Seams for O5**: `ROCK_SHAPES` (`bluff`, `ksar` with each block's `front`, `flank` and `top`),
   `bluffTopAt` and `EARTH`.
 
-### Water (O3, `paint-water.ts`)
+### Water (O3, repainted in AO2)
 Three steps, `basin`, `seguia` then `oued`, painted in parts (ADR 0226, 0238), after the walls.
-The shapes are the layout's (`geometry.ts`); the big sand bar is the layout's `BAR`.
-- **Basin**: a lime-washed coping of dressed stone (joints square to each wall), the near outer
-  face warmer and darker, the inner faces under the coping (left lit, right turned away) with a
-  wet, algae-tinged stain at the waterline. The water runs turquoise under the far wall into
-  deep teal, green-brown in the depths. Seen low, the water is mostly mirror: the bluff and the
-  ksar are reflected about their feet (y 470) onto the far waterline, squeezed to 0.17 so the
-  towers' tops fall near the near rim. The teal is lifted under them first so the red reads warm,
-  level breaks run across the mirrored rock (so it reads as water, not as a wall), then slow
-  horizontal lifts and a few dark ripple strokes. Turquoise shows between the towers and along
-  the near rim. The grove's palms reflect dark olive on the right. The phase's mirrored sky
-  plate (`paintOasisWaterSky`) fades out toward the far edge, so its shine gathers near the rim. Slow rings spread from the inlet notch in the left coping.
-  `BASIN_STEPS`: five short, foreshortened treads down the right wall from its far corner, two
-  dry, the rest paler shapes under the water. `SLUICE_GATE`: a cut through the right coping at
-  the near right corner, an upright post either side and a board in their slots with a thin spill over it.
-  Both shapes are in `shapes.ts`.
-- **Seguia** (O11, devlog 132): each run is a clay-lined cut: damp clay either side, the far
-  bank's inner face in shade with a few lining joints, the water light-to-teal with the far bank
-  mirrored dark under it, a lit, broken near lip lying over the water's edge (so the water sits
-  in the cut), dark wet edges and a broken sky glint. A run that ends at a fall is clipped at
-  its wall's top edge (`aboveWall`), so the water meets the lip instead of ending square. The
-  last run widens toward the viewer. The sluice's channel runs from the gate to the oued.
-- **Falls** (O11): small drops (`fallSheet`, half-width `fallHalf`: 6.5 at the lip, 9.5 at the
-  foot). Under each: a damp halo on the wall, narrow at the lip and widest past the foot, the face
-  soaked dark either side of the sheet, a little moss low down and a faint runnel. Then the
-  sheet: reserved whole for the tongue (the top 45%), then as tapering strands with the wet wall
-  between them; the tongue glazed turquoise, fading as it thins, a teal roll just under the
-  brink and the shaded left side; the sky caught in a bowed lifted line along the brink and a
-  gleam down the tongue's lit side; thin streaks down the strands; a churned turquoise pool and
-  a row of white foam lifts across the foot, a few drops and a faint spray haze; the coping's
-  edge soaked either side of the lip. The last fall's water runs on in a short lined cut
-  (`BASIN_INLET`) and alone through the coping's notch into the basin.
-- **Gate's spill**: the cut's outer half holds turquoise; the spill over the board is reserved,
-  its roll in teal and the sky along its top; broken white foam lies along its outer edge at the
-  sluice's head (kept off the posts), and the coping round it is damp.
-- **Oued**: banks of damp, darker sand lost into the dry, then gold sand under milky blue-green
-  water, deeper threads braiding round the bars (`OUED_BARS`: the big bar on the inside of the
-  bend, a sliver upstream, one by the viewer's feet), riffles at each bar's head, flow marks,
-  crisp wet edges along stretches of each bank (lost elsewhere) and pebbles on the bars and
-  banks. `ouedAt(s, u)` maps along (0 upstream … 1 at the bottom edge) and across (0 left bank).
-  No reeds: plants come from species.
+The shapes are the layout's (`geometry.ts`); `paint-water.ts` holds the palette and the shapes daylight
+and motion read, and paints nothing. `paint-basin.ts`, `paint-seguia.ts` and `paint-oued.ts` are the
+painters, `water-kit.ts` their shared marks (slivers, reflections, pebbles, reeds; `DEEPS`).
+- **How it is laid**: marks go wet into a few shared layers (`layMarks`), as on the land. No edge you can
+  see is a canvas `clip()`: some canvases do not smooth it. A layer is cut instead (`layMarks`'s `keep`, which is
+  `cutTo`, ADR 0435), and a point that would pass a wall is moved onto it (`Channel.hold`).
+- **Basin**: a tank of mud brick under old lime. `basinForm` cuts its lines by hand (at most 3 units off
+  `BASIN_STONE`, 1.6 off `BASIN_WATER`): the worn arris, the lower edge of the lime, the foot. Where the lime has
+  fallen the courses show, each brick its own tone; streaks run from the coping, damp climbs from the
+  foot, highest where the tank weeps; algae above the water. The water is one wet layer: green and deep
+  toward the viewer, silt by the inlet, the flight of steps going down, and on it, wet in the same
+  layer, the bluff, the houses and two towers (mirrored about y 470, squeezed to 0.185). A second layer has
+  the nearest palms, the shade under the far wall and ripples; a third the level light and the inlet's
+  rings. `BASIN_STEPS` and `SLUICE_GATE` are in `shapes.ts`.
+- **Corner heap** (`paintHeap`, called by the foreground): earth and bricks fallen from the middle wall's
+  end against the tank, solid at its heart and thin at its toe; `FALLEN_STONES` (perches) lie in it. `boulder`
+  paints them and the near ground's stones.
+- **Seguia**: a `Channel` is a line, a half-width and the side facing the viewer. Damp earth, thrown-up clay,
+  the far bank's wet face with some of its lining stones, water dark under that bank and silty at the near
+  one, lights along the flow, rushes where it seeps (`SEGUIA_RUSHES`). The last run wells up at the tank's foot.
+- **Falls**: small drops (`fallSheet`, half-width `fallHalf`: 6.5 at the lip, 9.5 at the foot). A soaked halo
+  and moss on the wall; the sheet whole at the lip, then strands of uneven length with the wall between
+  them; green in the roll and down the shaded side; loose foam in a dark pool. The last fall's water
+  runs on in a short cut (`BASIN_INLET`) through a notch in the coping.
+- **Oued**: gravel seen through clear water. A deep thread follows the cut outer bank, others braid round the
+  bars (`OUED_BARS`); two of the big palms and the far reeds hang on the water; the inside of the bend ends
+  in wet sand, washed stones, salt and plates of dried mud, without a line. Reeds stand on the banks
+  (`OUED_REEDS`, `OUED_RUSHES`), clear of the slots and the heron's stands (a test).
+  `ouedAt(s, u)` maps along (0 upstream … 1 at the bottom edge) and across (0 left bank).
+- **At a low sun** (`light.ts › sunOnWater`): rose where the water lies open, the sun's broken path on the
+  basin under it, scattered lights on the oued.
 - **Seams for O5 and O6**: `WATER_BOXES` (`basin`, each fall, `oued`, `gate`), `WATER_SHAPES`
   (`basin`, `rim`, `steps`, `gate`, `falls`, `seguia`, `sluice`, `oued`, `bars`) and `WATER`.
 
@@ -761,8 +752,7 @@ plots; `paint-walls.ts` the pisé walls; `paint-kit.ts` the palette `LAND` and t
   O1b deepened the range (wash 0.42 → 0.64, from lilac with a third of the deep lilac into deep
   lilac and rose, a fade that keeps 40% at its foot instead of 10%) and started the dunes from plain
   sand, so on wide screens the band holds against the sunset sky instead of reading as a pale strip.
-- **Ground**: gold sand with warm, cool and trodden drifts, damp sand along the seguia's last run and
-  along both oued banks (a dark band, a cut-bank shade, a lit lip).
+- **Ground**: gold sand with warm, cool and trodden drifts. The channels and the oued wet their own banks (Water).
 - **Plots**: a `Field` is ground between a back line and a front line, split by low earth ridges into
   small basins, as the palmeraie floods them one by one. Each plot is at its own moment: `wet` (dark,
   sky glints in the furrows), `shoots` (drifts of low green), `stubble`, `tilled` (furrows and clods)
@@ -775,19 +765,21 @@ plots; `paint-walls.ts` the pisé walls; `paint-kit.ts` the palette `LAND` and t
   `WALL_FACES` (`shapes.ts`) is each face, for daylight and the wildlife.
 - **Footpath**: worn pale, prints of two walkers, donkey tracks to the sluice and the west field, grit
   and blown straw.
-- **Foreground**: a stone channel where the bund meets the seguia, stones, earth fallen into the
-  basin's near-left corner, a reed mat with dates drying, two baskets and a water jar by the basin, a
+- **Foreground**: a stone inlet where the bund meets the seguia, field stones, the corner heap (Water), a reed mat with dates drying, two baskets and a water jar by the basin, a
   hoe on the middle plot's bund, dry fronds under the palms, halfa tufts.
 
-### Vegetation (O4, `paint-veg.ts`)
-Steps `grove` (after the ground) and `big-palms` (after the water), in parts. Every palm is the
-date-palm species' tree (devlog 106), planned by `planPalm` (`shapes.ts`): arching rachises,
-V-set leaflets, a wet crown wash, a few gold old fronds, the diamond leaf-base lattice.
-- **Grove**: a shaded floor, a hazy back row and a nearer row of palms (batched wet layers), fig,
-  pomegranate and olive masses lit from the right, crops as soft green bands before the wall.
-- **Big palms**: the four `BIG_PALMS`, planned from fixed seeds: crown wash, back fronds, trunk on
-  reserved paper (flared foot, lattice, sun on the right flank), the crown's heart, front fronds,
-  date bunches on the three near ones, and a shadow cast left.
+### Vegetation (O4, `paint-veg.ts`; trunks and orchard AO3, `paint-trunk.ts`)
+Steps `grove` (after the ground) and `big-palms` (after the water), in parts. Every palm's crown is the
+date-palm species' (devlog 106), planned by `planPalm` (`shapes.ts`): arching rachises,
+V-set leaflets, a wet crown wash, a few gold old fronds.
+- **Grove**: a shaded floor with light falling through the crowns (`paintDapple`), a hazy back row and a
+  nearer row of palms, some with a skirt of dead fronds, their trunks ringed and lit on the right; fig,
+  pomegranate and olive as boughs of single leaves (`paintOrchard`); crops as soft green bands before the wall.
+- **Big palms**: the four `BIG_PALMS`, planned from fixed seeds: crown wash, back fronds, trunk, the
+  crown's heart, front fronds, date bunches on the three near ones, and a shadow cast left. The trunk
+  (`paintTrunk`) is a round column, dark on the left; on it the stubs of old leaves climb in a spiral, laid
+  from the top down so each stands before the one above, cut across unevenly, with fibre between them and roots at the foot. `SKIRTS` says
+  which palms keep dead fronds; two have an offshoot at the foot. The species keeps its own lattice (`palm-paint.ts`).
   Two crowns pass the world's top (to about 80 and 160 units over it): `OASIS_ABOVE` paints them to their end for
   the views that show it, without the paper margin's lift at the top (ADR 0434). Views inside the world are as before.
 - **Seams for O5**: `VEG_SHAPES` (`bigPalms` with trunk, width and crown outline, `grovePalms`,
@@ -1712,7 +1704,8 @@ hurt a first look. The lasting ones:
   big mark's work (overview and the basin's corner close up), many parts per step, the steps in
   the water and the gate across the coping, each fall off a wall's coping inside its box, each
   fall spilling from its run's end as wide as the channel onto the next run or the inlet (O11), the
-  bars in the oued, the big one the layout's bar and none on the shallows' slots, the exported boxes.
+  bars in the oued, the big one the layout's bar and none on the shallows' slots, the exported boxes;
+  the tank's hand-cut lines near the shared shapes, reeds and rushes off slots and stands (AO2).
 - `src/scenery/oasis/oasis.test.ts` (O1, O8): offered to everyone; self-consistency
   with no building, lantern, eave, falls or motion; its own steps in order, by element; habitat words; the portrait crop and `pathOut`; the basin inside its stone and the
   streams to the bottom edge; 40–49 slots with prefixed ids, every habitat (4+) and size (2+); in

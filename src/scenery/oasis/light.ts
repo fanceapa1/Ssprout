@@ -9,11 +9,12 @@ import type { DayPhase } from '../../ambience/daylight';
 import { reserveStar, type CastShadow } from '../../ambience/sky-layout';
 import type { Rng } from '../../core/rng';
 import { blob, type Painter, type Pt, type PaintParts } from '../../paint';
+import { holdTo } from '../../paint/cut';
 import type { SceneGeometry } from '../../scene/geometry';
 import { OASIS_GRADES, OASIS_SKY_LAYOUT, skylineAt } from './layout';
 import { bluffTopAt, ROCK_SHAPES } from './paint-rocks';
 import { VEG_SHAPES } from './paint-veg';
-import { WATER_BOXES, WATER_SHAPES } from './paint-water';
+import { ouedAt, WATER_BOXES, WATER_SHAPES } from './paint-water';
 import { WALL_FACES } from './shapes';
 import { MILKY_WAY, OASIS_NIGHT_STARS } from './sky';
 
@@ -40,17 +41,11 @@ function dab(p: Painter, x: number, y: number, rx: number, ry: number, a: number
 /** The basin water's middle height, where its light pools sit. */
 const BASIN_MID = (WATER_SHAPES.basin[0]!.y + WATER_SHAPES.basin[2]!.y) / 2;
 
-/** Run `fn` with everything but the basin's water clipped away (or, `outside`, only the water). */
+/** Run `fn` with its paint kept on the basin's water (or, `outside`, off it). */
 function aroundWater(p: Painter, outside: boolean, fn: () => void): void {
-  const ctx = p.ctx;
-  ctx.save();
-  ctx.beginPath();
-  if (outside) ctx.rect(-1e4, -1e4, 2e4, 2e4);
-  WATER_SHAPES.basin.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
-  ctx.closePath();
-  ctx.clip(outside ? 'evenodd' : 'nonzero');
+  const lay = holdTo(p.ctx, [WATER_SHAPES.basin], { outside });
   fn();
-  ctx.restore();
+  lay();
 }
 
 const towers = ROCK_SHAPES.ksar.filter((s) => s.block.kind === 'tower');
@@ -144,6 +139,43 @@ function paintPalmShadows(p: Painter, rng: Rng, sh: CastShadow, pig: string, low
   });
 }
 
+/**
+ * The water at a low sun (AO2): it takes the sky's rose where it lies open, stays green under the walls,
+ * and carries the sun toward the viewer in broken lights: in the basin under it, scattered on the oued.
+ */
+function* sunOnWater(p: Painter, rng: Rng, sunX: number, sunset: boolean, warm: Rgb): PaintParts {
+  const rose = sunset ? '#ef9a72' : '#efb6a0';
+  const soft = { rng, edge: 0, edgeWidth: 0 };
+  const box = WATER_BOXES.basin;
+  // the warm grade would grey the green: lift it a little first
+  aroundWater(p, false, () => dab(p, box.x + box.w / 2, BASIN_MID, 320, 48, sunset ? 0.3 : 0.3, [255, 246, 232]));
+  // soft pools of the sky's colour, multiplied, so none has an edge
+  const pools = (at: readonly (readonly [number, number, number, number])[], a: number) => {
+    p.ctx.save();
+    p.ctx.globalCompositeOperation = 'multiply';
+    for (const [x, y, rx, ry] of at) dab(p, x, y, rx, ry, sunset ? a : a * 0.7, sunset ? [239, 154, 114] : [239, 182, 160]);
+    p.ctx.restore();
+  };
+  aroundWater(p, false, () => pools([[sunX - 60, BASIN_MID + 8, 190, 24], [sunX - 210, BASIN_MID + 6, 150, 18], [sunX + 40, BASIN_MID + 2, 110, 18]], 0.5));
+  // on the oued the open water: across it above the big bar, then down the deep thread by the outer bank
+  pools(Array.from({ length: 12 }, (_, i) => {
+    const q = ouedAt(i / 11, i < 4 ? 0.4 - i * 0.06 : 0.17);
+    return [q.x, q.y, 62 - i, 34 + i * 2] as const;
+  }), 0.26);
+  yield;
+  yield* p.parts.glaze(WATER_SHAPES.seguia[2]!, rose, { ...soft, deform: 0.05, spread: 0.1, opacity: sunset ? 0.32 : 0.22 });
+  aroundWater(p, false, () => {
+    for (let i = 0; i < 26; i++) {
+      const t = rng.next();
+      dab(p, sunX - 8 + rng.gaussian(0, 0.5) * (14 + 40 * t), WATER_SHAPES.basin[0]!.y + 5 + t * 56, rng.range(8, 30), rng.range(1, 2), sunset ? 0.8 : 0.6, warm);
+    }
+  });
+  for (let i = 0; i < 46; i++) {
+    const q = ouedAt(rng.range(0.03, 0.98), rng.range(0.08, 0.62));
+    dab(p, q.x, q.y, rng.range(8, 26), rng.range(1, 2.2), rng.range(0.35, 0.8), warm);
+  }
+}
+
 /** Warm light on what faces the low sun; moonlight on the basin and the pisé at night. */
 function* oasisLights(p: Painter, rng: Rng, _scene: SceneGeometry, phase: DayPhase): PaintParts {
   if (phase === 'sunrise' || phase === 'sunset') {
@@ -173,8 +205,7 @@ function* oasisLights(p: Painter, rng: Rng, _scene: SceneGeometry, phase: DayPha
       }
       dab(p, palm.top.x + 30, palm.top.y + 10, 70, 40, k * 0.45, warm);
     }
-    // the basin keeps its turquoise under the warm grade (multiplied amber greys it)
-    aroundWater(p, false, () => dab(p, WATER_BOXES.basin.x + WATER_BOXES.basin.w / 2, BASIN_MID, 320, 48, sunset ? 0.55 : 0.4, [246, 252, 252]));
+    yield* sunOnWater(p, rng.fork('water'), sunX, sunset, warm);
     return;
   }
   if (phase === 'midday') {

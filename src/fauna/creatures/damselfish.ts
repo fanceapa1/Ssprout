@@ -6,6 +6,7 @@
  */
 import type { Rng } from '../../core/rng';
 import { blob, drain, lighten, mix, shade, smoothPolygon, PIGMENTS, type Painter } from '../../paint';
+import { cutTo } from '../../paint/cut';
 import type { LayerId } from '../../render/types';
 import type { Pt, Rect } from '../../render/viewport';
 import { angleDiff, approach, clamp, dist, distanceToPolygon, lerp, pointInPolygon, polygonBounds, rangeOf, smoothstep, springStep, TAU, turnToward } from '../math';
@@ -123,9 +124,9 @@ function paintBody(p: Painter, rng: Rng): void {
   // the dark back bled into the blue flanks, darkest over the head
   const area = { x: ROOT - 2, y: -HW - 2, w: HEAD - ROOT + 4, h: HW * 2 + 4 };
   const back = p.layer(area);
-  back.clip(poly);
   for (let k = 0; k < 4; k++) back.fill(blob((HEAD + ROOT) / 2 + 0.5, 0, (HEAD - ROOT) * 0.5, HW * 0.7, rng, { irregularity: 0.2, points: 24 }), COL.back, 0.24);
   back.fill(blob(HEAD - 0.12 * L, 0, 0.12 * L, HW * 0.62, rng, { irregularity: 0.2 }), shade(COL.back, 0.2), 0.3);
+  cutTo(back, poly);
   back.dry({ opacity: 0.95, edge: 0.2, edgeWidth: 0.5, sharpness: 0.2, centreLift: 0.1, granulation: 0.25, flow: 0.6, flowScale: 3, blend: 'source-over' });
   // the young fish's bright line from the snout over each eye toward the dorsal fin
   for (const side of [-1, 1]) {

@@ -3,6 +3,7 @@
  * docs/devlog/128-house-bunting.md; docs/systems/fauna.md › Creatures and behaviour. */
 import type { Rng } from '../../core/rng';
 import { blob, drain, mix, smoothPolygon, PIGMENTS, type Painter, type Pigment, type PaintParts } from '../../paint';
+import { cutTo } from '../../paint/cut';
 import type { LayerId } from '../../render/types';
 import type { Pt, Rect } from '../../render/viewport';
 import { clamp, cubic, cubicLength, cubicTangent, dist, easeInOut, lerp, rangeOf } from '../math';
@@ -138,13 +139,13 @@ function* paintBody(p: Painter, r: number, c: Colours, sex: BuntingSex, wing: Wi
   });
   // the throat's grey carried down a little, the flank feathering and the shade under the belly
   const M = p.layer({ x: -8 * r, y: -14 * r, w: 18 * r, h: 13 * r });
-  M.clip(sil);
   M.fill(blob(6.0 * r, -7.4 * r, 1.4 * r, 2.0 * r, rng, { rotation: 0.25, irregularity: 0.25 }), c.hood, sex === 'male' ? 0.18 : 0.1);
   for (let i = 0; i < 7; i++) {
     const q = P(rng.range(-4.0, 4.2), rng.range(-5.8, -3.0));
     M.fill(blob(q.x, q.y, rng.range(0.7, 1.2) * r, rng.range(0.28, 0.5) * r, rng, { rotation: rng.range(-0.4, 0.2), irregularity: 0.35, points: 12 }), c.shade, rng.range(0.12, 0.24));
   }
   M.fill(blob(0.0 * r, -2.7 * r, 5.6 * r, 1.2 * r, rng, { rotation: -0.06, irregularity: 0.25 }), c.shade, 0.32);
+  cutTo(M, sil);
   yield* M.dryParts({ opacity: 0.88, edge: 0.14, edgeWidth: 0.3 * r, sharpness: 0.3, centreLift: 0, granulation: 0.3, granules: 0.1, flow: 0.4, flowScale: 2.5 * r });
   // fine dark streaks over the crown and nape, finer and sparser on the throat
   const head = { x: 4.6, y: -10.6 };
@@ -169,9 +170,9 @@ function* paintBody(p: Painter, r: number, c: Colours, sex: BuntingSex, wing: Wi
   p.granulate(sil, c.shade, { rng, strength: 0.16 });
   // where the light hits: the crown and mantle
   const Lt = p.layer({ x: -8 * r, y: -14 * r, w: 18 * r, h: 8 * r });
-  Lt.clip(sil);
   Lt.fill(blob(1.0 * r, -10.0 * r, 4.4 * r, 1.2 * r, rng, { rotation: 0.3, irregularity: 0.3 }), c.light, 0.5);
   Lt.fill(blob(5.0 * r, -12.2 * r, 2.0 * r, 0.7 * r, rng, { irregularity: 0.25 }), '#c4c6ca', 0.45);
+  cutTo(Lt, sil);
   yield* Lt.dryParts({ opacity: 0.4, edge: 0, sharpness: 0.12, centreLift: 0, granulation: 0.2, flow: 0.5, flowScale: 2 * r, blend: 'source-over' });
   // the conical bill: a dark upper mandible over a yellow-orange lower one
   const upper = smoothPolygon([P(7.4, -10.6), P(8.6, -10.25), P(9.7, -9.75), P(8.6, -9.55), P(7.5, -9.6)], 1);

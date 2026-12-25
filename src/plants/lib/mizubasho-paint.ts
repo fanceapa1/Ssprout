@@ -4,6 +4,7 @@
  */
 import type { Rng } from '../../core/rng';
 import { PIGMENTS, blob, jitter, mix, organicOutline, outlineLayer, type Outline, type Painter, type Pigment, type Pt } from '../../paint';
+import { cutTo, holdTo } from '../../paint/cut';
 import { clamp01, lerp, smooth, visible } from './small-growth';
 
 /** A curved axis: from `base`, `length` long, leaving at `angle` and turning by `bend` to the tip. */
@@ -165,8 +166,6 @@ export function spathe(p: Painter, rng: Rng, shape: SpatheShape, pose: AxisPose,
   // 2. cool shade: the hollow, the flank away from the light, a green flush at the foot
   const S = p.layer(area);
   const sr = rng.fork('shade');
-  S.ctx.save();
-  S.clip(outer);
   // the right flank turns from the light (upper left)
   const flank = 1;
   const band: Pt[] = [];
@@ -189,7 +188,7 @@ export function spathe(p: Painter, rng: Rng, shape: SpatheShape, pose: AxisPose,
     for (let i = 8; i >= 0; i--) strip.push({ x: HW * 1.2, y: LEN * top * (i / 8) });
     S.fill(strip.map(map), s.green, 0.09);
   }
-  S.ctx.restore();
+  cutTo(S, outer);
   S.dry({ opacity: 0.7 * gr.opacity, edge: 0.4, edgeWidth: Math.max(0.25, pose.width * 0.03), sharpness: 0.55, centreLift: 0.2, granulation: 0.1, flow: 0.4, flowScale: Math.max(2, pose.width * 0.3), darken: 0.25 });
 
   // the hollow: a pale soft shade, deepest under the overhanging hood and the curled lip
@@ -201,23 +200,20 @@ export function spathe(p: Painter, rng: Rng, shape: SpatheShape, pose: AxisPose,
     const H = p.layer(boundsOf(hollow, 2));
     const hr = rng.fork('hollow');
     for (let k = 0; k < 3; k++) H.fill(outlineLayer(shape.hollow, hr, 0.025).map(hm), s.shade, 0.16);
-    H.ctx.save();
-    H.clip(hollow);
+    const lay = holdTo(H.ctx, [hollow]);
     const under = hm({ x: shape.side * 1.5, y: LEN * lerp(shape.h0, shape.h1, 0.95) });
     H.fill(blob(under.x, under.y, pose.width * 0.34, pose.length * 0.13, hr, { rotation: pose.angle + Math.PI / 2 }), deep, 0.28);
     const low = hm({ x: 0, y: LEN * lerp(shape.h0, shape.h1, 0.08) });
     H.fill(blob(low.x, low.y, pose.width * 0.16, pose.length * 0.1, hr, { rotation: pose.angle }), deep, 0.22);
-    H.ctx.restore();
+    lay();
     H.dry({ opacity: 0.8 * gr.opacity * ho, edge: 0.3, edgeWidth: Math.max(0.2, pose.width * 0.025), sharpness: 0.5, centreLift: 0.15, granulation: 0.15, flow: 0.45, flowScale: Math.max(2, pose.width * 0.25), darken: 0.3 });
     // crisp accents: the hood's front edge and the shadow the lip casts into the hollow
     const A = p.layer(boundsOf(hollow, 2));
     const ar = rng.fork('accent');
-    A.ctx.save();
-    A.clip(hollow);
     A.fill(blob(under.x, under.y + pose.length * 0.025, pose.width * 0.26, pose.length * 0.045, ar, { rotation: pose.angle + Math.PI / 2, irregularity: 0.25 }), deep, 0.32);
     const strip = [...shape.lipEdge.map(hm), ...shape.lipEdge.map((q) => hm({ x: q.x - shape.side * HW * 0.16, y: q.y })).reverse()];
     A.fill(strip, deep, 0.3);
-    A.ctx.restore();
+    cutTo(A, hollow);
     A.dry({ opacity: 0.7 * gr.opacity * ho, edge: 0.4, edgeWidth: Math.max(0.2, pose.width * 0.02), sharpness: 0.7, centreLift: 0.1, granulation: 0.1, flow: 0.3, flowScale: 3, darken: 0.3 });
   }
 
@@ -330,14 +326,12 @@ export function paddleLeaf(p: Painter, rng: Rng, shape: PaddleShape, pose: AxisP
   const half: Pt[] = [];
   for (let i = 0; i <= 16; i++) half.push({ x: 0, y: (i / 16) * LEN });
   for (let i = 16; i >= 0; i--) half.push({ x: side * HW * 1.3, y: (i / 16) * LEN });
-  L.ctx.save();
-  L.clip(base);
+  const lay = holdTo(L.ctx, [base]);
   L.fill(half.map(map), s.deep, lerp(0.34, 0.16, o));
-  L.ctx.restore();
+  lay();
   const vk = smooth((pose.length - 14) / 20) * smooth(o * 1.6 - 0.4);
   if (visible(vk)) {
-    L.ctx.save();
-    L.clip(base);
+    const lay = holdTo(L.ctx, [base]);
     for (let i = 0; i < shape.veins; i++) {
       const t = lerp(shape.neck + 0.06, 0.8, i / (shape.veins - 1));
       for (const sg of [-1, 1]) {
@@ -346,7 +340,7 @@ export function paddleLeaf(p: Painter, rng: Rng, shape: PaddleShape, pose: AxisP
         p.dabInto(L, a, mix(s.deep, s.pigment, 0.25), { rng: rng.fork(`v-${i}-${sg}`), variant: 'needle', angle: Math.atan2(b.y - a.y, b.x - a.x), length: Math.hypot(b.x - a.x, b.y - a.y) * 0.85 * vk, width: Math.max(0.2, pose.width * 0.012), curve: -sg * 0.15, pool: 0, basePool: 0.1, layers: 1 });
       }
     }
-    L.ctx.restore();
+    lay();
   }
   L.dry({ opacity: s.opacity * smooth(pose.length / 6), edge: 0.34, edgeWidth: Math.max(0.25, Math.min(1.3, pose.width * 0.035)), sharpness: 0.66, centreLift: 0.25, granulation: 0.15, flow: 0.35, flowScale: Math.max(4, pose.width * 0.6), darken: 0.3, blend: 'source-over' });
   // the pale midrib, lifted the length of the leaf

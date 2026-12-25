@@ -21,12 +21,12 @@ import {
   type Pigment,
   type WetLayer,
 } from '../paint';
+import { cutTo } from '../paint/cut';
 import type { Pt } from '../render/viewport';
 import type { Rock, SceneGeometry } from './geometry';
 import type { ShrubSpec, TreeSpec } from './layout';
 import { foliageFor } from './paint-trees';
 import { atmos, type Strokes } from './paint-land';
-import { cutTo } from './pavilion-kit';
 
 /** The water's own mixtures, light to dark, and the bed seen through it. */
 export const WATER = {
