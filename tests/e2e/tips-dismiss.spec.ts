@@ -49,8 +49,9 @@ test.describe('tips · dismiss with the ×', () => {
     await expect(note).toHaveCSS('pointer-events', 'none');
     await expect(x).toHaveCSS('pointer-events', 'auto');
     // the × sits beside the words, not over them
-    const words = (await note.locator('.tip-copy').boundingBox())!;
-    expect(box.x).toBeGreaterThanOrEqual(words.x + words.width - 2);
+    // (both read at once: the note moves with its button)
+    const over = await note.evaluate((el) => el.querySelector('.tip-copy')!.getBoundingClientRect().right - el.querySelector('.tip-x')!.getBoundingClientRect().left);
+    expect(over).toBeLessThanOrEqual(2);
 
     await x.click();
     await expect(note).toBeHidden();

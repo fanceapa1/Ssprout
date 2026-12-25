@@ -18,7 +18,7 @@ keep the growing plant out of it, and a phone rested with a lot of sky and paper
   - phone: 8 px from the sides, 1.13 times as high as wide, less where the timer needs the room;
   - rail: the whole height at the left, 1.45 times as wide as high, a column of at least 290 px beside it.
 - An upright mount rests on 1100 units with the world's foot at its own, and about 240 units of sky above at most.
-- The painting's torn edge is a still strip of the page's paper over the canvas, not a mask on the canvas: the canvas
+- The painting's torn edge is four still strips of the page's paper over the canvas's sides, each a small layer (devlog 328), not a mask on the canvas: the canvas
   is redrawn many times a second, and a mask on it would be applied each time.
 - The timer, the menu, the zoom, the bar for choosing a spot, and on a phone the plant's card stand on the paper.
   Only messages, tips, markers, a plant's name and the desk's plant card lie on the painting.

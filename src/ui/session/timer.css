@@ -97,7 +97,7 @@
 .timer .timer-note button::after {
   content: '';
   position: absolute;
-  inset: -11px -6px;
+  inset: -12px -6px;
 }
 @media (hover: hover) {
   .timer .timer-task:hover {
@@ -379,7 +379,7 @@
 /* room is kept under the buttons for the two lines of a note, as far as there is any: asking and pausing move nothing */
 :is([data-layout='phone'], [data-layout='rail']) .timer[data-kind='session']:has(.timer-note[hidden])::after {
   content: '';
-  flex: 0 1 calc(var(--t-body) * 2.934 + 10px);
+  flex: 0 1 calc(var(--t-small) * 2.8 + 7px);
   margin-top: calc(-1 * var(--gap));
 }
 :is([data-layout='phone'], [data-layout='rail']) .timer[data-kind='session'] .timer-acts {
@@ -422,13 +422,13 @@
     column-gap: 10px;
   }
 }
+[data-layout='phone'] .timer[data-kind='session'] .timer-note {
+  margin-top: 7px;
+  font-size: var(--t-small);
+  line-height: 1.4;
+}
 /* a low window, a browser's own bars on it */
 @media (max-height: 700px) and (max-width: 719.98px) {
-  .timer[data-kind='session'] .timer-note {
-    margin-top: 7px;
-    font-size: var(--t-small);
-    line-height: 1.4;
-  }
   .timer[data-state='done'] .timer-total {
     margin-block: 2px 8px;
     font-size: 2.25rem;
@@ -476,6 +476,11 @@
   opacity: 0.32;
 }
 
+/* under a page nothing of it shows through the menu */
+#ui[data-layout='phone']:has(.shell-panel:is([data-cover='page'], [data-cover='full']):not([hidden])) .timer {
+  visibility: hidden;
+  transition: visibility 0s 200ms;
+}
 /* ── large text on a phone: words and seal under each other, each as wide as the page ── */
 [data-layout='phone'] .timer {
   container: timer / inline-size;
@@ -483,6 +488,11 @@
 }
 [data-layout='phone'] .timer[data-kind='session'] {
   flex-wrap: nowrap;
+}
+[data-layout='phone'] .timer[data-kind='home'] .timer-block {
+  flex: 1 1 8.5rem;
+  width: auto;
+  max-width: none;
 }
 @container timer (max-width: 16rem) {
   [data-layout='phone'] .timer[data-kind='home'] :is(.timer-block, .timer-acts) {
@@ -508,8 +518,17 @@
   [data-layout='phone'] .timer[data-state='done'] .timer-acts {
     flex-wrap: wrap;
   }
-  [data-layout='phone'] .timer[data-state='done'] .plan-bar {
+  [data-layout='phone'] .timer[data-state='done'] :is(.plan-bar, .timer-icon) {
     display: none;
+  }
+  [data-layout='phone'] .timer[data-state='done'] .timer-total {
+    font-size: 14vw;
+  }
+  [data-layout='phone'] .timer[data-state='done'] :is(.timer-who, .timer-note) {
+    font-size: min(1rem, 21px);
+  }
+  [data-layout='phone'] .timer[data-state='done'] .btn {
+    font-size: min(1rem, 24px);
   }
   /* the wide seal's own print */
   [data-layout='phone'] .timer .btn-square::before {

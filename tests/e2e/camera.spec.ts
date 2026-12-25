@@ -368,9 +368,12 @@ test.describe('camera', () => {
       await expect(page.locator(`button.marker[data-slot-id="${id}"]`)).not.toHaveAttribute('data-away');
     }
     // zoom in again while choosing: the markers follow the camera
-    await page.locator('[data-zoom="in"]').click();
+    // (with the wheel: the zoom's buttons have made way for the spot's own bar, ADR 0448)
+    const garden = (await page.locator('#garden').boundingBox())!;
+    await page.mouse.move(garden.x + garden.width / 2, garden.y + garden.height / 2);
+    await page.mouse.wheel(0, -240);
+    await expect.poll(async () => (await camera(page)).pose.zoom).toBeGreaterThan(wide * 1.15);
     await page.evaluate(() => window.sprout!.camera.settle());
-    expect((await camera(page)).pose.zoom).toBeGreaterThan(wide * 1.3);
     const marker = page.locator('button.marker[data-occupied="false"]:not([data-away])').first();
     const slotId = (await marker.getAttribute('data-slot-id'))!;
     const box = (await marker.boundingBox())!;

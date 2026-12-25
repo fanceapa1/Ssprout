@@ -29,6 +29,8 @@
   min-height: 20rem;
 }
 .cal-bar {
+  /* a week is scrolled to its day by the bar's place: with reduced motion's 1 ms on everything it would still be on its way */
+  transition-property: none;
   display: flex;
   flex: none;
   flex-wrap: wrap;
@@ -741,10 +743,10 @@ td[aria-selected='true'] > .pick-day::after {
   display: flex;
   grid-column: 1 / -1;
   gap: 4px;
-  margin-left: -12px;
+  margin-left: -0.75rem;
 }
 .ui .sched-days > .shortcut {
-  padding-inline: 12px;
+  padding-inline: 0.75rem;
 }
 .sched-when > .field {
   container: sched-when / inline-size;
@@ -775,10 +777,10 @@ td[aria-selected='true'] > .pick-day::after {
 }
 /* the words stand on the page's margin, the ring goes round them outside it */
 .ui .sched-choices > .shortcut {
-  padding-inline: 12px;
+  padding-inline: 0.75rem;
 }
 .sched-choices[role='radiogroup'] {
-  margin-left: -12px;
+  margin-left: -0.75rem;
 }
 /* round two words the brush goes wider */
 .ui .sched-choices > .shortcut:first-child::after {

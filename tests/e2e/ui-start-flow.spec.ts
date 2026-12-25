@@ -191,6 +191,7 @@ test.describe('ui · choosing a spot on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
   test('the circles stand apart, and every free spot is found through the circles and marks', async ({ page }) => {
+    test.slow(); // some twenty spots, each with the view it takes
     await openUi(page);
     await openStart(page);
     await panel(page).getByRole('button', { name: 'Choose a plant' }).click();
