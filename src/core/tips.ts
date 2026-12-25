@@ -26,6 +26,8 @@ export interface TipContext {
   swapAvailable?: boolean;
   /** The floating widget (Document PiP) is supported. Default true. */
   widgetSupported?: boolean;
+  /** The plan chosen for the next session has breaks. Default true. */
+  breaks?: boolean;
   /** The account layer is on: its tips exist (listed behind the ⓘ). Default false. */
   accounts?: boolean;
   /** The account layer offers naming this garden (unnamed, not "this device only"). Default false. */
@@ -35,6 +37,7 @@ export interface TipContext {
 interface ResolvedContext {
   swapAvailable: boolean;
   widgetSupported: boolean;
+  breaks: boolean;
   accounts: boolean;
   naming: boolean;
 }
@@ -76,7 +79,7 @@ export const TIPS: readonly TipDef[] = [
     id: 'plan',
     anchor: 'plan',
     copy: 'Breaks start and end by themselves. Your plant is watered for you.',
-    relevant: idle,
+    relevant: (s, ctx) => idle(s) && ctx.breaks,
   },
   {
     id: 'placement',
@@ -150,6 +153,7 @@ export function isRetired(state: Pick<GardenState, 'tips'>, id: string): boolean
 const resolve = (state: GardenState, ctx: TipContext = {}): ResolvedContext => ({
   swapAvailable: ctx.swapAvailable ?? state.plants.length > 0,
   widgetSupported: ctx.widgetSupported ?? true,
+  breaks: ctx.breaks ?? true,
   accounts: ctx.accounts ?? false,
   naming: (ctx.accounts ?? false) && (ctx.naming ?? false),
 });

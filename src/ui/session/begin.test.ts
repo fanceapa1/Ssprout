@@ -79,11 +79,12 @@ describe('begin', () => {
     expect(t.start).toHaveBeenCalledWith(expect.objectContaining({ taskName: 'Study session' }));
   });
 
-  it('links a planned session to the one that began', () => {
+  it('links a planned session to the one that began; its breaks are not the next one’s', () => {
     const t = setup();
-    t.draft.link = LINK;
+    Object.assign(t.draft, { link: LINK, chosenPlan: 'unbroken' });
     t.flow.begin();
     expect(t.link).toHaveBeenCalledWith(LINK, 'new');
+    expect(t.draft.chosenPlan).toBeNull();
   });
 
   it('does nothing without a plant, a spot and a plan, and keeps the draft when refused', () => {

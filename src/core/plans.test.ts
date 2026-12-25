@@ -5,6 +5,7 @@ import {
   hasBreaks,
   planMinutes,
   planProblem,
+  planToOffer,
   recommendPlans,
   unbrokenPlan,
   type PlanBlock,
@@ -96,6 +97,13 @@ describe('plan helpers', () => {
     expect(findPlan(60, 'long-focus')?.blocks).toHaveLength(3);
     expect(findPlan(25, 'pomodoro')).toBeUndefined();
     expect(findPlan(60, 'nope')).toBeUndefined();
+  });
+
+  it('planToOffer has breaks from 50 min on, where there are any', () => {
+    const at = (m: number) => planToOffer(m, recommendPlans(m))?.id;
+    expect([25, 45, 50, 90, 180].map(at)).toEqual(['unbroken', 'unbroken', 'pomodoro', 'pomodoro', 'pomodoro']);
+    expect(planToOffer(90, [unbrokenPlan(90)])?.id).toBe('unbroken');
+    expect(planToOffer(90, [])).toBeNull();
   });
 
   it('focusMinutes / planMinutes / hasBreaks / unbrokenPlan', () => {

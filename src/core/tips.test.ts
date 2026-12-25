@@ -56,6 +56,11 @@ describe('activeTips', () => {
     expect(ids(idle())).toEqual(['task', 'duration', 'plan', 'placement', 'notifications', 'sound']);
   });
 
+  it('the breaks tip needs a chosen plan that has breaks', () => {
+    expect(ids(idle(), { breaks: false })).not.toContain('plan');
+    expect(ids(idle(), { breaks: true })).toContain('plan');
+  });
+
   it('swap appears once there are plants to replace (or when the UI says so)', () => {
     expect(ids({ ...idle(), plants: [makePlant()] })).toContain('swap');
     expect(ids({ ...idle(), plants: [makePlant()] }, { swapAvailable: false })).not.toContain('swap');

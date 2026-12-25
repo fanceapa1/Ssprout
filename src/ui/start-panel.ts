@@ -1,5 +1,5 @@
 import type { StartPrefill } from '../core/schedule';
-import type { PlanBlock, StudyPlan } from '../core/plans';
+import { planToOffer, type PlanBlock, type StudyPlan } from '../core/plans';
 import type { SelectableSpecies } from '../core/rewards';
 import { speciesWords } from '../plants/types';
 import type { UIContext } from './context';
@@ -46,17 +46,18 @@ export function applyPrefill(draft: PlantingDraft, p: StartPrefill, plansFor: (m
   draft.taskName = p.taskName.slice(0, TASK_MAX);
   if (p.goalMinutes !== null) draft.goalMinutes = p.goalMinutes;
   const offered = plansFor(draft.goalMinutes);
-  if (p.planId !== null && offered.some((x) => x.id === p.planId)) draft.planId = p.planId;
+  if (p.planId !== null && offered.some((x) => x.id === p.planId)) draft.planId = draft.chosenPlan = p.planId;
   else if (p.goalMinutes !== null || !offered.some((x) => x.id === draft.planId)) draft.planId = null;
   draft.speciesId = null;
   draft.slotId = null;
   draft.link = p.link;
 }
 
-/** A normal start after a prefilled one: drop the link and the planned name. */
+/** A normal start after a prefilled one: drop the link, the planned name and its breaks. */
 export function clearPrefill(draft: PlantingDraft): void {
   if (!draft.link) return;
   draft.link = null;
+  draft.chosenPlan = null;
   draft.taskName = '';
 }
 
@@ -186,7 +187,7 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
     h('span.start-blocks', { 'aria-hidden': 'true' }, ...p.blocks.map((b) => h('i', { 'data-kind': b.kind, style: { flexGrow: String(b.minutes) } })));
   function renderPlans(): void {
     const list = controller.recommendPlans(draft.goalMinutes);
-    if (!list.some((p) => p.id === draft.planId)) draft.planId = list[0]?.id ?? null;
+    draft.planId = (list.find((p) => p.id === draft.chosenPlan) ?? planToOffer(draft.goalMinutes, list))?.id ?? null;
     const shows = JSON.stringify([draft.planId, list.map((p) => [p.id, p.name, p.blocks])]);
     if (shows === plansShown) return;
     plansShown = shows;
@@ -205,7 +206,7 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
     next.focus();
   });
   function selectPlan(id: string): void {
-    draft.planId = id;
+    draft.planId = draft.chosenPlan = id;
     plansShown = '';
     controller.retireTip('plan');
     for (const c of plans.querySelectorAll<HTMLElement>('.start-plan')) {

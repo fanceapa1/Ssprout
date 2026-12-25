@@ -1,6 +1,7 @@
 import './fonts.css';
 import './theme/index.css';
 import './shell/shell.css';
+import { hasBreaks } from '../core/plans';
 import { startPrefill, type StartPrefill } from '../core/schedule';
 import { clampGoalMinutes } from '../core/session';
 import type { TipId } from '../core/tips';
@@ -353,6 +354,7 @@ export function createUI(deps: UIDeps): UI {
     tipContext: () => ({
       ...accountTipFacts(),
       widgetSupported: !!deps.widget?.supported,
+      breaks: controller.recommendPlans(draft.goalMinutes).some((p) => p.id === draft.planId && hasBreaks(p)),
       swapAvailable: placement.isOpen() ? placement.firstSwapMarker() !== null : undefined,
     }),
     resolve: resolveAnchor,

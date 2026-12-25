@@ -372,6 +372,27 @@ describe('the start panel: choosing', () => {
     expect(one.el.querySelector('.start-plans')!.textContent).toBe('Unbroken, no breaks');
   });
 
+  it('from 50 min a plan with breaks is chosen, until the person chooses Unbroken', () => {
+    const plans = [
+      { id: 'unbroken', name: 'Unbroken', blocks: [{ kind: 'focus', minutes: 75 }] },
+      { id: 'pomodoro', name: 'Pomodoro', blocks: [{ kind: 'focus', minutes: 35 }, { kind: 'break', minutes: 5 }, { kind: 'focus', minutes: 35 }] },
+    ];
+    const p = make({ plans });
+    p.open();
+    const chosen: (string | null)[] = [];
+    for (const m of [45, 50, 90, 25]) {
+      slide(p.el, m);
+      chosen.push(p.draft.planId);
+    }
+    expect(chosen).toEqual(['unbroken', 'pomodoro', 'pomodoro', 'unbroken']);
+    p.el.querySelector<HTMLElement>('[data-plan-id="unbroken"]')!.click();
+    slide(p.el, 90);
+    expect(p.draft.planId).toBe('unbroken');
+    p.panels.close();
+    p.open();
+    expect(p.el.querySelector('[aria-checked="true"]')!.textContent).toContain('Unbroken');
+  });
+
   it('says each plan’s breaks in a few words', () => {
     const f = (minutes: number) => ({ kind: 'focus' as const, minutes });
     const b = (minutes: number) => ({ kind: 'break' as const, minutes });
