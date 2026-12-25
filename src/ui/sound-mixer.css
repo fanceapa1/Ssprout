@@ -26,6 +26,14 @@
   font-size: var(--t-small);
   line-height: 1.333;
 }
+/* tabs on the page's margin, as in Progress and the Calendar */
+#ui[data-layout='desk'] .sound-view .seg {
+  gap: 24px;
+}
+#ui[data-layout='desk'] .sound-view .seg > * {
+  flex: none;
+  padding-inline: 2px;
+}
 .sound-presets {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.25rem), 1fr));

@@ -36,6 +36,7 @@
 .session-another,
 .session-limit {
   margin: 10px 0 0;
+  text-wrap: balance;
 }
 
 .session-strip {
