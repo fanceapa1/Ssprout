@@ -31,6 +31,14 @@ const DAY_PLANTS = 4;
 const TASKS = 6;
 /** one size for every picture, so a plant is painted once */
 const PICTURE = { w: 60, h: 60 };
+/** about a row of them */
+const WARM_PICTURES = 14;
+/** Paints the newest plants' pictures ahead, in a worker, so Progress and the calendar open with them. */
+export function prewarmPictures(ctx: Pick<UIContext, 'deps' | 'previews'>): void {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const newest = [...ctx.deps.store.get().plants].sort((a, b) => b.completedAt - a.completedAt).slice(0, WARM_PICTURES);
+  for (const p of newest) void ctx.previews.prewarm(p.speciesId, { ...PICTURE, dpr, seed: p.seed });
+}
 
 const clockTime = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 

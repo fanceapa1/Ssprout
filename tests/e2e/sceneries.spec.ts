@@ -339,7 +339,7 @@ test.describe('sceneries · a shared species in each garden’s words (ADR 0385)
     // the plant card at the coast
     expect(await openVine('coast')).toBe(true);
     await expect(card.locator('.plant-story-native')).toHaveText('Ampeli');
-    await expect(card.locator('.plant-story-line')).toHaveText('Grapevine — a leafy roof over the terrace, sweet bunches in its shade.');
+    await expect(card.locator('.plant-story-line')).toHaveText('A leafy roof over the terrace, sweet bunches in its shade.');
     await expect(card.locator('.plant-story-note')).toContainText('κληματαριά (klimataria)');
     await expect(card).not.toContainText(/seguia|palm|Dalia/);
     await page.keyboard.press('Escape');
@@ -349,7 +349,7 @@ test.describe('sceneries · a shared species in each garden’s words (ADR 0385)
     expect(await openVine('oasis')).toBe(true);
     await expect(card.locator('.plant-story-native')).toHaveText('Dalia');
     await expect(card.locator('.plant-story-native')).toHaveAttribute('lang', 'ary-Latn');
-    await expect(card.locator('.plant-story-line')).toHaveText('Grapevine — a green roof on palm posts, sweet bunches in its shade.');
+    await expect(card.locator('.plant-story-line')).toHaveText('A green roof on palm posts, sweet bunches in its shade.');
     await expect(card.locator('.plant-story-note')).toContainText('seguia');
     await page.keyboard.press('Escape');
 

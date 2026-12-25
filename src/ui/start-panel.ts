@@ -5,7 +5,7 @@ import { speciesWords } from '../plants/types';
 import type { UIContext } from './context';
 import { clear, h, setText } from './dom';
 import { createDurationControl } from './duration';
-import { placesPhrase } from './format';
+import { lineOfPlant, placesPhrase } from './format';
 import { cardPreview, PICTURE, previewPixels } from './previews';
 import { createRecentNames } from './recent-names';
 import { guessFrame, heightOf, plantScale, shelfScale, standIn } from './shelf';
@@ -317,7 +317,7 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
       desc,
       name: def.name,
       size: def.size,
-      description: [words.description, places].filter(Boolean).join(' '),
+      description: [lineOfPlant(words.description), places].filter(Boolean).join(' '),
       required: s.requiredMinutes,
       locked: false,
       full: false,

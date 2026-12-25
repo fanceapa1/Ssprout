@@ -22,7 +22,7 @@ import { createPlacement } from './placement';
 import { createPlantCard, type PlantCard } from './plant-card';
 import { createPlantLabels } from './plant-labels';
 import { createPreviewCache } from './previews';
-import { progressPanel, showPlant } from './progress';
+import { prewarmPictures, progressPanel, showPlant } from './progress';
 import { pressedView } from './progress/pressed';
 import { createQuietLine } from './quiet-line';
 import { SPOKEN } from './session/announce';
@@ -277,7 +277,12 @@ export function createUI(deps: UIDeps): UI {
   const warmPreviews = () => {
     if (!disposed) start.prewarm();
   };
-  void gardenReady?.then(() => whenIdle(warmPreviews));
+  void gardenReady?.then(() =>
+    whenIdle(() => {
+      warmPreviews();
+      if (!disposed) prewarmPictures(ctx);
+    }),
+  );
   const warmOnIntent = (e: Event) => {
     if (e.target instanceof Element && e.target.closest('[data-act="start"], [data-act="another"]')) warmPreviews();
   };

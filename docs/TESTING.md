@@ -1305,6 +1305,9 @@ Not on the page yet: `progress.spec.ts` is written and runs once the panel is wi
 | PL3 | *Done* with one long word keeps the length on screen; *Save* and *Cancel* stay together | — | phone-layout › Done with one long word…; › renaming in Sessions… | ✔ |
 | PL4 | With text at 200 % no line lies on the next and nothing leaves the window | — | phone-layout › text at 200 %… | ✔ |
 | PL5 | Paused by night the garden is veiled with mist, not darkened | — | phone-layout › paused by night… | ✔ |
+| DL1 | From 724 × 1000 to 1440 × 900 no word of the timer or the menu is cut, covered or on the painting: first visit, focus with a long name, the end question, *Done* | — | desk-layout › from a small tablet to a laptop… | ✔ |
+| DL2 | Beside the start panel the timer and the menu are whole or not there | — | desk-layout › beside the start panel… | ✔ |
+| DL3 | A page over a garden still fading in leaves its card painted whole | — | desk-layout › a page over a garden still fading in… | ✔ |
 | PL6 | A message or the placement bar that grows moves off what it would cover | ui/quiet-line › moves clear…; ui/placement › the bar leaves… | — | ✔ |
 
 ### Visiting a friend (phase 16, A3, `tests/e2e/accounts-visit.spec.ts`, ADR 0419)

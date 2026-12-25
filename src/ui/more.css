@@ -92,9 +92,11 @@
 
 /* tips */
 .hint.list-row {
-  align-items: baseline;
   justify-content: space-between;
   gap: 16px;
+}
+.hint-copy {
+  text-wrap: pretty;
 }
 .ui .hint {
   padding-block: 11px;
