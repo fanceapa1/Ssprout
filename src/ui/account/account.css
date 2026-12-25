@@ -364,3 +364,17 @@
     line-height: 1.2;
   }
 }
+/* large text: what can be done goes under what it is about */
+@container tabs (max-width: 14rem) {
+  .settings-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .settings-row .settings-action,
+  .settings-row:has(.settings-value:empty) .settings-action {
+    grid-area: auto;
+    justify-self: start;
+  }
+  .settings-device {
+    flex-wrap: wrap;
+  }
+}

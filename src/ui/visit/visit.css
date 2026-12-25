@@ -28,11 +28,10 @@
   margin: 0;
 }
 .visit-bar-lead {
-  margin-bottom: -8px;
   font-size: var(--t-small);
 }
 .visit-bar-name {
-  min-height: 44px;
+  position: relative;
   padding: 0;
   border: 0;
   background: none;
@@ -40,6 +39,12 @@
   text-align: start;
   overflow-wrap: anywhere;
   cursor: pointer;
+}
+/* 44 px to press, one line to see */
+.visit-bar-name::after {
+  content: '';
+  position: absolute;
+  inset: -8px -6px;
 }
 @media (hover: hover) {
   .visit-bar-name:hover {
@@ -65,15 +70,18 @@
   display: none;
 }
 
+/* the way home under the name, which may take two lines */
 #ui[data-layout='phone'] .visit-bar {
   right: 18px;
   bottom: calc(var(--nav-h) * 0.5 + 6px);
   left: 18px;
-  gap: 10px;
+  flex-wrap: wrap;
+  align-content: center;
+  gap: 18px 12px;
   max-width: none;
 }
-#ui[data-layout='phone'] .visit-bar-text {
-  flex: 1;
+#ui:is([data-layout='phone'], [data-layout='rail']) .visit-bar-text {
+  flex: 1 1 calc(100% - 60px);
 }
 #ui[data-layout='phone'] .visit-home {
   margin-left: 0;
@@ -85,17 +93,11 @@
   left: var(--col-x);
   flex-wrap: wrap;
   align-content: center;
+  gap: 18px 12px;
   max-width: none;
 }
 #ui[data-layout='rail'] .visit-home {
   margin-left: 0;
-}
-/* large text: the way home goes under the name before either is squeezed */
-@media (max-width: 22rem) {
-  #ui[data-layout='phone'] .visit-bar {
-    flex-wrap: wrap;
-    align-content: center;
-  }
 }
 
 /* your own session has that place: one line instead, beside it or over the painting */
@@ -127,6 +129,8 @@
   padding: 6px 16px;
 }
 #ui[data-layout='phone']:has(.timer:is([data-state='focus'], [data-state='break'], [data-state='paused'], [data-state='still'], [data-state='ending'])) .visit-bar {
+  flex-wrap: nowrap;
+  gap: 8px;
   top: calc(var(--mount-y) - 51px);
   right: 12px;
   bottom: auto;
@@ -139,9 +143,14 @@
   bottom: calc(6px + var(--safe-b));
 }
 #ui[data-layout='rail']:has(.timer:is([data-state='focus'], [data-state='break'], [data-state='paused'], [data-state='still'], [data-state='ending'])) .visit-bar {
+  flex-wrap: nowrap;
+  gap: 8px;
   top: calc(var(--mount-y) - 4px);
   right: calc(60px + var(--safe-r));
   bottom: auto;
   left: var(--col-x);
   max-width: none;
+}
+#ui:is([data-layout='phone'], [data-layout='rail']):has(.timer:is([data-state='focus'], [data-state='break'], [data-state='paused'], [data-state='still'], [data-state='ending'])) .visit-bar-text {
+  flex: 1 1 0;
 }
