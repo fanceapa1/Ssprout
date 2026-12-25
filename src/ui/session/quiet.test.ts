@@ -134,6 +134,20 @@ describe('what holds them', () => {
     expect(q.state()).toBe('faded');
   });
 
+  it('not a control the page puts under a mouse that lies still, until it moves there', () => {
+    const { q, pause, end } = setup();
+    pointer(end, 'pointermove', { clientX: 100, clientY: 100 });
+    pointer(end, 'pointerdown', { clientX: 100, clientY: 100 });
+    pointer(end, 'pointerup', { clientX: 100, clientY: 100 });
+    end.remove();
+    pointer(pause, 'pointerover', { clientX: 100, clientY: 100 });
+    wait(6000);
+    expect(q.state()).toBe('faded');
+    pointer(pause, 'pointermove', { clientX: 110, clientY: 100 });
+    wait(60_000);
+    expect(q.state()).toBe('shown');
+  });
+
   it('a control under the pointer that goes away lets go', () => {
     const { q, pause } = setup();
     pointer(pause, 'pointerover');
