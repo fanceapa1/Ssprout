@@ -93,16 +93,8 @@ function canvasOf(w: number, h: number): AnyCanvas | null {
   }
 }
 
-const filterSupported = (ctx: Ctx): boolean => {
-  try {
-    ctx.filter = 'blur(1px)';
-    const ok = ctx.filter === 'blur(1px)';
-    ctx.filter = 'none';
-    return ok;
-  } catch {
-    return false;
-  }
-};
+/** Safari has no canvas filters, and reads back whatever is assigned: ask before assigning. */
+const filterSupported = (ctx: Ctx): boolean => 'filter' in ctx;
 
 /**
  * The reflection image of a sprite (half resolution): flipped so the base is at the top,
