@@ -60,6 +60,11 @@ describe('choosing a spot', () => {
     const p = setup();
     expect(p.spot('free').getAttribute('aria-label')).toBe('Plant here, by the pond');
     expect(p.spot('taken').getAttribute('aria-label')).toBe('Replace Camellia, in the meadow');
+    p.spot('taken').click();
+    p.spot('free').click();
+    p.spot('free').dispatchEvent(new MouseEvent('dblclick'));
+    expect([p.draft.slotId, p.begin.mock.calls.length], 'two circles pressed quickly').toEqual(['free', 0]);
+    p.spot('free').click();
     p.spot('free').dispatchEvent(new MouseEvent('dblclick'));
     expect([p.draft.slotId, p.begin.mock.calls.length]).toEqual(['free', 1]);
   });

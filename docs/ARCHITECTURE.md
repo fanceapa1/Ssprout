@@ -90,8 +90,9 @@ docs/                     SPEC, ARCHITECTURE, ART_DIRECTION, ROADMAP, adr/, syst
 - Logical world is **1600 × 1000** units (`WORLD_W`, `WORLD_H` in `src/render/viewport.ts`).
   All scene geometry, slots and creature positions are in world units.
 - Viewport uses **cover** scaling with a focus point (pond centre) so portrait screens crop the
-  sides rather than squash, but never shows less than `MIN_VISIBLE_W` = 600 world units of width:
-  tall phones get paper above and below instead (ADR 0123). `viewport.worldToScreen(p)`,
+  sides rather than squash. An upright phone (`uprightPhone`: narrower than 720 px, taller than wide) shows
+  `REST_W` = 1100 world units of width, sky above and paper below (ADR 0444). `coverScale` is the scale closeness is
+  measured from (at least `MIN_VISIBLE_W` = 600 units wide, ADR 0123). `viewport.worldToScreen(p)`,
   `screenToWorld(p)`, `scale`, `visible` (the world rect on screen).
 - Device pixel ratio capped at 2. Static layers are re-rendered on resize (debounced 200 ms).
 - **The viewport is the stage, not the window** (ADR 0130): the canvas fills `#stage` (~94 % of
@@ -101,16 +102,18 @@ docs/                     SPEC, ARCHITECTURE, ART_DIRECTION, ROADMAP, adr/, syst
   the page's scroll.
 
 ### Camera (`src/render/camera.ts`, ADRs 0160–0168; docs/systems/camera.md)
-The cover viewport is the **overview** (zoom 1). The renderer owns a camera — a pose `{ zoom 1–3,
+The base viewport is the **overview** (zoom 1, the resting view). The renderer owns a camera — a pose `{ zoom,
 x, y }` (the world point at the stage's centre) — and `composeView(base, pose)` is an ordinary
 `Viewport`. **`renderer.viewport` is the camera's view** (DOM overlays and pointer mapping follow
 it); `renderer.baseViewport` the overview; `renderer.camera` the controller (`pose()`, `state()`,
-`base()`, `setBase`, `update(dt)`, `glideTo`, `focusRect`, `overview`, `zoomTo`, `zoomBy`, `panBy`,
+`base()`, `setBase`, `update(dt)`, `glideTo`, `focusRect`, `overview`, `zoomTo`, `zoomBy`, `panBy`, for fingers
+`grab`, `drag(from, to, factor)`, `release(speed)`, `coasting` (`src/render/hand.ts`), `canPan`,
 `settle` (jump to the glide's end), `interrupt`, `setInset`, `onChange`, plus the `CameraView`
 below). The pose maths is pure and exported: `overviewPose`, `reachRect`, `clampPose`,
 `composeView`, `zoomAbout`, `panBy`, `framePose`, `glidePath`, `easeGlide`, `glideSeconds`
-(`MIN_ZOOM` 1, `MAX_ZOOM` 3). Views stay inside `reachRect`: the overview's
-rect at zoom 1, widening to it ∪ the world by 1.25×. Glides follow van Wijk & Nuij's zoom-and-pan
+(`minZoomOf(base)`: 1, on a phone what shows the whole garden; `maxZoomOf(base)`: `MAX_ZOOM` = 3 × the cover view;
+`coverZoom(base)`: the cover view's zoom). Views stay inside `reachRect`: the overview's rect at zoom 1, widening to
+it ∪ the world by 1.25×; a phone reaches both sides at every zoom. Glides follow van Wijk & Nuij's zoom-and-pan
 path with a breathing ease (cuts under reduced motion); gestures follow their target (τ 75 ms).
 ```ts
 interface CameraView { view(): Viewport; detailView(): Viewport /* glide destination, else the view at rest */;

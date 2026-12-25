@@ -157,6 +157,9 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
     notify();
   }
 
+  /** the last two spots pressed: a double press begins only where both meant the same one */
+  let pressed: [string | undefined, string | undefined] = [undefined, undefined];
+
   /** the marker pressed, or a nearer one that lies under it; a key press means its own */
   function meant(o: CompatibleSlot<Slot>, e: MouseEvent): CompatibleSlot<Slot> {
     if (e.detail === 0) return o;
@@ -178,8 +181,13 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
         'data-occupied': o.occupiedBy ? 'true' : 'false',
         'aria-label': label,
         'aria-pressed': String(draft.slotId === o.slot.id),
-        onclick: (e: MouseEvent) => select(meant(o, e)),
+        onclick: (e: MouseEvent) => {
+          const m = meant(o, e);
+          pressed = [pressed[1], m.slot.id];
+          select(m);
+        },
         ondblclick: (e: MouseEvent) => {
+          if (pressed[0] !== pressed[1]) return;
           select(meant(o, e));
           actions.begin();
         },

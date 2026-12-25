@@ -23,12 +23,15 @@ async function steps(page: Page, light: 'noon' | 'sunset' | 'night'): Promise<{ 
     await s.lightReady();
     await s.freeze();
     const c = document.querySelector<HTMLCanvasElement>('#garden')!;
-    const { height: H, width: W } = c;
-    const k = W / 600;
-    const top = (H - 1000 * k) / 2;
+    const { width: W } = c;
+    // device px of the world's top row, and per world unit, at the view on the stage
+    const { view } = s.camera.state();
+    const k = (view.scale * W) / c.clientWidth;
+    const top = -view.visible.y * k;
     const ctx = c.getContext('2d')!;
-    const x0 = Math.round(W * 0.15);
-    const w = Math.round(W * 0.7);
+    // the middle 420 world units: at the oasis's side the palms' crowns end at the world's top
+    const w = Math.round(420 * k);
+    const x0 = Math.round((W - w) / 2);
     const mean = (y: number) => {
       const { data } = ctx.getImageData(x0, Math.round(y), w, 4);
       const sum = [0, 0, 0];

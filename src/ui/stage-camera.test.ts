@@ -15,13 +15,13 @@ const slot = { id: 's1', x: 800, y: 600, scale: 1, habitat: 'meadow', maxSize: '
 const session = (id: string) => ({ id, speciesId: 'violet', slotId: 's1', sceneryId: 'japanese-garden', unplaced: false });
 let made: StageCamera | null = null;
 
-function setup() {
+function setup(o: { size?: [number, number]; still?: boolean } = {}) {
   document.body.innerHTML = '<div id="ui"><section class="stage"><canvas></canvas></section></div>';
   const root = document.querySelector<HTMLElement>('#ui')!;
   const stageEl = root.querySelector<HTMLElement>('.stage')!;
   const canvas = root.querySelector('canvas')!;
-  const camera = createCamera({ base: createViewport(1440, 900), reducedMotion: true });
-  const state = { session: null as ReturnType<typeof session> | null, waiting: [], plants: [], scenery: 'japanese-garden' };
+  const camera = createCamera({ base: createViewport(...(o.size ?? [1440, 900])), reducedMotion: o.still ?? true });
+  const state = { session: null as ReturnType<typeof session> | null, waiting: [], plants: [] as object[], scenery: 'japanese-garden' };
   const heard = new Map<string, (e: unknown) => void>();
   const page = { mode: 'garden' as string, visiting: false };
   let place: (h: PlacementHighlight) => void = () => {};
@@ -39,7 +39,8 @@ function setup() {
     changed() {},
     guest: null,
   } as unknown as UIContext;
-  const card = { el: document.createElement('div'), isOpen: () => false, current: () => null, close() {}, onClose: () => () => {}, inset: () => ({}) } as unknown as PlantCard;
+  const opened = vi.fn(() => true);
+  const card = { el: document.createElement('div'), isOpen: () => false, current: () => null, close() {}, open: opened, onClose: () => () => {}, inset: () => ({}) } as unknown as PlantCard;
   const emphasize = vi.fn();
   const hitTest = vi.fn(() => null);
   const stageCamera = createStageCamera(ctx, {
@@ -58,6 +59,7 @@ function setup() {
     state,
     emphasize,
     hitTest,
+    opened,
     follow: (s: TimerState) => stageCamera.follow(s),
     start(id: string) {
       state.session = session(id);
@@ -176,7 +178,8 @@ describe('a tap that only brings the controls back', () => {
     const t = setup();
     t.start('a');
     const finger = (type: string, x: number) => t.canvas.dispatchEvent(new PointerEvent(type, { pointerId: 1, pointerType: 'touch', bubbles: true, cancelable: true, clientX: x, clientY: 10 }));
-    window.addEventListener('pointerdown', (e) => e.preventDefault(), { capture: true });
+    const hush = (e: Event) => e.preventDefault();
+    window.addEventListener('pointerdown', hush, { capture: true });
     const pressed = t.hitTest.mock.calls.length;
     finger('pointerdown', 10);
     finger('pointerup', 10);
@@ -185,5 +188,87 @@ describe('a tap that only brings the controls back', () => {
     finger('pointerdown', 10);
     finger('pointermove', 60);
     expect(t.camera.pose().x).toBeLessThan(from.x);
+    window.removeEventListener('pointerdown', hush, { capture: true });
+  });
+});
+
+describe('fingers', () => {
+  const PHONE: [number, number] = [390, 844];
+  const touch = (canvas: HTMLElement, type: string, x: number, y: number, id = 1) =>
+    canvas.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', bubbles: true, cancelable: true, clientX: x, clientY: y }));
+  const tap = (canvas: HTMLElement, x: number, y: number) => {
+    touch(canvas, 'pointerdown', x, y);
+    touch(canvas, 'pointerup', x, y);
+  };
+
+  it('a tap within 20 px of a tiny plant opens it, once it is clear that no second tap follows', () => {
+    vi.useFakeTimers();
+    try {
+      const t = setup({ size: PHONE });
+      t.state.plants = [{ ...session('small') }];
+      const at = t.camera.view().worldToScreen({ x: slot.x, y: slot.y - 30 });
+      tap(t.canvas, at.x + 17, at.y);
+      expect(t.opened).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(400);
+      expect(t.opened).toHaveBeenCalledWith('small', expect.anything());
+      t.opened.mockClear();
+      tap(t.canvas, at.x + 60, at.y);
+      vi.advanceTimersByTime(400);
+      expect(t.opened).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a double tap beside a plant zooms in there, and the next one goes back', () => {
+    const t = setup({ size: PHONE });
+    t.state.plants = [{ ...session('small') }];
+    const at = t.camera.view().worldToScreen({ x: slot.x, y: slot.y - 30 });
+    for (let i = 0; i < 2; i++) tap(t.canvas, at.x + 17, at.y);
+    expect(t.camera.pose().zoom).toBeGreaterThan(2);
+    expect(t.opened).not.toHaveBeenCalled();
+    for (let i = 0; i < 2; i++) tap(t.canvas, 60, 200);
+    expect(t.camera.isOverview()).toBe(true);
+  });
+
+  it('the second tap held and pulled down zooms in with one thumb', () => {
+    const t = setup({ size: PHONE });
+    tap(t.canvas, 200, 300);
+    touch(t.canvas, 'pointerdown', 200, 300);
+    touch(t.canvas, 'pointermove', 200, 310);
+    touch(t.canvas, 'pointermove', 200, 430);
+    expect(t.camera.pose().zoom).toBeGreaterThan(2);
+    const { zoom } = t.camera.pose();
+    touch(t.canvas, 'pointermove', 200, 370);
+    expect(t.camera.pose().zoom).toBeLessThan(zoom);
+    touch(t.canvas, 'pointerup', 200, 370);
+    expect(t.camera.pose().zoom).toBeGreaterThan(1.2);
+  });
+
+  it('one finger of a pinch lifts: the other goes on dragging without a jump', () => {
+    const t = setup({ size: PHONE });
+    touch(t.canvas, 'pointerdown', 150, 300, 1);
+    touch(t.canvas, 'pointerdown', 250, 300, 2);
+    touch(t.canvas, 'pointermove', 50, 300, 1);
+    touch(t.canvas, 'pointermove', 350, 300, 2);
+    const before = t.camera.pose();
+    expect(before.zoom).toBeCloseTo(3);
+    touch(t.canvas, 'pointerup', 50, 300, 1);
+    expect(t.camera.pose()).toEqual(before);
+    touch(t.canvas, 'pointermove', 340, 300, 2);
+    const px = t.camera.base().scale * before.zoom;
+    expect((t.camera.pose().x - before.x) * px).toBeCloseTo(10);
+  });
+
+  it('a touch that stops a running view does not press the plant under it', () => {
+    const t = setup({ size: PHONE, still: false });
+    t.camera.glideTo({ zoom: 3, x: 800, y: 560 }, { animate: false });
+    t.camera.grab();
+    t.camera.release({ x: 900, y: 0 });
+    t.camera.update(0.05);
+    const asked = t.hitTest.mock.calls.length;
+    tap(t.canvas, 200, 300);
+    expect(t.camera.coasting()).toBe(false);
+    expect(t.hitTest.mock.calls.length).toBe(asked);
   });
 });
