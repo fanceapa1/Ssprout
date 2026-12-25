@@ -236,4 +236,4 @@ describe('the coast daylight (G5)', () => {
   });
 });
 
-const PINS: Record<DayPhase, string> = { sunrise: '89754e15', midday: 'b7ea3d8a', sunset: 'ce77fd05', night: 'eba9c457' };
+const PINS: Record<DayPhase, string> = { sunrise: '87e7ca12', midday: '7f9559f4', sunset: '1c4b5a8c', night: '342d8e02' };

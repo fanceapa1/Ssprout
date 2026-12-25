@@ -1,4 +1,4 @@
-import type { OccurrenceView } from '../../core/schedule';
+import type { Occurrence, OccurrenceView } from '../../core/schedule';
 import { MINUTE_MS } from '../../core/session';
 import { dayRange } from '../../core/session-log';
 import { plantsIn, type GardenState } from '../../core/state';
@@ -13,7 +13,7 @@ import { createSessionAnnouncer, SPOKEN } from './announce';
 import { createPlanBar } from './plan-bar';
 import { createQuiet, type Quiet } from './quiet';
 import { createRenameForm } from './rename-form';
-import { timerView, type TimerAction, type TimerButton, type TimerInput, type TimerState, type TimerView } from './timer-view';
+import { nextLine, timerView, type TimerAction, type TimerButton, type TimerInput, type TimerState, type TimerView } from './timer-view';
 
 /**
  * The one timer block on the garden, for every state (docs/systems/ui.md › The timer block).
@@ -59,6 +59,8 @@ export interface RunningNote {
 }
 const RUNNING_KEY = 'studysprout:running';
 const ICONS = iconSet('line');
+/** letters that stand beside the state and the time on a phone */
+const LONG_NAME = 16;
 
 /** Two short words stand in a square seal; a task's name needs a wide one. */
 const fitsSquare = (label: string): boolean => label.split(' ').length <= 2 && label.split(' ').every((w) => w.length <= 9);
@@ -96,7 +98,7 @@ export function createTimer(ctx: UIContext, deps: TimerDeps): Timer {
   let view: TimerView | null = null;
   let session: SessionView | null = null;
   let due: OccurrenceView | null = null;
-  let done: { id: string; replaced: string | null } | null = null;
+  let done: { id: string; replaced: string | null; away: boolean } | null = null;
   let running: string | null = null;
   /** the session whose end is being asked about */
   let asking: string | null = null;
@@ -110,7 +112,8 @@ export function createTimer(ctx: UIContext, deps: TimerDeps): Timer {
   const label = h('strong.timer-label');
   const detail = h('span.timer-detail');
   const task = h('button.timer-task', { type: 'button', 'data-act': 'rename', onclick: () => edit() });
-  const who = h('p.timer-who.t-state', {}, icon, label, detail, task);
+  const until = h('span.timer-until');
+  const who = h('p.timer-who.t-state', {}, icon, label, detail, task, until);
   const rename = createRenameForm({
     save(name) {
       if (editing) controller.rename(editing, name);
@@ -125,7 +128,8 @@ export function createTimer(ctx: UIContext, deps: TimerDeps): Timer {
   const noteText = h('span');
   const go = button('go');
   const note = h('p.timer-note', {}, noteText, go);
-  const block = h('div.timer-block', {}, who, rename.el, digits, total, plan.el, note);
+  const nextPlan = h('p.timer-next');
+  const block = h('div.timer-block', {}, who, rename.el, digits, total, plan.el, note, nextPlan);
   const acts = h('div.timer-acts');
   const el = h('section.ui.timer', { 'data-ui': 'timer', role: 'group', 'aria-label': 'Timer' }, block, acts);
   const veil = h('div.stage-veil', { 'aria-hidden': 'true' });
@@ -304,6 +308,13 @@ export function createTimer(ctx: UIContext, deps: TimerDeps): Timer {
     return v.block.kind === 'break' && since < WATERING_MS && `${v.id}:${v.blockIndex}` !== seenWatered;
   }
 
+  const plannedNext = (): Occurrence | null => schedules?.next(1) ?? null;
+  /** what today adds up to, once there is more to it than this session */
+  function todayWith(id: string, log: GardenState['log']): number | null {
+    const now = clock.now();
+    return studiedToday(log.filter((e) => e.id !== id), now).minutes > 0 ? studiedToday(log, now).minutes : null;
+  }
+
   function finished(state: GardenState): TimerInput['done'] {
     const e = done && state.log.find((x) => x.id === done!.id);
     if (!e) return null;
@@ -313,6 +324,8 @@ export function createTimer(ctx: UIContext, deps: TimerDeps): Timer {
       plantName: getSpecies(e.speciesId)?.name ?? 'plant',
       placed: state.plants.some((p) => p.id === e.id),
       replaced: done!.replaced,
+      endedAt: done!.away ? e.endedAt : null,
+      today: todayWith(e.id, state.log),
     };
   }
 
@@ -340,6 +353,7 @@ export function createTimer(ctx: UIContext, deps: TimerDeps): Timer {
       watering: session ? watering(session) : false,
       waiting: waitingSessions().map((x) => ({ taskName: x.session.taskName, totalRemainingMs: x.timeline.totalRemainingMs })),
       due,
+      next: session ? null : plannedNext(),
       done: finished(state),
       firstVisit: controller.status().sessions.length === 0 && state.log.length === 0 && state.plants.length === 0 && state.pressed.length === 0,
       today: studiedToday(state.log, now),
@@ -372,6 +386,9 @@ export function createTimer(ctx: UIContext, deps: TimerDeps): Timer {
       setText(task, session!.taskName);
       task.setAttribute('aria-label', `Rename ${session!.taskName}`);
     }
+    show(until, v.until !== null);
+    setText(until, v.until ?? '');
+    who.toggleAttribute('data-long', named && v.until !== null && session!.taskName.length > LONG_NAME);
     show(digits, v.digits !== null);
     if (v.digits !== null) {
       setText(digits, v.digits);
@@ -387,6 +404,8 @@ export function createTimer(ctx: UIContext, deps: TimerDeps): Timer {
     if (v.segments) plan.set(v.segments, v.planLabel);
     show(note, v.note !== null);
     setText(noteText, v.note ?? '');
+    show(nextPlan, v.next !== null);
+    setText(nextPlan, v.next ?? '');
     const away = v.actions.find((a) => a.id === 'go');
     show(go, !!away);
     setText(go, away?.label ?? '');
@@ -428,9 +447,17 @@ export function createTimer(ctx: UIContext, deps: TimerDeps): Timer {
       swapped = { plant: plant.id, removed: getSpecies(removed.speciesId)?.name ?? 'The old plant' };
     }),
     bus.on('session:complete', ({ sessionId, plant, pressed }) => {
-      done = { id: sessionId, replaced: swapped?.plant === sessionId ? swapped.removed : null };
+      const { log } = store.get();
+      // the page was out of view, or the machine slept past the end
+      const late = clock.now() - (log.find((e) => e.id === sessionId)?.endedAt ?? clock.now()) > MINUTE_MS;
+      done = { id: sessionId, replaced: swapped?.plant === sessionId ? swapped.removed : null, away: late || document.visibilityState === 'hidden' };
       const name = getSpecies((plant ?? pressed)?.speciesId ?? '')?.name ?? 'plant';
-      if (!ctx.guest) ctx.announce(SPOKEN.done(name, plant !== null));
+      if (!ctx.guest) ctx.announce(SPOKEN.done(name, plant !== null, todayWith(sessionId, log)));
+    }),
+    // time passes at rest, too: a plan comes within a day, and tomorrow becomes today
+    schedules?.onTick(() => {
+      const resting = view?.state === 'idle' || view?.state === 'first';
+      if (resting && view?.next !== nextLine({ next: plannedNext(), now: clock.now() })) render();
     }),
     layout.onChange(render),
     panels.onChange(() => {
@@ -444,7 +471,7 @@ export function createTimer(ctx: UIContext, deps: TimerDeps): Timer {
   document.addEventListener('visibilitychange', onVisible);
 
   const last = remembered.get();
-  if (last && store.get().log.some((e) => e.id === last && e.outcome === 'completed')) done = { id: last, replaced: null };
+  if (last && store.get().log.some((e) => e.id === last && e.outcome === 'completed')) done = { id: last, replaced: null, away: true };
   if (!opened) remembered.set(null);
   render();
 

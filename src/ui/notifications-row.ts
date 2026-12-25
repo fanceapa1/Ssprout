@@ -28,6 +28,7 @@ export const NOTIFICATION_LINES: Readonly<Record<NotificationState, string>> = {
 };
 
 const ABOUT = 'We tell you when a break starts, when focus resumes and when a session is done, but only while this page is out of view.';
+const KEEP_OPEN = 'Keep this page open to see when a session ends.';
 const UNBLOCK = 'Allow notifications for this site in your browser’s settings, then turn them on here.';
 
 export interface NotificationsView {
@@ -62,8 +63,7 @@ export function createNotificationsView(ctx: UIContext): NotificationsView {
     const now = state();
     el.dataset.state = now;
     setText(line, NOTIFICATION_LINES[now]);
-    setText(about, now === 'blocked' ? UNBLOCK : ABOUT);
-    about.hidden = now === 'unsupported';
+    setText(about, now === 'blocked' ? UNBLOCK : now === 'unsupported' ? KEEP_OPEN : ABOUT);
     button.classList.toggle('btn-main', now !== 'on');
     setText(button, now === 'on' ? 'Turn off' : 'Turn on');
     const gone = now === 'blocked' || now === 'unsupported';

@@ -1,3 +1,4 @@
+import { MINUTE_MS } from '../core/session';
 import type { SceneryId } from '../scenery/ids';
 import type { UIContext } from './context';
 import type { PlanBlockLike } from './plan-line';
@@ -26,6 +27,8 @@ export interface SessionView {
   longPause: boolean;
   pausedForMs: number;
   growth: number;
+  /** focus studied so far, in whole minutes: what the log keeps if it ends now */
+  focusedMinutes: number;
   /** the garden the plant grows in, when that is not the one on view (ADR 0244) */
   away: { id: SceneryId; name: string } | null;
 }
@@ -67,6 +70,7 @@ export function sessionView(ctx: UIContext): SessionView | null {
     longPause: st.longPause,
     pausedForMs: st.pausedForMs,
     growth: t.growth,
+    focusedMinutes: Math.round(t.focusDoneMs / MINUTE_MS),
     away: garden ? { id: garden.id, name: garden.name } : null,
   };
 }

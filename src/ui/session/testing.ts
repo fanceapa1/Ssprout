@@ -35,6 +35,7 @@ export function viewAt(elapsed: number, over: Partial<SessionView> = {}): Sessio
     longPause: false,
     pausedForMs: 0,
     growth: elapsed / total,
+    focusedMinutes: Math.round(blocks.slice(0, index).reduce((sum, b) => sum + (b.kind === 'focus' ? b.minutes : 0), 0) + (block.kind === 'focus' ? elapsed - start : 0)),
     away: null,
     ...over,
   };

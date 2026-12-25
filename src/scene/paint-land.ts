@@ -1,12 +1,11 @@
 /**
- * The land: sky, distant hills, the waterfall's stepping stones, the unpainted-paper margins. Painted
+ * The land: sky, the waterfall's stepping stones, the unpainted-paper margins. Painted
  * on white in world units (the painter's transform maps world → bitmap); the paper is multiplied last.
  */
 import type { Rng } from '../core/rng';
-import { PIGMENTS, createSimplex2D, lighten, mix, smoothPath, type Painter, type Pigment } from '../paint';
+import { PIGMENTS, createSimplex2D, lighten, mix, type Painter, type Pigment } from '../paint';
 import { WORLD_H, WORLD_W, type Pt } from '../render/viewport';
 import type { Stone } from './geometry';
-import { HILLS } from './layout';
 
 /**
  * A paint step's marks, painted lazily: the generator yields after each mark (or batch of marks)
@@ -52,56 +51,6 @@ export function* paintSky(p: Painter, rng: Rng): Strokes {
     rng,
     opacity: 0.07,
     fade: { angle: -Math.PI / 2, start: 0.3, amount: 1 },
-  });
-}
-
-/** Ridge polygon: smooth top through `ridge`, closed down to `baseY`. */
-function ridgePolygon(ridge: Pt[], baseY: number): Pt[] {
-  const top = smoothPath(ridge, 24);
-  return [...top, { x: top[top.length - 1]!.x, y: baseY }, { x: top[0]!.x, y: baseY }];
-}
-
-/** Two pale ridges of distant hills, cool and soft, dissolving downward into the far bank. */
-export function* paintHills(p: Painter, rng: Rng): Strokes {
-  for (const h of HILLS) {
-    const pig = h.distance >= 1 ? mix(PIGMENTS.bellflower, PIGMENTS.sageLight, 0.55) : mix(PIGMENTS.sage, PIGMENTS.celadon, 0.5);
-    yield* p.parts.wash(ridgePolygon(h.ridge, 470), atmos(pig, h.distance * 0.9), {
-      rng,
-      deform: 0.04,
-      spread: 0.06,
-      opacity: h.distance >= 1 ? 0.2 : 0.24,
-      edge: 0.28,
-      edgeWidth: 3,
-      sharpness: 0.55,
-      centreLift: 0.1,
-      granulation: 0.1,
-      flow: 0.5,
-      flowScale: 160,
-      fade: { angle: Math.PI / 2, start: 0.25, amount: 1, ragged: 0.5 },
-    });
-    yield;
-  }
-  // a far tree line on the second ridge: one soft wash with a scalloped (canopy) top
-  const noise = createSimplex2D(rng.fork('treeline'));
-  const top: Pt[] = [];
-  for (let x = 470; x <= 1180; x += 7) {
-    const env = Math.sin(((x - 470) / 710) * Math.PI) ** 0.6; // swells in the middle, dies at the ends
-    const canopy = 0.5 + 0.5 * noise(x / 26, 0.5) + 0.35 * Math.abs(noise(x / 9, 3.1));
-    top.push({ x, y: 398 - env * (6 + canopy * 16) });
-  }
-  const band = [...top, { x: 1180, y: 420 }, { x: 470, y: 420 }];
-  yield* p.parts.wash(band, atmos(mix(PIGMENTS.sage, PIGMENTS.celadon, 0.3), 0.7), {
-    rng,
-    deform: 0.02,
-    spread: 0.05,
-    opacity: 0.2,
-    edge: 0.3,
-    edgeWidth: 2,
-    sharpness: 0.6,
-    centreLift: 0.05,
-    flow: 0.5,
-    flowScale: 40,
-    fade: { angle: Math.PI / 2, start: 0.35, amount: 0.9 },
   });
 }
 

@@ -178,6 +178,7 @@ export interface SessionController {
 
 const settingsDiffer = (a: Settings, b: Settings): boolean =>
   a.muted !== b.muted ||
+  !!a.bell !== !!b.bell ||
   a.lastGoalMinutes !== b.lastGoalMinutes ||
   a.notifications !== b.notifications ||
   (a.soundscape === undefined ? b.soundscape !== undefined : b.soundscape === undefined || !sameSoundscape(a.soundscape, b.soundscape));

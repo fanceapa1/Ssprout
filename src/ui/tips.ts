@@ -226,10 +226,19 @@ export function createTips(
 
   function spotFor(id: TipId, anchor: HTMLElement, avoid: Box[]): TipSpot | null {
     const a = anchor.getBoundingClientRect();
-    const place = (around: Element | null) =>
-      placeTip(tipSides(id), a, around?.getBoundingClientRect() ?? a, sizeOf(id, hostFor(anchor)), { w: window.innerWidth, h: window.innerHeight }, avoid);
-    // beside its row of buttons, else beside the whole block
-    return place(anchor.closest('.timer-acts, [data-ui]')) ?? place(anchor.closest('[data-ui]'));
+    const place = (around: Element | DOMRect | null) =>
+      placeTip(tipSides(id), a, (around instanceof Element ? around.getBoundingClientRect() : around) ?? a, sizeOf(id, hostFor(anchor)), { w: window.innerWidth, h: window.innerHeight }, avoid);
+    // beside its row of buttons, else beside the whole block, else (a desk) past the garden's name over the menu
+    return place(anchor.closest('.timer-acts, [data-ui]')) ?? place(anchor.closest('[data-ui]')) ?? pastName(anchor, place);
+  }
+
+  /** on a desk the garden's name stands over the menu, where a note about the menu would go: past both, then */
+  function pastName(anchor: HTMLElement, place: (around: Element | DOMRect | null) => TipSpot | null): TipSpot | null {
+    const name = anchor.closest('.shell-top') && ctx.deps.root.querySelector('.shell-name');
+    if (!name) return null;
+    const [a, n] = [(anchor.closest('.shell-bar') ?? anchor).getBoundingClientRect(), name.getBoundingClientRect()];
+    const [left, top] = [Math.min(a.left, n.left), Math.min(a.top, n.top)];
+    return place(new DOMRect(left, top, Math.max(a.right, n.right) - left, Math.max(a.bottom, n.bottom) - top));
   }
 
   function apply(t: Shown, spot: TipSpot): void {

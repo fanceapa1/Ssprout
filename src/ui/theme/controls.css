@@ -182,7 +182,7 @@
   min-width: 0;
   min-height: 44px;
   margin: 0;
-  padding: 4px 2px;
+  padding: 4px 0;
   border: 0;
   border-radius: 0;
   outline: 2px solid transparent;
@@ -216,6 +216,29 @@
 }
 .ui .field-error {
   color: var(--danger);
+}
+
+/* the last names under an empty name field (recent-names.ts) */
+.ui .recent-names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  /* the words stand on the margin, not their buttons */
+  margin-left: -2px;
+  font: 500 var(--t-small) / 1.333 var(--font-text);
+}
+.ui .recent-names[hidden] {
+  display: none;
+}
+.ui .recent-names[data-away='true'] {
+  visibility: hidden;
+}
+.ui .recent-names > .btn {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* ── segments: words in a row, the chosen one underlined; tabs or a radio group ── */

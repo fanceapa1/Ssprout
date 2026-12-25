@@ -275,8 +275,8 @@ export const OASIS_SKY_LAYOUT: SkyLayout = {
     { x: 960, y: 150 },
     { x: 926, y: 200 },
   ],
-  // the stars stay off the ksar's towers (the gap); high on the left and over the notch
-  stars: { top: 6, depth: 104, gap: { x: 664, halfW: 250, y0: -40, y1: 400 } },
+  // the stars stay off the ksar's towers (the gap) and the two tall crowns; high on the left and over the notch
+  stars: { top: 6, depth: 104, gap: { x: 664, halfW: 250, y0: -40, y1: 400 }, behind: [{ x: 1070, y: -60, w: 530, h: 240 }] },
   sunSide: { sunrise: 1, sunset: 1 },
 };
 

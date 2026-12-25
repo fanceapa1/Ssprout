@@ -7,7 +7,7 @@ import { createSimplex2D, makeCanvas, PAINTED_ON, type PaintImage } from '../pai
 import { gpuEpoch } from '../paint/gpu-loss';
 import type { Noise2D } from '../paint/noise';
 import { sealed, type Picture } from '../paint/seal';
-import { WORLD_H, type Rect } from '../render/viewport';
+import { WORLD_H, WORLD_W, type Rect } from '../render/viewport';
 import type { PaintView } from './background';
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -44,6 +44,28 @@ export function runOnFade(noise: Noise2D, x: number, d: number, side: Side): num
 
 /** Whether a view shows anything above or below the world. */
 export const pastWorld = (v: Rect): { above: boolean; below: boolean } => ({ above: v.y < -0.01, below: v.y + v.h > WORLD_H + 0.01 });
+
+/**
+ * Draw what covers the world's width, and where a finger pulls the view past a side, its mirror image
+ * beside it until the view springs back. The side is moved onto a whole device column (less than a pixel).
+ */
+export function pastSides(ctx: Ctx, visible: Rect | undefined, draw: (visible?: Rect) => void): void {
+  const sides = visible ? [visible.x < -0.01 && 0, visible.x + visible.w > WORLD_W + 0.01 && WORLD_W].filter((x) => x !== false) : [];
+  if (!visible || !sides.length) return draw(visible);
+  const { a, e } = ctx.getTransform();
+  const at = sides[0]! * a + e;
+  ctx.save();
+  ctx.translate((Math.round(at) - at) / a, 0);
+  draw(visible);
+  for (const x of sides) {
+    ctx.save();
+    ctx.translate(2 * x, 0);
+    ctx.scale(-1, 1);
+    draw({ ...visible, x: 2 * x - visible.x - visible.w });
+    ctx.restore();
+  }
+  ctx.restore();
+}
 
 /** `r` with its top and bottom on whole device rows, so two pictures that meet there leave no pale row between them. */
 export function onPixelRows(ctx: Ctx, r: Rect): Rect {
@@ -96,18 +118,20 @@ interface Shown {
 }
 
 /**
- * The painting's last whole pixel row, and the world y where it ends: the row after it is only partly
- * covered, and enlarged it would show as a pale line (seam 11 in docs/devlog/291).
+ * Where a painting is laid in a view past its ends: down to its last whole pixel row (the one after it is
+ * only partly covered), with both ends on whole device rows. The strips start there: a GPU leaves a pale
+ * line between two pictures that each cover a part of the same row.
  */
-export function lastRow({ canvas, view: { rect, scale } }: Shown): { rows: number; y: number } {
+export function laidDown(ctx: Ctx, { canvas, view: { rect, scale } }: Shown): { rows: number; y: number; h: number } {
   const rows = Math.max(1, Math.min(canvas.height, Math.floor(rect.h * scale + 1e-6)));
-  return { rows, y: rect.y + (rows / canvas.height) * rect.h };
+  const { y, h } = onPixelRows(ctx, { ...rect, h: (rows / canvas.height) * rect.h });
+  return { rows, y, h };
 }
 
-/** The wash past one end of a painting; null when the painting stops short of that end. */
+/** The wash past one end of a painting; null when it stops short of that end, or goes on above the world by itself. */
 export function runOnStrip({ canvas, view }: Shown, side: Side): Picture | null {
   const { rect, scale } = view;
-  if (side === 'above' ? rect.y > 0.5 : rect.y + rect.h < WORLD_H - 0.5) return null;
+  if (side === 'above' ? Math.abs(rect.y) > 0.5 : rect.y + rect.h < WORLD_H - 0.5) return null;
   const [kx, ky] = [RUN_ON_SCALE.x, RUN_ON_SCALE.y[side]];
   const w = Math.max(1, Math.round(rect.w * kx));
   const h = RUN_ON[side] * ky;
@@ -115,7 +139,7 @@ export function runOnStrip({ canvas, view }: Shown, side: Side): Picture | null 
   const ctx = strip.getContext('2d', PAINTED_ON) as Ctx | null;
   if (!ctx) return null;
   const taken = TAKEN * scale;
-  ctx.drawImage(canvas as CanvasImageSource, 0, side === 'above' ? 0 : lastRow({ canvas, view }).rows - taken, rect.w * scale, taken, 0, 0, w, 1);
+  ctx.drawImage(canvas as CanvasImageSource, 0, side === 'above' ? 0 : Math.floor(rect.h * scale + 1e-6) - taken, rect.w * scale, taken, 0, 0, w, 1);
   const edge = ctx.getImageData(0, 0, w, 1).data;
   const noise = runOnNoise();
   const px = runOnPixels(edge, w, h, {
@@ -133,15 +157,18 @@ const strips = new WeakMap<object, Partial<Record<Side, Picture | null>>>();
 
 /**
  * Draw what runs on past `painting` in `visible` (nothing for a view inside it), from the ends of `at`
- * (another painting of the same garden laid over it). Added with `lighter`: a painting's last device
- * row covers only a part of it, and this covers exactly the rest.
+ * (another painting of the same garden laid over it). Added with `lighter`, as two paintings are while
+ * one fades into the other.
  */
 export function drawRunOn(ctx: Ctx, painting: Shown, visible: Rect, alpha: number, at: Shown = painting): void {
-  const past = { above: visible.y < at.view.rect.y - 0.01, below: pastWorld(visible).below };
+  const { y: top } = at.view.rect;
+  // laid over by a painting that goes on further up, this one's top has nothing to run on
+  const past = { above: visible.y < top - 0.01 && Math.abs(top - painting.view.rect.y) < 1, below: pastWorld(visible).below };
   if (alpha <= 0 || (!past.above && !past.below)) return;
   let ends = strips.get(painting.canvas);
   if (!ends) strips.set(painting.canvas, (ends = {}));
   const { x, w } = painting.view.rect;
+  const laid = laidDown(ctx, at);
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.globalCompositeOperation = 'lighter';
@@ -149,7 +176,7 @@ export function drawRunOn(ctx: Ctx, painting: Shown, visible: Rect, alpha: numbe
   for (const side of ['above', 'below'] as const) {
     if (!past[side]) continue;
     const strip = (ends[side] ??= runOnStrip(painting, side));
-    if (strip) ctx.drawImage(strip as CanvasImageSource, x, side === 'above' ? at.view.rect.y - RUN_ON.above : lastRow(at).y, w, RUN_ON[side]);
+    if (strip) ctx.drawImage(strip as CanvasImageSource, x, side === 'above' ? laid.y - RUN_ON.above : laid.y + laid.h, w, RUN_ON[side]);
   }
   ctx.restore();
 }

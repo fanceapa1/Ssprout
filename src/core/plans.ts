@@ -96,6 +96,14 @@ export function recommendPlans(totalMinutes: number): StudyPlan[] {
   return out;
 }
 
+/** From here on a long sitting has its breaks unless the person says otherwise (ADR 0450). */
+export const BREAKS_FROM_MINUTES = 50;
+
+/** The plan that is chosen until the person presses one: with breaks from 50 min on. */
+export function planToOffer<T extends Pick<StudyPlan, 'blocks'>>(totalMinutes: number, plans: readonly T[]): T | null {
+  return (totalMinutes >= BREAKS_FROM_MINUTES ? plans.find(hasBreaks) : undefined) ?? plans[0] ?? null;
+}
+
 /** The recommended plan with this id for this total, if offered. */
 export function findPlan(totalMinutes: number, planId: string): StudyPlan | undefined {
   return recommendPlans(totalMinutes).find((p) => p.id === planId);

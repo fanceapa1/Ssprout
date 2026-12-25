@@ -1,7 +1,7 @@
 import './calendar.css';
 import { PAINTED_ON } from '../paint/canvas';
 import { completionTime } from '../core/session';
-import { timeOfDay, type OccurrenceView } from '../core/schedule';
+import { nextHalfHour, timeOfDay, usualTime, type OccurrenceView } from '../core/schedule';
 import type { Scheduler } from '../core/schedule-controller';
 import { dayKey } from '../core/session-log';
 import { inProgressSessions } from '../core/state';
@@ -41,7 +41,9 @@ import type { Layout } from './shell/layout';
  * week or month. Hours on a desk, lists on a phone; the month is one grid for both.
  */
 
-export type EditTarget = { date: string; time: string } | { occurrence: OccurrenceView };
+/** `timeChosen`: the person pointed at that hour, so another day keeps it */
+export type NewPlanAt = { date: string; time: string; timeChosen?: boolean };
+export type EditTarget = NewPlanAt | { occurrence: OccurrenceView };
 
 export interface CalendarDeps {
   scheduler: Scheduler;
@@ -202,15 +204,12 @@ export function createCalendar(ctx: UIContext, deps: CalendarDeps): Calendar {
   const el = h('div.calendar.ui', {}, bar, body);
 
   const plan = (): void => deps.edit(planAt(), add);
-  /** Today at the next half hour, or the day on view at 9:00. */
-  function planAt(): { date: string; time: string } {
+  /** Today at the next half hour, or the day on view at the usual hour. */
+  function planAt(): NewPlanAt {
     const now = clock.now();
     const today = dayKey(now);
     const date = viewNow() === 'day' ? dayKey(anchor) : today;
-    if (date !== today) return { date, time: '09:00' };
-    const d = new Date(now);
-    const m = Math.min(23 * 60 + 30, Math.ceil((d.getHours() * 60 + d.getMinutes() + 1) / 30) * 30);
-    return { date, time: timeOfDay(m) };
+    return { date, time: date === today ? nextHalfHour(now) : usualTime(store.get().schedules) };
   }
 
   function setView(v: CalendarView): void {
@@ -345,7 +344,7 @@ export function createCalendar(ctx: UIContext, deps: CalendarDeps): Calendar {
       if (e.target instanceof Element && e.target.closest('.cal-block')) return;
       const r = col.getBoundingClientRect();
       const y = r.height > 0 ? (e.clientY - r.top) / r.height : 0;
-      deps.edit({ date, time: timeOfDay(minuteAt(y)) }, add);
+      deps.edit({ date, time: timeOfDay(minuteAt(y)), timeChosen: true }, add);
     });
     return col;
   }

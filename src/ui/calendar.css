@@ -564,12 +564,13 @@ td[aria-selected='true'] > .pick-day::after {
   margin-top: 12px;
   background: var(--rule) 0 0 / 100% 3px no-repeat, var(--washi), var(--surface);
 }
-/* a week opens at its day, so the views and the arrows stay above it; -4 px is the panel's padding */
+/* a week opens at its day, so the views and the arrows stay above it, over the panel's own 10 px of padding */
 .calendar[data-lists='true'][data-view='week'] .cal-bar {
   position: sticky;
   z-index: 2;
-  top: -4px;
-  padding-bottom: 6px;
+  top: -10px;
+  margin-top: -10px;
+  padding-block: 10px 6px;
   background: var(--washi), var(--surface);
   box-shadow: 0 1px 0 var(--ink);
 }
@@ -591,6 +592,15 @@ td[aria-selected='true'] > .pick-day::after {
   /* over the panel's own 20 px of padding */
   bottom: -20px;
   margin-bottom: -20px;
+}
+/* the list thins out over it, as it does at the ends of a page */
+#ui[data-layout='phone'] .calendar > .cal-add::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 100%;
+  height: 10px;
+  background: linear-gradient(transparent, var(--surface));
+  pointer-events: none;
 }
 
 /* ── the month ── */
@@ -721,6 +731,16 @@ td[aria-selected='true'] > .pick-day::after {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
   gap: 10px 20px;
 }
+/* on the page's margin, as the lengths below */
+.sched-days {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: 4px;
+  margin-left: -12px;
+}
+.ui .sched-days > .shortcut {
+  padding-inline: 12px;
+}
 .sched-when > .field {
   container: sched-when / inline-size;
 }
@@ -755,6 +775,10 @@ td[aria-selected='true'] > .pick-day::after {
 .sched-choices[role='radiogroup'] {
   margin-left: -12px;
 }
+/* round two words the brush goes wider */
+.ui .sched-choices > .shortcut:first-child::after {
+  inset: -3px -8px;
+}
 .ui .sched-minutes {
   flex: 0 1 4.25rem;
   padding-inline: 2px;
@@ -773,6 +797,12 @@ td[aria-selected='true'] > .pick-day::after {
 }
 .sched-body .seg > * {
   padding-inline: 4px;
+}
+.sched-again {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  margin-bottom: 18px;
 }
 .sched-more {
   display: flex;

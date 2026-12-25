@@ -243,6 +243,61 @@ describe('the plan editor', () => {
     expect(all('.cal-row')).toHaveLength(1);
   });
 
+  it('Return in the name never saves: it moves on to the day, or puts a phone’s keyboard away', () => {
+    const { press, key, $, store, views } = setup();
+    const before = store.get().schedules.length;
+    press('.cal-add');
+    $<HTMLInputElement>('#sched-name').value = 'Kanji';
+    $('#sched-name').focus();
+    key('Enter');
+    expect(document.activeElement).toBe($('#sched-date'));
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    $('#sched-name').focus();
+    key('Enter');
+    expect(document.activeElement).toBe(document.body);
+    $<HTMLInputElement>('#sched-length').value = '75';
+    $('#sched-length').focus();
+    key('Enter');
+    expect($('#sched-length').dataset.chosen).toBe('true');
+    vi.unstubAllGlobals();
+    expect([views(), store.get().schedules.length]).toEqual([['plan'], before]);
+  });
+
+  it('offers the last names under an empty name', () => {
+    const { press, $, all } = setup();
+    press('.cal-add');
+    const names = all('.recent-names .btn').map((b) => b.textContent);
+    expect(names).toHaveLength(3);
+    press('.recent-names .btn');
+    expect([$<HTMLInputElement>('#sched-name').value, document.activeElement]).toEqual([names[0], $('#sched-date')]);
+  });
+
+  it('Today and Tomorrow set the day and a likely time; a chosen time stays', () => {
+    const { press, $, said, scheduler } = setup();
+    press('.cal-add');
+    const at = () => [$('#sched-date').dataset.value, $('#sched-time').dataset.value];
+    const on = () => ['today', 'tomorrow'].map((d) => $(`[data-day="${d}"]`).getAttribute('aria-pressed'));
+    const tonight = $('#sched-time').dataset.value;
+    expect([at(), on()]).toEqual([['2026-12-24', tonight], ['true', 'false']]);
+    press('[data-day="tomorrow"]');
+    expect([at(), on()]).toEqual([['2026-12-25', '09:00'], ['false', 'true']]);
+    expect(said.at(-1)).toMatch(/^Tomorrow, 0?9:00/);
+    press('[data-day="today"]');
+    expect(at()).toEqual(['2026-12-24', tonight]);
+    press('#sched-time');
+    press('[data-minute="5"]');
+    press('.pick-done');
+    const chosen = $('#sched-time').dataset.value;
+    press('[data-day="tomorrow"]');
+    expect(at()).toEqual(['2026-12-25', chosen]);
+    press('[data-act="cancel"]');
+    // two plans at the same hour: that is the usual one
+    for (const date of ['2026-12-27', '2026-12-28']) scheduler.add({ name: 'Kanji', date, time: '19:30' });
+    press('.cal-add');
+    press('[data-day="tomorrow"]');
+    expect(at()).toEqual(['2026-12-25', '19:30']);
+  });
+
   it('on a phone a saved plan takes the focus, on its own day and in the week', () => {
     const { press, $, calendar } = setup('phone');
     const save = (name: string, day: string) => {
@@ -309,6 +364,35 @@ describe('the plan editor', () => {
     expect(store.get().schedules).toHaveLength(before);
     press('[data-act="only-this"]');
     expect(store.get().schedules).toHaveLength(before - 1);
+  });
+
+  it('a passed plan can be started now, or moved to tomorrow at its hour', () => {
+    const { press, $, all, scheduler, store, started, said } = setup('phone');
+    const of = (name: string) => store.get().schedules.find((s) => s.name === name)!;
+    scheduler.add({ name: 'Kanji', date: '2026-12-24', time: '07:00', lengthMinutes: 25 });
+    scheduler.add({ name: 'Latin', date: '2026-12-23', time: '08:00', repeat: 'daily' });
+    const open = (name: string) => all('button.cal-row').find((r) => r.textContent!.includes(name))!.click();
+    open('Kanji');
+    expect($('.shell-title').textContent).toBe('A plan that passed');
+    press('.sched-again [data-act="start-now"]');
+    expect(started).toEqual(['Kanji']);
+    press('.sched-again [data-act="tomorrow"]');
+    expect(of('Kanji')).toMatchObject({ date: '2026-12-25', time: '07:00', lengthMinutes: 25 });
+    expect(said.at(-1)).toMatch(/^Moved to tomorrow, 0?7:00/);
+    // a daily plan is there tomorrow anyway
+    press('.cal-chip[data-date="2026-12-24"]');
+    open('Latin');
+    expect([$('[data-act="start-now"]').hidden, $('[data-act="tomorrow"]').hidden]).toEqual([false, true]);
+    press('[data-act="back"]');
+    // another day's: only to tomorrow
+    press('.cal-chip[data-date="2026-12-22"]');
+    open('Reading');
+    expect([$('[data-act="start-now"]').hidden, $('[data-act="tomorrow"]').hidden]).toEqual([true, false]);
+    press('[data-act="back"]');
+    // one still to come has neither, but can start early
+    press('.cal-chip[data-date="2026-12-24"]');
+    open('Essay draft');
+    expect([$('.sched-again').hidden, $('.sched-more [data-act="start-now"]').hidden]).toEqual([true, false]);
   });
 
   it('the pickers are views on a phone: choosing a day goes back to the form', () => {

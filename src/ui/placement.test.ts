@@ -1,19 +1,24 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { clampPose, composeView, coverZoom, createCamera } from '../render/camera';
+import { clampPose, composeView, createCamera } from '../render/camera';
 import { createViewport } from '../render/viewport';
 import { sceneries } from '../scenery/registry';
 import type { UIContext } from './context';
-import { createPlacement, nearestSpot, SPOT_ZOOM, anyOutside, SPOT_ROOM, spotsPose } from './placement';
+import { anyOutside, createPlacement, SPOT_ZOOM } from './placement';
 import type { PlantingDraft } from './types';
 
 const WORDS = { water: 'on the water', shore: 'by the pond', meadow: 'in the meadow', path: 'by the path', back: 'on the far bank', rock: 'on the rocks' };
 
-function setup(o: { layout?: string; size?: [number, number]; none?: boolean } = {}) {
+interface Spot {
+  slot: { id: string; habitat: string; x: number; y: number };
+  occupiedBy?: { speciesId: string };
+}
+
+function setup(o: { layout?: string; size?: [number, number]; none?: boolean; spots?: Spot[] } = {}) {
   const root = document.createElement('div');
   root.dataset.layout = o.layout ?? 'desk';
   const camera = createCamera({ base: createViewport(...(o.size ?? [1440, 900]), 1), reducedMotion: true });
-  const options = [
+  const options: Spot[] = o.spots ?? [
     { slot: { id: 'free', habitat: 'shore', x: 700, y: 600 } },
     { slot: { id: 'edge', habitat: 'meadow', x: 90, y: 700 } },
     { slot: { id: 'taken', habitat: 'meadow', x: 900, y: 700 }, occupiedBy: { speciesId: 'camellia' } },
@@ -37,7 +42,7 @@ function setup(o: { layout?: string; size?: [number, number]; none?: boolean } =
   placement.open();
   const spot = (id: string) => placement.layer.querySelector<HTMLButtonElement>(`[data-slot-id="${id}"]`)!;
   const main = placement.bar.querySelector<HTMLButtonElement>('.begin')!;
-  return { placement, draft, begin, back, camera, spot, main, line: () => placement.bar.querySelector('.placement-prompt')!.textContent };
+  return { placement, draft, begin, back, camera, spot, main, line: () => placement.bar.querySelector('.placement-prompt')!.textContent.replace('\n', ' ') };
 }
 
 afterEach(() => document.body.replaceChildren());
@@ -69,6 +74,18 @@ describe('choosing a spot', () => {
     expect([p.draft.slotId, p.begin.mock.calls.length]).toEqual(['free', 1]);
   });
 
+  it('with a mouse: a spot out of view is not seen, the line says how to see more, and the keyboard brings it in', () => {
+    const p = setup({ size: [1236, 552], spots: [{ slot: { id: 'near', habitat: 'shore', x: 800, y: 500 } }, { slot: { id: 'low', habitat: 'path', x: 800, y: 980 } }] });
+    expect(p.line()).toBe('Choose a spot. Drag the garden for more.');
+    const low = p.spot('low');
+    expect([low.hidden, low.hasAttribute('data-unseen'), document.activeElement === p.spot('near')]).toEqual([false, true, true]);
+    low.focus();
+    const view = p.camera.view();
+    expect(view.worldToScreen({ x: 800, y: 980 }).y).toBeLessThanOrEqual(view.cssH - 12);
+    low.click();
+    expect(p.draft.slotId).toBe('low');
+  });
+
   it('Esc goes one step back and keeps the draft', () => {
     const p = setup();
     p.spot('free').click();
@@ -81,7 +98,54 @@ describe('choosing a spot', () => {
     expect(setup({ none: true }).line()).toBe('There is no spot for it just now.');
   });
 
-  it('desk: the whole garden shows; a phone shows every spot at once, and goes back afterwards', () => {
+  const at = (id: string, x: number, y: number): Spot => ({ slot: { id, habitat: 'meadow', x, y } });
+  const phone = { layout: 'phone', size: [366, 399] as [number, number] };
+  /** a finger on the painting, whichever button lies there */
+  const finger = (p: ReturnType<typeof setup>, on: Element, x: number, y: number) =>
+    on.dispatchEvent(new MouseEvent('click', { detail: 1, clientX: x, clientY: y, bubbles: true }));
+
+  it('a finger: spots too close to tell apart share a circle that opens, and none is chosen by it', () => {
+    const p = setup({ ...phone, spots: [at('a', 500, 700), at('b', 520, 700), at('far', 1500, 700), at('c', 900, 800)] });
+    const group = p.placement.layer.querySelector<HTMLButtonElement>('.marker-group')!;
+    expect([group.dataset.spots, group.textContent, group.getAttribute('aria-label')]).toEqual(['a b', '2', '2 spots close together, in the meadow. Show them closer']);
+    expect([p.spot('a').hidden, p.spot('b').hidden]).toEqual([true, true]);
+    const { x, y } = p.camera.view().worldToScreen({ x: 510, y: 700 });
+    finger(p, group, x, y);
+    expect([p.draft.slotId, p.placement.layer.querySelector('.marker-group'), p.spot('a').hidden, p.spot('b').hidden]).toEqual([null, null, false, false]);
+    const [a, b] = [500, 520].map((wx) => p.camera.view().worldToScreen({ x: wx, y: 700 }).x);
+    expect(b! - a!).toBeGreaterThanOrEqual(30);
+  });
+
+  it('a finger: a spot beyond the edge has a mark on it, which brings it in and chooses nothing', () => {
+    const p = setup({ ...phone, spots: [at('a', 300, 700), at('b', 360, 700), at('c', 420, 700), at('far', 1500, 700)] });
+    expect(p.line()).toBe('Choose a spot. Drag the garden for more.');
+    const far = p.spot('far');
+    expect([far.hidden, far.hasAttribute('data-away')]).toEqual([false, true]);
+    finger(p, far, 357, p.camera.view().worldToScreen({ x: 1500, y: 700 }).y);
+    expect(p.draft.slotId).toBeNull();
+    const view = p.camera.view();
+    expect(view.worldToScreen({ x: 1500, y: 700 }).x).toBeLessThanOrEqual(view.cssW - 12);
+  });
+
+  it('a finger: a spot chosen at the painting’s edge moves in', async () => {
+    const p = setup({ ...phone, spots: [at('a', 300, 700), at('b', 360, 700), at('c', 420, 700), at('d', 900, 700)] });
+    p.camera.glideTo({ zoom: p.camera.pose().zoom, x: 900 - 170 / p.camera.view().scale, y: 700 }, { animate: false });
+    const before = p.camera.view().worldToScreen({ x: 900, y: 700 });
+    expect(before.x).toBeGreaterThan(366 - 44);
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    finger(p, p.spot('d'), before.x, before.y);
+    expect(p.draft.slotId).toBe('d');
+    expect(p.camera.view().worldToScreen({ x: 900, y: 700 }).x).toBeLessThanOrEqual(366 - 43.9);
+  });
+
+  it('a finger beside a circle means the nearest one', () => {
+    const p = setup({ ...phone, spots: [at('a', 500, 700), at('b', 570, 700)] });
+    const { x, y } = p.camera.view().worldToScreen({ x: 500, y: 700 });
+    finger(p, p.spot('b'), x + 6, y);
+    expect(p.draft.slotId).toBe('a');
+  });
+
+  it('desk: the whole garden shows; a phone comes closer, and goes back afterwards', () => {
     expect(setup().camera.isOverview()).toBe(true);
     const p = setup({ layout: 'phone', size: [390, 844] });
     expect(p.camera.isOverview()).toBe(false);
@@ -106,23 +170,7 @@ describe('choosing a spot', () => {
 describe('every spot of every garden can be pressed', () => {
   const all = sceneries(new URLSearchParams()).map((s) => [s.id, s.geometry.slots] as const);
 
-  it.each(all)('%s: a phone opens on all of them, and a finger finds each', (_id, slots) => {
-    for (const [w, h] of [[366, 399], [406, 442], [351, 293], [296, 250]] as const) {
-      const base = createViewport(w, h, 1);
-      for (const habitat of new Set(slots.map((s) => s.habitat))) {
-        const spots = slots.filter((s) => s.habitat === habitat);
-        const view = composeView(base, clampPose(base, spotsPose(base, spots), undefined, SPOT_ROOM));
-        expect(view.scale / base.scale).toBeLessThanOrEqual(SPOT_ZOOM * coverZoom(base) + 1e-9);
-        for (const s of spots) {
-          const p = view.worldToScreen(s);
-          expect(p.x >= 6 && p.x <= w - 6 && p.y >= 6 && p.y <= h - 6, `${s.id} at ${w}x${h}`).toBe(true);
-          expect(nearestSpot(view, spots, { x: p.x + 3, y: p.y - 3 })?.id).toBe(s.id);
-        }
-      }
-    }
-  });
-
-  it.each(all)('%s: on desk and rail every spot is seen, or a drag brings it in', (_id, slots) => {
+  it.each(all)('%s: with a mouse every spot is seen, or a drag brings it in', (_id, slots) => {
     for (const [w, h] of [[1396, 732], [1132, 552], [1876, 912], [776, 776], [506, 362], [339, 347]] as const) {
       const base = createViewport(w, h, 1);
       const zoom = anyOutside(base, slots) ? SPOT_ZOOM : 1;

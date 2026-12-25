@@ -220,26 +220,34 @@ function* paintPromontoryPines(p: Painter, rng: Rng): Strokes {
   if (!W.empty) {
     for (const { c, x } of clouds) {
       const r = rng.fork(`far-cloud-${Math.round(c.x)}-${Math.round(c.y)}`);
-      W.fill(blob(c.x, c.y, c.rx, c.ry, r, { points: 12, irregularity: 0.35, scallop: 0.3, scallops: 6, flatBottom: 0.4 }), far(ALEPPO_COLOURS.wash[1], x), 0.5);
-      W.fill(blob(c.x + c.rx * 0.15, c.y + c.ry * 0.35, c.rx * 0.8, c.ry * 0.45, r, { points: 10, irregularity: 0.3 }), far(ALEPPO_COLOURS.wash[2], x), 0.4);
+      // a body of small tufts, not one flat disc: round on top, thinner and darker below
+      W.fill(blob(c.x, c.y, c.rx * 0.92, c.ry * 0.8, r, { points: 28, irregularity: 0.35, scallop: 0.35, scallops: 9, flatBottom: 0.3 }), far(ALEPPO_COLOURS.wash[1], x), 0.4);
+      const tufts = Math.round(c.rx * 0.35) + 3;
+      for (let k = 0; k < tufts; k++) {
+        const u = ((k + r.range(0.1, 0.9)) / tufts) * 2 - 1;
+        const up = Math.sqrt(1 - u * u);
+        const q = { x: c.x + u * c.rx * 0.88, y: c.y - c.ry * up * r.range(0.1, 0.7) };
+        W.fill(blob(q.x, q.y, c.rx * r.range(0.16, 0.26), c.ry * r.range(0.26, 0.4), r, { points: 14, irregularity: 0.5 }), far(ALEPPO_COLOURS.wash[1], x), 0.4);
+      }
+      W.fill(blob(c.x + c.rx * 0.12, c.y + c.ry * 0.3, c.rx * 0.76, c.ry * 0.4, r, { points: 20, irregularity: 0.45 }), far(ALEPPO_COLOURS.wash[2], x), 0.45);
       W.lift(blob(c.x - c.rx * 0.25, c.y - c.ry * 0.3, c.rx * 0.45, c.ry * 0.35, r, { points: 8, irregularity: 0.3 }), 0.5);
     }
     W.flush();
     yield;
     yield* W.dryParts({ opacity: 0.85, edge: 0.3, edgeWidth: 1, sharpness: 0.5, centreLift: 0.2, granulation: 0.3, flow: 0.45, flowScale: 8 });
   }
-  // a fringe of needle flicks along each cloud's top, lit on the left
+  // short needle flicks through each cloud and just over its top, lit on the left
   const N = batchLayer(p, area, { x: 0, y: 0, w: 10, h: 2 }, 3);
   if (!N.empty) {
     for (const { c, x } of clouds) {
       const r = rng.fork(`far-flicks-${Math.round(c.x)}-${Math.round(c.y)}`);
-      const n = Math.round(c.rx * 0.45) + 2;
+      const n = Math.round(c.rx * 2.2) + 10;
       for (let k = 0; k < n; k++) {
-        const u = (k / (n - 1)) * 2 - 1;
-        const from = { x: c.x + u * c.rx * 0.85, y: c.y - c.ry * Math.sqrt(1 - u * u) * 0.7 };
-        const a = UP + u * 0.7 + r.range(-0.25, 0.25);
-        const len = c.ry * r.range(0.5, 0.9);
-        N.fill(ribbon([from, { x: from.x + Math.cos(a) * len, y: from.y + Math.sin(a) * len }], (v) => 0.45 * (1 - v * 0.7)), far(u < 0.2 ? ALEPPO_COLOURS.needle[0] : ALEPPO_COLOURS.needle[1], x), 0.55);
+        const u = r.range(-1, 1);
+        const from = { x: c.x + u * c.rx * 0.9, y: c.y - c.ry * Math.sqrt(1 - u * u) * r.range(-0.35, 0.8) };
+        const a = UP + u * 0.8 + r.range(-0.6, 0.6);
+        const len = c.ry * r.range(0.2, 0.42);
+        N.fill(ribbon([from, { x: from.x + Math.cos(a) * len, y: from.y + Math.sin(a) * len }], (v) => 0.42 * (1 - v * 0.7)), far(u < r.range(-0.2, 0.6) ? ALEPPO_COLOURS.needle[0] : ALEPPO_COLOURS.needle[1], x), 0.5);
       }
     }
     N.flush();
@@ -290,8 +298,10 @@ export function* paintOlive(p: Painter, rng: Rng): Strokes {
   const view = treeView(1, plan.tree.base);
   const arrive = oliveArrivals(1);
   const trunk = plan.tree.branches[0]!;
+  yield* paintOliveGround(p, rng.fork('olive-ground'));
   inOlive(p, plan, () => {
     const limbs = { base: plan.tree.base, branches: plan.tree.branches.filter((b) => b.order > 1) };
+    reservePaper(p, visibleBranches(limbs, view, { flare: 0 }).map((v) => ribbon(v.path, (t) => v.hw(t) * 0.85, v.off)));
     paintSkeleton(p, limbs, view, pr.fork('limbs'), { pigment: OLIVE_COLOURS.bark, texture: 0.4, modelling: 0.45, textureMin: 6, flare: 0, opacity: 0.88 });
   });
   yield;
@@ -300,11 +310,9 @@ export function* paintOlive(p: Painter, rng: Rng): Strokes {
     const o = trunkOutline(trunk, plan.trunk, view, branchProgress(trunk, view.tau), arrive.age);
     // inside the body's own flanks, which the trunk painter lays across the stem, not normal to it
     const shape = [...o.c.map((q, i) => ({ x: q.x - o.left[i]! * 0.85, y: q.y })), ...o.c.map((q, i) => ({ x: q.x + o.right[i]! * 0.85, y: q.y })).reverse()];
-    p.ctx.beginPath();
-    shape.forEach((q, i) => (i ? p.ctx.lineTo(q.x, q.y) : p.ctx.moveTo(q.x, q.y)));
-    p.ctx.closePath();
-    p.ctx.fillStyle = '#fffdf8';
-    p.ctx.fill();
+    // and under the scaffold limbs, or the trunk ends in a pale collar where they part
+    const scaffold = scaffoldLimbs(o, plan.tree.branches.filter((b) => b.parent === trunk.id), view, arrive.age);
+    reservePaper(p, [shape, ...scaffold.map((sc) => ribbon(sc.path, (u) => sc.hw(u) * 0.88))]);
   });
   // clipped at the foot: the trunk's layers leave a pale box on the gravel below its sole
   p.ctx.save();
@@ -342,6 +350,25 @@ export function* paintOlive(p: Painter, rng: Rng): Strokes {
     yield;
   }
   yield* paintOliveSheen(p, plan, view.scale, rng.fork('olive-sheen'));
+}
+
+/** Paper over each of `shapes`, so what was painted before does not show through what is laid on them. */
+function reservePaper(p: Painter, shapes: readonly (readonly Pt[])[]): void {
+  p.ctx.fillStyle = '#fffdf8';
+  for (const shape of shapes) {
+    p.ctx.beginPath();
+    shape.forEach((q, i) => (i ? p.ctx.lineTo(q.x, q.y) : p.ctx.moveTo(q.x, q.y)));
+    p.ctx.closePath();
+    p.ctx.fill();
+  }
+}
+
+/** The dug earth the olive stands in, running out into the beds either side: under the trunk, never over it. */
+function* paintOliveGround(p: Painter, rng: Rng): Strokes {
+  const b = OLIVE_TREE.base;
+  const soft = { rng, deform: 0.4, spread: 0.45, edge: 0.05, sharpness: 0.2, granulation: 0.5 };
+  yield* p.parts.glaze(blob(b.x + 6, b.y + 3, 128, 14, rng, { points: 24, irregularity: 0.4 }), mix(EARTH.soil, EARTH.earthDark, 0.5), { ...soft, opacity: 0.5 });
+  yield* p.parts.glaze(blob(b.x + 6, b.y + 4, 78, 8, rng, { points: 18, irregularity: 0.4 }), mix(EARTH.soil, EARTH.earthDark, 0.7), { ...soft, opacity: 0.4 });
 }
 
 /** A point of the olive's plan (box units, at growth 1) in the world. */
@@ -406,18 +433,14 @@ function* paintOliveAge(p: Painter, plan: OlivePlan, rng: Rng): Strokes {
     deep.push({ poly: blob(x + rx * 0.15, c.y - ry * 0.25, rx * 0.7, ry * 0.55, rng, { points: 12, irregularity: 0.45, rotation: 0.12 }), alpha: 0.42 });
     lip.push({ poly: ribbon([{ x: x - rx * 1.1, y: c.y + ry * 0.4 }, { x: x - rx * 0.6, y: c.y + ry * 0.85 }, { x: x + rx * 0.3, y: c.y + ry * 1.02 }], (v) => Math.sin(Math.PI * v) * Math.max(0.8, rx * 0.22)), alpha: 0.5 });
   }
-  // the foot in a patch of dug earth that runs into the beds either side, a dark contact under the roots, grass
+  // a dark contact under the roots, grass (the earth round the foot is `paintOliveGround`)
   const b = OLIVE_TREE.base;
-  const earth: Mark[] = [
-    { poly: blob(b.x + 8, b.y + 2, 118, 11, rng, { points: 20, irregularity: 0.35, flatBottom: 0.2 }), alpha: 0.5 },
-    { poly: blob(b.x + 4, b.y + 4, 70, 6, rng, { points: 16, irregularity: 0.4 }), alpha: 0.4 },
-  ];
   const contact: Mark[] = [
     { poly: blob(b.x + 14, b.y + 1.5, 64, 3.6, rng, { points: 16, irregularity: 0.4 }), alpha: 0.5 },
     { poly: blob(b.x - 40, b.y + 2.5, 26, 2.6, rng, { points: 10, irregularity: 0.4 }), alpha: 0.4 },
     { poly: blob(b.x + 74, b.y + 3, 30, 2.6, rng, { points: 10, irregularity: 0.4 }), alpha: 0.4 },
   ];
-  yield* mixBatch(p, [...tinted(pocket, OLIVE_COLOURS.shade), ...tinted(deep, mix(OLIVE_COLOURS.groove, OLIVE_COLOURS.shade, 0.3)), ...tinted(earth, mix(EARTH.soil, EARTH.earthDark, 0.5)), ...tinted(contact, mix(EARTH.soilDark, EARTH.shadow, 0.4))], { edge: 0.12, sharpness: 0.4, granulation: 0.5, granules: 0.2 });
+  yield* mixBatch(p, [...tinted(pocket, OLIVE_COLOURS.shade), ...tinted(deep, mix(OLIVE_COLOURS.groove, OLIVE_COLOURS.shade, 0.3)), ...tinted(contact, mix(EARTH.soilDark, EARTH.shadow, 0.4))], { edge: 0.12, sharpness: 0.4, granulation: 0.5, granules: 0.2 });
   yield* liftBatch(p, lip, OLIVE_COLOURS.lit, { edge: 0.1, sharpness: 0.6 });
   for (const [dx, h] of [[-96, 12], [-62, 9], [104, 11], [128, 8]] as const) {
     p.grassTuft({ x: b.x + dx, y: b.y + 4 }, { rng: rng.fork(`foot-grass-${dx}`), height: h, blades: 8, spread: h * 0.8, lean: 0.15, pigments: [EARTH.straw, EARTH.strawDark, VEG.phryganaDark], ground: false, opacity: 0.7 });

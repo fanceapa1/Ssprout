@@ -26,6 +26,7 @@ import type { Rock, SceneGeometry } from './geometry';
 import type { ShrubSpec, TreeSpec } from './layout';
 import { foliageFor } from './paint-trees';
 import { atmos, type Strokes } from './paint-land';
+import { cutTo } from './pavilion-kit';
 
 /** The water's own mixtures, light to dark, and the bed seen through it. */
 export const WATER = {
@@ -129,8 +130,6 @@ export function* paintWater(p: Painter, rng: Rng, pond: readonly Pt[]): Strokes 
   const { back, front } = pondEdges(pond);
   const wander = createSimplex2D(rng.fork('wander'));
   const L = p.layer(padRect(b, 6));
-  L.ctx.save();
-  L.clip(waterEdge(pond));
   const xs = Array.from({ length: Math.ceil((b.w + 40) / 16) + 1 }, (_, i) => b.x - 20 + i * 16);
   L.fill([{ x: b.x - 9, y: b.y - 9 }, { x: b.x + b.w + 9, y: b.y - 9 }, { x: b.x + b.w + 9, y: b.y + b.h + 9 }, { x: b.x - 9, y: b.y + b.h + 9 }], WATER.pale, 0.62);
   // the open sky lying on the middle of the water
@@ -160,7 +159,7 @@ export function* paintWater(p: Painter, rng: Rng, pond: readonly Pt[]): Strokes 
     const beach = xs.filter((x) => beachAt(x) > 0);
     L.lift([...beach.map((x) => ({ x, y: lineAt(front, x) - d * beachAt(x) * (1 + 0.4 * wander(x / 40, 20 + k)) })), ...beach.slice().reverse().map((x) => ({ x, y: lineAt(front, x) + 8 }))], 0.13);
   }
-  L.ctx.restore();
+  cutTo(L, waterEdge(pond));
   L.flush();
   yield;
   yield* L.dryParts({ opacity: 0.95, edge: 0.16, edgeWidth: 3, sharpness: 0.18, centreLift: 0.04, granulation: 0.35, granules: 0.05, flow: 0.32, flowScale: 130 });
@@ -179,19 +178,24 @@ export interface ReflectionInput {
 type Chord = (y: number) => readonly [number, number] | null;
 
 /**
- * A reflection as the surface shows it: the shape hung from the shore in three washes, each shorter
+ * A reflection as the surface shows it: the shape hung from the shore in thin washes, each shorter
  * than the last so it pales with depth, its sides wavering more and more, here and there broken
- * through, and a few level strokes come loose from its edges.
+ * through, and a few level strokes come loose from its edges. `soft`: more washes, narrower as they deepen.
  */
-function mirrorInto(L: WetLayer, rng: Rng, y0: number, y1: number, chord: Chord, pigment: Pigment, alpha: number): void {
+export function mirrorInto(L: WetLayer, rng: Rng, y0: number, y1: number, chord: Chord, pigment: Pigment, alpha: number, soft = false): void {
   const ph = rng.range(0, Math.PI * 2);
   const sway = (y: number, t: number) => Math.sin(y * 0.24 + ph) * (0.2 + 2 * t);
-  for (const reach of [1, 0.74, 0.46]) {
+  const washes = soft ? 9 : 3;
+  const thin = soft ? 1 - (1 - alpha * 0.45) ** (3 / washes) : alpha * 0.45;
+  for (let k = 0; k < washes; k++) {
+    const reach = soft ? 1.04 - (k / washes) * 0.86 : [1, 0.74, 0.46][k]!;
+    // the deeper a wash hangs, the narrower: no upright side stands in the water
+    const slim = soft ? 9 * (1 - k / (washes - 1)) : 0;
     const end = y0 + (y1 - y0) * reach;
     let left: Pt[] = [];
     let right: Pt[] = [];
     const flush = () => {
-      if (left.length > 1) L.fill([...left, ...right.reverse()], pigment, alpha * 0.45);
+      if (left.length > 1) L.fill([...left, ...right.reverse()], pigment, thin);
       left = [];
       right = [];
     };
@@ -202,8 +206,9 @@ function mirrorInto(L: WetLayer, rng: Rng, y0: number, y1: number, chord: Chord,
       if (!c) flush();
       else {
         const j = Math.min(0.4 + 6 * t, (c[1] - c[0]) * 0.3);
-        left.push({ x: c[0] + sway(y, t) + jl * j, y });
-        right.push({ x: c[1] + sway(y, t) + jr * j, y });
+        const pull = Math.min(slim * (0.35 + t), (c[1] - c[0]) * 0.2);
+        left.push({ x: c[0] + pull + sway(y, t) + jl * j, y });
+        right.push({ x: c[1] - pull + sway(y, t) + jr * j, y });
       }
       y += step;
     }
@@ -222,7 +227,7 @@ function mirrorInto(L: WetLayer, rng: Rng, y0: number, y1: number, chord: Chord,
 }
 
 /** The span of a closed outline at height `y`. */
-function spanAt(poly: readonly Pt[], y: number): [number, number] | null {
+export function spanAt(poly: readonly Pt[], y: number): [number, number] | null {
   let lo = Infinity;
   let hi = -Infinity;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -249,15 +254,13 @@ function climbAt(line: readonly Pt[], y: number): number | null {
 /** We look down on the water, so what stands beyond it is mirrored shorter than it is. */
 const SQUEEZE = { tree: 0.62, stone: 0.78 };
 
-/** Every static reflection, in one clipped wet layer, then the level light that breaks it. */
+/** Every static reflection, in one wet layer cut to the water, then the level light that breaks it. */
 export function* paintReflections(p: Painter, rng: Rng, input: ReflectionInput): Strokes {
   const { scene } = input;
   const b = bounds(scene.pond);
   const { back } = pondEdges(scene.pond);
   const clip = waterEdge(scene.pond);
   const L = p.layer(padRect(b, 6));
-  L.ctx.save();
-  L.clip(clip);
 
   // the far bank and the line of trees behind it: green, solid at the edge, broken up forward
   const bank = mix(PIGMENTS.sage, PIGMENTS.celadonMid, 0.45);
@@ -296,7 +299,7 @@ export function* paintReflections(p: Painter, rng: Rng, input: ReflectionInput):
       mirrorInto(L, rng, Math.max(back[0]!.y - 110, Math.min(...ys)), Math.max(...ys), (y) => {
         const x = climbAt(line, up(y));
         return x === null ? null : [x - w, x + w];
-      }, bark, i < t.stems.length ? 0.42 : 0.22);
+      }, bark, i < t.stems.length ? 0.34 : 0.18, true);
     }
     L.flush();
     yield;
@@ -306,7 +309,7 @@ export function* paintReflections(p: Painter, rng: Rng, input: ReflectionInput):
     mirrorInto(L, rng, s.y + 10, s.y + 10 + s.r * 0.9, (y) => {
       const half = s.r * 1.1 * Math.sqrt(Math.max(0, 1 - ((y - s.y - 10) / (s.r * 0.9)) ** 2));
       return [s.x - half, s.x + half];
-    }, mix(PIGMENTS.sage, PIGMENTS.celadonDeep, 0.4), 0.4);
+    }, mix(PIGMENTS.sage, PIGMENTS.celadonDeep, 0.4), 0.4, true);
   }
 
   // stones: the silhouette turned over at its foot, darker and duller than the stone
@@ -314,17 +317,17 @@ export function* paintReflections(p: Painter, rng: Rng, input: ReflectionInput):
   const hang = (outline: readonly Pt[], foot: number, h: number) => {
     const depth = h * SQUEEZE.stone;
     const at: Chord = (y) => spanAt(outline, foot - Math.max(h * 0.22, (y - foot) / SQUEEZE.stone));
-    mirrorInto(L, rng, foot - 11, foot + depth, at, stone, 0.6);
+    mirrorInto(L, rng, foot - 11, foot + depth, at, stone, 0.6, true);
     // the side away from the light stays darkest
     mirrorInto(L, rng, foot - 11, foot + depth * 0.62, (y) => {
       const c = at(y);
       return c && [c[0] + (c[1] - c[0]) * 0.55, c[1]];
-    }, WATER.dark, 0.26);
+    }, WATER.dark, 0.26, true);
   };
   // a boulder in front of the water hides its own reflection
   for (const r of scene.rocks) if (r.y < 580) hang(rockOutline(r, input.seed), r.y, r.h);
   EDGE_STONES.forEach((s, i) => hang(edgeStoneOutline(i), s.y, s.h));
-  L.ctx.restore();
+  cutTo(L, clip);
   L.flush();
   yield;
   yield* L.dryParts({ opacity: 0.8, edge: 0.14, edgeWidth: 1.6, sharpness: 0.3, centreLift: 0, granulation: 0.25, flow: 0.45, flowScale: 40 });
@@ -333,8 +336,6 @@ export function* paintReflections(p: Painter, rng: Rng, input: ReflectionInput):
   // level light breaking the reflections: loose flights of slivers, longer and closer far off
   const lifts = rng.fork('lifts');
   const light = p.layer(padRect(b, 6));
-  light.ctx.save();
-  light.clip(clip);
   for (let i = 0; i < 46; i++) {
     const near = lifts.next() ** 1.25;
     const x = lifts.range(b.x, b.x + b.w);
@@ -346,7 +347,7 @@ export function* paintReflections(p: Painter, rng: Rng, input: ReflectionInput):
       light.fill(sliver(at - w / 2, at + w / 2, y + lifts.gaussian(0, 4 + 6 * near), lifts.range(0.5, 1.4) * (0.8 + 0.7 * near), lifts.range(-0.8, 0.8)), mix(PAPER_WHITE, WATER.sky, 0.25), lifts.range(0.35, 0.8));
     }
   }
-  light.ctx.restore();
+  cutTo(light, clip);
   light.flush();
   yield;
   yield* light.dryParts({ ...LIFT, opacity: 0.5 });
@@ -361,8 +362,6 @@ export function* paintWaterDetail(p: Painter, rng: Rng, pond: readonly Pt[]): St
   const b = bounds(pond);
   const { back, front } = pondEdges(pond);
   const L = p.layer(padRect(b, 6));
-  L.ctx.save();
-  L.clip(waterEdge(pond));
 
   // the bank stands a hand above the water: a dark, uneven line under it, open here and there
   const deep = createSimplex2D(rng.fork('recess'));
@@ -404,7 +403,7 @@ export function* paintWaterDetail(p: Painter, rng: Rng, pond: readonly Pt[]): St
       L.fill(sliver(x - w / 2, x + w / 2, y, rng.range(0.8, 1.9), rng.range(-1.2, 0.8)), PIGMENTS.celadonMid, rng.range(0.2, 0.45));
     }
   }
-  L.ctx.restore();
+  cutTo(L, waterEdge(pond));
   L.flush();
   yield;
   yield* L.dryParts({ opacity: 0.72, edge: 0.25, edgeWidth: 0.9, sharpness: 0.5, centreLift: 0.12, granulation: 0.35, flow: 0.4, flowScale: 24 });

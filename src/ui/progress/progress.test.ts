@@ -183,7 +183,7 @@ describe('the plants', () => {
     expect(t.host.current()).toEqual({ id: 'progress', views: ['pressed'] });
     expect(t.retireTip).toHaveBeenCalledWith('pressed');
     expect(t.texts('.pressed-garden')).toEqual(['Rocky waterfall', 'Japanese garden']);
-    expect(t.one('.pressed-flower').textContent).toContain('3 October to 12 December');
+    expect(t.one('.pressed-flower').textContent).toContain('3\u00a0October to 12\u00a0December');
     expect(t.paintReady.mock.calls.filter(([, , o]) => o.pressed)).toHaveLength(2);
     t.panel.pop();
     expect((document.activeElement as HTMLElement).dataset.act).toBe('pressed');

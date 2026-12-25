@@ -247,7 +247,8 @@ tested, but the UI no longer uses it: arrivals come from the fauna system on fir
 | `plan` | Breaks run by themselves, and your plant is watered while you rest. | idle | picking a plan (UI) or a start with a plan that has breaks (auto) |
 | `placement` | Choose one of the softly glowing spots… | idle | `session/start` (auto) |
 | `swap` | A glowing spot already in bloom can be replanted… | idle and `ctx.swapAvailable` (default: garden has plants) | a start into an occupied slot (auto) |
-| `notifications` | …we'll ask once if we may chime softly… | idle and `notifications === 'unasked'` | `settings/update` answering it (auto) |
+| `notifications` | We will ask once if we may tell you about breaks and the end. | idle, `notifications === 'unasked'`, and `ctx.notificationsSupported` (default true); beside the time, once one is chosen (ADR 0455) | `settings/update` answering it (auto) |
+| `keep-open` | Keep this page open to see when it ends. | in its place where the browser has no notifications | UI: Begin |
 | `widget` | Open the little floating window… | a session exists and `ctx.widgetSupported` | UI: `controller.retireTip('widget')` |
 | `switch` | Several seedlings can grow at once. Switch to another… | a session is waiting | `session/switch` (auto) |
 | `pressed` | Plants you replace are pressed… | the herbarium has something | UI: `controller.retireTip('pressed')` |
@@ -256,7 +257,7 @@ tested, but the UI no longer uses it: arrivals come from the fauna system on fir
 
 The `water` tip went with tap-to-water (ADR 0441); a saved `tips.water` still loads and is ignored.
 
-`activeTips(state, { swapAvailable?, widgetSupported? })` in registry order (the UI shows
+`activeTips(state, { swapAvailable?, widgetSupported?, notificationsSupported? })` in registry order (the UI shows
 one at a time, by priority, next to its `anchor`; ADR 0124), `allTips(state)` for the ⓘ list, `tipsRetiredBy(action, prev, next)`.
 
 Any tip can also be **dismissed** with the small × on its note (ADR 0211): the UI calls

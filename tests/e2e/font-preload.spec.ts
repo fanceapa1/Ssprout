@@ -19,10 +19,10 @@ function fontPreloads(html: string): Record<string, string>[] {
 }
 
 test.describe('font preloads', () => {
-  test('the built index.html preloads exactly the three first-view fonts, with crossorigin', async ({ request }) => {
+  test('the built index.html preloads exactly the two first-view fonts, with crossorigin', async ({ request }) => {
     const html = await (await request.get('./')).text();
     const links = fontPreloads(html);
-    expect(links.map((l) => l.href)).toHaveLength(3);
+    expect(links.map((l) => l.href)).toHaveLength(2);
     PRELOADED.forEach((re, i) => expect(links[i]!.href).toMatch(re));
     for (const l of links) {
       expect(l.type).toBe('font/woff2');
