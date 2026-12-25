@@ -33,7 +33,11 @@ describe('layoutModeFor', () => {
 describe('mount.css', () => {
   it('changes the mount where the layout changes', () => {
     const css = readFileSync(resolve(import.meta.dirname, 'mount.css'), 'utf8');
-    expect([...css.matchAll(/@media ([^{]+) \{/g)].map((m) => m[1])).toEqual(['(max-width: 719.98px)', '(max-height: 499.98px) and (min-width: 560px)']);
+    const queries = [...css.matchAll(/@media ([^{]+) \{/g)].map((m) => m[1]!);
+    // the desk's own steps are all inside the desk
+    const desk = queries.filter((q) => q.split(', ').every((part) => part.startsWith('(min-width: 720px)')));
+    expect(desk).toHaveLength(2);
+    expect(queries.filter((q) => !desk.includes(q))).toEqual(['(max-width: 719.98px)', '(max-height: 499.98px) and (min-width: 560px)']);
     expect([layoutModeFor(719, 900), layoutModeFor(720, 900), layoutModeFor(560, 499), layoutModeFor(560, 500), layoutModeFor(559, 499)]).toEqual(['phone', 'desk', 'rail', 'phone', 'phone']);
   });
 });

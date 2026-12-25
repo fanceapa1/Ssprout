@@ -269,6 +269,20 @@
   font-size: var(--t-small);
   line-height: 1.35;
 }
+/* renaming: one row in place of the name, over the buttons beside it */
+[data-layout='desk'] .timer .rename {
+  flex-wrap: nowrap;
+  width: max-content;
+  max-width: var(--timer-max);
+  margin-block: -11px;
+}
+[data-layout='desk'] .timer .rename .field-input {
+  flex: 0 1 260px;
+}
+[data-layout='desk'] .timer .rename :is(.rename-acts, .rename-hint) {
+  flex: none;
+  flex-wrap: nowrap;
+}
 /* two buttons beside a plan's long name: the name takes a second line */
 [data-layout='desk'] .timer[data-kind='home'] .timer-acts {
   flex: none;
