@@ -9,7 +9,7 @@ the scale of a close view (2.8 px a unit, shown 1.6 and 2 times larger at zoom 2
 
 | Garden | Edges, most visible first |
 |---|---|
-| Coast | terrace walls 4030; sea rocks and seams 1940 (up to six washes each); the cliff's foot 1120; headland 1060; pool stone 760; shelf 760; platform 620; pools 400; temple 440 |
+| Coast | terrace walls 4030; sea rocks and seams 1940 (up to six washes each); the sea's own box 1120; headland 1060; pool stone 760; shelf 760; platform 620; pools 400; temple 440 |
 | Oasis | shade on the houses 5320; house and tower fronts 2660; garden walls 1780; bluff 1530; basin 940 and its coping 790; channels 1050; oued 410; outcrops 240 |
 | Waterfall | cliff 1520; buttress 1060; shore stones 1330; pool 600; gorge 670; stream 380; far ridge 210 |
 | Japanese garden | boulders 1660, stepping stones 1300, pond 860 (devlog 293); roof 540; shore stones 360; wall 270; post 50 |
