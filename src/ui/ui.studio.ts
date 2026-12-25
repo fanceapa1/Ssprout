@@ -2,6 +2,7 @@ import { FIXTURE_SPECIES } from '../dev/fixture-species';
 import { allSpecies } from '../plants/registry';
 import type { SpeciesDef } from '../plants/types';
 import type { StudioSection } from '../studio/types';
+import { tearEdge } from './gardens-section';
 import { createPreviewCache, paintPlot, renderPlantPreview } from './previews';
 
 /**
@@ -75,7 +76,7 @@ const section: StudioSection = {
     },
     {
       id: 'garden-thumbs',
-      label: 'Gardens card: waiting wash, then a thumbnail with its washed edge (ADR 0244; painted: garden-thumbnails)',
+      label: 'Gardens: waiting wash, then a small painting with its torn edge (ADR 0244; painted: garden-thumbnails)',
       w: 400,
       h: 120,
       render(canvas, { seed, pixelRatio }) {
@@ -89,7 +90,7 @@ const section: StudioSection = {
         g.addColorStop(1, 'rgba(120,140,120,0)');
         ctx.fillStyle = g;
         ctx.fillRect(0, 0, w, hh);
-        // a stand-in still (a plant preview on a wash) under the card's elliptical mask
+        // a stand-in still (a plant preview on a wash) with its torn edge
         const still = document.createElement('canvas');
         still.width = w;
         still.height = hh;
@@ -100,13 +101,7 @@ const section: StudioSection = {
         const def = list[seed % list.length]!;
         const preview = createPreviewCache((id) => list.find((x) => x.id === id)).get(def.id, { w: 96, h: 92, dpr: pixelRatio, seed });
         if (preview) s.drawImage(preview, (w - preview.width) / 2, hh - preview.height);
-        const m = s.createRadialGradient(w / 2, hh / 2, 0, w / 2, hh / 2, w * 0.6);
-        m.addColorStop(0, '#000');
-        m.addColorStop(0.66, '#000');
-        m.addColorStop(1, 'rgba(0,0,0,0)');
-        s.globalCompositeOperation = 'destination-in';
-        s.fillStyle = m;
-        s.fillRect(0, 0, w, hh);
+        tearEdge(s, w, hh, 'studio');
         ctx.drawImage(still, canvas.width - w, 0);
       },
     },

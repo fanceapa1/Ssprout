@@ -1,21 +1,42 @@
 /* Starting a session: what, how long, which breaks, which plant (docs/systems/ui.md › Starting a session). */
+.start-body:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 0;
+}
 .start {
-  display: grid;
-  grid-template-columns: 290px minmax(0, 1fr);
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+.start-what {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: 26px;
+}
+/* phone: the questions spread a little on a tall page */
+[data-layout='phone'] .start-what {
+  gap: clamp(26px, 4.6vh, 42px);
+}
+/* phone: two pages, the plants are on the second */
+[data-layout='phone'] .start > .start-plants {
+  display: none;
 }
 /* desk and rail: the two columns scroll, the panel's footer stays */
 :is([data-layout='desk'], [data-layout='rail']) .start-body:not([hidden]) {
-  display: flex;
   padding: 0;
   overflow: hidden;
 }
 :is([data-layout='desk'], [data-layout='rail']) .start {
+  display: grid;
   flex: 1;
   min-height: 0;
   grid-template-rows: minmax(0, 1fr);
   grid-template-columns: auto minmax(0, 1fr);
 }
 :is([data-layout='desk'], [data-layout='rail']) .start > * {
+  box-sizing: border-box;
   scroll-padding-block: 8px;
   min-height: 0;
   overflow: hidden auto;
@@ -24,30 +45,11 @@
   scrollbar-width: thin;
 }
 :is([data-layout='desk'], [data-layout='rail']) .start-what {
-  width: 290px;
-  padding: 6px 12px 20px 20px;
+  width: 314px;
+  padding: 6px 18px 0 20px;
 }
 :is([data-layout='desk'], [data-layout='rail']) .start-plants {
-  padding: 6px 20px 20px 12px;
-}
-@media (max-width: 999px) {
-  :is([data-layout='desk'], [data-layout='rail']) .start-what {
-    width: 280px;
-  }
-}
-/* phone: two pages, the plants are on the second */
-[data-layout='phone'] .start {
-  display: block;
-}
-[data-layout='phone'] .start > .start-plants {
-  display: none;
-}
-
-.start-what {
-  box-sizing: content-box;
-  display: grid;
-  align-content: start;
-  gap: 24px;
+  padding: 6px 20px 20px 18px;
 }
 :is(.start, .start-page) h3 {
   margin: 0 0 6px;
@@ -97,7 +99,6 @@
 }
 .start-only-plan {
   margin: 0;
-  color: var(--ink-2);
 }
 .start-blocks {
   display: flex;
@@ -115,71 +116,84 @@
   background: var(--water);
 }
 
-/* ── plants ── */
+/* ── what stands on the footer's line, in the room that is left ── */
+.start-stand {
+  display: flex;
+  flex: 1 1 20px;
+  align-items: flex-end;
+  justify-content: space-evenly;
+  min-height: 20px;
+  overflow: hidden;
+}
+[data-layout='phone'] .start-stand {
+  cursor: pointer;
+}
+:is(.start-stand, .start-art) .plant-preview {
+  position: absolute;
+  max-width: none;
+}
+.start-stand .picture {
+  position: relative;
+}
+
+/* ── plants: shelves, a drawn line under each row ── */
+.start-group {
+  /* a shelf out of sight is neither styled nor laid out (ADR 0428); it keeps room for what hangs over */
+  content-visibility: auto;
+  contain-intrinsic-height: auto 300px;
+  margin-inline: -12px;
+  padding-inline: 12px;
+}
 .start-group + .start-group {
-  margin-top: 20px;
+  margin-top: 14px;
 }
 .start-grid {
-  display: grid;
-  /* three beside each other, fewer where a name would not fit: a small phone, large text */
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 6.3rem), 1fr));
-  gap: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: 14px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-/* room for the longest word at a size that reads well: two beside each other up to 372 px */
-[data-layout='phone'] .start-grid {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 6.6rem), 1fr));
+.start-grid > li,
+.start-grid::after {
+  background: var(--rule) 0 calc(var(--shelf-h) - 2px) / 100% 3px no-repeat;
 }
 .start-grid > li {
   display: flex;
-  /* a card out of sight is neither styled nor laid out (ADR 0428); the room keeps its focus ring */
-  content-visibility: auto;
-  contain-intrinsic-height: auto 134px;
-  margin: -4px;
-  padding: 6px 4px 4px;
+  flex: 1 0 auto;
+  max-width: 100%;
+}
+/* the line runs on where the last row ends */
+.start-grid::after {
+  content: '';
+  flex: 40 0 0;
 }
 .ui .start-plant {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-rows: var(--shelf-h) auto 1fr;
+  justify-items: center;
   width: 100%;
-  align-items: center;
-  padding: 4px 0 6px;
-  container-type: inline-size;
+  padding: 0 5px 6px;
 }
 .ui .start-art {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 76px;
-  margin-bottom: 6px;
-}
-[data-layout='phone'] .ui .start-art {
-  height: 84px;
-}
-.start-art .plant-preview {
-  display: block;
-  max-width: 100%;
-  max-height: 76px;
-}
-[data-layout='phone'] .start-art .plant-preview {
-  max-height: 84px;
+  align-self: end;
 }
 .start-plant-name,
 .start-plant-native {
-  overflow-wrap: anywhere;
+  max-width: 9.5em;
+  /* spare width, should another face stand in for ours */
+  padding-inline: 0.25em;
+  text-wrap: balance;
 }
 .start-plant-name {
-  /* small enough for its longest word (`--word` letters, 0.55 em each at most) to stay whole, with room to spare */
-  font-size: min(var(--t-label), (100cqi - 5px) / (var(--word) * 0.6));
-  font-family: var(--font-display);
-  line-height: 1.215;
+  max-width: 8.1em;
+  margin-top: 9px;
+  font: 400 var(--t-label) / 1.25 var(--font-display);
 }
 .start-plant-native {
   color: var(--ink-2);
-  font-size: min(var(--t-micro), (100cqi - 5px) / (var(--word) * 0.58));
-  font-weight: 400;
+  font-size: var(--t-micro);
 }
 /* a preview that landed after the panel opened settles in over its plot (ADR 0222) */
 .start-art[data-preview='landed'] .plant-preview {
@@ -192,19 +206,20 @@
 }
 
 /* ── the footer: the chosen plant and the next step ── */
-[data-layout='desk'] .shell-foot:has(> .start-foot) {
-  /* as high with two lines as with one, so choosing a plant moves nothing */
-  display: grid;
-  align-items: center;
-  padding-block: 5px;
-}
 .start-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  justify-content: flex-end;
+  gap: 10px 20px;
+}
+[data-layout='desk'] .start-foot {
+  flex-wrap: nowrap;
+  /* as high with two lines as with one, so choosing a plant moves nothing */
+  min-height: 60px;
 }
 .start-foot-text {
-  flex: 1;
+  flex: 1 1 9.5rem;
   min-width: 0;
   margin: 0;
 }
@@ -226,9 +241,20 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
+/* large text on a small screen: the shelves keep their room; the plant's card says all of it */
+@media (max-height: 30rem) {
+  .start-foot-line {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+}
 .start-foot .btn {
   flex: none;
 }
+
+/* the chosen plant beside its name while a spot is chosen (placement.ts) */
 .ui .plant-picture {
   display: grid;
   place-items: center;
@@ -240,9 +266,6 @@
   display: block;
   max-width: 100%;
   max-height: 100%;
-}
-[data-layout='phone'] .start-foot {
-  flex-wrap: wrap;
 }
 [data-layout='phone'] .ui .plant-picture {
   width: 44px;

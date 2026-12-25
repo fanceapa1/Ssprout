@@ -264,7 +264,7 @@ cuts (`.is-swapped`). `ready()` waits for the mount and for the motion to end.
 ## Starting a session (`start-panel.ts`, ADR 0440)
 `createStartPanel(ctx, draft, layout, { chooseSpot, closed })` gives a `PanelDef` (`id: 'start'`) for the panel host. It works on the
 shared `PlantingDraft`, so *Back* from the garden finds every choice.
-- **desk, rail**: two columns that scroll on their own over the panel's own footer, which is always in view. On desk the footer is 68 px high with one line of text or two, so choosing a plant moves nothing.
+- **desk, rail**: two columns that scroll on their own over the panel's own footer, which is always in view. On desk the footer is as high with one line of text as with two, so choosing a plant moves nothing.
 - **phone**: the first page has the name, the time and the breaks. *Choose a plant* pushes the view `plant` (`PLANT_VIEW`), which holds
   the same plants element while it is open. Turning the phone pops the view, so rail shows both columns. `open('start', { view: PLANT_VIEW })` is for coming back from
   the garden: it focuses the chosen plant.
@@ -274,6 +274,12 @@ shared `PlantingDraft`, so *Back* from the garden finds every choice.
 - **A greyed plant can be pressed** (`aria-disabled`, not `disabled`): the footer says why. One that needs longer turns the main button into *Make it 90 min*, which also
   chooses it. Making the time too short for the chosen plant says the same, and long enough again it is chosen again.
 - The card shows the picture and the names. The line and the places are in the footer, and in the card's accessible description.
+- **Shelves** (`shelf.ts`): the plants of a group stand on a drawn line, each as wide as it is painted. One scale holds for a shelf
+  (`shelfScale`), so heights beside each other are true; a shelf of taller plants is a little taller, a plant under 40 px is enlarged to that.
+  `PreviewCache.frame` says where the plant is in its canvas; until it is painted `guessFrame` holds its place. The canvas has bare margins
+  that lie over the neighbours, so nothing between it and the panel may clip.
+- **What stands on the footer's line** (`start-stand.ts`) fills the room the questions leave: on a phone's first page some of the plants this
+  time can grow (a tap goes on to them), on desk the chosen plant, large, over its name, or the bare plot for it. Under 84 px it stays empty. It is `aria-hidden`.
 
 Hooks for tests: `section[data-panel-id="start"]`, `[data-species-id]` (with `data-locked`, `data-full`), `[data-plan-id]`, `input.duration`, `button[data-minutes]`, `.shell-foot .btn-main`.
 
@@ -392,15 +398,15 @@ the views without touching it. Contracts: `docs/research/ui-revamp.md` §13.
 With two or more available sceneries (`UIDeps.sceneries`) the panel **Gardens** (`gardensPanel`) opens under the
 garden's name; on a phone More has the same cards as a view. `createGardensSection` makes them once, before any
 panel opens, and whichever shows them takes the element.
-- a card per garden (`button.garden-card[data-scenery]`, a toggle: `aria-pressed` marks the garden on view):
-  a thumbnail, the name, a line and "Open" or "Open now". The whole card is the button. The line (`gardenLine`) is
+- a small painting per garden (`button.garden-card[data-scenery]`, a toggle: `aria-pressed` marks the garden on view), its title
+  beside it: the name, a line and "Open", or "Open now" with a small seal. All of it is the button; large text goes under the painting. The line (`gardenLine`) is
   "16 plants, 21 h 40 min": the plants standing there and all time focused for it, ended early too; "No plants yet" without any.
   The blurb is the card's accessible description;
 - choosing a card calls `controller.showScenery(id)`; the scenery host cross-fades the stage
   (what shows meanwhile: Opening a garden, below);
 - the thumbnail is a small overview of the garden (ADR 0285, `src/scenery/thumbnail.ts`): always
   the whole world at the same framing, never the camera's view. The canvas holds 320×200 CSS px
-  at up to 2×; the card shows a band of it, 96 px high. Its `data-still` names where it came from,
+  at up to 2×, shown whole; `tearEdge` cuts the sheet's torn edge into the canvas itself, since a mask on what scrolls is slow. Its `data-still` names where it came from,
   best first:
   - `live`: the garden on view, drawn by `deps.drawOverview` (`renderer.drawOverview`): painting,
     sky of the hour, water, boulders, plants, creatures, paper. It is taken 1.5 s after the garden
