@@ -90,12 +90,14 @@ export interface Renderer {
   setScenery(scenery: Scenery, visit?: number): Promise<void>;
   /** a `required` system failed its last init: a switch to such a garden keeps the old frame over it */
   sceneryFailed(): boolean;
+  /** let the old frame go and show the garden on view as it is, whatever failed in it (the way back after a failed switch) */
+  uncover(): void;
   /** 0..1 how much of the previous garden's last frame still shows (0: no switch under way) */
   sceneryFade(): number;
   /**
    * Draw the garden on view at the overview framing of `target` (the world fitted, cover) for a
    * thumbnail (ADR 0285): its painting, water, entities and the paper, not the camera's view, the
-   * air or the light plate. False while not sized, switching or a system is not ready.
+   * air or the light plate. False while not sized, switching, or a system is not ready or a `required` one failed.
    */
   drawOverview(target: HTMLCanvasElement): boolean;
   /** The page has stepped back during a session: a calm garden may be drawn less often still (ADR 0427). */
@@ -629,6 +631,28 @@ export function createRenderer(opts: RendererOptions): Renderer {
   };
   const failed = () => entries.some((e) => e.failed && e.system.required);
 
+  /** back online: what could not be loaded is tried again, while the garden goes on without it */
+  const retryFailed = () => {
+    const again = entries.filter((e) => e.failed);
+    if (!sized || disposed || !again.length) return;
+    const gen = generation;
+    readyPromise = Promise.all([readyPromise, ...again.map((e) => initEntry(e, gen))]).then(() => {
+      if (gen !== generation || disposed) return;
+      for (const l of CACHED_LAYERS) dirty.add(l);
+      viewCacheDirty = true;
+      if (frozen || !running) frame(0);
+    });
+  };
+
+  const uncover = () => {
+    if (!snapshot || disposed) return;
+    // a cut under reduced motion, or when no frame loop would carry the fade
+    if (reducedMotion || frozen || !running || !visible) {
+      endSnapshot();
+      frame(0);
+    } else snapshotFading = true;
+  };
+
   const onWindowResize = () => {
     if (resizeTimer !== null) clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
@@ -692,6 +716,7 @@ export function createRenderer(opts: RendererOptions): Renderer {
       if (!sized) void resize();
       if (win) {
         win.addEventListener('resize', onWindowResize);
+        win.addEventListener('online', retryFailed);
         if (typeof ResizeObserver !== 'undefined') {
           resizeObserver = new ResizeObserver(onWindowResize);
           resizeObserver.observe(canvas);
@@ -704,6 +729,7 @@ export function createRenderer(opts: RendererOptions): Renderer {
       if (rafId !== null) cancelFrame(rafId);
       rafId = null;
       win?.removeEventListener('resize', onWindowResize);
+      win?.removeEventListener('online', retryFailed);
       resizeObserver?.disconnect();
       resizeObserver = null;
     },
@@ -758,8 +784,9 @@ export function createRenderer(opts: RendererOptions): Renderer {
     },
     sceneryFade: () => snapshotAlpha,
     sceneryFailed: failed,
+    uncover,
     drawOverview(target) {
-      if (!sized || disposed || snapshot || entries.some((e) => !e.ready)) return false;
+      if (!sized || disposed || snapshot || failed() || entries.some((e) => !e.ready)) return false;
       const g = target.getContext('2d');
       if (!g || target.width < 1 || target.height < 1) return false;
       const vp = createViewport(target.width, target.height, 1, focus);
@@ -809,12 +836,9 @@ export function createRenderer(opts: RendererOptions): Renderer {
       const mine = ++switches;
       const ready = settled();
       void ready.then(() => {
-        if (mine !== switches || disposed || !snapshot || failed()) return;
-        // a cut under reduced motion, or when no frame loop would carry the fade
-        if (reducedMotion || frozen || !running || !visible) {
-          endSnapshot();
-          frame(0);
-        } else snapshotFading = true;
+        if (mine !== switches || disposed || failed()) return;
+        for (const e of entries) guard(e.system.id, 'arrived', () => e.system.arrived?.());
+        uncover();
       });
       return ready;
     },

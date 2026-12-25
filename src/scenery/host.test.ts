@@ -57,6 +57,7 @@ describe('scenery host › opening (ADR 0429)', () => {
     const store = createStore(createDefaultState(T0), reducer);
     const switches: Array<{ id: string; finish: (ok?: boolean) => Promise<void> }> = [];
     let broken = false;
+    let uncovered = 0;
     const renderer = {
       setScenery(s: Scenery) {
         broken = false;
@@ -67,10 +68,11 @@ describe('scenery host › opening (ADR 0429)', () => {
       },
       whenReady: () => Promise.resolve(),
       sceneryFailed: () => broken,
+      uncover: () => void uncovered++,
     };
     const host = createSceneryHost({ store, renderer, getScenery });
     const choose = (id: Scenery['id']) => store.dispatch({ type: 'scenery/view', id });
-    return { store, host, switches, choose };
+    return { store, host, switches, choose, uncovered: () => uncovered };
   }
 
   it('is pending from the choice until the garden has painted', async () => {
@@ -109,14 +111,44 @@ describe('scenery host › opening (ADR 0429)', () => {
     expect(host.opening.get()).toEqual({ id: 'oasis', phase: 'failed' });
   });
 
+  it('the way back ends though that garden fails too: its old frame is let go', async () => {
+    const { host, switches, choose, uncovered } = slow();
+    choose('coast');
+    await switches[0]!.finish(false);
+    expect(host.viewed().id).toBe('japanese-garden');
+    expect(uncovered()).toBe(0);
+    await switches[1]!.finish(false);
+    expect(uncovered()).toBe(1);
+  });
+
+  it('a choice made on the way back keeps its cover', async () => {
+    const { switches, choose, uncovered } = slow();
+    choose('coast');
+    await switches[0]!.finish(false);
+    choose('oasis');
+    await switches[1]!.finish(false);
+    expect(uncovered()).toBe(0);
+  });
+
+  it('a garden chosen again while another opens, and failing, is uncovered: there is nowhere else to go', async () => {
+    const { switches, choose, uncovered } = slow();
+    choose('coast');
+    choose('japanese-garden');
+    await switches[1]!.finish(false);
+    expect(switches).toHaveLength(2);
+    expect(uncovered()).toBe(1);
+  });
+
   it('leaves a visit that cannot be painted', async () => {
     const { store } = setup();
     const view = createGardenView(store, createEventBus());
     let broken = false;
+    let uncovered = 0;
     const renderer = {
-      setScenery: (_: Scenery, visit = 0) => ((broken = visit !== 0), Promise.resolve()),
+      setScenery: () => ((broken = true), Promise.resolve()),
       whenReady: () => Promise.resolve(),
       sceneryFailed: () => broken,
+      uncover: () => void uncovered++,
     };
     const host = createSceneryHost({ store, view, renderer, getScenery });
     view.visit.enter(createDefaultState(T0), 'Mika');
@@ -124,6 +156,7 @@ describe('scenery host › opening (ADR 0429)', () => {
     await new Promise((r) => setTimeout(r));
     expect(view.visit.isVisiting()).toBe(false);
     expect(host.opening.get()?.phase).toBe('failed');
+    expect(uncovered).toBe(1);
   });
 });
 

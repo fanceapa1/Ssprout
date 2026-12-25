@@ -575,6 +575,65 @@ describe('renderer › switching the scenery (ADR 0243)', () => {
     expect(renderer.sceneryFailed()).toBe(false);
   });
 
+  it('uncover shows the garden on view though a required system failed there (ADR 0429)', async () => {
+    let fail = false;
+    const { renderer, tick } = setup({ scenery: garden });
+    await renderer.add({ id: 'land', required: true, init: () => (fail ? Promise.reject(new Error('no chunk')) : undefined) });
+    renderer.start();
+    await renderer.whenReady();
+    tick(1000);
+    fail = true;
+    await renderer.setScenery(falls);
+    await renderer.setScenery(garden);
+    tick(1100);
+    expect(renderer.sceneryFade()).toBe(1);
+    renderer.uncover();
+    for (let ts = 1200; ts < 2600; ts += 100) tick(ts);
+    expect(renderer.sceneryFade()).toBe(0);
+    expect(renderer.drawOverview(fakeCanvas('thumb') as unknown as HTMLCanvasElement)).toBe(false);
+  });
+
+  it('tells the systems a switch is over once the new garden is there, not when it failed', async () => {
+    let fail = true;
+    const arrived = vi.fn();
+    const { renderer } = setup({ scenery: garden });
+    await renderer.add({ id: 'land', required: true, init: (c) => (fail && c.scenery === falls ? Promise.reject(new Error('no chunk')) : undefined), arrived });
+    renderer.start();
+    await renderer.whenReady();
+    await renderer.setScenery(falls);
+    expect(arrived).not.toHaveBeenCalled();
+    await renderer.setScenery(garden);
+    expect(arrived).toHaveBeenCalledTimes(1);
+    fail = false;
+    await renderer.setScenery(falls);
+    expect(arrived).toHaveBeenCalledTimes(2);
+  });
+
+  it('back online, tries again what failed to init, and only that', async () => {
+    const win = Object.assign(new EventTarget(), { devicePixelRatio: 1 });
+    vi.stubGlobal('window', win);
+    try {
+      let fail = true;
+      const land = vi.fn(() => (fail ? Promise.reject(new Error('no chunk')) : undefined));
+      const plants = vi.fn();
+      const { renderer } = setup({ scenery: garden });
+      await renderer.add({ id: 'land', required: true, init: land });
+      await renderer.add({ id: 'plants', init: plants });
+      renderer.start();
+      await renderer.whenReady();
+      expect(renderer.sceneryFailed()).toBe(true);
+      fail = false;
+      win.dispatchEvent(new Event('online'));
+      await renderer.whenReady();
+      expect(renderer.sceneryFailed()).toBe(false);
+      expect(land).toHaveBeenCalledTimes(2);
+      expect(plants).toHaveBeenCalledTimes(1);
+      renderer.stop();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('waits for the init a resize started during a switch before it fades', async () => {
     const releases: Array<() => void> = [];
     let gated = false;

@@ -29,6 +29,7 @@ export interface SceneryHostOptions {
     setScenery(s: Scenery, visit?: number): Promise<void>;
     whenReady(): Promise<void>;
     sceneryFailed?(): boolean;
+    uncover?(): void;
     camera?: Pick<Camera, 'state' | 'glideTo'>;
   };
   getScenery(id: SceneryId): Scenery;
@@ -54,6 +55,10 @@ export function createSceneryHost(opts: SceneryHostOptions): SceneryHost {
     if (good.visit === visit) shown.dispatch({ type: 'scenery/view', id: good.id });
     else if (visit !== 0) view?.visit.leave();
     goingBack = false;
+    good = { id: viewed.id, visit };
+    // the way back always ends: what cannot be loaded there is left out
+    const back = ready;
+    void back.then(() => void (ready === back && renderer.uncover?.()));
   };
 
   const show = (state: GardenState) => {
