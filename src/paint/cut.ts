@@ -4,6 +4,7 @@
  */
 import { acquireWork, releaseWork, type Ctx2D } from './canvas';
 import type { Pt, Rect } from './geometry';
+import { DRY_BAND, drain, type PaintParts } from './wet';
 
 export interface HoldOptions {
   /** keep the paint off the shapes instead of inside them */
@@ -14,6 +15,7 @@ export interface HoldOptions {
   within?: Rect;
 }
 
+type Matrix = Pick<DOMMatrix, 'a' | 'b' | 'c' | 'd' | 'e' | 'f'>;
 type Shapes = readonly (readonly Pt[])[];
 
 function fillShapes(ctx: Ctx2D, op: GlobalCompositeOperation, shapes: Shapes, rule: CanvasFillRule): void {
@@ -28,7 +30,7 @@ function fillShapes(ctx: Ctx2D, op: GlobalCompositeOperation, shapes: Shapes, ru
   ctx.fill(rule);
 }
 
-function deviceBox(m: DOMMatrix, shapes: Shapes): { x0: number; y0: number; x1: number; y1: number } {
+function deviceBox(m: Matrix, shapes: Shapes): { x0: number; y0: number; x1: number; y1: number } {
   const b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
   for (const s of shapes) {
     for (const q of s) {
@@ -41,6 +43,15 @@ function deviceBox(m: DOMMatrix, shapes: Shapes): { x0: number; y0: number; x1: 
     }
   }
   return b;
+}
+
+/** Clip to whole device pixels, then paint in the units of `m`. */
+function clipBox(ctx: Ctx2D, m: Matrix, x: number, y: number, w: number, h: number): void {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  ctx.setTransform(m.a, m.b, m.c, m.d, m.e, m.f);
 }
 
 /** Clear everything on `on` (a wet layer or a sprite with nothing else on it yet) outside `shapes`. */
@@ -60,7 +71,13 @@ export function cutTo(on: { readonly ctx: Ctx2D }, ...shapes: Shapes): void {
  * Keep what is painted on `ctx` from now until the returned function is called inside `shapes`, over
  * whatever is there already and with any blend: the old picture is put back beyond the edge.
  */
-export function holdTo(ctx: Ctx2D, shapes: Shapes, { outside = false, rule = 'nonzero', within }: HoldOptions = {}): () => void {
+export function holdTo(ctx: Ctx2D, shapes: Shapes, options?: HoldOptions): () => void {
+  const lay = drain(holdParts(ctx, shapes, options));
+  return () => drain(lay());
+}
+
+/** `holdTo` for a painter that pauses (ADR 0238): it copies, and puts back, a band of rows at a time. */
+export function* holdParts(ctx: Ctx2D, shapes: Shapes, { outside = false, rule = 'nonzero', within }: HoldOptions = {}): PaintParts<() => PaintParts> {
   const m = ctx.getTransform();
   const boxes = [deviceBox(m, shapes)];
   if (within) {
@@ -73,26 +90,43 @@ export function holdTo(ctx: Ctx2D, shapes: Shapes, { outside = false, rule = 'no
   const h = Math.max(0, Math.min(ctx.canvas.height, ...boxes.map((b) => Math.ceil(b.y1) + 1)) - y0);
   const seen = w > 0 && h > 0;
   ctx.save();
-  if (!outside) {
-    // whole device pixels: a box, not an edge
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.beginPath();
-    ctx.rect(x0, y0, seen ? w : 0, seen ? h : 0);
-    ctx.clip();
-    ctx.setTransform(m.a, m.b, m.c, m.d, m.e, m.f);
+  // whole device pixels: a box, not an edge
+  if (!outside) clipBox(ctx, m, x0, y0, seen ? w : 0, seen ? h : 0);
+  if (!seen) {
+    return function* () {
+      ctx.restore();
+    };
   }
-  if (!seen) return () => ctx.restore();
   const old = acquireWork(w, h);
+  const rows = Math.max(1, Math.floor((2 * DRY_BAND) / w));
   // read, not drawn: drawing a canvas into another first copies the whole of it
-  old.ctx.putImageData(ctx.getImageData(x0, y0, w, h), 0, 0);
-  return () => {
-    old.ctx.setTransform(m.a, m.b, m.c, m.d, m.e - x0, m.f - y0);
-    fillShapes(old.ctx, outside ? 'destination-in' : 'destination-out', shapes, rule);
-    ctx.setTransform(m.a, m.b, m.c, m.d, m.e, m.f);
-    fillShapes(ctx, outside ? 'destination-out' : 'destination-in', shapes, rule);
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.drawImage(old.canvas, 0, 0, w, h, x0, y0, w, h);
+  for (let y = 0; y < h; y += rows) {
+    old.ctx.putImageData(ctx.getImageData(x0, y0 + y, w, Math.min(rows, h - y)), 0, y);
+    yield;
+  }
+  /** Fill the shapes on `c`, whose corner lies at (dx, dy) of the picture, in the band from row `y`. */
+  const band = (c: Ctx2D, dx: number, dy: number, y: number, op: GlobalCompositeOperation) => {
+    c.save();
+    clipBox(c, { a: m.a, b: m.b, c: m.c, d: m.d, e: m.e - dx, f: m.f - dy }, x0 - dx, y0 - dy + y, w, Math.min(rows, h - y));
+    fillShapes(c, op, shapes, rule);
+    c.restore();
+  };
+  return function* () {
+    for (let y = 0; y < h; y += rows) {
+      band(old.ctx, x0, y0, y, outside ? 'destination-in' : 'destination-out');
+      yield;
+    }
+    for (let y = 0; y < h; y += rows) {
+      const n = Math.min(rows, h - y);
+      band(ctx, 0, 0, y, outside ? 'destination-out' : 'destination-in');
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.drawImage(old.canvas, 0, y, w, n, x0, y0 + y, w, n);
+      ctx.restore();
+      yield;
+    }
     ctx.restore();
     releaseWork(old);
   };

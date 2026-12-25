@@ -5,7 +5,7 @@
  */
 import type { Rng } from '../../core/rng';
 import { blob, createSimplex2D, mix, ribbon, type Painter, type Pigment } from '../../paint';
-import { holdTo } from '../../paint/cut';
+import { holdParts } from '../../paint/cut';
 import type { Pt } from '../../render/viewport';
 import type { Strokes } from '../../scene/paint-land';
 import { POOLS, SHELF_TOP, SHORE_EDGE, WALLS } from './layout';
@@ -60,7 +60,7 @@ function pieces(a: number, c: number, rng: Rng, keep = 0.7): [number, number][] 
 export function* paintPromontory(p: Painter, rng: Rng): Strokes {
   const body = rough(OUTLINE, rng, 1.1, 4);
   fillUnder(p, body, LIME.under);
-  const lay = holdTo(p.ctx, [body]);
+  const lay = yield* holdParts(p.ctx, [body]);
   yield;
   // warm cream at the sunlit seaward end, white-grey along the face, cooler and greyer to the right
   yield* p.parts.wetInWet(box(610, 280, 1690, 530), LIME.cream, mix(LIME.body, LIME.grey, 0.3), {
@@ -78,7 +78,7 @@ export function* paintPromontory(p: Painter, rng: Rng): Strokes {
   yield* paintLedgeScrub(p, rng.fork('scrub'));
   yield* paintFoot(p, rng.fork('foot'));
   yield* paintTide(p, rng.fork('tide'));
-  lay();
+  yield* lay();
 }
 
 /** The limestone's own variety: broad soft patches of warmer cream and of cooler grey across the face. */
@@ -625,7 +625,7 @@ function* paintShelf(p: Painter, rng: Rng): Strokes {
   for (let x = -30; x <= 676; x += 6) edge.push({ x, y: shelfTopAt(x) });
   // its right end meets the lower wall's foot and the flight's landing, leaving no bare strip
   const shelf = rough([...edge, { x: 675, y: 837 }, { x: 706, y: 835 }, { x: 712, y: 846 }, { x: 706, y: 860 }, { x: 698, y: 884 }, { x: 690, y: 930 }, { x: 678, y: 1030 }, { x: -30, y: 1030 }], rng, 1.6, 4);
-  const lay = holdTo(p.ctx, [shelf, ...POOL_HOLES], { rule: 'evenodd' });
+  const lay = yield* holdParts(p.ctx, [shelf, ...POOL_HOLES], { rule: 'evenodd' });
   fillUnder(p, box(-40, 780, 730, 1040), LIME.under);
   yield;
   yield* p.parts.wetInWet(box(-40, 780, 730, 1040), mix(LIME.cream, LIME.body, 0.5), LIME.grey, { rng, angle: Math.PI / 2 - 0.3, split: 0.45, softness: 0.7, opacity: 0.5, deform: 0.03, spread: 0.03, edge: 0, granulation: 0.7, granules: 0.25, flow: 0.5, flowScale: 60 });
@@ -707,7 +707,7 @@ function* paintShelf(p: Painter, rng: Rng): Strokes {
   yield* wetBatch(p, wet, mix(LIME.wet, LIME.algae, 0.3), { edge: 0.15, sharpness: 0.5, granulation: 0.6 });
   yield* wetBatch(p, drifts, mix(SAND.dry, SAND.warm, 0.45), { edge: 0.08, sharpness: 0.4, granulation: 0.7, granules: 0.3 });
   yield* liftBatch(p, arris, LIME.lit, { edge: 0.05 });
-  lay();
+  yield* lay();
   // the rims reach over the water's edge, so the pools sit in the rock
   const rims: Mark[] = POOLS.map((q) => {
     const o = rough(basin(q, 1.5, 1.2, 48), rng, 1.1, 3);

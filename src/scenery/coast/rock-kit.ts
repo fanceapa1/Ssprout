@@ -5,7 +5,7 @@
  */
 import type { Rng } from '../../core/rng';
 import { bounds, closedResample, createSimplex2D, rgba, type DryOptions, type Painter, type Pigment } from '../../paint';
-import { holdTo } from '../../paint/cut';
+import { holdParts } from '../../paint/cut';
 import type { Pt } from '../../render/viewport';
 import type { Strokes } from '../../scene/paint-land';
 
@@ -132,9 +132,9 @@ export function* clipBatch(p: Painter, groups: readonly { clip: readonly Pt[]; m
   const r = bounds(live.flatMap((g) => g.clip));
   const L = p.layer({ x: r.x - 6, y: r.y - 6, w: r.w + 12, h: r.h + 12 });
   for (const g of live) {
-    const lay = holdTo(L.ctx, [g.clip]);
+    const lay = yield* holdParts(L.ctx, [g.clip]);
     for (const m of g.marks) L.fill(m.poly, pigment, m.alpha);
-    lay();
+    yield* lay();
   }
   L.flush();
   yield;

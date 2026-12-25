@@ -5,7 +5,7 @@
  */
 import type { Rng } from '../../core/rng';
 import { PAPER_WHITE, PIGMENTS, blob, bounds, createSimplex2D, insetPolygon, mix, padRect, type Painter } from '../../paint';
-import { cutTo, holdTo } from '../../paint/cut';
+import { cutTo, holdParts } from '../../paint/cut';
 import type { Pt } from '../../render/viewport';
 import type { Strokes } from '../../scene/paint-land';
 import { mirrorInto, rockOutline, sliver, spanAt } from '../../scene/paint-pond';
@@ -44,9 +44,9 @@ function ribbon(half: number, mid: (s: number) => number): Pt[] {
 
 export function* paintStream(p: Painter, rng: Rng): Strokes {
   // the banks' washes come off, but not the pool the stream runs out of
-  const lay = holdTo(p.ctx, [POOL_EDGE], { outside: true });
+  const lay = yield* holdParts(p.ctx, [POOL_EDGE], { outside: true });
   yield* p.parts.lift(STREAM_EDGE, { rng, amount: 0.97, deform: 0.004, spread: 0.01, layers: 10, sharpness: 0.6, edge: 0 });
-  lay();
+  yield* lay();
   yield;
   const area = padRect(bounds(STREAM_EDGE), 6);
   const wander = createSimplex2D(rng.fork('wander'));

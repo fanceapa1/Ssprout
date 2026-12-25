@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { RecordingCanvas, PaintRecorder } from '../scene/paint-record';
 import type { Ctx2D } from './canvas';
-import { cutTo, holdTo } from './cut';
+import { cutTo, holdParts, holdTo } from './cut';
 
 const BOX = [{ x: 10, y: 10 }, { x: 30, y: 10 }, { x: 30, y: 20 }, { x: 10, y: 20 }];
 
@@ -27,6 +27,9 @@ function target(w = 100, h = 80): { ctx: Ctx2D; log: string[] } {
   return { ctx: ctx as unknown as Ctx2D, log };
 }
 
+const painted = (log: string[]) => log.filter((l) => /^(fill|drawImage)/.test(l));
+const boxes = (log: string[]) => log.filter((l, i) => l.startsWith('rect') && log[i + 1] === 'clip()');
+
 describe('smooth cuts', () => {
   it('cutTo keeps what lies inside one filled path, and never clips', () => {
     const { ctx, log } = target();
@@ -46,18 +49,33 @@ describe('smooth cuts', () => {
     ctx.setTransform(2, 0, 0, 2, 0, 0);
     const lay = holdTo(ctx, [BOX]);
     expect(log).toContain('getImageData(19,19,42,22)');
-    // the only clip is a box of whole pixels
-    expect(log.filter((l) => l.startsWith('rect') || l.startsWith('clip'))).toEqual(['rect(19,19,42,22)', 'clip()']);
-    log.length = 0;
     lay();
-    expect(log.filter((l) => /^(fill|drawImage)/.test(l))).toEqual(['fill(nonzero) destination-in', 'drawImage(·,0,0,42,22,19,19,42,22) lighter']);
+    expect(painted(log)).toEqual(['fill(nonzero) destination-in', 'drawImage(·,0,0,42,22,19,19,42,22) lighter']);
+    // clips are boxes of whole pixels, which have no edge to smooth
+    expect(boxes(log)).toEqual(['rect(19,19,42,22)', 'rect(19,19,42,22)']);
   });
 
-  it('holdTo outside takes the paint off the shapes only, with no clip', () => {
+  it('holdTo outside takes the paint off the shapes only, and does not bound the marks', () => {
     const { ctx, log } = target();
-    holdTo(ctx, [BOX], { outside: true })();
-    expect(log.some((l) => l.startsWith('clip'))).toBe(false);
-    expect(log.filter((l) => /^(fill|drawImage)/.test(l))).toEqual(['fill(nonzero) destination-out', 'drawImage(·,0,0,22,12,9,9,22,12) lighter']);
+    const lay = holdTo(ctx, [BOX], { outside: true });
+    expect(boxes(log)).toEqual([]);
+    lay();
+    expect(painted(log)).toEqual(['fill(nonzero) destination-out', 'drawImage(·,0,0,22,12,9,9,22,12) lighter']);
+  });
+
+  it('holdParts copies and lays a large box in bands of rows that meet, and paints what holdTo paints', () => {
+    const big = [{ x: 0, y: 0 }, { x: 1000, y: 0 }, { x: 1000, y: 500 }, { x: 0, y: 500 }];
+    const a = target(1000, 500);
+    const parts = holdParts(a.ctx, [big]);
+    let pauses = 0;
+    let r = parts.next();
+    for (; !r.done; r = parts.next()) pauses++;
+    expect(a.log.filter((l) => l.startsWith('getImageData'))).toEqual(['getImageData(0,0,1000,131)', 'getImageData(0,131,1000,131)', 'getImageData(0,262,1000,131)', 'getImageData(0,393,1000,107)']);
+    for (const _ of r.value()) pauses++;
+    expect(pauses).toBe(12);
+    const b = target(1000, 500);
+    holdTo(b.ctx, [big])();
+    expect(b.log).toEqual(a.log);
   });
 
   it('holdTo stays on the canvas and inside `within`', () => {

@@ -5,7 +5,7 @@
  */
 import type { Rng } from '../core/rng';
 import { PAPER_WHITE, PIGMENTS, blob, bounds, createSimplex2D, lighten, mix, padRect, rgba, type Painter, type Pigment, type WetLayer } from '../paint';
-import { holdTo } from '../paint/cut';
+import { holdParts } from '../paint/cut';
 import type { Pt } from '../render/viewport';
 import type { Strokes } from './paint-land';
 import { EDGE_STONES, PEBBLE_BEACH, beachAt, edgeStoneOutline, lineAt, pondEdges, waterEdge } from './paint-pond';
@@ -107,7 +107,7 @@ export function* paintShore(p: Painter, rng: Rng, pond: readonly Pt[]): Strokes 
   mossInto(L.body, L.lit, rng.fork('moss'), edge);
   L.body.flush();
   yield;
-  stonesInto(L.body, L.lit, rng.fork('stones'));
+  yield* stonesInto(L.body, L.lit, rng.fork('stones'));
   pebblesInto(L.body, L.lit, rng.fork('pebbles'), front);
   L.body.flush();
   yield;
@@ -199,17 +199,17 @@ function mossInto(body: WetLayer, lit: WetLayer, rng: Rng, edge: readonly EdgePo
 }
 
 /** The edge stones: a lit top, a shaded flank, a wet foot, moss at one shoulder. */
-function stonesInto(body: WetLayer, lit: WetLayer, rng: Rng): void {
-  EDGE_STONES.forEach((s, i) => {
+function* stonesInto(body: WetLayer, lit: WetLayer, rng: Rng): Strokes {
+  for (const [i, s] of EDGE_STONES.entries()) {
     const outline = edgeStoneOutline(i);
-    const lay = holdTo(body.ctx, [outline]);
+    const lay = yield* holdParts(body.ctx, [outline]);
     body.fill(outline, mix(PIGMENTS.stone, rng.pick([PIGMENTS.stoneWarm, PIGMENTS.shadow, PIGMENTS.stoneDark]), 0.35), 0.6);
     body.fill(blob(s.x + s.w * 0.2, s.y - s.h * 0.16, s.w * 0.52, s.h * 0.46, rng, { points: 12, irregularity: 0.3 }), PIGMENTS.stoneDark, 0.6);
     body.fill(sliver2(s.x - s.w * 0.6, s.x + s.w * 0.6, s.y, s.h * 0.42), SHORE.earth, 0.7);
     if (rng.chance(0.6)) body.fill(blob(s.x - s.w * 0.3, s.y - s.h * 0.75, s.w * 0.24, s.h * 0.24, rng, { points: 9, irregularity: 0.4 }), SHORE.moss, 0.6);
-    lay();
+    yield* lay();
     lit.fill(blob(s.x - s.w * 0.1, s.y - s.h * 0.78, s.w * 0.27, s.h * 0.12, rng, { points: 16, irregularity: 0.2 }), PAPER_WHITE, 0.55);
-  });
+  }
 }
 
 const sliver2 = (x0: number, x1: number, y: number, h: number): Pt[] => [{ x: x0, y: y - h }, { x: x1, y: y - h * 0.8 }, { x: x1, y: y + 2 }, { x: x0, y: y + 2 }];

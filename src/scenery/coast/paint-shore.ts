@@ -6,7 +6,7 @@
  */
 import type { Rng } from '../../core/rng';
 import { PAPER_WHITE, blob, bounds, mix, type DryOptions, type Painter, type Pigment, type WetLayer } from '../../paint';
-import { holdTo } from '../../paint/cut';
+import { holdParts } from '../../paint/cut';
 import type { Pt, Rect } from '../../render/viewport';
 import type { Strokes } from '../../scene/paint-land';
 import { inView } from './paint-land';
@@ -266,13 +266,13 @@ function* paintPoolStone(p: Painter, rng: Rng): Strokes {
   const b = bounds(covers.flat());
   if (!inView(p, b)) return;
   for (const c of covers) fillUnder(p, c, LIME.under);
-  const lay = holdTo(p.ctx, covers);
+  const lay = yield* holdParts(p.ctx, covers);
   yield;
   // the shelf's wet-in-wet at the pools' height is mostly its first pigment
   yield* p.parts.wash(box(b.x - 4, b.y - 4, b.x + b.w + 4, b.y + b.h + 4), mix(mix(LIME.cream, LIME.body, 0.5), LIME.grey, 0.15), {
     rng, opacity: 0.5, layers: 4, deform: 0.02, spread: 0.02, edge: 0, centreLift: 0, granulation: 0.7, granules: 0.25, flow: 0.5, flowScale: 60,
   });
-  lay();
+  yield* lay();
   yield;
 }
 
@@ -325,7 +325,7 @@ function* paintPool(p: Painter, q: PoolShape, rng: Rng): Strokes {
   for (const c of q.crust) crust.fill(blob(c.x, c.y, c.r, c.r * 0.45, rng, { points: 8, irregularity: 0.3 }), SHORE.crust, 0.6);
   yield* dry(crust, { opacity: 0.6, edge: 0.3, edgeWidth: 0.5, sharpness: 0.45, centreLift: 0.2, granulation: 0.7, granules: 0.3, flow: 0.5, flowScale: 4 });
   // the water: deep in the middle, shallow and pale over the near ledge, the hollow under the far wall, the floor, weed, the sky
-  const lay = holdTo(p.ctx, [q.water]);
+  const lay = yield* holdParts(p.ctx, [q.water]);
   yield* p.parts.glaze(q.water, mix(SEA.deepTeal, SEA.turquoise, 0.3), { rng, opacity: 0.42, layers: 6, deform: 0.05, spread: 0.1, edge: 0, fade: { angle: Math.PI / 2, start: 0.05, amount: 1, ragged: 0.5 } });
   yield;
   const deep = p.layer(area);
@@ -370,5 +370,5 @@ function* paintPool(p: Painter, q: PoolShape, rng: Rng): Strokes {
   }
   sheen.fill(sliver({ x: q.cx - q.rx * 0.62, y: q.cy + q.ry * 0.36 }, { x: q.cx + q.rx * 0.2, y: q.cy + q.ry * 0.4 }, 1.1, 0.3), PAPER_WHITE, 0.8);
   yield* dry(sheen, { ...LIFT, opacity: 0.6, sharpness: 0.25, flow: 0.4, flowScale: 10 });
-  lay();
+  yield* lay();
 }

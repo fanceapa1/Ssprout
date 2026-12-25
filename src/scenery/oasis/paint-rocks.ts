@@ -5,7 +5,7 @@
  */
 import { createRng, type Rng } from '../../core/rng';
 import { PAPER_WHITE, blob, bounds, closedResample, dabDry, padRect, insetPolygon, createSimplex2D, layersFor, lighten, mix, rgba, shade, smoothPath, type DryOptions, type Painter, type Pigment, type StrokeOptions } from '../../paint';
-import { holdTo } from '../../paint/cut';
+import { holdParts } from '../../paint/cut';
 import type { Pt } from '../../render/viewport';
 import type { Strokes } from '../../scene/paint-land';
 import { FOOTING, KSAR_PALMS, KSAR_SHAPES, taper, windows, type BlockShape } from './ksar';
@@ -240,7 +240,7 @@ export function* paintBluff(p: Painter, rng: Rng): Strokes {
   const noise = FORM_NOISE;
   const gullies = BLUFF_FORM.gullies;
   fillPaper(p, body);
-  const lay = holdTo(p.ctx, [body]);
+  const lay = yield* holdParts(p.ctx, [body]);
   yield;
   // a red-ochre body, rosier on the left, golden toward the shoulder: the shade is glazed over it
   yield* p.parts.wetInWet(box(b.x - 20, b.y - 20, b.x + b.w + 20, b.y + b.h + 20), mix(mix(EARTH.body, EARTH.gold, 0.2), EARTH.shade, 0.24), mix(EARTH.gold, EARTH.body, 0.3), {
@@ -271,7 +271,7 @@ export function* paintBluff(p: Painter, rng: Rng): Strokes {
   yield* paintCaprock(p, gullies, noise, rng.fork('ledges'));
   yield* paintVarnish(p, gullies, rng.fork('varnish'));
   yield* paintScree(p, gullies, noise, rng.fork('scree'));
-  lay();
+  yield* lay();
   // the lit rim along the skyline where the rock turns to the sun, broken where a gully notches it
   const lip = closedResample(BLUFF, 3).filter((q) => q.y <= bluffTopAt(q.x) + 0.5 && q.y < bluffFootAt(q.x) - 20 && ((q.x > 100 && q.x < 430) || q.x > 880));
   for (let i = 0; i < lip.length; ) {
@@ -642,9 +642,9 @@ export function* paintKsar(p: Painter, rng: Rng): Strokes {
   for (const k of KSAR_PALMS) {
     yield* ksarPalm(p, k.top, k.base, k.size, rng.fork(`palm-${k.top.x}`));
   }
-  const lay = holdTo(p.ctx, [aboveSeat()]);
+  const lay = yield* holdParts(p.ctx, [aboveSeat()]);
   for (let i = 0; i < KSAR_SHAPES.length; i++) yield* paintBlock(p, KSAR_SHAPES[i]!, i, rng.fork(KSAR_SHAPES[i]!.block.id));
-  lay();
+  yield* lay();
   yield* paintSeat(p, rng.fork('seat'));
 }
 
@@ -712,9 +712,9 @@ function* paintBlock(p: Painter, s: BlockShape, index: number, rng: Rng): Stroke
   const behind = BEHIND[index]!;
   if (behind.length && b.kind !== 'curtain') {
     const len = tower ? 30 : 12;
-    const lay = holdTo(p.ctx, behind, { within: { x: b.x - len * 1.5, y: top - 8, w: len * 2, h: foot - top + 20 } });
+    const lay = yield* holdParts(p.ctx, behind, { within: { x: b.x - len * 1.5, y: top - 8, w: len * 2, h: foot - top + 20 } });
     yield* p.parts.glaze([{ x: b.x - len, y: top + len * 0.9 }, { x: b.x + 4, y: top + 6 }, { x: b.x + 4, y: foot }, { x: b.x - len, y: foot }], mix(EARTH.shade, EARTH.cool, 0.3), { rng, opacity: tower ? 0.55 : 0.4, deform: 0.12, spread: 0.2, edge: 0.15, fade: { angle: Math.PI, start: 0.5, amount: 1, ragged: 0.6 } });
-    lay();
+    yield* lay();
     yield;
   }
   const front = roughOutline(s.front, rng, 0.6, 3);
@@ -736,7 +736,7 @@ function* paintBlock(p: Painter, s: BlockShape, index: number, rng: Rng): Stroke
   const crest = roughOutline([...s.top, { x: b.x + b.w - taper(b), y: top + 9 }, { x: b.x + taper(b), y: top + 9 }], rng.fork('crest'), 0.4, 1.5);
   yield* p.parts.wash(crest, mix(tint.lit, tint.body, 0.5), { rng, layers: 6, opacity: 0.6 - tint.far * 0.3, deform: 0.02, spread: 0.02, edge: 0.3, sharpness: 0.6, granulation: 0.4, fade: { angle: Math.PI / 2, start: 0.5, amount: 1 } });
   yield;
-  const lay = holdTo(p.ctx, [front]);
+  const lay = yield* holdParts(p.ctx, [front]);
   const x0 = b.x;
   const x1 = b.x + b.w;
   const pace = pacer(3 * MARKS_PER_PART);
@@ -816,7 +816,7 @@ function* paintBlock(p: Painter, s: BlockShape, index: number, rng: Rng): Stroke
     i += n + Math.round(rng.range(1, 4));
   }
   yield* shine.dryParts(strokeDry({ ...touch, width: 1.8 }));
-  lay();
+  yield* lay();
   yield;
 }
 
@@ -1085,7 +1085,7 @@ function* paintEndOutcrops(p: Painter, rng: Rng): Strokes {
     const run = SEAT_LINE.filter((q) => q.x >= a && q.x <= c);
     const hi = Math.min(...run.map((q) => q.y));
     const lo = Math.max(...run.map((q) => bluffTopAt(q.x))) + 16;
-    const lay = holdTo(p.ctx, [[...run, ...run.slice().reverse().map((q) => ({ x: q.x, y: bluffTopAt(q.x) + 16 }))]]);
+    const lay = yield* holdParts(p.ctx, [[...run, ...run.slice().reverse().map((q) => ({ x: q.x, y: bluffTopAt(q.x) + 16 }))]]);
     const w = c - a;
     p.glaze(blob(a + w * 0.2, (hi + lo) / 2, w * 0.38, (lo - hi) * 0.7, rng, { irregularity: 0.25 }), SHADOW, { rng, opacity: 0.4, deform: 0.15, spread: 0.25, edge: 0.05, fade: { angle: 0, start: 0.35, amount: 1, ragged: 0.7 } });
     p.glaze(blob(a + w * 0.8, (hi + lo) / 2, w * 0.3, (lo - hi) * 0.7, rng, { irregularity: 0.25 }), mix(EARTH.lit, EARTH.gold, 0.25), { rng, opacity: 0.28, deform: 0.15, spread: 0.25, edge: 0, blend: 'source-over', fade: { angle: Math.PI, start: 0.35, amount: 1, ragged: 0.7 } });
@@ -1096,7 +1096,7 @@ function* paintEndOutcrops(p: Painter, rng: Rng): Strokes {
       p.dryBrush(pts.map((q) => ({ x: q.x, y: q.y + 3 })), { rng, pigment: mix(EARTH.dark, EARTH.shade, 0.4), width: rng.range(1.8, 2.6), opacity: 0.36, dryness: 0.5 });
       p.dryBrush(pts, { rng, pigment: lighten(EARTH.lit, 0.1), width: rng.range(1.6, 2.4), opacity: 0.45, dryness: 0.5, blend: 'source-over' });
     }
-    lay();
+    yield* lay();
     // the outcrop's crest catches the light
     const crest = smoothPath(run.map((q) => ({ x: q.x, y: q.y + 1.5 })), 3);
     p.dryBrush(crest, { rng, pigment: lighten(EARTH.lit, 0.1), width: 2.2, opacity: 0.45, dryness: 0.5, blend: 'source-over' });

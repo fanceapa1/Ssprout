@@ -9,6 +9,7 @@ import type { DayPhase } from '../../ambience/daylight';
 import { reserveStar, type CastShadow } from '../../ambience/sky-layout';
 import type { Rng } from '../../core/rng';
 import { blob, type Painter, type Pt, type PaintParts } from '../../paint';
+import { holdTo } from '../../paint/cut';
 import type { SceneGeometry } from '../../scene/geometry';
 import { OASIS_GRADES, OASIS_SKY_LAYOUT, skylineAt } from './layout';
 import { bluffTopAt, ROCK_SHAPES } from './paint-rocks';
@@ -40,17 +41,11 @@ function dab(p: Painter, x: number, y: number, rx: number, ry: number, a: number
 /** The basin water's middle height, where its light pools sit. */
 const BASIN_MID = (WATER_SHAPES.basin[0]!.y + WATER_SHAPES.basin[2]!.y) / 2;
 
-/** Run `fn` with everything but the basin's water clipped away (or, `outside`, only the water). */
+/** Run `fn` with its paint kept on the basin's water (or, `outside`, off it). */
 function aroundWater(p: Painter, outside: boolean, fn: () => void): void {
-  const ctx = p.ctx;
-  ctx.save();
-  ctx.beginPath();
-  if (outside) ctx.rect(-1e4, -1e4, 2e4, 2e4);
-  WATER_SHAPES.basin.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
-  ctx.closePath();
-  ctx.clip(outside ? 'evenodd' : 'nonzero');
+  const lay = holdTo(p.ctx, [WATER_SHAPES.basin], { outside });
   fn();
-  ctx.restore();
+  lay();
 }
 
 const towers = ROCK_SHAPES.ksar.filter((s) => s.block.kind === 'tower');

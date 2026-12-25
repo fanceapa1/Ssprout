@@ -5,7 +5,7 @@
  */
 import type { Rng } from '../../core/rng';
 import { PAPER_WHITE, blob, bounds, lighten, mix, rgba, ribbon, type DryOptions, type Painter, type Pigment, type WetLayer } from '../../paint';
-import { holdTo } from '../../paint/cut';
+import { holdParts } from '../../paint/cut';
 import type { Pt, Rect } from '../../render/viewport';
 import type { Strokes } from '../../scene/paint-land';
 import { dryBrushDry, dryBrushInto } from '../oasis/paint-batch';
@@ -103,7 +103,7 @@ function along(path: readonly Pt[], t: number): Pt {
  */
 export function* paintSea(p: Painter, rng: Rng): Strokes {
   const R = SEA_RECT;
-  const lay = holdTo(p.ctx, [rect({ x: R.x - 20, y: HORIZON, w: R.w + 40, h: R.h + 20 })]);
+  const lay = yield* holdParts(p.ctx, [rect({ x: R.x - 20, y: HORIZON, w: R.w + 40, h: R.h + 20 })]);
   yield* p.parts.wash(rect({ x: R.x, y: R.y - 40, w: R.w, h: R.h + 40 }), SEA.aqua, {
     rng, opacity: 0.6, layers: 6, deform: 0.01, spread: 0.02, edge: 0.03, centreLift: 0.04, granulation: 0.15, flow: 0.5, flowScale: 140,
   });
@@ -129,7 +129,7 @@ export function* paintSea(p: Painter, rng: Rng): Strokes {
   yield* paintSeabed(p, rng.fork('seabed'));
   yield* paintReflections(p, rng.fork('reflections'));
   yield* paintSurface(p, rng.fork('surface'));
-  lay();
+  yield* lay();
 }
 
 /** Seagrass meadows and rock under the water, sandy windows between them. */
@@ -417,7 +417,7 @@ export function* paintPools(p: Painter, rng: Rng): Strokes {
     fillPaper(p, basin(pool, -1, -1, 40));
     yield* p.parts.wash(water, SEA.aqua, { rng: r, opacity: 0.7, layers: 8, deform: 0.04, spread: 0.04, edge: 0.55, edgeWidth: 2, sharpness: 0.7, granulation: 0.3 });
     yield;
-    const lay = holdTo(p.ctx, [water]);
+    const lay = yield* holdParts(p.ctx, [water]);
     const bed = p.layer({ x: pool.cx - pool.rx - 4, y: pool.cy - pool.ry - 4, w: pool.rx * 2 + 8, h: pool.ry * 2 + 8 });
     for (let k = 0; k < 7; k++) {
       const a = r.range(0, Math.PI * 2);
@@ -439,7 +439,7 @@ export function* paintPools(p: Painter, rng: Rng): Strokes {
     yield* p.parts.glaze(ribbon(arc(1.5, Math.PI * 1.08, Math.PI * 1.92), (t) => 1.6 * Math.sin(Math.PI * t) + 0.3), SEA.cliffDark, { rng: r, opacity: 0.45, layers: 6, deform: 0.1, spread: 0.15 });
     yield* p.parts.lift(ribbon(arc(4.5, Math.PI * 1.12, Math.PI * 1.85), (t) => 1.8 * Math.sin(Math.PI * t) + 0.2), { rng: r, amount: 0.6, layers: 5, deform: 0.1, spread: 0.15 });
     yield* p.parts.lift({ cx: pool.cx - pool.rx * 0.25, cy: pool.cy + pool.ry * 0.35, rx: pool.rx * 0.28, ry: 0.9 }, { rng: r, amount: 0.7, layers: 4, deform: 0.2, spread: 0.2 });
-    lay();
+    yield* lay();
     yield;
   }
 }
