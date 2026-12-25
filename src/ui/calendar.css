@@ -777,10 +777,7 @@ td[aria-selected='true'] > .pick-day::after {
 }
 /* round two words the brush goes wider */
 .ui .sched-choices > .shortcut:first-child::after {
-  inset: -3px -0.5em;
-}
-.ui .sched-days > .shortcut::after {
-  inset: -3px -0.2em;
+  inset: -2px -0.25em;
 }
 .ui .sched-minutes {
   flex: 0 1 4.25rem;

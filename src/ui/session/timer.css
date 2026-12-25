@@ -5,13 +5,13 @@
   z-index: var(--z-timer);
   top: calc(var(--mount-y) + var(--mount-h));
   bottom: calc(var(--nav-h) + var(--safe-b) * 0.5 + 6px);
-  /* in line with the painting's torn edge */
-  left: calc(var(--mount-x) + 6px);
+  left: var(--foot-x);
   display: flex;
   align-items: center;
   gap: 40px;
   /* clear of the menu */
-  max-width: calc(var(--mount-w) - 500px);
+  --timer-max: calc(var(--foot-w) - var(--menu-w));
+  max-width: var(--timer-max);
 }
 .timer[hidden] {
   display: none;
@@ -189,6 +189,7 @@
 .timer-acts {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 6px 22px;
   min-width: 0;
 }
@@ -247,10 +248,42 @@
   width: min(400px, 100%);
 }
 
-/* the page's foot is low: one line, under the buttons too */
+/* the page's foot is low: the first row may run on over the buttons, the note stands under them */
+[data-layout='desk'] .timer[data-kind='session'] .timer-who {
+  max-width: min(560px, var(--timer-max));
+}
+[data-layout='desk'] .timer[data-kind='session'] .timer-acts {
+  translate: 0 13px;
+}
+[data-layout='desk'] .timer[data-kind='session']:has(.timer-note:not([hidden])) .timer-acts {
+  flex-wrap: nowrap;
+  translate: 0 -4px;
+}
 [data-layout='desk'] .timer[data-kind='session'] .timer-note {
+  position: absolute;
+  top: calc(50% + 28px);
+  left: calc(100% + 40px);
   width: max-content;
-  max-width: calc(var(--mount-w) - 500px);
+  max-width: calc(var(--timer-max) - var(--timer-w) - 40px);
+  margin: 0;
+  font-size: var(--t-small);
+  line-height: 1.35;
+}
+/* two buttons beside a plan's long name: the name takes a second line */
+[data-layout='desk'] .timer[data-kind='home'] .timer-acts {
+  flex: none;
+  flex-wrap: nowrap;
+}
+/* upright: the menu has a row of its own under it */
+@media (max-width: 899.98px), (max-aspect-ratio: 1/1) {
+  [data-layout='desk'] .timer {
+    bottom: calc(56px + var(--safe-b));
+  }
+}
+@media (max-width: 1099.98px) {
+  [data-layout='desk'] .timer {
+    --timer-w: 260px;
+  }
 }
 [data-layout='desk'] .timer-note > span {
   white-space: normal;

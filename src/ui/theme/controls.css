@@ -243,6 +243,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+@media (pointer: fine) {
+  .ui .recent-names > .btn {
+    min-height: 32px;
+  }
+}
 
 /* ── segments: words in a row, the chosen one underlined; tabs or a radio group ── */
 .ui .seg {

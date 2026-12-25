@@ -8,9 +8,9 @@
 .ui.placement-bar {
   position: fixed;
   top: calc(var(--mount-y) + var(--mount-h));
-  right: calc(var(--mount-x) + 2px);
+  right: var(--foot-x);
   bottom: calc(var(--safe-b) * 0.5);
-  left: calc(var(--mount-x) + 2px);
+  left: var(--foot-x);
   display: flex;
   align-items: center;
   gap: 22px;
@@ -18,7 +18,6 @@
 .placement-text {
   flex: 1;
   min-width: 0;
-  max-width: 440px;
   margin: 0;
 }
 .placement-plant,
@@ -39,6 +38,10 @@
 :is([data-layout='phone'], [data-layout='rail']) .placement-prompt {
   min-height: calc(var(--t-body) * 2.934);
   white-space: pre-line;
+}
+[data-layout='desk'] .placement-bar .picture {
+  width: 88px;
+  height: 88px;
 }
 [data-layout='phone'] .placement-bar {
   right: 20px;
