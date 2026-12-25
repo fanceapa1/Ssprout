@@ -1,7 +1,7 @@
 import type { Clock } from '../core/clock';
 import type { EventBus } from '../core/events';
 import { faunaSeenKey } from '../core/fauna-unlocks';
-import { createRng } from '../core/rng';
+import { createRng, type Rng } from '../core/rng';
 import { copySoundscape, defaultSoundscape, SCENERIES, type SoundSceneryId } from '../core/soundscape';
 import { sessionPhase } from '../core/session';
 import type { GardenState, Weather } from '../core/state';
@@ -34,17 +34,19 @@ export interface GardenAudio {
   setTimeOfDay(hour: number | null): void;
   /** Soft rin-bowl chime (a plant blooms in). No-op while muted. */
   playBloom(): void;
-  /** The "done" cue (session complete). No-op while muted. */
+  /** Ring the bell's "done" now, whatever its switch says. */
   playComplete(): void;
-  /** Any cue of the family (ADR 0453). No-op while muted. */
+  /** Any cue of the family (ADR 0453): the bell's ring once audio is unlocked, the garden's only unmuted. */
   playCue(cue: Cue): void;
   /** Soft watering trickle (also on every `session:water`). No-op while muted. */
   playPour(): void;
   dispose(): void;
 }
 
-/** The state cues: a break begins, focus resumes, done, a planned session is due, a plant blooms. */
-export type Cue = 'rest' | 'resume' | 'completion' | 'due' | 'rin';
+/** The session bell: a break begins, back to focus, done. It has its own switch (`settings.bell`). */
+export type Bell = 'rest' | 'resume' | 'completion';
+/** Every cue: the bell's three, and the garden's own two: a planned session is due, a plant blooms. */
+export type Cue = Bell | 'due' | 'rin';
 
 /** What the page tells the audio: it came back into view, or the gardener touched it. */
 export interface PageSignals {
@@ -75,6 +77,8 @@ export interface GardenAudioOptions {
   scenery?: SoundSceneryId;
   /** defaults to the document's own events (nothing where there is no document) */
   page?: PageSignals;
+  /** defaults to the phone's motor, where there is one */
+  vibrate?: (pattern: number[]) => void;
 }
 
 /** Events are scheduled this far ahead of the audio clock so timer jitter never clips them. */
@@ -93,6 +97,31 @@ const globalTimers: Timers = {
   clearInterval: (h) => globalThis.clearInterval(h as ReturnType<typeof setInterval>),
   setTimeout: (fn, ms) => globalThis.setTimeout(fn, ms),
   clearTimeout: (h) => globalThis.clearTimeout(h as ReturnType<typeof setTimeout>),
+};
+
+/** What the hand feels with the bell: one long for a break, two short for focus, three for done (ms). */
+export const BELL_VIBRATION: Readonly<Record<Bell, number[]>> = { rest: [180], resume: [70, 90, 70], completion: [80, 90, 80, 90, 200] };
+/** With the garden silent nothing lifts the bell out of a room's noise, so it rings 6 dB fuller. */
+export const BELL_ALONE = 2;
+/** A bell later than this has missed its moment (a phone that slept) and stays silent, ms. */
+export const BELL_LATE_MS = 3000;
+const isBell = (cue: Cue): cue is Bell => cue !== 'due' && cue !== 'rin';
+
+/**
+ * A bell at the level it rings: it follows the garden's volume but never down to nothing, for it
+ * has something to say; `null` is a garden that is off.
+ */
+export function bellSpec(kind: Bell, rng: Rng, volume: number | null): SoundSpec {
+  const spec = RECIPES[kind](rng, 0);
+  return { ...spec, gain: spec.gain * MASTER_LEVEL * (volume === null ? BELL_ALONE : Math.max(0.4, volume / 100)) };
+}
+
+const domVibrate = (pattern: number[]): void => {
+  try {
+    globalThis.navigator?.vibrate?.(pattern);
+  } catch {
+    // no motor, or not allowed: the bell still rings
+  }
 };
 
 const domSignals: PageSignals = {
@@ -166,6 +195,10 @@ export function createGardenAudio(options: GardenAudioOptions): GardenAudio {
 
   const initial = getState();
   let gate = initialGate(initial.settings.muted);
+  let bellOn = !!initial.settings.bell;
+  /** the audio clock has run once: the browser lets sound out from here on */
+  let primed = false;
+  const vibrate = options.vibrate ?? domVibrate;
   let backend: AudioBackend | null = null;
   let unsupported = false;
   let weather: Weather | null = activeWeather(initial);
@@ -221,6 +254,15 @@ export function createGardenAudio(options: GardenAudioOptions): GardenAudio {
     suspendTimer = null;
   };
 
+  /** Stop the clock in a while, unless the garden sounds by then. */
+  function suspendAfter(ms: number) {
+    cancelSuspend();
+    suspendTimer = timers.setTimeout(() => {
+      suspendTimer = null;
+      if (!isAudible(gate)) void backend?.suspend().catch(() => undefined);
+    }, ms);
+  }
+
   function run(command: GateCommand) {
     if (command === 'ensure-context') {
       if (!backend && !unsupported) {
@@ -254,11 +296,7 @@ export function createGardenAudio(options: GardenAudioOptions): GardenAudio {
         b.setMaster(0, FADE_S);
         break;
       case 'suspend-after-fade':
-        cancelSuspend();
-        suspendTimer = timers.setTimeout(() => {
-          suspendTimer = null;
-          if (!isAudible(gate)) void b.suspend().catch(() => undefined);
-        }, FADE_S * 1000 + 250);
+        suspendAfter(FADE_S * 1000 + 250);
         break;
       case 'close':
         stopTicking();
@@ -278,6 +316,7 @@ export function createGardenAudio(options: GardenAudioOptions): GardenAudio {
   /** the audio clock stopped by itself (a call, a locked phone): come back from silence, not with a jump */
   let silenced = false;
   function followClock() {
+    if (backend?.running()) primed = true;
     if (!backend || !isAudible(gate)) return;
     if (!backend.running()) {
       silenced = true;
@@ -290,11 +329,43 @@ export function createGardenAudio(options: GardenAudioOptions): GardenAudio {
   }
   /** Wake a clock that stopped by itself; harmless when it runs, or when the browser still says no. */
   function wake() {
-    if (!backend || !isAudible(gate) || backend.running()) return;
+    if (!backend || backend.running() || !(isAudible(gate) || (bellOn && !primed))) return;
     void backend.resume().then(followClock, () => undefined);
+    if (!isAudible(gate)) suspendAfter(FADE_S * 1000 + 250);
+  }
+  /** A gesture is the moment to be let in: for the garden, and for the bell while the garden is off. */
+  function touched() {
+    if (!gate.unlocked && (!gate.muted || bellOn)) send({ type: 'unlock' });
+    else wake();
   }
 
-  function chime(kind: Cue, after = 0) {
+  /** The bell rings whether the garden sounds or not: it wakes the clock for itself and lets it rest again. */
+  function ring(kind: Bell) {
+    const b = backend;
+    if (!b || gate.disposed) return;
+    const due = clock.now();
+    const go = () => {
+      if (backend !== b || !b.running() || clock.now() - due > BELL_LATE_MS) return;
+      const now = b.now(), alone = !isAudible(gate);
+      chimeEnds = chimeEnds.filter((end) => end > now);
+      if (chimeEnds.length >= MAX_CHIMES) return;
+      const spec = bellSpec(kind, chimeRng, alone ? null : soundscape.volume);
+      chimeEnds.push(now + spec.duration);
+      b.play(spec, now + (alone ? 0.12 : 0.05), 'bell');
+      if (alone) suspendAfter(spec.duration * 1000 + 1500);
+    };
+    if (b.running()) return go();
+    cancelSuspend();
+    void b.resume().then(go, () => undefined);
+  }
+  /** A state change, told by the bell when it is on. */
+  function tell(kind: Bell) {
+    if (!bellOn) return;
+    vibrate(BELL_VIBRATION[kind]);
+    ring(kind);
+  }
+
+  function chime(kind: 'due' | 'rin', after = 0) {
     if (!backend || !isAudible(gate)) return;
     const now = backend.now();
     chimeEnds = chimeEnds.filter((end) => end > now);
@@ -339,6 +410,7 @@ export function createGardenAudio(options: GardenAudioOptions): GardenAudio {
     bus.on('settings:changed', ({ settings }) => {
       const volume = soundscape.volume;
       soundscape = copySoundscape(settings.soundscape ?? defaultSoundscape());
+      bellOn = !!settings.bell;
       send({ type: 'mute', muted: settings.muted });
       pushMix(1.5);
       if (backend && isAudible(gate) && volume !== soundscape.volume) {
@@ -355,18 +427,18 @@ export function createGardenAudio(options: GardenAudioOptions): GardenAudio {
     bus.on('session:cancel', followActive),
     bus.on('session:break', () => {
       followActive();
-      chime('rest');
+      tell('rest');
     }),
     bus.on('session:focus', () => {
       followActive();
-      chime('resume');
+      tell('resume');
     }),
     bus.on('schedule:due', () => chime('due')),
     bus.on('session:complete', () => {
       followActive();
-      chime('completion');
+      tell('completion');
     }),
-    bus.on('plant:placed', () => chime('rin', BLOOM_AFTER_S)),
+    bus.on('plant:placed', () => chime('rin', bellOn ? BLOOM_AFTER_S : 0)),
     // every watering pours, in focus and in breaks
     bus.on('session:water', () => playPour()),
     // keyed as in `state.faunaSeen`: a creature seen at the falls is `waterfall:<id>` (ADR 0240)
@@ -377,7 +449,7 @@ export function createGardenAudio(options: GardenAudioOptions): GardenAudio {
   ];
 
   const page = options.page ?? domSignals;
-  offs.push(page.onReturn(wake), page.onGesture(wake));
+  offs.push(page.onReturn(wake), page.onGesture(touched));
 
   return {
     setMuted: (muted) => send({ type: 'mute', muted }),
@@ -405,8 +477,8 @@ export function createGardenAudio(options: GardenAudioOptions): GardenAudio {
       pushMix(1.5);
     },
     playBloom: () => chime('rin'),
-    playComplete: () => chime('completion'),
-    playCue: (cue) => chime(cue),
+    playComplete: () => ring('completion'),
+    playCue: (cue) => (isBell(cue) ? ring(cue) : chime(cue)),
     playPour,
     dispose() {
       sceneryListeners.clear();

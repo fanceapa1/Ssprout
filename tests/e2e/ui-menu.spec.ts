@@ -50,7 +50,7 @@ test.describe('ui · menu, tips and data', () => {
 
   test('sound toggle persists across reloads', async ({ page }) => {
     await openUi(page);
-    const status = panel(page, 'sound').locator('.sound-status');
+    const status = panel(page, 'sound').locator('.sound-switch .sound-status');
     await openPanel(page, 'sound');
     await expect(status).toHaveText('Sound is off');
     await panel(page, 'sound').getByRole('button', { name: 'Turn sound on' }).click();

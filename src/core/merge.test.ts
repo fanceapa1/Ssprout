@@ -385,6 +385,13 @@ describe('settings', () => {
     expect(merge(base, local, remote).state.settings).toEqual({ muted: false, lastGoalMinutes: 30, notifications: 'unasked' });
     expect(merge(base, remote, local).state.settings).toEqual({ muted: false, lastGoalMinutes: 50, notifications: 'granted' });
   });
+
+  it('the bell turned on or off on one device arrives on the other (ADR 0453)', () => {
+    const base = empty(), on = { ...base, settings: { ...base.settings, bell: true } };
+    expect(merge(base, base, on).state.settings.bell).toBe(true);
+    expect(merge(on, on, { ...on, settings: { ...on.settings, bell: false } }).state.settings.bell).toBe(false);
+    expect('bell' in merge(base, base, base).state.settings).toBe(false);
+  });
 });
 
 describe('device-local fields, createdAt, version', () => {

@@ -34,6 +34,7 @@ describe('tip registry', () => {
       'swap',
       'notifications',
       'widget',
+      'bell',
       'switch',
       'pressed',
       'schedule',
@@ -66,9 +67,16 @@ describe('activeTips', () => {
     expect(ids(s)).not.toContain('notifications');
   });
 
-  it('during focus: widget (when supported) and sound', () => {
-    expect(ids(inSession())).toEqual(['widget', 'sound']);
-    expect(ids(inSession(), { widgetSupported: false })).toEqual(['sound']);
+  it('during focus: widget (when supported), the bell and sound', () => {
+    expect(ids(inSession())).toEqual(['widget', 'bell', 'sound']);
+    expect(ids(inSession(), { widgetSupported: false })).toEqual(['bell', 'sound']);
+  });
+
+  it('the bell is offered in the first session only, while it is off (ADR 0453)', () => {
+    expect(ids(idle())).not.toContain('bell');
+    expect(ids(run(inSession(), { type: 'settings/update', patch: { bell: true } }))).not.toContain('bell');
+    const ended = { id: 'a', outcome: 'cancelled', taskName: 't', speciesId: 'violet', sceneryId: 'japanese-garden', slotId: 'meadow-1', seed: 1, plan: null, goalMinutes: 25, focusedMinutes: 5, startedAt: T0, endedAt: T0 + 5 * MIN } as const;
+    expect(ids({ ...inSession(), log: [ended] })).not.toContain('bell');
   });
 
   it('a garden that learnt the old watering tip still loads, and the tip is gone (ADR 0441)', () => {
@@ -149,6 +157,7 @@ describe('tipsRetiredBy', () => {
 
   it('toggling sound retires sound; answering permission retires notifications', () => {
     expect(step(idle(), { type: 'settings/update', patch: { muted: false } })).toEqual(['sound']);
+    expect(step(inSession(), { type: 'settings/update', patch: { bell: true } })).toEqual(['bell']);
     expect(step(idle(), { type: 'settings/update', patch: { notifications: 'granted' } })).toEqual(['notifications']);
   });
 

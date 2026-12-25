@@ -53,6 +53,9 @@ describe('More', () => {
     t.store.dispatch({ type: 'settings/update', patch: { muted: false, notifications: 'granted' } });
     t.more.render();
     expect(['sound', 'notifications'].map(t.line)).toEqual(['On', 'On, for breaks and the end of a session']);
+    t.store.dispatch({ type: 'settings/update', patch: { muted: true, bell: true } });
+    t.more.render();
+    expect(t.line('sound')).toBe('Only the bell');
     cleanup();
     expect(setup().line('pressed')).toBe('Plants you replace are kept here');
   });

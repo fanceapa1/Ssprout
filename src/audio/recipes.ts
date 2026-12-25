@@ -576,15 +576,15 @@ export function beeEater(rng: Rng, pan = 0): SoundSpec {
 }
 
 /**
- * Midday insect shimmer: a faint, raspy buzz high in the palms (5–6.5 kHz, a ~70 Hz FM rasp
+ * Midday insect shimmer: a faint, raspy buzz high in the palms (4.7–5.7 kHz, a ~70 Hz FM rasp
  * and a narrow band of noise), swelling in over 1.2–2 s, holding, and fading over ~2 s.
  */
 export function cicada(rng: Rng, pan = 0): SoundSpec {
-  const f = rng.range(5000, 6500);
+  const f = rng.range(4700, 5700);
   const rise = rng.range(1.2, 2), hold = rng.range(1.5, 3), fall = rng.range(1.5, 2.4);
   const shape = (peak: number): Point[] => [[0, EPS], [rise, peak], [rise + hold * 0.5, peak * rng.range(0.75, 0.9)], [rise + hold, peak], [rise + hold + fall, EPS]];
   return finish({
-    name: 'cicada', gain: 0.012, pan, reverb: 0.3,
+    name: 'cicada', gain: 0.007, pan, reverb: 0.3,
     voices: [
       { kind: 'tone', wave: 'sine', freq: [[0, f], [rise + hold + fall, f * 0.985]], env: shape(1), fm: { ratio: 70 / f, depth: f * 0.05 } },
       { kind: 'noise', filter: { type: 'bandpass', freq: f, q: 4 }, env: shape(0.35) },

@@ -44,6 +44,15 @@ export function toggleSound({ deps }: Pick<UIContext, 'deps'>): void {
   deps.audio?.unlock();
 }
 
+/** The session bell on or off, inside the click that lets it sound; turned on, it rings once to say what it is. */
+function toggleBell({ deps }: Pick<UIContext, 'deps'>): void {
+  const bell = !deps.store.get().settings.bell;
+  deps.controller.updateSettings({ bell });
+  if (!bell) return;
+  deps.audio?.unlock();
+  deps.audio?.playCue?.('rest');
+}
+
 /** A phone's speaker button at the top right: one tap, no panel. The page places it on phones only. */
 export function createSpeaker(ctx: UIContext): { el: HTMLButtonElement; render(): void } {
   const el = h('button.shell-bar.shell-square.sound-speaker', { type: 'button', 'data-anchor': 'sound', onclick: () => (toggleSound(ctx), render()) });
@@ -58,6 +67,9 @@ export function createSpeaker(ctx: UIContext): { el: HTMLButtonElement; render()
   render();
   return { el, render };
 }
+
+/** Phones with a motor; a laptop's browser may claim one it does not have. */
+const canVibrate = (): boolean => typeof navigator.vibrate === 'function' && !!window.matchMedia?.('(pointer: coarse)').matches;
 
 export interface SoundView {
   readonly el: HTMLElement;
@@ -85,6 +97,16 @@ export function createSoundView(ctx: UIContext): SoundView {
   const playText = h('span');
   const play = h('button.btn.sound-play', { type: 'button', onclick: () => (toggleSound(ctx), render()) }, playIcon, playText);
   const status = h('p.sound-status', { role: 'status', 'aria-live': 'polite' });
+
+  const bellWord = h('span', { 'aria-hidden': 'true' });
+  const bellNote = h('p.sound-status', { id: 'sound-bell-note' }, `Rings even when the garden’s sounds are off.${canVibrate() ? ' Your phone vibrates too.' : ''}`);
+  const bell = h(
+    'button.toggle',
+    { type: 'button', role: 'switch', 'aria-label': 'Bell at breaks and at the end', 'aria-describedby': bellNote.id, onclick: () => (toggleBell(ctx), render()) },
+    h('span.toggle-track', { 'aria-hidden': 'true' }),
+    bellWord,
+  );
+  const bellRow = h('div.sound-bell', {}, h('p.sound-name', { 'aria-hidden': 'true' }, 'Bell at breaks and at the end'), bell, bellNote);
 
   const collections = h('div.seg', { role: 'group', 'aria-label': 'Where this mix plays' });
   const collectionButtons = (['scenery', 'standard'] as const).map((id) => {
@@ -139,6 +161,7 @@ export function createSoundView(ctx: UIContext): SoundView {
   const el = h(
     'div.sound-view.ui',
     {},
+    bellRow,
     h('div.sound-switch', {}, play, status),
     collections,
     presets,
@@ -151,6 +174,9 @@ export function createSoundView(ctx: UIContext): SoundView {
     const s = settings(), id = scenery(), isScenery = s.collection === 'scenery';
     const mix = selectedMix(s, id), automatic = isScenery && mix.mode === 'garden';
     el.dataset.collection = s.collection;
+    const rings = !!store.get().settings.bell;
+    bell.setAttribute('aria-checked', String(rings));
+    setText(bellWord, rings ? 'On' : 'Off');
     for (const b of collectionButtons) b.setAttribute('aria-pressed', String(b.dataset.collection === s.collection));
     follow.setAttribute('aria-pressed', String(automatic));
     presets.hidden = !isScenery;

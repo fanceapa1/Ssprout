@@ -16,12 +16,12 @@ import { directTextures, workerTextures } from './texture-source';
  *                              └→ layer wet → the garden's space (reverb) ───┤
  *                                                                            ▼
  *                                            air (LP: mist, focus) → duck (a cue leans in)
- *   cues (wood, bell, drop → panner; + a send to the space) ──┐              │
- *                                                             ▼              ▼
- *                                                       master (fade) → limiter → destination
+ *   garden cues (bowl, due) ─────────────────────────────────────────→ master (fade) → limiter → destination
+ *   session bell → panner (+ its own send to the space) ─────────────────────────────────↑ never through master
  */
 
-export type SoundBus = 'events' | 'chime';
+/** `chime`: the garden's own cues, clear of mist and focus; `bell`: the session bell, which sounds with the garden off. */
+export type SoundBus = 'events' | 'chime' | 'bell';
 
 export interface AudioBackend {
   /** audio clock, seconds */
@@ -118,6 +118,9 @@ export function createWebAudioBackend(
   const master = ctx.createGain();
   master.gain.value = 0;
   master.connect(limiter);
+  // the garden's sends fade like the garden, before the space: the space itself also serves the bell
+  const wetMaster = ctx.createGain();
+  wetMaster.gain.value = 0;
 
   const duck = ctx.createGain();
   duck.connect(master);
@@ -127,10 +130,16 @@ export function createWebAudioBackend(
   air.frequency.value = 16000;
   air.Q.value = 0.5;
   air.connect(duck);
+  const wetAir = ctx.createBiquadFilter();
+  wetAir.type = 'lowpass';
+  wetAir.frequency.value = 16000;
+  wetAir.Q.value = 0.5;
+  wetAir.connect(wetMaster);
 
   // --- the garden's space: one reverb per place, built when first needed ------------------------
   const wet = ctx.createGain();
-  const cueWet = ctx.createGain();
+  wet.connect(wetAir);
+  const bellWet = ctx.createGain();
   const spaces = new Map<SoundSceneryId, GainNode[]>();
   let space: SoundSceneryId | null = null;
   function enter(next: SoundSceneryId, tc: number) {
@@ -141,13 +150,13 @@ export function createWebAudioBackend(
       reverb.normalize = true;
       reverb.buffer = buffer(impulse(rng.fork(`space-${next}`), sr, SPACES[next]));
       back.gain.value = SPACES[next].level;
-      const sends = [wet, cueWet].map((from) => {
+      const sends = [wetMaster, bellWet].map((from) => {
         const send = ctx.createGain();
         send.gain.value = 0;
         from.connect(send).connect(reverb);
         return send;
       });
-      reverb.connect(back).connect(air);
+      reverb.connect(back).connect(limiter);
       spaces.set(next, sends);
     }
     for (const [id, sends] of spaces) for (const s of sends) s.gain.setTargetAtTime(id === next ? 1 : 0, ctx.currentTime, tc);
@@ -166,6 +175,8 @@ export function createWebAudioBackend(
   // cues stay clear of the mist's muffling so they always read
   const chimeBus = ctx.createGain();
   chimeBus.connect(master);
+  const bellBus = ctx.createGain();
+  bellBus.connect(limiter);
 
   const warmth = ctx.createBiquadFilter();
   warmth.type = 'lowshelf';
@@ -229,7 +240,7 @@ export function createWebAudioBackend(
   }
 
   function play(spec: SoundSpec, when: number, bus: SoundBus, layer?: SoundLayer) {
-    const cue = bus === 'chime';
+    const cue = bus !== 'events';
     if ((playing >= MAX_LIVE_SOUNDS && !cue) || spec.voices.length === 0) return;
     playing++;
     if (space === null) enter('pond', 0.01);
@@ -240,11 +251,11 @@ export function createWebAudioBackend(
     pan.pan.value = Math.max(-1, Math.min(1, spec.pan));
     let head: AudioNode = out;
     if (spec.lowpass) head = out.connect(filter('lowpass', spec.lowpass));
-    head.connect(pan).connect(cue ? chimeBus : layer ? layerBuses[layer].dry : eventsBus);
+    head.connect(pan).connect(bus === 'bell' ? bellBus : cue ? chimeBus : layer ? layerBuses[layer].dry : eventsBus);
     if (spec.reverb > 0) {
       const send = ctx.createGain();
       send.gain.value = spec.reverb;
-      pan.connect(send).connect(cue ? cueWet : layer ? layerBuses[layer].wet : wet);
+      pan.connect(send).connect(bus === 'bell' ? bellWet : !cue && layer ? layerBuses[layer].wet : wet);
     }
     if (cue) {
       duck.gain.setTargetAtTime(10 ** (DUCK_DB / 20), t0, 0.25);
@@ -281,7 +292,10 @@ export function createWebAudioBackend(
       beds ??= createBeds(ctx, bed, rng.fork('beds'), live ? workerTextures(seed, sr) : directTextures(seed, sr));
     },
     advance: () => beds?.advance(),
-    setMaster: (level, seconds) => glide(master.gain, level, seconds),
+    setMaster(level, seconds) {
+      glide(master.gain, level, seconds);
+      glide(wetMaster.gain, level, seconds);
+    },
     applyMix(mix, seconds) {
       const t = ctx.currentTime;
       const tc = Math.max(0.01, seconds / 3);
@@ -296,6 +310,7 @@ export function createWebAudioBackend(
       bed.gain.setTargetAtTime(mix.bed, t, tc);
       warmth.gain.setTargetAtTime(mix.warmthDb, t, tc);
       air.frequency.setTargetAtTime(mix.airHz, t, tc);
+      wetAir.frequency.setTargetAtTime(mix.airHz, t, tc);
     },
     play,
     gust: (when, duration, amount) => beds?.gust(when, duration, amount),

@@ -59,12 +59,28 @@ test.describe('sound mixer', () => {
     await sheet.getByRole('button', { name: 'Everywhere', exact: true }).click();
     await expect(sheet.getByRole('slider', { name: 'Café volume' })).toHaveValue('42');
     await sheet.getByRole('button', { name: 'Turn sound on', exact: true }).click();
-    await expect(sheet.locator('.sound-status')).toHaveText('Sound is on');
+    await expect(sheet.locator('.sound-switch .sound-status')).toHaveText('Sound is on');
     expect(await page.evaluate(() => window.sprout!.audio.isMuted())).toBe(false);
     await sheet.getByRole('button', { name: 'Turn sound off', exact: true }).click();
     await page.keyboard.press('Escape');
     await expect(page.locator('[data-ui="nav"] [data-panel="sound"]')).toBeFocused();
     expect(await page.evaluate(() => window.sprout!.audio.isMuted())).toBe(true);
+  });
+
+  test('the bell has its own switch: off at first, rings with the garden’s sounds off, and is remembered (ADR 0453)', async ({ page }) => {
+    await openUi(page);
+    const sheet = await openMixer(page);
+    const bell = sheet.getByRole('switch', { name: 'Bell at breaks and at the end', exact: true });
+    await expect(bell).toHaveAttribute('aria-checked', 'false');
+    await bell.click();
+    await expect(bell).toHaveAttribute('aria-checked', 'true');
+    await expect(sheet.locator('.sound-switch .sound-status')).toHaveText('Sound is off');
+    expect(await page.evaluate(() => window.sprout!.audio.isMuted())).toBe(true);
+    await page.evaluate(() => window.sprout!.flush());
+    await reloadUi(page);
+    const again = await openMixer(page);
+    await expect(again.getByRole('switch', { name: 'Bell at breaks and at the end', exact: true })).toHaveAttribute('aria-checked', 'true');
+    expect(await page.evaluate(() => window.sprout!.state().settings.bell)).toBe(true);
   });
 
   test('Standard levels, overall volume and the selected collection persist across reloads', async ({ page }) => {
@@ -141,7 +157,7 @@ test.describe('sound mixer', () => {
     await expect(range).toHaveValue('66');
     await sheet.getByRole('button', { name: 'Clear this mix', exact: true }).click();
     await sheet.getByRole('button', { name: 'Turn sound on', exact: true }).click();
-    await expect(sheet.locator('.sound-status')).toHaveText('Every sound here is off');
+    await expect(sheet.locator('.sound-switch .sound-status')).toHaveText('Every sound here is off');
     expect(await sheet.locator('.sound-layers .sound-layer:visible input').evaluateAll((els) => els.every((el) => (el as HTMLInputElement).value === '0'))).toBe(true);
   });
 

@@ -83,7 +83,7 @@ export function createMore(ctx: UIContext, parts: MoreParts): More {
       icon: 'sound',
       anchor: 'sound',
       phone: true,
-      line: () => (store.get().settings.muted ? 'Off' : 'On'),
+      line: () => (store.get().settings.muted ? (store.get().settings.bell ? 'Only the bell' : 'Off') : 'On'),
       view: () => (sound.render(), view('sound', 'Sound', sound.el)),
     },
     ...widgetRow,

@@ -192,7 +192,9 @@ test.describe('tips and messages during focus', () => {
 
   test('a tip stays with its control, clear of the timer and the plant, and brings nothing else back', async ({ page }) => {
     await studying(page);
-    // the floating timer's, beside the timer: its button stays, Pause does not
+    // the bell's first (the first session offers it once), then the floating timer's, beside the timer: its button stays, Pause does not
+    await expect.poll(() => shownTips(page)).toEqual(['bell']);
+    await page.evaluate(() => window.sprout!.setState({ tips: { bell: 'seen' } }));
     await expect.poll(() => shownTips(page)).toEqual(['widget']);
     await expect(page.locator('.tip[data-tip-id="widget"]')).toBeVisible();
     expect(await clear(page, '.tip[data-tip-id="widget"]')).toEqual({ plant: true, timer: true });
@@ -200,7 +202,7 @@ test.describe('tips and messages during focus', () => {
     await expect(act(page, 'pause')).toHaveCSS('opacity', '0');
 
     // the next one, in the navigation
-    await page.evaluate(() => window.sprout!.setState({ tips: { widget: 'seen' } }));
+    await page.evaluate(() => window.sprout!.setState({ tips: { bell: 'seen', widget: 'seen' } }));
     await expect.poll(() => shownTips(page)).toEqual(['sound']);
     const note = page.locator('.tip[data-tip-id="sound"]');
     await expect(note).toBeVisible();

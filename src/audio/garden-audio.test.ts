@@ -15,7 +15,7 @@ import {
 import type { SpeciesDef } from '../plants/types';
 import type { Slot } from '../scene/geometry';
 import type { AudioBackend } from './backend';
-import { BLOOM_AFTER_S, createGardenAudio, MAX_CHIMES, RETURN_FADE_S, type Timers } from './garden-audio';
+import { BELL_VIBRATION, BLOOM_AFTER_S, createGardenAudio, MAX_CHIMES, RETURN_FADE_S, type Timers } from './garden-audio';
 import { FADE_S, MASTER_LEVEL, type MixParams } from './params';
 import type { SoundSpec } from './recipes';
 import { defaultSoundscape, levelsWith, type SoundscapeSettings } from '../core/soundscape';
@@ -72,6 +72,8 @@ function fakeTimers() {
 }
 
 function setup(state: Partial<GardenState> = {}, settings: Partial<GardenState['settings']> = {}) {
+  const felt: number[][] = [];
+  const clock = createManualClock(new Date(2026, 4, 1, 12, 0).getTime());
   const base = createDefaultState(0);
   const garden: GardenState = { ...base, ...state, settings: { ...base.settings, ...settings } };
   const bus = createEventBus();
@@ -82,7 +84,8 @@ function setup(state: Partial<GardenState> = {}, settings: Partial<GardenState['
   const audio = createGardenAudio({
     bus,
     getState: () => garden,
-    clock: createManualClock(new Date(2026, 4, 1, 12, 0).getTime()),
+    clock,
+    vibrate: (pattern) => void felt.push(pattern),
     seed: 1,
     createBackend: () => (created++, fake.backend),
     timers: t.timers,
@@ -91,7 +94,7 @@ function setup(state: Partial<GardenState> = {}, settings: Partial<GardenState['
       onGesture: (fn) => { page.touch = fn; return () => void (page.touch = () => undefined); },
     },
   });
-  return { audio, bus, fake, t, created: () => created, garden, page };
+  return { audio, bus, fake, t, created: () => created, garden, page, felt, clock };
 }
 
 const session = (patch: Partial<ActiveSession> = {}): ActiveSession => ({
@@ -297,21 +300,19 @@ describe('createGardenAudio soundscape', () => {
     expect(s.fake.played.length).toBe(before);
   });
 
-  it('plays a bloom chime on plant:placed and a phrase on session:complete', () => {
+  it('a bloom plays its bowl with the garden; the end rings only with the bell', () => {
     const s = setup({}, { muted: false });
     s.audio.unlock();
     s.bus.emit('plant:placed', { plant });
-    s.fake.advance(10);
     s.bus.emit('session:complete', { sessionId: 's1', plant });
-    const chimes = s.fake.played.filter((p) => p.bus === 'chime').map((p) => p.spec.name);
-    expect(chimes).toEqual(['rin', 'completion']);
+    expect(s.fake.played.filter((p) => p.bus !== 'events').map((p) => [p.spec.name, p.bus])).toEqual([['rin', 'chime']]);
   });
 
-  it('an unplaced completion (no plant:placed) still plays the completion phrase', () => {
-    const s = setup({}, { muted: false });
+  it('an unplaced completion (no plant:placed) still rings the bell', () => {
+    const s = setup({}, { muted: false, bell: true });
     s.audio.unlock();
     s.bus.emit('session:complete', { sessionId: 'u1', plant: null, unplaced: true });
-    expect(s.fake.played.filter((p) => p.bus === 'chime').map((p) => p.spec.name)).toEqual(['completion']);
+    expect(s.fake.played.filter((p) => p.bus === 'bell').map((p) => p.spec.name)).toEqual(['completion']);
   });
 
   it('pours softly on every watering (in focus and in breaks), only when unmuted, one at a time', () => {
@@ -340,33 +341,102 @@ describe('createGardenAudio soundscape', () => {
     expect(pours()).toHaveLength(2);
   });
 
-  const cues = (s: ReturnType<typeof setup>) => s.fake.played.filter((p) => p.bus === 'chime');
-
-  it('each state change has its own cue: a break, focus again, a planned session due, done with the bloom after it (ADR 0453)', () => {
-    const s = setup({}, { muted: false });
-    s.audio.unlock();
+  const rung = (s: ReturnType<typeof setup>) => s.fake.played.filter((p) => p.bus === 'bell');
+  const aSession = (s: ReturnType<typeof setup>) => {
     s.bus.emit('session:break', { blockIndex: 1, sessionId: 's1' });
     s.fake.advance(60);
     s.bus.emit('session:focus', { blockIndex: 2, sessionId: 's1' });
-    s.fake.advance(60);
-    s.bus.emit('schedule:due', { occurrence: {} as never });
     s.fake.advance(60);
     s.bus.emit('plant:placed', { plant });
     s.bus.emit('session:complete', { sessionId: 's1', plant });
-    expect(cues(s).map((p) => p.spec.name)).toEqual(['rest', 'resume', 'due', 'rin', 'completion']);
-    // the bowl waits for the phrase it belongs to
-    const [bloom, done] = cues(s).slice(-2);
-    expect(bloom!.when - done!.when).toBeCloseTo(BLOOM_AFTER_S);
+  };
+
+  it('the bell tells a break, back to focus and the end apart, and the bloom waits for its phrase (ADR 0453)', () => {
+    const s = setup({}, { muted: false, bell: true });
+    s.audio.unlock();
+    aSession(s);
+    expect(rung(s).map((p) => p.spec.name)).toEqual(['rest', 'resume', 'completion']);
+    expect(s.felt).toEqual([BELL_VIBRATION.rest, BELL_VIBRATION.resume, BELL_VIBRATION.completion]);
+    const bowl = s.fake.played.find((p) => p.spec.name === 'rin')!;
+    expect(bowl.when - rung(s).at(-1)!.when).toBeCloseTo(BLOOM_AFTER_S);
   });
 
-  it('no cue sounds while the sound is off', () => {
-    const s = setup();
+  it('off, it neither rings nor vibrates, whether the garden sounds or not', () => {
+    for (const muted of [false, true]) {
+      const s = setup({}, { muted });
+      s.audio.unlock();
+      aSession(s);
+      expect(rung(s)).toEqual([]);
+      expect(s.felt).toEqual([]);
+    }
+  });
+
+  it('it rings with the garden off: the clock wakes for it, fuller, and rests again after', async () => {
+    const s = setup({}, { muted: true, bell: true });
     s.audio.unlock();
+    s.t.flushTimeouts();
+    expect(s.fake.calls).toEqual(['resume', 'suspend']);
+    s.fake.clock(false);
     s.bus.emit('session:break', { blockIndex: 1, sessionId: 's1' });
-    s.bus.emit('session:focus', { blockIndex: 2, sessionId: 's1' });
-    s.bus.emit('schedule:due', { occurrence: {} as never });
-    s.audio.playCue('completion');
-    expect(s.fake.played).toEqual([]);
+    expect(rung(s)).toEqual([]);
+    s.fake.clock(true);
+    await Promise.resolve();
+    expect(rung(s)).toHaveLength(1);
+    expect(s.fake.played).toHaveLength(1); // the bell and nothing of the garden
+    expect(s.fake.masters).toEqual([]);
+    expect([...s.t.timeouts.values()].at(-1)!.ms).toBeGreaterThan(rung(s)[0]!.spec.duration * 1000);
+    s.t.flushTimeouts();
+    expect(s.fake.calls.at(-1)).toBe('suspend');
+    const both = setup({}, { muted: false, bell: true });
+    both.audio.unlock();
+    both.bus.emit('session:break', { blockIndex: 1, sessionId: 's1' });
+    expect(rung(s)[0]!.spec.gain).toBeGreaterThan(rung(both)[0]!.spec.gain * 1.8);
+  });
+
+  it('a bell that missed its moment (a phone that slept) stays silent', async () => {
+    const s = setup({}, { muted: true, bell: true });
+    s.audio.unlock();
+    s.fake.clock(false);
+    s.bus.emit('session:break', { blockIndex: 1, sessionId: 's1' });
+    s.clock.advance(20 * 60_000);
+    s.fake.clock(true);
+    await Promise.resolve();
+    expect(rung(s)).toEqual([]);
+  });
+
+  it('it follows the volume, but never down to nothing', () => {
+    const at = (volume: number) => {
+      const s = setup({}, { muted: false, bell: true, soundscape: { ...defaultSoundscape(), volume } });
+      s.audio.unlock();
+      s.bus.emit('session:break', { blockIndex: 1, sessionId: 's1' });
+      return rung(s)[0]!.spec.gain;
+    };
+    expect(at(70)).toBeLessThan(at(100));
+    expect(at(0)).toBeCloseTo(at(40));
+    expect(at(0)).toBeGreaterThan(0);
+  });
+
+  it('with only the bell on, the first gesture lets it in; turning it on later works at once', () => {
+    const s = setup({}, { muted: true, bell: true });
+    expect(s.created()).toBe(0);
+    s.page.touch();
+    expect(s.created()).toBe(1);
+    const off = setup({}, { muted: true });
+    off.page.touch();
+    expect(off.created()).toBe(0);
+    off.bus.emit('settings:changed', { settings: { ...off.garden.settings, bell: true } });
+    off.audio.unlock();
+    off.audio.playCue('rest');
+    expect(rung(off)).toHaveLength(1);
+  });
+
+  it('a planned session’s bell belongs to the garden’s sounds: only while they are on', () => {
+    for (const muted of [false, true]) {
+      const s = setup({}, { muted, bell: true });
+      s.audio.unlock();
+      s.bus.emit('schedule:due', { occurrence: {} as never });
+      expect(s.fake.played.filter((p) => p.spec.name === 'due')).toHaveLength(muted ? 0 : 1);
+    }
   });
 
   it('the garden keeps back in focus and opens up in a break', () => {
@@ -654,7 +724,7 @@ describe('createGardenAudio follows the active session (SPEC §2 › Parallel se
     expect(p.heard()).toEqual({ weather: 'clear', bed: 'idle' });
   });
 
-  it('completing the active one with others waiting goes quiet, with the phrase; the waiting ones never sound', () => {
+  it('completing the active one with others waiting goes quiet; the waiting ones never sound', () => {
     const p = parallel();
     p.start('rain');
     p.start('mist');
@@ -663,7 +733,6 @@ describe('createGardenAudio follows the active session (SPEC §2 › Parallel se
     expect(p.store.get().session).toBeNull();
     expect(p.store.get().waiting).toHaveLength(2);
     expect(p.heard()).toEqual({ weather: 'clear', bed: 'idle' });
-    expect(p.fake.played.filter((x) => x.bus === 'chime').map((x) => x.spec.name)).toContain('completion');
   });
 
   it('pause and resume follow the active session, also across a switch', () => {
