@@ -78,6 +78,7 @@ session discards its draft, so it cannot rename another session.
 | `friends/index.ts` · `visit/index.ts` | `attachFriends(shell, deps)`, `attachVisit(shell, deps)`: the two features' entries |
 | `hints.ts` | ⓘ list of every tip incl. learned (retired) ones |
 | `tips.ts` | small notes beside their control, one at a time, during focus too (ADRs 0124, 0211) |
+| `tip-turn.ts` | pure: how long a note may stay in focus, and which (ADR 0457) |
 | `tip-place.ts` | pure: where a tip and a message stand, clear of everything else |
 | `quiet-line.ts` | one sentence at the top: completion, fauna arrivals (ADR 0054, ADR 0120) |
 | `plant-labels.ts` | hover a finished plant → "task · minutes · date" (the plant system's painted-pixel hit-test with a camera, else `hitPlant` over sprite boxes and taps too); hidden while a plant card is open |
@@ -625,6 +626,11 @@ control (`seat`), so it never lies over the next one. Notes wait while a message
 **During focus** tips show too. The control of a showing note has `data-tipped` and stays while the others fade
 (`tips.css`); nothing else comes back. On a phone the timer sinks into its buttons' place, so a tip about one of them
 goes and comes with the buttons.
+
+**It leaves by itself** (ADR 0457, `tip-turn.ts`): after `TIP_FOCUS_MS` of the app's `Clock` on screen; one note in a block of focus. `count()` adds up
+the time between two looks if the note was free at both; `index.ts` calls `tips.tick()` on the controller's tick, and every layout looks too. The
+note's words let the pointer through, so `isHeld` compares places. A retired note's control has `data-tipped="leaving"` until the note
+has faded, so its bar fades whole and the others in it do not show. In a test: `sprout.advance(20_000)`; `speed=0` keeps a note standing.
 
 **The note about notifications** (ADR 0455) is anchored at `length`, which the start panel sets on *How long?* once a time is
 picked, a plant is chosen or a plan brought one, and on the plants of a phone's second page. It goes before the panel's

@@ -123,7 +123,7 @@ rail    [Japanese garden v]                                      | Progress
 | Pressed flowers | Progress, and More | same | same | **merged** into what your studying added up to |
 | Garden data | More | More | More | demoted: rare |
 | Hints list | More › *Tips* | same | same | renamed |
-| Tips, one at a time | next to their control | same | same | also during focus: the tip and its control stay until it is used or dismissed, the rest fades |
+| Tips, one at a time | next to their control | same | same | also during focus: the tip and its control stay for 20 s, the rest fades; back in the break (ADR 0457) |
 | Creature and bloom messages | top centre | under the top row | top centre | creatures also during focus; blooms become the *Done* state |
 | Zoom + / −, *Whole garden* | bottom right; the wheel zooms too | pinch and double tap; *Whole garden* shows when zoomed | as phone | **dropped on touch layouts**: two buttons for what fingers do. Double tap is the one-finger way |
 | Notifications setting | More › *Notifications* | same | same | **new row**: until now it could not be changed after the first question |
@@ -282,7 +282,7 @@ Flows and words stay exactly as in `accounts-ux.md`. Only looks and place change
 
 ## 7. What fades, and what brings it back
 **The timer never fades.** The block (icon, word, task, digits, plan line) stays at full strength.
-**Fades together**: the garden's name, the navigation, account, zoom, the block's buttons, the mouse pointer (over the garden). A tip shown by itself stays with its control until used or dismissed.
+**Fades together**: the garden's name, the navigation, account, zoom, the block's buttons, the mouse pointer (over the garden). A tip shown by itself stays with its control for 20 s and is back in the break (ADR 0457).
 
 | | Fades after | In |
 |---|---|---|

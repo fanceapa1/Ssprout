@@ -1,6 +1,6 @@
 # ADR 0211 — A small × to dismiss a tip
 
-- Status: accepted
+- Status: accepted; amended by ADR 0457 (in focus a tip also leaves by itself)
 - Date: 2026-10-23
 - Decided by: project owner ("i want the user to be able to dismiss the tooltips with a small x")
 - Amends: ADR 0124 (one tip at a time), ADR 0181 (tips ride with the page)

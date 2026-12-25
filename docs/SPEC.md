@@ -331,6 +331,9 @@ watercolour, never neon.
   the note has room (never over other controls), and a faded tip leaves nothing behind (ADR 0181).
 - The tip about breaks shows only while the chosen plan has some (ADR 0450). The tip about sound waits until one session is done:
   the first visit is about starting.
+- During focus a tip leaves by itself after 20 seconds on screen, with its control, and comes back in the break. There is one in a
+  block of focus: none takes its place, and a pause, a switch or a reload brings no new one (ADR 0457). It waits while the
+  pointer or the focus is on it.
 - Each tip shows until the user first uses that mechanism, then is retired. The small ⓘ lists
   every tip, the retired ones marked as learned.
 - A tip about something that is one tap away has that tap in the note itself, in its own words

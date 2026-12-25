@@ -558,6 +558,7 @@ Legend: unit tests as `folder/file › test`, under `src/` (`.test.ts` omitted).
 | 7.9 | The note about notifications waits until a time is chosen; without notifications it says to keep the page open (ADR 0455) | core/tips › a browser without notifications…; ui/start-panel › the time is settled…; ui/notifications-row › where there are none… | session-words › the note about notifications (both) | ✔ |
 | 7.10 | The bell's note turns the bell on with one tap, also while the controls are faded; by keyboard control → action → × and back | ui/tips › a tip that can do what it says (all); ui/session/quiet › but a note’s own button answers the first tap… | tips-dismiss › one tap turns the bell on… | ✔ |
 | 7.11 | Nothing about sound on the first visit: its note waits until one session is done | core/tips › idle: the start-flow tips and notifications… | ui-menu › tips show near their control… | ✔ |
+| 7.12 | In focus a tip leaves after 20 s on screen with its control, is not retired and is back in the break; one in a block; held by pointer, press and focus; not counted on a hidden page; a pause and a switch go on with the same turn, a page opened mid-block keeps quiet (ADR 0457) | ui/tip-turn (all); ui/tips › a tip in focus (all) | tips-dismiss › a tip leaves by itself after twenty seconds… | ✔ |
 
 ### §8 Sound
 
