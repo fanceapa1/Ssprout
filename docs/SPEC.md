@@ -136,7 +136,7 @@ grows live from seed to full bloom while you study. (Revised 2026-10-21, see ADR
 | Breaks | Breaks run by themselves and ask for nothing. At each break: soft notification "Your break has started." / "Focus resumes at HH:MM." Three seconds in, the plant is **watered on its own**, once per break → watering animation (can tilts, water arcs in droplets, soil darkens, leaves lift) in the garden, in Your plant and in the floating widget. It waits while paused; a break skipped before it, or passed while away, is let go. It never affects growth. *Status:* done (ADR 0441; tap-to-water is gone). "Skip break" is available (removes the rest of that break; the session ends that much sooner, tier unchanged). Next focus block starts automatically with a soft notification. |
 | Pause | Unlimited, paused time doesn't count (focus or break). After 30 min paused, a soft "Still with us?" prompt offering Resume / End session. |
 | Cancel | Light confirmation ("End this session? Your 38 min still count. The <plant> won't bloom this time."): first what is kept, then what is not; before the first minute only the second. The seedling gently withers and fades. A plant it was replacing returns. No penalty, counted in stats only. |
-| Complete | When the plan finishes: the plant reaches full bloom, notification + chime (if unmuted), a quiet line "Your Japanese Iris for “Biology ch. 4” has bloomed." The timer says *Done* until it is closed; it adds when the session ended if nobody was looking ("Ended yesterday at 21:54.") and what today adds up to once there is more than this session ("1 h 40 min today.", ADR 0455). It becomes a permanent plant carrying its task name, minutes and date (shown on hover/tap). If it replaced a plant, the old one is pressed into the herbarium. |
+| Complete | When the plan finishes: the plant reaches full bloom, notification, the bell if it is on, the bowl if sounds are on, a quiet line "Your Japanese Iris for “Biology ch. 4” has bloomed." The timer says *Done* until it is closed; it adds when the session ended if nobody was looking ("Ended yesterday at 21:54.") and what today adds up to once there is more than this session ("1 h 40 min today.", ADR 0455). It becomes a permanent plant carrying its task name, minutes and date (shown on hover/tap). If it replaced a plant, the old one is pressed into the herbarium. |
 | Persistence | Timestamp-based and saved. Reload/close and return → continues correctly (or completes if the plan ended while away). |
 | Focus watering | During focus the plant is watered on its own **every 4–10 minutes of focus time** (random, but the same for a session wherever it is opened): the painted watering can visits it in the garden, in Your plant and in the floating widget. Nothing to tap, no notification, no tip, no sound spike. Never while paused or in a break (a break has its own watering) and not in the last minute of focus. After time away, missed waterings make one quiet watering, not a burst. *Status:* done (ADR 0153); a soft pour plays when the sound is on (ADR 0182). |
 
@@ -336,9 +336,17 @@ watercolour, never neon.
   done (ADR 0211).
 
 ## 8. Sound
-Procedural Web Audio ambience (no audio files): soft water, wind in leaves, occasional distant
-bird; light rain during rain sessions (the active session's weather, §2 › Parallel sessions); a gentle bloom chime; a soft, short pour whenever the plant
-is watered (in focus and in breaks, ADR 0182). **Muted by default**, speaker
+Procedural Web Audio ambience (no audio files), made for hours of studying: soft water, wind in
+leaves, birds and insects now and then, light rain during rain sessions (the active session's
+weather, §2 › Parallel sessions). Nothing repeats audibly (ADR 0451), every change fades, all gardens
+are equally loud, and the garden keeps back a little in focus and opens up in a break (ADR 0452). A
+soft, short pour whenever the plant is watered (in focus and in breaks, ADR 0182). A bloom has a bowl, and a planned
+session that is due a small bell.
+
+**A bell at breaks and at the end** (ADR 0453) has its own switch, at the top of Sound, and rings even
+when the garden's sounds are off: two notes down for a break, two up for back to focus, four up for
+done; short, soft and always the same. Off at first, offered once as a tip in the first session. Phones
+with a motor vibrate too. **Muted by default**, speaker
 toggle in the garden's corner and in the dock's Garden tools (one shared state); setting
 remembered.
 
@@ -359,8 +367,8 @@ The **Sound mixer** (corner and Garden tools, ADR 0213) has two collections:
   with splashes, the dipper by day and the kajika after dusk once one has been seen there; its
   starting mixes are "By the falls" and "Dusk in the gorge". The coast plays the sea on the
   pebbles, a breeze in the pines, cicadas, far gulls and goat bells, and an owl at night; its
-  starting mixes are "Along the shore" and "A still night on the cove". *Status:* done; the levels and the glide between gardens are measured, nobody
-  has listened by ear yet (devlog 94).
+  starting mixes are "Along the shore" and "A still night on the cove". *Status:* done; levels, spectra, repetition and the glide between gardens are
+  measured; nobody has listened to the sound of ADRs 0451–0454 by ear yet (devlog 323).
 
 ## 9. Persistence
 - `localStorage` only (key `studysprout:v1`), versioned schema with migrations: schema v3 adds

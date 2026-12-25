@@ -549,6 +549,7 @@ function readState(raw: unknown, now: number | undefined): GardenState {
           return read;
         })(),
       } : {}),
+      ...('bell' in settingsRaw ? { bell: opt(settingsRaw, 'bell', false, bool, 'settings.bell') } : {}),
       muted: opt(settingsRaw, 'muted', d.settings.muted, bool, 'settings.muted'),
       lastGoalMinutes: clampGoalMinutes(
         opt(settingsRaw, 'lastGoalMinutes', d.settings.lastGoalMinutes, num, 'settings.lastGoalMinutes'),

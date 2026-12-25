@@ -2,16 +2,12 @@ import { realClock } from '../core/clock';
 import { createEventBus } from '../core/events';
 import { createRng, type Rng } from '../core/rng';
 import { createDefaultState, type Weather } from '../core/state';
-import { defaultSoundscape, levelsWith } from '../core/soundscape';
+import { defaultSoundscape, levelsWith, type SoundSceneryId } from '../core/soundscape';
 import type { StudioEntry, StudioRenderContext, StudioSection } from '../studio/types';
 import { createWebAudioBackend, type AudioBackend, type SoundBus } from './backend';
 import { createGardenAudio, type GardenAudio } from './garden-audio';
-import { fallsLoops } from './falls';
-import { palmsLoops, SEGUIA_BLEND, seguiaLoops } from './oasis-bed';
-import { CICADAS_S, cicadaLoops, SEA_S, seaLoops, WAVES_PER_LOOP } from './coast-bed';
 import { BIRD_CURVE, CHORUS_CURVE, CRICKET_CURVE, DIPPER_CURVE, DOVE_CURVE, GECKO_CURVE, KAJIKA_CURVE, MASTER_LEVEL, mixParams, sampleCurve, SCOPS_CURVE, SWALLOW_CURVE, WARBLER_CURVE, type MixParams } from './params';
-import { standardLoop } from './standard-loops';
-import { brownNoise, pinkNoise, whiteNoise } from './noise';
+import { makeTexture, type TextureId } from './textures';
 import { EPS, RECIPES, type Point, type RecipeName, type SoundSpec, type Voice } from './recipes';
 
 /**
@@ -295,15 +291,21 @@ const section: StudioSection = {
   title: 'Audio',
   order: 650,
   entries: [
-    soundEntry('rin', 'Bloom chime (rin bowl)', 'chime'),
-    soundEntry('completion', 'Session complete phrase', 'chime'),
+    soundEntry('rest', 'Bell: a break begins (two bells falling, a drop)', 'bell'),
+    soundEntry('resume', 'Bell: back to focus (two wooden notes rising)', 'bell'),
+    soundEntry('completion', 'Bell: session complete (four notes to a held bell)', 'bell'),
+    soundEntry('due', 'Garden cue: a planned session is due (one little bell, twice)', 'chime'),
+    soundEntry('rin', 'Garden cue: a plant blooms (rin bowl)', 'chime'),
     soundEntry('plip', 'Pond plip', 'events'),
     soundEntry('drip', 'Rain drip', 'events'),
     soundEntry('pour', 'Watering pour (in focus and in every break)', 'events'),
-    soundEntry('chirp', 'Distant chirp', 'events'),
+    soundEntry('chirp', 'A tit or a white-eye singing from one perch', 'events'),
     soundEntry('warbler', 'Bush warbler hō-hokekyo', 'events'),
     soundEntry('swallow', 'Swallows twitter', 'events'),
-    soundEntry('cricket', 'Night cricket trill', 'events'),
+    soundEntry('cricket', 'Field cricket, a run of chirps', 'events'),
+    soundEntry('bellcricket', 'Bell cricket (suzumushi), Japanese gardens at night', 'events'),
+    soundEntry('treecricket', 'Coast: tree cricket trills at night', 'events'),
+    soundEntry('wren', 'Waterfall: the wren’s song', 'events'),
     soundEntry('splash', 'Waterfall: splash in the plunge pool', 'events'),
     soundEntry('dipper', 'Waterfall: brown dipper warble', 'events'),
     soundEntry('kajika', 'Waterfall: kajika frog trill at dusk', 'events'),
@@ -319,9 +321,11 @@ const section: StudioSection = {
     soundEntry('chapel', 'Coast: the chapel bell at sunset', 'events'),
     soundEntry('scops', 'Coast: a Scops owl’s spell at night', 'events'),
     soundscape,
-    fallsEntry(),
-    oasisEntry(),
-    coastEntry(),
+    bedEntry('pond', 'Pond garden: water, the wind’s body, leaves', [['pond', 'water'], ['air', 'wind'], ['leaves', 'leaves']], gardenMix('pond')),
+    bedEntry('rain', 'Pond garden in the rain', [['rain', 'rain']], gardenMix('pond', 12, 'rain')),
+    bedEntry('falls', 'Waterfall: the plunge under its spray', [['plunge', 'plunge'], ['spray', 'spray']], gardenMix('waterfall')),
+    bedEntry('oasis', 'Oasis: the seguia’s trickle and murmur, the palms', [['trickle', 'trickle'], ['murmur', 'murmur'], ['palms', 'palms']], gardenMix('oasis')),
+    bedEntry('coast', 'Coast: single waves, the far surf, the cicadas', [['waves', 'waves'], ['surf', 'surf'], ['cicadas', 'cicadas']], gardenMix('coast', 14)),
     ...(['waves', 'fire', 'cafe', 'lofi', 'white', 'brown'] as const).map(standardEntry),
   ],
 };
@@ -329,6 +333,7 @@ const section: StudioSection = {
 let bedPlayer: AudioBackend | null = null;
 let bedPlaying: string | null = null;
 let bedSuspend: ReturnType<typeof setTimeout> | null = null;
+let bedTicks: ReturnType<typeof setInterval> | null = null;
 const idle = { sessionActive: false, paused: false };
 
 /** Click to play a bed through the real backend, click again (or another bed) to stop. */
@@ -336,6 +341,7 @@ function toggleBed(key: string, mix: () => MixParams) {
   if (!bedPlayer) bedPlayer = createWebAudioBackend('standard-studio');
   if (!bedPlayer) return;
   if (bedSuspend) clearTimeout(bedSuspend);
+  if (bedTicks) clearInterval(bedTicks);
   if (bedPlaying === key) {
     bedPlaying = null; bedPlayer.setMaster(0, 0.3);
     bedSuspend = setTimeout(() => { void bedPlayer?.suspend(); }, 400);
@@ -345,6 +351,7 @@ function toggleBed(key: string, mix: () => MixParams) {
   void bedPlayer.resume(); bedPlayer.startBeds();
   bedPlayer.applyMix(mix(), 0.5);
   bedPlayer.setMaster(MASTER_LEVEL, 0.5);
+  bedTicks = setInterval(() => bedPlayer?.advance(), 250);
 }
 
 /** A level trace: RMS of 64 samples at each pixel column, mirrored about `mid`. */
@@ -360,98 +367,41 @@ function trace(ctx: CanvasRenderingContext2D, samples: Float32Array, mid: number
   ctx.stroke();
 }
 
-function standardEntry(id: 'waves' | 'fire' | 'cafe' | 'lofi' | 'white' | 'brown'): StudioEntry {
+/** A bed's textures as level traces, one under the other; click to play the bed through the real backend. */
+function bedEntry(id: string, label: string, parts: readonly (readonly [TextureId, string])[], mix: () => MixParams): StudioEntry {
   return {
-    id: `standard-${id}`, label: `Standard: ${id} — click to play / stop`, w: W, h: H,
+    id, label: `${label} — click to play / stop`, w: W, h: H,
     render(canvas, rc) {
-      const rng = createRng(rc.seed).fork(id);
-      const samples = id === 'white' ? whiteNoise(rng, 16000) : id === 'brown' ? brownNoise(rng, 16000) :
-        id === 'waves' ? pinkNoise(rng, 16000) : standardLoop(id, rng, 8000);
       const ctx = canvas.getContext('2d')!;
       ctx.scale(rc.pixelRatio, rc.pixelRatio);
-      ctx.strokeStyle = ink(0.7); ctx.lineWidth = 1;
-      trace(ctx, samples, H / 2, 95);
-      ctx.fillStyle = ink(0.65);
-      ctx.font = '15px "Zen Kaku Gothic New", sans-serif'; ctx.fillText(id, 12, H - 14);
-      clickable(canvas, () => toggleBed(id, () => {
-        const s = defaultSoundscape(); s.collection = 'standard'; s.standard = levelsWith({ [id]: 80 });
-        return mixParams({ hour: 12, weather: null, activity: idle, fauna: new Set(), soundscape: s });
-      }));
+      ctx.font = '12px "Zen Kaku Gothic New", sans-serif';
+      const row = H / parts.length;
+      for (const [k, [texture, words]] of parts.entries()) {
+        const { clips, rate } = makeTexture(texture, rc.seed, 16000);
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = ink(0.75 - 0.15 * k);
+        trace(ctx, clips[0]![0], row * (k + 0.42), row * 1.6);
+        ctx.fillStyle = ink(0.65);
+        const seconds = Math.round(clips[0]![0].length / rate);
+        ctx.fillText(`${words}, ${clips.length > 1 ? `${clips.length} waves` : `${seconds} s`}`, 12, row * (k + 1) - 4);
+      }
+      clickable(canvas, () => toggleBed(id, mix));
     },
   };
 }
 
-/** The waterfall's bed (ADR 0283): the whole plunge loop over the spray loop; plays the garden mix there. */
-function fallsEntry(): StudioEntry {
-  return {
-    id: 'falls', label: 'Waterfall bed: plunge (rumble and roar) over spray — click to play / stop', w: W, h: H,
-    render(canvas, rc) {
-      const loops = fallsLoops(createRng(rc.seed).fork('falls'), 16000);
-      const ctx = canvas.getContext('2d')!;
-      ctx.scale(rc.pixelRatio, rc.pixelRatio);
-      ctx.lineWidth = 1;
-      ctx.strokeStyle = ink(0.75);
-      trace(ctx, loops.plunge, H * 0.3, 80);
-      ctx.strokeStyle = ink(0.4);
-      trace(ctx, loops.spray[0], H * 0.76, 80 * 0.28);
-      ctx.fillStyle = ink(0.65);
-      ctx.font = '13px "Zen Kaku Gothic New", sans-serif';
-      ctx.fillText('plunge, 13 s loop', 12, H * 0.6);
-      ctx.fillText('spray, 9 s loop (× 0.28)', 12, H - 6);
-      clickable(canvas, () => toggleBed('falls', () =>
-        mixParams({ hour: 12, weather: null, activity: idle, fauna: new Set(), scenery: 'waterfall' })));
-    },
-  };
+function gardenMix(scenery: SoundSceneryId, hour = 12, weather: Weather | null = null): () => MixParams {
+  return () => mixParams({ hour, weather, activity: idle, fauna: new Set<string>(), scenery });
 }
 
-/** The oasis's beds (ADR 0303): the seguia (trickle over murmur) and the palms; plays the garden mix there. */
-function oasisEntry(): StudioEntry {
-  return {
-    id: 'oasis', label: 'Oasis beds: the seguia (trickle, murmur) and the palms — click to play / stop', w: W, h: H,
-    render(canvas, rc) {
-      const rng = createRng(rc.seed);
-      const water = seguiaLoops(rng.fork('seguia'), 16000), palms = palmsLoops(rng.fork('palms'), 16000);
-      const ctx = canvas.getContext('2d')!;
-      ctx.scale(rc.pixelRatio, rc.pixelRatio);
-      ctx.lineWidth = 1;
-      ctx.strokeStyle = ink(0.75);
-      trace(ctx, water.trickle.data[0], H * 0.2, 70);
-      ctx.strokeStyle = ink(0.45);
-      trace(ctx, water.murmur, H * 0.45, 70 * SEGUIA_BLEND.murmur);
-      ctx.strokeStyle = ink(0.6);
-      trace(ctx, palms.data[0], H * 0.75, 70);
-      ctx.fillStyle = ink(0.65);
-      ctx.font = '13px "Zen Kaku Gothic New", sans-serif';
-      ctx.fillText('trickle 9 s, murmur 14 s', 12, H * 0.6);
-      ctx.fillText('palms, 17 s loop', 12, H - 6);
-      clickable(canvas, () => toggleBed('oasis', () =>
-        mixParams({ hour: 12, weather: null, activity: idle, fauna: new Set(), scenery: 'oasis' })));
-    },
-  };
-}
-
-/** The coast's beds (ADR 0376): the sea on the pebbles and the cicadas; plays the garden mix there at 14 h. */
-function coastEntry(): StudioEntry {
-  return {
-    id: 'coast', label: 'Coast beds: the sea on the pebbles and the cicadas — click to play / stop', w: W, h: H,
-    render(canvas, rc) {
-      const rng = createRng(rc.seed);
-      const sea = seaLoops(rng.fork('sea'), 16000), cicadas = cicadaLoops(rng.fork('cicadas'), 16000);
-      const ctx = canvas.getContext('2d')!;
-      ctx.scale(rc.pixelRatio, rc.pixelRatio);
-      ctx.lineWidth = 1;
-      ctx.strokeStyle = ink(0.75);
-      trace(ctx, sea.data[0], H * 0.28, 70);
-      ctx.strokeStyle = ink(0.5);
-      trace(ctx, cicadas.data[0], H * 0.75, 70);
-      ctx.fillStyle = ink(0.65);
-      ctx.font = '13px "Zen Kaku Gothic New", sans-serif';
-      ctx.fillText(`sea, ${SEA_S} s loop (${WAVES_PER_LOOP} waves)`, 12, H * 0.6);
-      ctx.fillText(`cicadas, ${CICADAS_S} s loop`, 12, H - 6);
-      clickable(canvas, () => toggleBed('coast', () =>
-        mixParams({ hour: 14, weather: null, activity: idle, fauna: new Set(), scenery: 'coast' })));
-    },
-  };
+const STANDARD_TEXTURES = { waves: ['surf', 'swash'], fire: ['fire'], cafe: ['cafe'], lofi: ['lofi'], white: ['white'], brown: ['brown'] } as const;
+function standardEntry(id: keyof typeof STANDARD_TEXTURES): StudioEntry {
+  return bedEntry(`standard-${id}`, `Standard: ${id}`, STANDARD_TEXTURES[id].map((x) => [x, x] as const), () => {
+    const s = defaultSoundscape();
+    s.collection = 'standard';
+    s.standard = levelsWith({ [id]: 80 });
+    return mixParams({ hour: 12, weather: null, activity: idle, fauna: new Set(), soundscape: s });
+  });
 }
 
 export default section;

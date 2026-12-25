@@ -152,6 +152,7 @@ export const TIP_PRIORITY: readonly string[] = [
   'task',
   'duration',
   'plan',
+  'bell',
   'switch',
   'widget',
   'pressed',
@@ -171,6 +172,7 @@ const TIP_SIDES: Readonly<Record<string, Side[]>> = {
   swap: ['above', 'below', 'right', 'left'],
   pressed: ['below', 'left', 'above'],
   sound: ['below', 'left', 'above'],
+  bell: ['below', 'above', 'left'],
   schedule: ['below', 'left', 'above'],
   'name-garden': ['below', 'left', 'above'],
 };

@@ -3,6 +3,17 @@
   display: grid;
   gap: 12px;
 }
+.sound-bell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--edge);
+}
+.sound-bell > .sound-status {
+  grid-column: 1 / -1;
+}
 .sound-switch {
   display: flex;
   flex-wrap: wrap;

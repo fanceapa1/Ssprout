@@ -11,7 +11,7 @@ function setup() {
   const controller = { updateSettings: (patch: Partial<Settings>) => void store.dispatch({ type: 'settings/update', patch }) };
   let scenery: SoundSceneryId = 'pond';
   let moved = (): void => undefined;
-  const audio = { unlock: vi.fn(), setMuted: vi.fn(), isMuted: () => true, getScenery: () => scenery, onSceneryChange: (fn: () => void) => ((moved = fn), () => undefined) };
+  const audio = { playCue: vi.fn(), unlock: vi.fn(), setMuted: vi.fn(), isMuted: () => true, getScenery: () => scenery, onSceneryChange: (fn: () => void) => ((moved = fn), () => undefined) };
   const ctx = { deps: { store, controller, audio } } as unknown as UIContext;
   const view = createSoundView(ctx);
   const button = (name: string) => [...view.el.querySelectorAll('button')].find((b) => !b.hidden && b.textContent === name)!;
@@ -44,6 +44,21 @@ describe('the sound view', () => {
     expect(t.audio.unlock).toHaveBeenCalledOnce();
     t.button('Turn sound off').click();
     expect(t.settings().muted).toBe(true);
+  });
+
+  it('the bell has its own switch at the top: off at first, rings once when turned on, and leaves the garden’s sounds alone (ADR 0453)', () => {
+    const t = setup();
+    const bell = t.view.el.querySelector<HTMLButtonElement>('[role="switch"]')!;
+    expect(t.view.el.querySelector('button')).toBe(bell);
+    expect([bell.getAttribute('aria-label'), bell.getAttribute('aria-checked')]).toEqual(['Bell at breaks and at the end', 'false']);
+    bell.click();
+    expect([bell.getAttribute('aria-checked'), t.settings().bell, t.settings().muted]).toEqual(['true', true, true]);
+    expect(t.audio.unlock).toHaveBeenCalledOnce();
+    expect(t.audio.playCue).toHaveBeenCalledExactlyOnceWith('rest');
+    expect(t.status()).toBe('Sound is off');
+    bell.click();
+    expect([bell.getAttribute('aria-checked'), t.settings().bell]).toEqual(['false', false]);
+    expect(t.audio.playCue).toHaveBeenCalledOnce();
   });
 
   it('the speaker does the same in one tap and follows a change made elsewhere', () => {

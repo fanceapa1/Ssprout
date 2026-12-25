@@ -15,6 +15,7 @@ export type TipId =
   | 'notifications'
   | 'keep-open'
   | 'widget'
+  | 'bell'
   | 'pressed'
   | 'sound'
   | 'switch'
@@ -122,6 +123,13 @@ export const TIPS: readonly TipDef[] = [
     relevant: (s, ctx) => s.session !== null && ctx.widgetSupported,
   },
   {
+    // offered once: in the first session, while the bell is off
+    id: 'bell',
+    anchor: 'bell',
+    copy: 'A soft bell can ring at breaks and at the end. Turn it on in Sound.',
+    relevant: (s) => s.session !== null && s.log.length === 0 && s.waiting.length === 0 && !s.settings.bell,
+  },
+  {
     id: 'switch',
     anchor: 'switch',
     copy: 'Switch any time. The other plant waits for you.',
@@ -214,6 +222,7 @@ export function tipsRetiredBy(action: Action, prev: GardenState, next: GardenSta
       break;
     case 'settings/update':
       if (next.settings.muted !== prev.settings.muted) used.push('sound');
+      if (!!next.settings.bell !== !!prev.settings.bell) used.push('bell');
       if (prev.settings.notifications === 'unasked' && next.settings.notifications !== 'unasked') {
         used.push('notifications');
       }
