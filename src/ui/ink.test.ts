@@ -95,6 +95,11 @@ describe('the theme', () => {
     for (const f of own) expect([...read(f).matchAll(/border-radius: (?!50%|0;)[^;]+;/g)].map((m) => m[0]), f).toEqual([]);
   });
 
+  it('never ends a word on a button in an ellipsis', () => {
+    expect(/\.timer-act-text \{([^}]*)\}/.exec(read('session/timer.css'))?.[1]).toContain('overflow-wrap');
+    expect(read('session/timer.css') + read('theme/controls.css').replace(/\.recent-names > \.btn \{[^}]*\}/, '')).not.toMatch(/ellipsis/);
+  });
+
   it('loads every stylesheet it lists', () => {
     const files = [...read('theme/index.css').matchAll(/@import '([^']+)'/g)].map((m) => m[1]!);
     expect(files.length).toBeGreaterThan(8);
