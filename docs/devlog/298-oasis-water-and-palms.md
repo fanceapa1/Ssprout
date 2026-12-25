@@ -27,3 +27,33 @@ Rows AO2 and AO3 of `docs/research/art-refresh.md`, under ADR 0430. Same composi
 Six for the water and four for the palms, in an offline preview. Wrong on the way: towers as brown boxes; bars banded like a
 contour map; mud like a honeycomb, then like crazy paving; a bar with two blots that looked like a face; stubs like cut glass, then like a
 pine cone; rose glaze ending in a line across the big bar.
+
+## Cost
+The overview at 1.84 px per unit in headless Chromium, old and new in turn, median of 4, on a busy laptop:
+
+| | before | after |
+|---|---|---|
+| whole garden | 4844 ms | 4037 ms (−17 %) |
+| `basin` + `seguia` + `oued` | 1082 ms | 456 ms |
+| `grove` + `big-palms` | 1010 ms | 785 ms |
+| `ground` + `foreground` | 270 ms | 157 ms |
+| stored painting (PNG) | 10.06 MB | 10.15 MB (+1 %) |
+
+Canvas calls: 10.3 → 6.2 million; pixels read back for drying: 78.7 → 73.2 million (before the foreground's small layers). The longest parts over 20 ms (45 in
+`grove`, 43 in `seguia`) are pauses that wait for canvas calls queued earlier on a loaded machine; the tests' limits per part hold.
+
+## Looked at
+`before-*` and `after-*` (scratch, not kept): the overview at noon, sunset, night and in rain, with 15 plants, on a phone (390 × 844),
+and close views of the basin, its corner, the channels, the last run and the oued.
+
+## Tests
+`water.test.ts`: the tank's hand-cut lines, reeds clear of slots and stands (new); the wash-corner test went with the washes.
+`veg.test.ts`: fewer pauses without a canvas call. Four files' pins in a commit of their own; noon's and night's light pins
+moved only because the low suns are painted first and warm the paint caches. The full unit suite and e2e were left to CI (load rule of that night).
+
+## Left
+- The sun's path on the basin is faint: a light plate can only darken, so it shows where the water is painted pale.
+- Creatures' reflections do not exist here, and the towers' horns are lost in the water.
+- The small falls are combed a little evenly when seen at three times.
+- The head ditch behind the beds (`paint-plots.ts`) is still a flat ribbon.
+- `oasis/thumb.webp`, the garden's still, shows the old painting until the stills are taken again.
