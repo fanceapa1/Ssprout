@@ -209,6 +209,7 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
   function position(): void {
     const vp = ctx.deps.viewport();
     lastViewport = vp;
+    layer.style.setProperty('--spot', Math.min(1, Math.max(0.65, vp.scale / 0.5)).toFixed(2));
     for (const o of options) {
       const b = buttons.get(o.slot.id);
       if (!b) continue;
