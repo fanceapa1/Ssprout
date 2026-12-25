@@ -53,7 +53,7 @@ export function demoStart(mode: LayoutMode, night: boolean, draft: PlantingDraft
       retireTip: () => undefined,
       updateSettings: () => undefined,
     },
-    store: { get: () => ({ scenery: JAPANESE_GARDEN.id }) },
+    store: { get: () => ({ scenery: JAPANESE_GARDEN.id, log: ['Biology ch. 4', 'Essay draft', 'Statistics ch. 5'].map((taskName, startedAt) => ({ taskName, startedAt })), schedules: [] }) },
     getSpecies,
     slots: () => slots,
     viewport: () => createViewport(size[0], size[1], 1),

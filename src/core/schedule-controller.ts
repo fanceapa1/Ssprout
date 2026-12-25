@@ -54,8 +54,8 @@ export interface Scheduler {
   occurrences(range: TimeRange): OccurrenceView[];
   /** Occurrences waiting for one-tap Start now, oldest first. */
   due(): OccurrenceView[];
-  /** The next occurrence still to come (or null). */
-  next(): Occurrence | null;
+  /** The next occurrence still to come, within `horizonDays` (default: a year and more), or null. */
+  next(horizonDays?: number): Occurrence | null;
   /** Announce newly due occurrences and notice status changes; runs on every tick. Returns the new ones. */
   check(): OccurrenceView[];
   /** Called when the set of due occurrences changes without a store change (time passing). */
@@ -157,7 +157,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
 
     occurrences: (range) => viewOccurrences(store.get().schedules, range, ctx()),
     due: () => dueOccurrences(store.get().schedules, ctx()),
-    next: () => nextOccurrence(store.get().schedules, clock.now()),
+    next: (horizonDays) => nextOccurrence(store.get().schedules, clock.now(), horizonDays),
 
     check() {
       const due = scheduler.due();

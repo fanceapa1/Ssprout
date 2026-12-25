@@ -145,6 +145,15 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+/* at rest: the next plan */
+.timer-next {
+  max-width: 100%;
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
 
 /* ── the plan line ── */
 .plan-bar {

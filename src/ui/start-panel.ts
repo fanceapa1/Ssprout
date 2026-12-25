@@ -1,5 +1,5 @@
 import type { StartPrefill } from '../core/schedule';
-import type { PlanBlock, StudyPlan } from '../core/plans';
+import { planToOffer, type PlanBlock, type StudyPlan } from '../core/plans';
 import type { SelectableSpecies } from '../core/rewards';
 import { speciesWords } from '../plants/types';
 import type { UIContext } from './context';
@@ -7,6 +7,7 @@ import { clear, h, setText } from './dom';
 import { createDurationControl } from './duration';
 import { placesPhrase } from './format';
 import { cardPreview, PICTURE, previewPixels } from './previews';
+import { createRecentNames } from './recent-names';
 import { guessFrame, heightOf, plantScale, shelfScale, standIn } from './shelf';
 import type { Layout } from './shell/layout';
 import type { Panel, PanelDef } from './shell/panels';
@@ -46,17 +47,18 @@ export function applyPrefill(draft: PlantingDraft, p: StartPrefill, plansFor: (m
   draft.taskName = p.taskName.slice(0, TASK_MAX);
   if (p.goalMinutes !== null) draft.goalMinutes = p.goalMinutes;
   const offered = plansFor(draft.goalMinutes);
-  if (p.planId !== null && offered.some((x) => x.id === p.planId)) draft.planId = p.planId;
+  if (p.planId !== null && offered.some((x) => x.id === p.planId)) draft.planId = draft.chosenPlan = p.planId;
   else if (p.goalMinutes !== null || !offered.some((x) => x.id === draft.planId)) draft.planId = null;
   draft.speciesId = null;
   draft.slotId = null;
   draft.link = p.link;
 }
 
-/** A normal start after a prefilled one: drop the link and the planned name. */
+/** A normal start after a prefilled one: drop the link, the planned name and its breaks. */
 export function clearPrefill(draft: PlantingDraft): void {
   if (!draft.link) return;
   draft.link = null;
+  draft.chosenPlan = null;
   draft.taskName = '';
 }
 
@@ -131,17 +133,19 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
     draft.taskName = task.value.slice(0, TASK_MAX);
     if (draft.taskName.trim()) controller.retireTip('task');
   });
+  const toDuration = (): void => duration.el.querySelector('input')?.focus();
   task.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' || e.isComposing) return;
     e.preventDefault();
-    duration.el.querySelector('input')?.focus();
+    toDuration();
   });
+  const recent = createRecentNames(task, () => ctx.deps.store.get(), toDuration);
   const duration = createDurationControl(draft.goalMinutes, setMinutes);
   const plans = h('div.start-plans', { role: 'radiogroup', 'aria-labelledby': 'start-breaks', 'data-anchor': 'plan' });
   const what = h(
     'div.start-what',
     {},
-    h('label.field', {}, h('span.field-label', {}, 'What are you studying?'), task),
+    h('div', {}, h('label.field', {}, h('span.field-label', {}, 'What are you studying?'), task), recent.el),
     h('section', {}, h('h3.t-state', {}, 'How long?'), duration.el),
     h('section', {}, h('h3#start-breaks.t-state', {}, 'Breaks'), plans),
   );
@@ -186,7 +190,7 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
     h('span.start-blocks', { 'aria-hidden': 'true' }, ...p.blocks.map((b) => h('i', { 'data-kind': b.kind, style: { flexGrow: String(b.minutes) } })));
   function renderPlans(): void {
     const list = controller.recommendPlans(draft.goalMinutes);
-    if (!list.some((p) => p.id === draft.planId)) draft.planId = list[0]?.id ?? null;
+    draft.planId = (list.find((p) => p.id === draft.chosenPlan) ?? planToOffer(draft.goalMinutes, list))?.id ?? null;
     const shows = JSON.stringify([draft.planId, list.map((p) => [p.id, p.name, p.blocks])]);
     if (shows === plansShown) return;
     plansShown = shows;
@@ -205,7 +209,7 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
     next.focus();
   });
   function selectPlan(id: string): void {
-    draft.planId = id;
+    draft.planId = draft.chosenPlan = id;
     plansShown = '';
     controller.retireTip('plan');
     for (const c of plans.querySelectorAll<HTMLElement>('.start-plan')) {
@@ -530,6 +534,7 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
         open = true;
         asked = null;
         task.value = draft.taskName;
+        recent.open();
         duration.set(draft.goalMinutes);
         opening = true;
         refill();

@@ -38,6 +38,27 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe('the next plan', () => {
+  it('is named at rest once it is within a day, and goes when its time has come', () => {
+    const p = open();
+    let tick = (): void => undefined;
+    p.schedules.setTicker({ start: (fn) => ((tick = fn), () => undefined) });
+    const line = p.timer.el.querySelector<HTMLElement>('.timer-next')!;
+    p.schedules.add({ name: 'Statistics ch. 5', date: '2026-12-25', time: '15:00' });
+    p.render();
+    expect(line.hidden).toBe(true);
+    p.clock.advance(30 * MINUTE_MS);
+    tick();
+    expect(line.hidden).toBe(false);
+    expect(line.textContent).toMatch(/^Next: Statistics ch\. 5, tomorrow (3|15):00/);
+    p.clock.advance(9 * 60 * MINUTE_MS);
+    tick();
+    expect(line.textContent).not.toContain('tomorrow');
+    p.advance(15 * 60);
+    expect([p.timer.state(), line.hidden]).toEqual(['due', true]);
+  });
+});
+
 describe('the states', () => {
   it('first visit, focus, break, paused, a long pause and done, each in its words', () => {
     const p = open();

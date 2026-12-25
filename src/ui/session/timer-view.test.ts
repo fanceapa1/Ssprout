@@ -59,6 +59,17 @@ describe('without a session', () => {
     }
   });
 
+  it('at rest: the next plan, today or tomorrow; nothing of it while something else is offered', () => {
+    const local = new Date(2026, 11, 24, 14, 35).getTime();
+    const time = (at: number) => `${new Date(at).getHours()}:00`;
+    const papers = { name: 'Past papers', at: new Date(2026, 11, 24, 20).getTime() };
+    const at = (over: Partial<TimerInput>) => view({ now: local, time, next: papers, ...over });
+    expect([at({}).next, at({}).note]).toEqual(['Next: Past papers, 20:00', 'grown in this garden']);
+    expect(at({ firstVisit: true, plants: 0 }).next).toBe('Next: Past papers, 20:00');
+    expect(at({ next: { name: 'Statistics ch. 5', at: new Date(2026, 11, 25, 9).getTime() } }).next).toBe('Next: Statistics ch. 5, tomorrow 9:00');
+    expect([view().next, at({ waiting: [essay] }).next, at({ due: chemistry }).next, at({ done: bloomed }).next, at({ session: viewAt(10) }).next]).toEqual([null, null, null, null, null]);
+  });
+
   it('one waits: Resume it, or start another', () => {
     const v = view({ waiting: [essay] });
     expect(v.state).toBe('waiting');
