@@ -15,7 +15,8 @@ Look at it: studio → **Scene · painted garden** (`npm run shots -- --studio s
 | `geometry.ts` | `SceneGeometry` contract types (ADR 0241) and `gardenScene`, the Japanese garden's: `POND`, `ROCKS`, `PATH`, `PAVILION` (→ `structure` + the `lantern` light), `EAVE`, `WATERLINE`, sky band; `pavilionOf(scene)` |
 | `slots.ts` | `GARDEN_SLOTS` (52), `perspectiveScale(y)`, `PLANT_SIZES` (canonical plant sizes), `GARDEN_PLANT_SCALE` / `plantScale(slot)` |
 | `layout.ts` | painting-only composition: trees, shrubs, tufts, foreground tufts, hill ridges (not a contract) |
-| `paint-land.ts` | sky, hills, far tree line, paper margins (`marginField`, `MARGIN`); `paintStones`, the waterfall's stepping stones |
+| `paint-land.ts` | sky, paper margins (`marginField`, `MARGIN`); `paintStones`, the waterfall's stepping stones |
+| `paint-hills.ts` | the garden's borrowed scenery: three ridges, mist, the wood behind the meadow and a temple roof (› Borrowed scenery) |
 | `ground-forms.ts` | the garden's ground as data and functions: `MOUNDS`, the light field `lightAt`, `calmAt` (quiet round the slots), `bareAt` (the worn path), `stepStones` (› Ground) |
 | `paint-garden-ground.ts` | the garden's moss banks, moss close up, sprigs, path, stepping stones and tufts, all from that field (AJ5) |
 | `paint-ground.ts` | the waterfall's meadow close up: wet-in-wet patches with back-runs and granulation, sparse grass strokes, from a world-anchored cell grid (ADR 0186); `paintedRect` |
@@ -47,8 +48,8 @@ y    0 ┌───────────────────────�
        │  (paper sky, a barely-there cool wash at the top, warm haze low)      │
    60  │   big leaning tree ~(40–660, 60–480)           two slim trees   ┌────┤ roof/eave 160–250
        │   + slim tree behind (100–240)                  (1000–1240,    │engawa
-  300  │ ~~~~~ far hills 300–420 (two pale ridges) ~~~~~~ 100–450)       │ lantern (1352,300)
-  400  │ ── far bank 400–470 · far tree line (470–1180) ─────────────────│posts
+  300  │ ~~~~~ far hills 300–420 (three ridges) ~~~~~~~~~ 100–450)       │ lantern (1352,300)
+  400  │ ── far bank 400–470 · wood and mist (380–415) ──────────────────│posts
   452  │  shrub    rocks·rocks  ╭──── pond (460–1256 × 452–713) ──╮  rocks │1322,1484
        │  (146,470)            │ far edge ≈ y 455 (waterline 456) │ bay    │deck 578–612
   560  │ left bank             │      ripples · sky band          │ x≈1256 │engawa on the bank
@@ -96,6 +97,23 @@ y    0 ┌───────────────────────�
     200 units, deeper toward the bottom; top 77; bottom 166) whose front wanders with
     world-anchored noise, combined as a soft maximum and eased in — not nine nested straight bands,
     whose sides read as seams zoomed in.
+
+## Borrowed scenery
+`paint-hills.ts` (PV1, devlog 293), in the manner of *shakkei*: the garden's own trees frame the hills and mist hides
+the ground between. Four wet layers, far to near:
+- **Blue mountains** along `HILLS[0]`: one continuous field (`fieldInto`, shared with the banks), spurs as noise folds,
+  the crest cut crisp a little above the line. The sun and the moon set behind that line: keep it.
+- **Two wooded ridges**: a new middle one (`MIDDLE`) and `HILLS[1]`. Crowns in drifts of light, cedars on the skyline.
+- **The wood** at the meadow's far edge, in groups (`woodAt`), with a temple roof half in it at x 776.
+- **Mist** is lifted out of each layer from below in 22 thin steps, so no front shows. All of it stays paler than a plant.
+
+**What the sky may tint** (`paintSkyPlate`): the plate is multiplied over the painting, so whatever stands before the
+sky has to be left out of it. The hills below the ridge, the engawa and the bare trunks and thick limbs
+(`trunksInFront`) are filled with paper; crowns keep the sky's glaze. The hour's tint on the hills starts at the ridge.
+
+**No `clip()` for an edge that shows.** On an `OffscreenCanvas` the browser clips without antialiasing (measured in
+Chromium: a slanted edge has 2 alpha levels, a fill has 48), so every clipped outline is a staircase close up. Paint
+over the edge and cut the layer once with `cutTo` (`pavilion-kit.ts`), or fill the shape itself.
 
 ## Trees
 `paint-trees.ts`, repainted in AJ1 (devlog 276) in the manner of *sukashi* pruning: thinned layers of
@@ -155,7 +173,7 @@ part at the ground, so it seems to grow there; the old ones were eggs resting on
 | `lighting` | the slot overlay, only with `?dev&slots` |
 | `paper` | `createPaperSystem`: `paperTexture(pixelW, pixelH)` multiplied over the frame (ADR 0040) |
 
-Paint order of the background (`backgroundSteps`): sky → hills (+ far tree line) → banks → meadow
+Paint order of the background (`backgroundSteps`): sky → hills (+ the wood behind the meadow) → banks → meadow
 → grass → far trees → pond reserve (to the waterline) → water → reflections → water detail → path →
 shore → shrubs → near trees → tufts → margins → stones → pavilion (after the margins so the stones and the
 engawa stay crisp). Sky, hills, banks and margins are painted with a `draft` painter (soft washes:
