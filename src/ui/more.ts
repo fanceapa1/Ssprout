@@ -1,7 +1,6 @@
 import type { UIContext } from './context';
-import { fragment, h, setText } from './dom';
+import { h, setText } from './dom';
 import type { GardenDataView } from './garden-data';
-import { LINE_ICONS, type LineIconName } from './icons';
 import { createNotificationsView, NOTIFICATION_LINES } from './notifications-row';
 import { plantCount } from './session/timer-view';
 import type { Panel, PanelDef, PanelView } from './shell/panels';
@@ -29,7 +28,6 @@ export interface More {
 interface Row {
   id: MoreRowId;
   name: string;
-  icon: LineIconName;
   /** the tip anchored to it */
   anchor: string;
   /** only where the bars have no button for it */
@@ -52,7 +50,6 @@ export function createMore(ctx: UIContext, parts: MoreParts): More {
         {
           id: 'gardens',
           name: 'Gardens',
-          icon: 'garden',
           anchor: 'gardens',
           phone: true,
           line: () => `${sceneries?.find((s) => s.id === store.get().scenery)?.name ?? 'Your garden'} is open`,
@@ -65,7 +62,6 @@ export function createMore(ctx: UIContext, parts: MoreParts): More {
         {
           id: 'widget',
           name: 'Floating timer',
-          icon: 'floating',
           anchor: 'widget',
           line: () => (widget.isOpen() ? 'Open now' : 'A small window that stays on top of your work'),
           run() {
@@ -80,7 +76,6 @@ export function createMore(ctx: UIContext, parts: MoreParts): More {
     {
       id: 'sound',
       name: 'Sound',
-      icon: 'sound',
       anchor: 'sound',
       phone: true,
       line: () => (store.get().settings.muted ? 'Off' : 'On'),
@@ -90,7 +85,6 @@ export function createMore(ctx: UIContext, parts: MoreParts): More {
     {
       id: 'notifications',
       name: 'Notifications',
-      icon: 'bell',
       anchor: 'notifications',
       line: () => NOTIFICATION_LINES[notifications.state()],
       view: () => (notifications.render(), view('notifications', 'Notifications', notifications.el)),
@@ -98,13 +92,12 @@ export function createMore(ctx: UIContext, parts: MoreParts): More {
     {
       id: 'pressed',
       name: 'Pressed flowers',
-      icon: 'book',
       anchor: 'herbarium',
       line: () => (store.get().pressed.length > 0 ? `${plantCount(store.get().pressed.length)} you replaced` : 'Plants you replace are kept here'),
       view: () => parts.pressed(),
     },
-    { id: 'data', name: 'Garden data', icon: 'save', anchor: 'data', line: () => 'Save a copy, or bring one back', view: () => (data.reset(), view('data', 'Garden data', data.el)) },
-    { id: 'tips', name: 'Tips', icon: 'bulb', anchor: 'hints', line: () => 'How things work here', view: () => (tips.render(), view('tips', 'Tips', tips.el)) },
+    { id: 'data', name: 'Garden data', anchor: 'data', line: () => 'Save a copy, or bring one back', view: () => (data.reset(), view('data', 'Garden data', data.el)) },
+    { id: 'tips', name: 'Tips', anchor: 'hints', line: () => 'How things work here', view: () => (tips.render(), view('tips', 'Tips', tips.el)) },
   ];
 
   const lines = new Map<MoreRowId, HTMLElement>();
@@ -124,9 +117,7 @@ export function createMore(ctx: UIContext, parts: MoreParts): More {
           render();
         },
       },
-      fragment(LINE_ICONS[row.icon]),
       h('span.list-text', {}, h('span.list-name', {}, row.name), line),
-      fragment(LINE_ICONS.forward),
     );
     list.append(h(row.phone ? 'li.more-phone' : 'li', {}, button));
   }
