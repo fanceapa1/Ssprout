@@ -171,7 +171,7 @@
   grid-template-rows: var(--shelf-h) auto 1fr;
   justify-items: center;
   width: 100%;
-  padding: 0 5px 6px;
+  padding: 0 4px 6px;
 }
 .ui .start-art {
   align-self: end;
@@ -179,12 +179,16 @@
 .start-plant-name,
 .start-plant-native {
   max-width: 9.5em;
-  /* spare width, should another face stand in for ours */
-  padding-inline: 0.25em;
   text-wrap: balance;
 }
+/* spare width in the line itself, 6 % of the longest word, should another face stand in for ours */
+:is(.start-plant-name, .start-plant-native)::before,
+:is(.start-plant-name, .start-plant-native)::after {
+  content: '';
+  padding-inline-start: 0.32em;
+}
 .start-plant-name {
-  max-width: 8.1em;
+  max-width: 8.5em;
   margin-top: 9px;
   font: 400 var(--t-label) / 1.25 var(--font-display);
 }
