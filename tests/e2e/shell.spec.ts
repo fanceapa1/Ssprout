@@ -242,11 +242,11 @@ test.describe('shell · a tip and a panel on a phone on its side', () => {
     await page.evaluate(() => {
       window.sprout!.reset();
       window.sprout!.advanceTo('10:00');
+      // answered already: its tip would take the turn while the one by Sound waits
+      window.sprout!.setState({ settings: { ...window.sprout!.state().settings, notifications: 'denied' } });
       window.sprout!.ui.quiet('shown');
       window.sprout!.ui.refresh();
     });
-    await expect.poll(tips).not.toEqual([]);
-    if (!(await tips()).includes('sound')) await page.locator('.tip.is-in .tip-x').click();
     await expect.poll(tips).toEqual(['sound']);
     await page.locator('[data-ui="garden-name"]').click();
     await page.evaluate(() => window.sprout!.ui.panelReady());
@@ -286,7 +286,10 @@ test.describe('shell · the fade while studying', () => {
     await studying(page);
     await expect(page.locator('.tip').first()).toBeVisible();
     await expect(page.locator('.tips').first()).toHaveCSS('opacity', '1');
+    // by day; by night it is a lighter mist (phone-layout.spec.ts)
     await page.evaluate(() => {
+      window.sprout!.setTime('noon');
+      window.sprout!.settleAmbience();
       window.sprout!.pause();
       window.sprout!.ui.refresh();
     });
