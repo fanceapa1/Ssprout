@@ -7,11 +7,11 @@ import type { PaintStep, SceneArt } from '../../scene/background';
 import { paintMargins } from '../../scene/paint-land';
 import type { GardenPainters } from '../types';
 import { WATERFALL_LIGHT } from './light';
+import { paintDistance, paintThickets } from './paint-distance';
 import { paintBankTufts, paintBanks, paintMoss, paintSprigs, paintTrail, paintTrailStones } from './paint-land';
 import { paintButtress, paintCliff, paintGorge, paintLedges } from './paint-rocks';
 import { paintPool, paintPoolShore } from './paint-pool';
 import { paintStream, paintStreamShore } from './paint-stream';
-import { paintFarRidge } from './paint-veg';
 import { paintFalls } from './paint-water';
 import { paintCrownWoods, paintFerns, paintOverhang } from './paint-woods';
 import { WATERFALL_SKY_PAINTERS } from './sky';
@@ -26,10 +26,11 @@ export function waterfallSteps(art: SceneArt, only?: readonly string[]): PaintSt
   const r = (label: string) => root.fork(label);
   const steps: (PaintStep & { el: Element })[] = [
     // the land (S8): the far ridge, the banks and the meadow, under the cliff's reserved paper
-    { el: 'ridge', name: 'far-ridge', soft: true, run: (p) => paintFarRidge(p, r('far-ridge')) },
+    { el: 'ridge', name: 'far-ridge', run: (p) => paintDistance(p, r('far-ridge')) },
     { el: 'banks', name: 'banks', soft: true, run: (p) => paintBanks(p, r('banks')) },
     { el: 'banks', name: 'meadow', run: (p) => paintMoss(p, r('meadow')) },
     { el: 'banks', name: 'grass', run: (p) => paintSprigs(p, r('grass')) },
+    { el: 'ridge', name: 'thickets', run: (p) => paintThickets(p, r('thickets')) },
     { el: 'path', name: 'trail', run: (p) => paintTrail(p, r('trail')) },
     // the rock (S6), back to front: the gorge behind the lip, the cliff, the buttress, the ledges
     { el: 'gorge', name: 'gorge', run: (p) => paintGorge(p, r('gorge')) },
