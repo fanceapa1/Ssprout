@@ -750,10 +750,10 @@ td[aria-selected='true'] > .pick-day::after {
 }
 /* the words stand on the page's margin, the ring goes round them outside it */
 .ui .sched-choices > .shortcut {
-  padding-inline: 14px;
+  padding-inline: 12px;
 }
-.sched-choices > .shortcut:first-child {
-  margin-left: -14px;
+.sched-choices[role='radiogroup'] {
+  margin-left: -12px;
 }
 .ui .sched-minutes {
   flex: 0 1 4.25rem;
