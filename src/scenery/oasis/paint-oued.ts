@@ -190,11 +190,17 @@ function banks(rng: Rng, line: Line, dark: Mark[], lit: Mark[]): void {
   const edge = line(0);
   const top = line(0, 6, 2.4, 0).map((q, i) => ({ x: q.x, y: q.y - 3 - 2 * Math.sin(i / 5) }));
   // the cut: earth in the shade of its own top, roots and clods falling from it
-  dark.push({ poly: [...edge, ...top.slice().reverse()], pigment: WET_EARTH, alpha: 0.55 });
-  for (const s of broken(edge, 2, 8, 1, rng)) dark.push({ poly: strip(s, () => rng.range(1.6, 3.4), rng), pigment: DEEPS.dark, alpha: rng.range(0.45, 0.8) });
-  for (const s of broken(top, 1, 4, 3, rng)) lit.push({ poly: strip(s, () => rng.range(1.2, 3), rng), pigment: mix(LAND.sandLight, STONE.clay, 0.2), alpha: rng.range(0.5, 0.88) });
+  // broken where the sluice comes in
+  const mouth = SLUICE.at(-1)!;
+  const open = edge.findIndex((q) => q.y > mouth.y - 9);
+  const shut = edge.findIndex((q) => q.y > mouth.y + 9);
+  const sides = (l: readonly Pt[]) => [l.slice(0, open), l.slice(shut)];
+  for (const k of [0, 1]) dark.push({ poly: [...sides(edge)[k]!, ...sides(top)[k]!.reverse()], pigment: WET_EARTH, alpha: 0.55 });
+  for (const s of sides(edge).flatMap((l) => broken(l, 2, 8, 1, rng))) dark.push({ poly: strip(s, () => rng.range(1.6, 3.4), rng), pigment: DEEPS.dark, alpha: rng.range(0.45, 0.8) });
+  for (const s of sides(top).flatMap((l) => broken(l, 1, 4, 3, rng))) lit.push({ poly: strip(s, () => rng.range(1.2, 3), rng), pigment: mix(LAND.sandLight, STONE.clay, 0.2), alpha: rng.range(0.5, 0.88) });
   for (let i = 0; i < 46; i++) {
     const k = rng.int(2, top.length - 3);
+    if (k >= open - 1 && k <= shut) continue;
     const [a, b] = [edge[k]!, top[k]!];
     const t = rng.next();
     if (rng.chance(0.4)) dark.push({ poly: strip([b, { x: (a.x + b.x) / 2 + rng.range(-1, 1), y: (a.y + b.y) / 2 }, a], () => 0.9, rng), pigment: MUD.gap, alpha: 0.6 });
@@ -246,10 +252,10 @@ function lights(rng: Rng, noise: (x: number, y: number) => number, dark: Mark[],
       lit.push({ poly: sliver(q.x - w, q.x + w, q.y, rng.range(0.6, 1.5), rng.range(-2, 0.4)), pigment: DEEPS.light, alpha: rng.range(0.4, 0.9) });
     }
   }
-  const mouth = SLUICE.at(-1)!;
+  const from = SLUICE.at(-1)!;
   for (let i = 0; i < 26; i++) {
     const w = rng.range(2, 8);
-    const [x, y] = [mouth.x + 6 + rng.next() ** 1.5 * 34, mouth.y + 4 + rng.gaussian(2, 4)];
+    const [x, y] = [from.x + 2 + rng.next() ** 1.5 * 38, from.y + 3 + rng.gaussian(1, 4)];
     (rng.chance(0.75) ? lit : dark).push({ poly: sliver(x - w, x + w, y, rng.range(0.6, 1.5), rng.range(-1, 1)), pigment: DEEPS.light, alpha: rng.range(0.4, 0.85) });
   }
 }

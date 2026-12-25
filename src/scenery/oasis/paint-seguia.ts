@@ -164,7 +164,7 @@ export function* paintSeguia(p: Painter, rng: Rng): Strokes {
     yield* paintChannel(p, rng.fork(`run-${i}`), i === 2 ? { ...run2, half: (t) => run2.half(t) * (0.55 + 0.45 * smooth(0, 0.07, t)), head: { x: 560, y: 669 } } : run2);
   }
   const [g0, g1] = SLUICE_GATE.foam;
-  yield* paintChannel(p, rng.fork('sluice'), channel([{ x: 1105, y: 630 }, ...SLUICE.slice(1)], 6.4, 0.12, 0.8, (q) => ({ x: Math.max(q.x, outerX(q.y, 'right') - 1.5), y: q.y })));
+  yield* paintChannel(p, rng.fork('sluice'), channel([{ x: 1105, y: 630 }, ...SLUICE.slice(1), { x: 1350, y: 679 }], 6.4, 0.12, 0.8, (q) => ({ x: Math.max(q.x, outerX(q.y, 'right') - 1.5), y: q.y })));
   yield* paintInlet(p, rng.fork('inlet'));
   for (const [i, f] of SEGUIA_FALLS.entries()) yield* paintFall(p, rng.fork(`fall-${i}`), f);
   // the gate's spill churning in the sluice's head, and the spout at the tank's foot
