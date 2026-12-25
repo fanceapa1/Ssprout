@@ -306,3 +306,4 @@ never used.
 | 287 | [F1: The GPU goes, the garden stays](287-the-gpu-goes.md) | After a lost GPU everything is drawn again: what is kept lives in main memory, what is composed notes an epoch and is composed again; backs off when the GPU keeps failing | 0431 |
 | 288 | [X1: Tall screens](288-tall-screens.md) | On upright phones the painting's last rows, the sun's glaze and the sky run on past the world, so no line shows where the painting ends; `edge: 'none'` turns off the paper margin round a dark garden | 0432 |
 | 290 | [integ-H: The page opens while a planned session is due](290-open-while-due.md) | A planned session due at the opening stopped the boot: no controls, no plants. `ctx.changed()` waits until the UI is whole | — |
+| 292 | [SM2: The palms' crowns and the coast's sky](292-crowns-and-sky.md) | The oasis's tall palms painted to their end above the world, the coast's sky to the painting's sides; the other two gardens checked | 0448 |

@@ -25,6 +25,7 @@ then smeared into dark blots by the run-on. The Japanese garden's tallest tree (
 - **Every garden painted taller** (as ADR 0432): the others have nothing there.
 
 ## Consequences
-- A phone's oasis has 18 % more pixels, almost all of them bare.
+- A phone's wide oasis (390 × 844) has 18 % more pixels, nearly all of them bare: 1.89 instead of 1.83 MB stored, about 1 % more
+  paint time.
 - A window that shows the world's top (16:10) sees the crowns solid up to its edge, no longer faded.
-- A garden with `above` must leave its topmost row bare (the oasis's test holds the crowns under it).
+- What goes on above the world must end within `above` (the oasis's test holds the crowns to it).
