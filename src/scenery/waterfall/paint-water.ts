@@ -118,7 +118,7 @@ export function* paintFalls(p: Painter, rng: Rng): Strokes {
   for (let i = 0; i < 9; i++) {
     const u = rng.range(0.12, 0.88);
     const y0 = TOP + rng.range(20, 140);
-    yield* p.parts.lift(strip(rng, u, u + rng.range(0.006, 0.014), y0, y0 + rng.range(120, 260)), { rng, amount: rng.range(0.5, 0.8), deform: 0.05, spread: 0.05, layers: 4, sharpness: 0.5 });
+    yield* p.parts.lift(strip(rng, u, u + rng.range(0.006, 0.014), y0, Math.min(BOTTOM - 8, y0 + rng.range(120, 260))), { rng, amount: rng.range(0.5, 0.8), deform: 0.05, spread: 0.05, layers: 4, sharpness: 0.5 });
     yield;
   }
   // the lip: a glassy, darker roll where the water bends over, a lifted gleam on top
