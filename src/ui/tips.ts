@@ -318,13 +318,13 @@ export function createTips(
     if (count()) schedule();
   };
   const onPointer = (e: PointerEvent) => {
-    const { clientX: x, clientY: y } = e;
-    const still = x === last.x && y === last.y;
-    if (e.type === 'pointermove' && still) return; // the page moved under it
-    last = { x, y };
     const gone = e.type === 'pointercancel' || (e.type === 'pointerup' && e.pointerType !== 'mouse') || (e.type === 'pointerout' && !e.relatedTarget);
     if (gone) pointer = null;
-    else if (e.type !== 'pointerout') pointer = last;
+    else if (e.type !== 'pointerout') {
+      const { clientX: x, clientY: y } = e;
+      if (e.type === 'pointermove' && x === last.x && y === last.y) return; // the page moved under it
+      pointer = last = { x, y };
+    }
     if (gone || e.type === 'pointerdown') tick();
   };
 

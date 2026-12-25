@@ -155,7 +155,7 @@
 #ui[data-quiet='faded'] :is(.shell-bar, .timer-acts, .timer .actions):has([data-tipped]) > :not([data-tipped]) {
   opacity: 0;
 }
-#ui[data-quiet='faded'] [data-tipped] {
+#ui[data-quiet='faded'] :is([data-tipped], .shell-bar[data-tipped]) {
   opacity: 1;
   pointer-events: auto;
 }

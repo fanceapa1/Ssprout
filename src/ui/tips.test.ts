@@ -230,6 +230,7 @@ describe('a tip in focus', () => {
     // every box is 100–400 × 100–144 here
     point('pointermove', 120, 120);
     expect(t.pass(60)).toEqual(['bell']);
+    point('pointerout', 10, 10); // the browser's order
     point('pointermove', 10, 10);
     expect(t.pass(20)).toEqual(['bell']);
     expect(t.pass(1)).toEqual([]);
