@@ -398,12 +398,14 @@ export function createAmbience(opts: AmbienceOptions): Ambience {
         const b = 0.5 * LOOK.sunBreath * Math.sin((sim.t / LOOK.sunBreathS) * Math.PI * 2);
         const a = LOOK.sunGlaze * lv.sun * daylight();
         const past = pastWorld(area);
+        const w: Rect = { x: 0, y: 0, w: WORLD_W, h: WORLD_H };
+        const { y: top, h } = past.above || past.below ? onPixelRows(ctx, w) : w;
         for (const [i, share] of [0.5 + b, 0.5 - b].entries()) {
           ctx.globalAlpha = a * share;
-          ctx.drawImage(sprites.sun[i]! as CanvasImageSource, 0, 0, WORLD_W, WORLD_H);
+          ctx.drawImage(sprites.sun[i]! as CanvasImageSource, 0, top, WORLD_W, h);
           // a tall screen shows the sky above the world and the paper below it: the glaze goes on there (ADR 0432)
-          if (past.above) ctx.drawImage(sprites.sunEnds.above as CanvasImageSource, 0, -SUN_ABOVE, WORLD_W, SUN_ABOVE);
-          if (past.below) ctx.drawImage(sprites.sunEnds.below[i]! as CanvasImageSource, 0, WORLD_H, WORLD_W, RUN_ON.below);
+          if (past.above) ctx.drawImage(sprites.sunEnds.above as CanvasImageSource, 0, top - SUN_ABOVE, WORLD_W, SUN_ABOVE);
+          if (past.below) ctx.drawImage(sprites.sunEnds.below[i]! as CanvasImageSource, 0, top + h, WORLD_W, RUN_ON.below);
         }
       }
       fill(LOOK.rainGrade.rgb, LOOK.rainGrade.alpha * lv.rain, 'multiply');

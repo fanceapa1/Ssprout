@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { WORLD_H } from '../render/viewport';
-import { drawSkyOn, lastRow, onPixelRows, pastWorld, RUN_ON, runOnFade, runOnNoise, runOnPixels } from './run-on';
+import { drawRunOn, drawSkyOn, laidDown, onPixelRows, pastWorld, RUN_ON, runOnFade, runOnNoise, runOnPixels } from './run-on';
 
 describe('the wash past the world (ADR 0432)', () => {
   const noise = runOnNoise();
@@ -74,11 +74,23 @@ describe('pictures that meet past the world', () => {
     expect(calls).toEqual([]);
   });
 
-  it('a painting ends at its last whole pixel row (seam 11)', () => {
-    const shown = (h: number, scale: number) => ({ canvas: { width: 10, height: Math.ceil(h * scale) } as HTMLCanvasElement, view: { rect: { x: 0, y: 0, w: 1600, h }, scale } });
-    expect(lastRow(shown(WORLD_H, 1.5))).toEqual({ rows: 1500, y: WORLD_H });
-    const phone = lastRow(shown(WORLD_H, 0.70909));
+  it('nothing runs on above the world under a painting that goes on there itself (ADR 0448)', () => {
+    const { ctx, calls } = recorder(1.3, 197);
+    const from = (y: number) => ({ canvas: { width: 1600, height: 1000 - y } as HTMLCanvasElement, view: { rect: { x: 0, y, w: 1600, h: 1000 - y }, scale: 1 } });
+    const above = { x: 0, y: -456, w: 1100, h: 1000 };
+    // a close painting from -180 laid over an overview that starts at the world's top, and one that starts at -180 itself
+    drawRunOn(ctx, from(0), above, 1, from(-180));
+    drawRunOn(ctx, from(-180), above, 1);
+    expect(calls.filter(([k]) => k === 'drawImage')).toEqual([]);
+  });
+
+  it('a painting is laid down to its last whole row, both ends on whole device rows (seam 11)', () => {
+    const { ctx } = recorder(3.545, 200.4);
+    const shown = (scale: number) => ({ canvas: { width: 10, height: Math.ceil(WORLD_H * scale) } as HTMLCanvasElement, view: { rect: { x: 0, y: 0, w: 1600, h: WORLD_H }, scale } });
+    expect(laidDown(ctx, shown(1.5)).rows).toBe(1500);
+    const phone = laidDown(ctx, shown(0.70909));
     expect(phone.rows).toBe(709);
-    expect(phone.y).toBeCloseTo((709 / 710) * WORLD_H, 6);
+    expect(Math.abs(phone.y + phone.h - (709 / 710) * WORLD_H)).toBeLessThan(0.5 / 3.545 + 1e-9);
+    for (const y of [phone.y, phone.y + phone.h]) expect(Math.abs(y * 3.545 + 200.4 - Math.round(y * 3.545 + 200.4))).toBeLessThan(1e-6);
   });
 });
