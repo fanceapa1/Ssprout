@@ -1,39 +1,45 @@
-/* The garden cards and the message while one opens (docs/systems/ui.md › Gardens). */
+/* The gardens to choose from and the message while one opens (docs/systems/ui.md › Gardens). */
 .gardens {
   display: grid;
-  gap: 12px;
+  gap: clamp(20px, 3.4vh, 32px);
   margin: 0;
   padding: 0;
   list-style: none;
 }
+.gardens > li {
+  container-type: inline-size;
+}
+/* a painting on the page, its title beside it */
 .garden-card {
   appearance: none;
   box-sizing: border-box;
-  display: block;
+  display: grid;
+  grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
+  align-items: center;
+  gap: 4px 18px;
   width: 100%;
   margin: 0;
   padding: 0;
-  overflow: hidden;
   border: 0;
   background: none;
   color: var(--ink);
-  font: 400 var(--t-body) / 1.333 var(--font-text);
+  font: 500 var(--t-body) / 1.333 var(--font-text);
   text-align: start;
   cursor: pointer;
 }
 .garden-card[aria-pressed='true'] {
   cursor: default;
 }
-.garden-card + .garden-card,
-.gardens > * + * {
-  border-top: 1px solid var(--line);
+/* large text: the title goes under its painting */
+@container (max-width: 15.5rem) {
+  .garden-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .garden-thumb {
   display: block;
   width: 100%;
-  height: 96px;
-  object-fit: cover;
-  object-position: 50% 62%;
+  aspect-ratio: 8 / 5;
 }
 /* a pale sky, two far hills and the ground: a picture not yet come, never a hole */
 .garden-thumb[data-still='waiting'] {
@@ -42,15 +48,7 @@
     radial-gradient(ellipse 46% 24% at 72% 66%, rgb(108 128 130 / 0.2), transparent 100%),
     linear-gradient(rgb(124 148 168 / 0.22), rgb(124 148 168 / 0.07) 55%, rgb(148 136 108 / 0.22));
 }
-.garden-foot {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 60px;
-  padding: 8px 10px 8px 16px;
-}
 .garden-text {
-  flex: 1;
   min-width: 0;
 }
 .garden-name,
@@ -58,35 +56,38 @@
   display: block;
 }
 .garden-name {
-  font-weight: 500;
+  font: 400 1.125rem / 1.25 var(--font-display);
 }
 .garden-line {
-  margin-top: 2px;
+  margin-top: 3px;
   color: var(--ink-2);
   font-size: var(--t-small);
 }
 .garden-card[data-state='failed'] .garden-line {
   color: var(--danger);
 }
-/* the card is the button; this is how it says so */
+/* the whole of it is the button; this word says so */
 .garden-mark {
   box-sizing: border-box;
-  display: flex;
-  flex: none;
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
   gap: 8px;
-  min-height: 44px;
-  padding: 4px;
-  background: var(--rule) 50% calc(100% - 7px) / 100% 3px no-repeat;
+  min-height: 34px;
+  margin-top: 2px;
+  background: var(--rule) 50% calc(100% - 3px) / 100% 3px no-repeat;
   font: 400 1rem / 1.375 var(--font-display);
 }
 .garden-card[data-state='viewed'] .garden-mark,
 .garden-card[data-state='opening'] .garden-mark {
   background: none;
 }
+/* the garden you are in is stamped, as the page you are on is */
 .garden-tick {
-  display: grid;
+  flex: none;
+  width: 9px;
+  height: 9px;
+  background: var(--seal);
+  mask: var(--seal-cut) 0 0 / 100% 100%;
 }
 @media (hover: hover) {
   .garden-card:not([aria-pressed='true']):hover .garden-mark {
