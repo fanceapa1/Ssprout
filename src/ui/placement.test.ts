@@ -74,6 +74,18 @@ describe('choosing a spot', () => {
     expect([p.draft.slotId, p.begin.mock.calls.length]).toEqual(['free', 1]);
   });
 
+  it('with a mouse: a spot out of view is not seen, the line says how to see more, and the keyboard brings it in', () => {
+    const p = setup({ size: [1236, 552], spots: [{ slot: { id: 'near', habitat: 'shore', x: 800, y: 500 } }, { slot: { id: 'low', habitat: 'path', x: 800, y: 980 } }] });
+    expect(p.line()).toBe('Choose a spot. Drag the garden for more.');
+    const low = p.spot('low');
+    expect([low.hidden, low.hasAttribute('data-unseen'), document.activeElement === p.spot('near')]).toEqual([false, true, true]);
+    low.focus();
+    const view = p.camera.view();
+    expect(view.worldToScreen({ x: 800, y: 980 }).y).toBeLessThanOrEqual(view.cssH - 12);
+    low.click();
+    expect(p.draft.slotId).toBe('low');
+  });
+
   it('Esc goes one step back and keeps the draft', () => {
     const p = setup();
     p.spot('free').click();
