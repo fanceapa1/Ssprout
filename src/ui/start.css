@@ -42,7 +42,7 @@
   scrollbar-width: thin;
 }
 :is([data-layout='desk'], [data-layout='rail']) .start-what {
-  width: 314px;
+  width: 320px;
   padding: 12px 18px 0 20px;
 }
 :is([data-layout='desk'], [data-layout='rail']) .start-plants {
@@ -57,9 +57,10 @@
 
 /* ── how long ── */
 .duration-control {
-  display: grid;
-  grid-template-columns: 1fr auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
 }
 .goal {
   margin: 0;
@@ -73,33 +74,32 @@
 }
 .shortcuts {
   display: flex;
-  gap: 6px;
 }
 .duration-control .slider {
-  grid-column: 1 / -1;
+  flex: 1 0 100%;
   /* its target is taller than it looks */
   margin-bottom: -12px;
 }
 
-/* minus and plus beside the number; the quick picks next to them, or under them in a narrow column */
-.duration-control {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-}
-.duration-control .slider {
-  flex: 1 0 100%;
-}
+/* minus and plus beside the number; the quick picks next to them, under them in large text */
 .goal-row {
   display: flex;
   align-items: center;
-  /* the sign stands on the page's margin, not its target */
-  margin-left: -11px;
+  /* the signs stand on the page's margins, not their targets */
+  margin: 0 -4px 0 -11px;
 }
 .goal-row .goal {
-  min-width: 5.6rem;
+  min-width: 5.2rem;
   text-align: center;
   white-space: nowrap;
+}
+
+.duration-control .shortcuts {
+  margin-right: -10px;
+}
+.ui .duration-control .shortcut {
+  min-width: 44px;
+  padding-inline: 4px;
 }
 
 /* ── breaks ── */
