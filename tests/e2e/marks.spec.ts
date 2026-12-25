@@ -4,7 +4,7 @@ import { openNav, openSessions, openUi, panel, timer } from './ui-helpers';
 
 /**
  * No "recording" dots (ADR 0194): what grows now is told by the sprout and in words, and a chosen
- * thing by its fill. Nowhere on the page, in the calendar or a panel, is there a small round red dot.
+ * thing by the brush or the seal (square, ADR 0447). Nowhere on the page, in the calendar or a panel, is there a small round red dot.
  * Nor in the favicon of a session that finished while the tab was away.
  */
 
@@ -61,14 +61,14 @@ test.describe('marks, not dots', () => {
     await expect(sessions.locator('.list-line', { hasText: 'Growing now' })).toHaveCount(1);
     expect(await roundRedDots(page)).toEqual([]);
 
-    // the plan editor: what is chosen differs in its fill, not by a dot
+    // the plan editor: what is chosen has a brushed line under it, not a dot
     await (await openNav(page, 'calendar')).locator('.cal-add').click();
     const repeats = panel(page, 'calendar').locator('[data-repeat]');
     await expect(repeats.first()).toBeVisible();
-    const fills = await repeats.evaluateAll((els) => els.map((el) => [el.getAttribute('aria-checked'), getComputedStyle(el).backgroundColor]));
-    const chosen = fills.filter(([on]) => on === 'true').map(([, c]) => c);
+    const lines = await repeats.evaluateAll((els) => els.map((el) => [el.getAttribute('aria-checked'), getComputedStyle(el).backgroundSize]));
+    const chosen = lines.filter(([on]) => on === 'true').map(([, size]) => size);
     expect(chosen).toHaveLength(1);
-    expect(fills.filter(([on]) => on !== 'true').map(([, c]) => c)).not.toContain(chosen[0]);
+    expect(lines.filter(([on]) => on !== 'true').map(([, size]) => size)).not.toContain(chosen[0]);
     expect(await roundRedDots(page)).toEqual([]);
   });
 });

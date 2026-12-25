@@ -1,7 +1,7 @@
-import { createRng, hashString } from '../../core/rng';
+import { hashString } from '../../core/rng';
 import { fragment, h, setText } from '../dom';
 import { ICONS } from '../icons';
-import { deckledRoundPath } from '../paper';
+import { dabPath } from '../paper';
 
 /** Six quiet washes; ink reads on each at 4.5:1 or better (kit.test.ts). */
 export const AVATAR_WASHES = ['#a9b77c', '#9cb0c2', '#d9ba7e', '#dba99e', '#97b9b2', '#bbadc9'] as const;
@@ -35,10 +35,9 @@ export function createAvatar(opts: { size?: number } = {}): Avatar {
     if (key === shown) return;
     shown = key;
     const wash = washFor(seed ?? '');
-    const d = deckledRoundPath(createRng(`avatar-${seed ?? ''}`));
+    const d = dabPath(`avatar-${seed ?? ''}`);
     const disc = fragment(
-      `<svg viewBox="0 0 1000 1000" focusable="false"><path d="${d}" fill="${wash}"/>` +
-        `<path d="${d}" fill="none" stroke="#3b352e" stroke-opacity=".22" stroke-width="26"/></svg>`,
+      `<svg viewBox="0 0 100 100" focusable="false"><path d="${d}" fill="${wash}"/></svg>`,
     );
     const initial = initialOf(name);
     el.replaceChildren(disc, initial ? h('span.kit-avatar-initial', {}, initial) : fragment(ICONS.sprout));
@@ -54,7 +53,7 @@ export interface Badge {
 
 export const badgeText = (n: number | '!' | null): string => (n === null || n === 0 ? '' : n === '!' ? '!' : n > 9 ? '9+' : String(n));
 
-/** A numeral on a small ink slip, not a red dot (ADR 0194). Say the count in the control's name. */
+/** A numeral on a small square of ink, not a red dot (ADR 0194). Say the count in the control's name. */
 export function createBadge(): Badge {
   const el = h('span.kit-badge', { 'aria-hidden': 'true', hidden: true });
   return {

@@ -54,16 +54,8 @@ async function finishedClover(page: Page, task = 'Kanji', middle = false): Promi
   }, { taskName: task, middle });
 }
 
-/** CSS px between a world box and the soft edge behind the timer, beside it or above it */
-async function gapToWash(page: Page, box: { x: number; y: number; w: number; h: number }): Promise<number> {
-  const a = await toClient(page, box);
-  const b = await toClient(page, { x: box.x + box.w, y: box.y + box.h });
-  const timer = (await page.locator('.timer-wash').boundingBox())!;
-  return Math.max(a.x - timer.x - timer.width, timer.y - b.y);
-}
-
 test.describe('camera', () => {
-  test('a session start glides the camera onto its plant, in the middle and clear of the timer', async ({ page }) => {
+  test('a session start glides the camera onto its plant, whole and in the painting', async ({ page }) => {
     await openUi(page);
     expect((await camera(page)).overview).toBe(true);
     // The glide is read from the camera's log, started in the same task: a loaded machine can
@@ -87,11 +79,12 @@ test.describe('camera', () => {
     expect(st.pose.zoom).toBeCloseTo(glide.target.zoom, 3);
     expect(st.pose.x).toBeCloseTo(glide.target.x, 3);
     expect(st.pose.y).toBeCloseTo(glide.target.y, 3);
-    // in the middle of what the timer leaves free
+    // whole in the painting
     const box = (await page.evaluate(() => window.sprout!.plants.bounds(window.sprout!.state().session!.id)))!;
     const v = st.view.visible;
     expect(box.y + box.h).toBeLessThanOrEqual(v.y + v.h + 1);
-    expect(await gapToWash(page, box)).toBeGreaterThanOrEqual(-45);
+    expect(box.x).toBeGreaterThanOrEqual(v.x - 1);
+    expect(box.x + box.w).toBeLessThanOrEqual(v.x + v.w + 1);
     // the user zooms out: nothing re-zooms until the next start or switch
     await page.locator('[data-zoom="whole"]').click();
     await page.evaluate(() => window.sprout!.camera.settle());
@@ -617,7 +610,7 @@ test.describe('camera · phone', () => {
     expect((await camera(page)).pose).toEqual(pose);
   });
 
-  test('the card docks at the bottom of the stage and the plant is framed above it', async ({ page }) => {
+  test('the card stands under the painting, and the plant is in it', async ({ page }) => {
     await openUi(page);
     const id = await finishedClover(page, 'Phone');
     expect(await page.evaluate((pid) => window.sprout!.camera.openCard(pid), id)).toBe(true);

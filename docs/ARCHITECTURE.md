@@ -378,7 +378,7 @@ export interface Scenery {                    // types.ts
   prepaint?: boolean;                           // false: never painted ahead (the coast, ADR 0399)
   available(flags: URLSearchParams): boolean;  // all four registered sceneries: always; a scenery in progress hides behind a dev flag
   geometry: SceneGeometry;
-  art: SceneArt;                              // seed, painting layout (art.scene = geometry), painters
+  art: SceneArt;                              // seed, painting layout (art.scene = geometry), painters, above? (units painted over the world's top, ADR 0434)
   sky: ScenerySky;                            // layout (SkyLayout, with its sunSide: ADR 0284), rect, shape(below?), painters, waterAlpha? (per phase, ADR 0372)
   light: LightArt;                            // trees, shrubs, sky, grades? (its own phase grades, ADR 0301), painters?
   painters: Painters<GardenPainters>;         // painters.ts (ADR 0341): { get(): T | null; load(): Promise<T> }, one lazy chunk per scenery

@@ -49,13 +49,13 @@ export function createAddPanel({ friends, copy, reload, share }: AddDeps): Panel
     el.classList.toggle('is-wrong', wrong);
     setText(el, text);
   };
-  const copyCode = h('button.quiet.ink', { type: 'button', 'aria-label': 'Copy your code' }, 'Copy');
+  const copyCode = h('button.btn', { type: 'button', 'aria-label': 'Copy your code' }, 'Copy');
   copyCode.addEventListener('click', async () => {
     const copied = await copy(code.textContent ?? '');
     if (!copied) getSelection()?.selectAllChildren(code);
     say(codeNote, copied ? 'Copied' : COPY_FAILED, !copied);
   });
-  const newCode = h('button.quiet.kit-link', { type: 'button' }, 'Get a new code');
+  const newCode = h('button.btn.btn-text', { type: 'button' }, 'Get a new code');
   const codeAsk = h('div');
   newCode.addEventListener('click', () => {
     say(codeNote, '');
@@ -75,17 +75,17 @@ export function createAddPanel({ friends, copy, reload, share }: AddDeps): Panel
   // ── an invite link ─────────────────────────────────────────────────────────────────────────
   let link: FriendInvite | null = null;
   let making = false;
-  const url = h('input.kit-input.friends-url', { type: 'text', readonly: true, 'aria-label': 'Invite link', 'data-ui': 'invite-link', onfocus: () => url.select() });
+  const url = h('input.field-input.friends-url', { type: 'text', readonly: true, 'aria-label': 'Invite link', 'data-ui': 'invite-link', onfocus: () => url.select() });
   const linkNote = h('p.friends-note', { role: 'status' });
-  const make = h('button.quiet.ink', { type: 'button', onclick: () => void create(make) }, 'Create invite link');
-  const again = h('button.quiet.kit-link', { type: 'button', onclick: () => void create(again) }, 'Create another link');
-  const copyLink = h('button.quiet.ink', { type: 'button', 'aria-label': 'Copy the invite link' }, 'Copy');
+  const make = h('button.btn', { type: 'button', onclick: () => void create(make) }, 'Create invite link');
+  const again = h('button.btn.btn-text', { type: 'button', onclick: () => void create(again) }, 'Create another link');
+  const copyLink = h('button.btn', { type: 'button', 'aria-label': 'Copy the invite link' }, 'Copy');
   copyLink.addEventListener('click', async () => {
     const copied = await copy(url.value);
     if (!copied) url.focus();
     say(linkNote, copied ? 'Copied' : COPY_FAILED, !copied);
   });
-  const shareLink = share && h('button.quiet.ink', { type: 'button', 'aria-label': 'Share the invite link', onclick: () => void share(url.value).catch(() => undefined) }, 'Share');
+  const shareLink = share && h('button.btn', { type: 'button', 'aria-label': 'Share the invite link', onclick: () => void share(url.value).catch(() => undefined) }, 'Share');
   const linkBox = h('div.friends-link', { hidden: true }, url, h('div.kit-actions', {}, copyLink, shareLink || null, again));
 
   async function create(button: HTMLButtonElement): Promise<void> {

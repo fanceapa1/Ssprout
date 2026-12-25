@@ -21,6 +21,9 @@ broken in the middle, parts off the screen or covered, targets under 44 px, cont
 - Large text: line heights in px laid lines on each other (titles, tips, plant card, navigation), the garden's name was cut,
   the month's dots lay on its numbers, sound levels left the screen, *Keep studying* became *Keep …*.
 
+- After the first run on GitHub: *Chrysanthemum* and *Shirotsumekusa* only just fitted and broke there. Both names now have room to
+  spare, and two cards a row up to 372 px.
+
 **Tests.** `plant-pictures.spec.ts` (every species, six sizes and growths, four windows), `phone-layout.spec.ts`, unit tests
 beside the changed parts.
 

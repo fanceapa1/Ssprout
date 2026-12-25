@@ -84,16 +84,13 @@ export function placeTip(
   return { ...pick, point: { x, y } };
 }
 
-/**
- * The spots of a message: its row beside the bars, then under them, then above the timer's pale area
- * (`washTop`, which lies over it), then above the timer; in the middle, left, right, at the left edge.
- */
-export function placeMessage(size: { w: number; h: number }, viewport: { w: number; h: number }, bars: { top: number; bottom: number }, timerTop: number, avoid: readonly Box[], washTop = timerTop): Box {
-  const middle = (viewport.w - size.w) / 2;
+/** The spots of a message on the painting: near its top, then near its foot; in the middle, left, right. */
+export function placeMessage(size: { w: number; h: number }, mount: { w: number; h: number }, avoid: readonly Box[]): Box {
+  const middle = (mount.w - size.w) / 2;
   const at = (top: number, left: number): Box => ({ left, top, right: left + size.w, bottom: top + size.h });
-  const under = bars.bottom + TIP_MARGIN;
-  const rows = [(bars.top + bars.bottom - size.h) / 2, under, Math.min(washTop, timerTop - TIP_MARGIN) - size.h, timerTop - TIP_MARGIN - size.h];
-  const spots = rows.flatMap((top) => [middle, viewport.w * 0.25 - size.w / 2, viewport.w * 0.75 - size.w / 2, TIP_MARGIN + 4].map((left) => at(top, left)));
-  const fits = (b: Box) => b.left >= TIP_MARGIN && b.right <= viewport.w - TIP_MARGIN && b.top >= 0;
-  return spots.find((b) => fits(b) && !avoid.some((a) => intersects(a, b))) ?? at(under, middle);
+  const edge = TIP_MARGIN + 6;
+  const rows = [edge, mount.h - edge - size.h];
+  const spots = rows.flatMap((top) => [middle, edge, mount.w - edge - size.w].map((left) => at(top, left)));
+  const fits = (b: Box) => b.left >= edge && b.right <= mount.w - edge;
+  return spots.find((b) => fits(b) && !avoid.some((a) => intersects(a, b))) ?? at(edge, middle);
 }

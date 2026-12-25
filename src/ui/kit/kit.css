@@ -1,23 +1,8 @@
-/*
- * The account UI's controls (docs/systems/ui.md › The account kit): the sheets' paper and ink with
- * plain, familiar shapes. Loaded with the account chunk only.
- */
-.ui-root {
-  --kit-field: #faf6ea;
-}
+/* What the account UI adds to the theme's controls (docs/systems/ui.md › The account kit). Loaded with its chunk. */
 
 /* ── dialogs ────────────────────────────────────────────────────────────────────────────── */
 dialog.sheet.kit-dialog {
   width: min(var(--kit-w, 460px), calc(100vw - 24px));
-  max-width: none; /* the browser's own limit is narrower on a phone */
-  font-size: 20px;
-}
-.kit-dialog .sheet-inner {
-  padding: 28px 34px 28px;
-  animation-duration: 260ms;
-}
-dialog.kit-dialog::backdrop {
-  animation-duration: 260ms;
 }
 /* hung from the top, not centred: the tabs stay where they are when a panel is taller */
 dialog.sheet.kit-dialog:has(.kit-tablist) {
@@ -28,87 +13,36 @@ dialog.sheet.kit-dialog:has(.kit-tablist),
 .kit-dialog:has(.kit-tablist) .sheet-inner {
   max-height: calc(100dvh - var(--kit-top) - 12px);
 }
-.kit-dialog .sheet-head {
-  margin-bottom: 14px;
-}
 .kit-dialog p {
-  margin: 0 0 14px;
+  margin: 0 0 12px;
 }
 
 /* ── fields ─────────────────────────────────────────────────────────────────────────────── */
-.kit-field {
-  margin: 0 0 16px;
-}
-.kit-label {
-  display: block;
-  margin: 0 0 4px;
-  font-weight: 600;
+.ui .kit-field {
+  margin: 0 0 18px;
 }
 .kit-box {
   position: relative;
   display: flex;
 }
-.kit-input {
-  flex: 1;
-  min-width: 0;
-  box-sizing: border-box;
-  height: 48px;
-  padding: 0 14px 2px;
-  border: 1px solid var(--ui-ink-mute);
-  border-radius: 4px 3px 5px 3px;
-  background: var(--kit-field);
-  color: var(--ui-ink);
-  font: inherit;
-  font-size: 21px;
+.ui .kit-box:has(.kit-reveal) .field-input {
+  padding-right: 60px;
 }
-.kit-box:has(.kit-reveal) .kit-input {
-  padding-right: 74px;
-}
-.kit-input:focus-visible,
-dialog .kit-input:focus-visible {
-  outline: 2px solid var(--ui-ink);
-  outline-offset: 0;
-}
-.kit-input[aria-invalid='true'] {
-  border-color: var(--ui-vermilion-ink);
-  box-shadow: inset 0 0 0 1px var(--ui-vermilion-ink);
-}
-.kit-reveal {
-  appearance: none;
+.ui .kit-reveal {
   position: absolute;
-  right: 2px;
-  top: 2px;
-  height: 44px;
-  min-width: 64px;
-  padding: 0 12px;
-  border: 0;
-  background: none;
-  cursor: pointer;
-  font-size: 18.5px !important;
-  text-decoration: underline;
-  text-decoration-color: var(--ui-ink-faint);
-  text-underline-offset: 4px;
+  right: 0;
+  bottom: 0;
+  min-width: 52px;
 }
-.kit-reveal:hover {
-  text-decoration-color: currentColor;
-}
-.kit-dialog p.kit-hint,
-.kit-dialog p.kit-error {
-  margin: 5px 0 0;
-  font-size: 18.5px;
-  line-height: 1.32;
+.kit-dialog :is(p.field-hint, p.field-error) {
+  margin: 4px 0 0;
 }
 /* an error between the fields and the button, not under a field */
-.kit-dialog .kit-form > p.kit-error {
+.kit-dialog .kit-form > p.field-error {
   margin: 0 0 14px;
 }
-.kit-hint {
-  color: var(--ui-ink-soft);
-}
-.kit-error,
 .kit-form-error {
-  color: var(--ui-vermilion-ink);
-  font-weight: 600;
+  color: var(--danger);
 }
 .kit-form-error:empty {
   display: none;
@@ -119,10 +53,10 @@ dialog .kit-input:focus-visible {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
+  gap: 8px 20px;
 }
-.kit-form > .kit-actions > .seal {
-  min-width: 170px;
+.kit-form > .kit-actions > .btn-main {
+  min-width: 150px;
 }
 .kit-foot {
   margin-top: 8px;
@@ -132,37 +66,18 @@ dialog .kit-input:focus-visible {
 }
 .kit-actions [aria-disabled='true'] {
   cursor: progress;
-  opacity: 0.72;
-}
-/* a link inside a sentence, and one on its own line */
-.ui-root .quiet.kit-link:not(.ink) {
-  min-height: 44px;
-  padding: 0 2px;
-  font-size: inherit;
-  text-decoration: underline;
-  text-decoration-color: var(--ui-ink-faint);
-  text-underline-offset: 4px;
-}
-.ui-root .quiet.kit-link:not(.ink)::after {
-  display: none;
-}
-.ui-root .quiet.kit-link:not(.ink):hover {
-  text-decoration-color: currentColor;
-}
-.ui-root .kit-danger {
-  color: var(--ui-vermilion-ink);
 }
 .kit-confirm {
   margin: 10px 0;
-  padding: 12px 0 12px 16px;
-  border-left: 2px solid var(--ui-ink-faint);
+  padding: 10px 0 12px;
+  border-block: 1px solid var(--line);
 }
 .kit-confirm p {
-  margin: 0 0 8px;
+  margin: 0 0 6px;
 }
 
 /* ── the menu ───────────────────────────────────────────────────────────────────────────── */
-.kit-menu {
+.ui .kit-menu {
   position: fixed;
   inset: auto;
   z-index: 6;
@@ -172,19 +87,12 @@ dialog .kit-input:focus-visible {
   max-width: calc(100vw - 16px);
   max-height: calc(100dvh - 16px);
   margin: 0;
-  padding: 12px 8px;
+  padding: 8px 18px 10px;
   overflow: auto;
   border: 0;
-  color: var(--ui-ink);
-  font-family: var(--ui-body);
-  font-size: 20px;
-  font-weight: 500;
-  line-height: 1.35;
-  background: var(--grain), var(--slip-dense-0);
-  background-size: auto, 100% 100%;
-  background-repeat: repeat, no-repeat;
+  color: var(--ink);
 }
-.kit-menu-item {
+.ui .kit-menu-item {
   appearance: none;
   display: flex;
   align-items: center;
@@ -192,74 +100,34 @@ dialog .kit-input:focus-visible {
   gap: 12px;
   box-sizing: border-box;
   width: 100%;
-  min-height: 46px;
-  padding: 6px 14px 7px;
+  min-height: 44px;
+  padding: 4px 0;
   border: 0;
-  border-radius: 3px;
-  background: none;
+  background: var(--rule) 0 calc(100% - 6px) / 100% 0 no-repeat;
+  color: inherit;
+  font: 500 var(--t-body) / 1.333 var(--font-text);
   cursor: pointer;
   text-align: left;
 }
-.kit-menu-item:hover,
-.kit-menu-item:focus {
-  background: rgba(59, 53, 46, 0.08);
+.ui .kit-menu-item:is(:hover, :focus) {
+  background-size: 100% 3px;
 }
-.ui-root .kit-menu-item:focus-visible {
+.ui .kit-menu-item:focus-visible {
   outline-offset: -2px;
 }
 .kit-menu-item[data-separated='true'] {
-  position: relative;
-  margin-top: 17px;
-}
-.kit-menu-item[data-separated='true']::before {
-  content: '';
-  position: absolute;
-  left: 14px;
-  right: 14px;
-  top: -9px;
-  border-top: 1px solid var(--ui-ink-ghost);
+  margin-top: 8px;
+  border-top: 1px solid var(--line);
 }
 
-/* ── tabs ───────────────────────────────────────────────────────────────────────────────── */
-.kit-tablist {
-  display: flex;
-  gap: 4px;
-  margin: 0 0 18px;
-  border-bottom: 1px solid var(--ui-ink-faint);
-}
-.kit-tab {
-  appearance: none;
-  position: relative;
-  min-height: 46px;
-  padding: 6px 14px 8px;
-  border: 0;
-  background: none;
-  cursor: pointer;
-  font-family: var(--ui-display) !important;
-  font-size: 18.5px !important;
-  letter-spacing: 0.02em;
-  color: var(--ui-ink-soft) !important;
-}
-.kit-tab:hover,
-.kit-tab[aria-selected='true'] {
-  color: var(--ui-ink) !important;
-}
-.kit-tab[aria-selected='true']::after {
-  content: '';
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: -4px;
-  height: 7px;
-  background: var(--brush-mark) center / 100% 7px no-repeat;
-}
-.ui-root .kit-tab:focus-visible {
-  outline-offset: -3px;
+/* ── tabs: the theme's segments, with counts ────────────────────────────────────────────── */
+.ui .kit-tablist {
+  margin: 0 0 16px;
 }
 .kit-tab-count:not(:empty) {
   margin-left: 6px;
-  font-family: var(--ui-body);
-  font-weight: 600;
+  color: var(--ink-2);
+  font: 500 var(--t-small) / 1 var(--font-text);
 }
 
 /* ── avatar and badge ───────────────────────────────────────────────────────────────────── */
@@ -278,74 +146,56 @@ dialog .kit-input:focus-visible {
   width: 100%;
   height: 100%;
 }
-.kit-avatar > .ink-icon {
+.kit-avatar > .icon {
   width: 60%;
   height: 60%;
 }
-.kit-avatar-initial {
+/* the washes are pale by night too: day's ink on them */
+.kit-avatar > :not(svg:first-child) {
   position: relative;
-  font-family: var(--ui-display);
-  font-size: calc(var(--avatar) * 0.46);
-  font-weight: 500;
-  line-height: 1;
-  color: var(--ui-ink);
+  color: #26221c;
+}
+.kit-avatar-initial {
+  font: 400 calc(var(--avatar) * 0.46) / 1 var(--font-display);
 }
 .kit-badge {
   box-sizing: border-box;
-  min-width: 22px;
-  height: 22px;
-  padding: 0 6px 1px;
-  border-radius: 9px 11px 8px 12px;
-  background: var(--ui-ink);
-  color: #f7f0e1;
-  font-family: var(--ui-body);
-  font-size: 16px;
-  font-weight: 700;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  background: var(--ink);
+  color: var(--surface);
+  font: 700 var(--t-micro) / 20px var(--font-text);
   font-variant-numeric: lining-nums;
-  line-height: 1.3125rem;
   text-align: center;
 }
 
 /* ── toast ──────────────────────────────────────────────────────────────────────────────── */
-.kit-toast {
-  --ui-dab: 243, 236, 217; /* held up to read: the garden's light does not dim it */
+.ui .kit-toast {
   position: fixed;
   left: 50%;
   bottom: 24px;
   z-index: 5;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   box-sizing: border-box;
   width: max-content;
   max-width: min(600px, calc(100vw - 16px));
-  padding: 9px 10px 10px 24px;
+  padding: 6px 6px 6px 20px;
   transform: translateX(-50%);
-  color: var(--ui-ink);
-  background: var(--grain), var(--slip-dense-1);
-  background-size: auto, 100% 100%;
-  background-repeat: repeat, no-repeat;
-  animation: ui-fade-in 260ms var(--ui-breath) both;
+  animation: ui-fade-in 260ms ease both;
 }
 .kit-toast p {
   margin: 0;
 }
-.kit-toast .quiet.ink {
+.kit-toast .btn {
   flex: none;
-}
-.kit-toast .kit-toast-close {
-  flex: none;
-  width: 44px;
-  height: 44px;
-}
-.kit-toast-close .ink-icon {
-  width: 18px;
-  height: 18px;
 }
 
-/* where the timer pill is at the bottom centre (ui.css), above it */
+/* where the timer is at the bottom centre, above it */
 @media (max-width: 899px), (max-aspect-ratio: 5/4) {
-  .kit-toast {
+  .ui .kit-toast {
     bottom: 118px;
   }
 }
@@ -353,96 +203,33 @@ dialog .kit-input:focus-visible {
   dialog.sheet.kit-dialog {
     width: calc(100vw - 16px);
   }
-  .kit-dialog .sheet-inner {
-    padding: 22px 20px 22px;
-  }
-  .kit-tablist {
-    gap: 0;
-    justify-content: space-between;
-  }
-  .kit-tab {
-    padding-inline: 8px;
-  }
   /* the words and the × on one line, the action under them */
-  .kit-toast {
+  .ui .kit-toast {
     flex-wrap: wrap;
-    padding-left: 18px;
     width: calc(100vw - 16px);
   }
   .kit-toast p {
     flex: 1 1 calc(100% - 60px);
   }
-  .kit-toast .quiet.ink {
+  .kit-toast .btn:not(.btn-icon) {
     order: 1;
     margin-bottom: 6px;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .kit-dialog .sheet-inner,
-  dialog.kit-dialog::backdrop,
-  .kit-toast {
-    animation: none;
-  }
-}
 
-/* ── tick boxes, radios, the switch ─────────────────────────────────────────────────────── */
+/* ── tick boxes and radios with their words ─────────────────────────────────────────────── */
 .kit-check {
   display: flex;
   align-items: flex-start;
   gap: 12px;
   min-height: 44px;
   box-sizing: border-box;
-  padding: 7px 0;
+  padding: 11px 0;
   cursor: pointer;
 }
-.kit-form > .kit-check:has(+ .kit-form-error, + .kit-error) {
+.kit-form > .kit-check:has(+ .kit-form-error, + .field-error) {
   margin-bottom: 10px;
 }
 .kit-check input {
-  flex: none;
-  width: 22px;
-  height: 22px;
-  margin: 3px 0 0;
-  accent-color: var(--ui-ink);
-  cursor: pointer;
-}
-.kit-switch {
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  padding: 0 4px;
-  border: 0;
-  background: none;
-  cursor: pointer;
-}
-.kit-switch-track {
-  position: relative;
-  width: 46px;
-  height: 26px;
-  box-sizing: border-box;
-  border: 1.5px solid var(--ui-ink-mute);
-  border-radius: 13px 14px 12px 14px;
-  background: var(--kit-field);
-  transition: background-color var(--hover-ms) var(--hover-ease);
-}
-.kit-switch-track::after {
-  content: '';
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 17px;
-  height: 17px;
-  border-radius: 50%;
-  background: var(--ui-ink-mute);
-  transition: translate var(--hover-ms) var(--hover-ease);
-}
-.kit-switch[aria-checked='true'] .kit-switch-track {
-  border-color: var(--ui-ink);
-  background: var(--ui-ink);
-}
-.kit-switch[aria-checked='true'] .kit-switch-track::after {
-  translate: 20px 0;
-  background: #f7f0e1;
+  margin-top: 1px;
 }

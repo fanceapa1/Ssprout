@@ -1,6 +1,6 @@
 # ADR 0052 — Washi slips are seeded SVG backgrounds
 
-- Status: accepted
+- Status: superseded by ADR 0447
 - Date: 2026-10-21
 
 ## Context

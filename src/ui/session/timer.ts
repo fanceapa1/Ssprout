@@ -14,7 +14,6 @@ import { createPlanBar } from './plan-bar';
 import { createQuiet, type Quiet } from './quiet';
 import { createRenameForm } from './rename-form';
 import { timerView, type TimerAction, type TimerButton, type TimerInput, type TimerState, type TimerView } from './timer-view';
-import { washMask, washReach } from './wash';
 
 /**
  * The one timer block on the garden, for every state (docs/systems/ui.md › The timer block).
@@ -36,8 +35,6 @@ export interface Timer {
   confirming(): boolean;
   /** where the keyboard goes after Begin, or when what it was on is gone */
   focusTarget(): HTMLElement | null;
-  /** the block and its text where they stand with the buttons shown, for the camera's framing */
-  raisedRect(): { x: number; y: number; width: number; height: number };
   dispose(): void;
 }
 
@@ -62,6 +59,9 @@ export interface RunningNote {
 }
 const RUNNING_KEY = 'studysprout:running';
 const ICONS = iconSet('line');
+
+/** Two short words stand in a square seal; a task's name needs a wide one. */
+const fitsSquare = (label: string): boolean => label.split(' ').length <= 2 && label.split(' ').every((w) => w.length <= 9);
 
 /** What today added up to: a session belongs to the day it started. */
 export function studiedToday(log: GardenState['log'], now: number): { minutes: number; plants: number } {
@@ -127,8 +127,7 @@ export function createTimer(ctx: UIContext, deps: TimerDeps): Timer {
   const note = h('p.timer-note', {}, noteText, go);
   const block = h('div.timer-block', {}, who, rename.el, digits, total, plan.el, note);
   const acts = h('div.timer-acts');
-  const wash = h('div.timer-wash', { 'aria-hidden': 'true' });
-  const el = h('section.ui.timer', { 'data-ui': 'timer', role: 'group', 'aria-label': 'Timer' }, wash, block, acts);
+  const el = h('section.ui.timer', { 'data-ui': 'timer', role: 'group', 'aria-label': 'Timer' }, block, acts);
   const veil = h('div.stage-veil', { 'aria-hidden': 'true' });
   show(rename.el, false);
 
@@ -253,10 +252,11 @@ export function createTimer(ctx: UIContext, deps: TimerDeps): Timer {
 
   function dress(b: HTMLButtonElement, a: TimerButton): void {
     const alone = !!a.icon && (a.iconOnly?.includes(layout.mode()) ?? false);
-    const look = [a.label, a.icon, a.primary, alone].join('|');
+    const square = !!a.primary && el.dataset.kind === 'home' && fitsSquare(a.label);
+    const look = [a.label, a.icon, a.primary, alone, square].join('|');
     if (looks.get(b) === look) return;
     looks.set(b, look);
-    b.className = `btn${a.primary ? ' btn-main' : ''}${alone ? ' btn-icon' : ''}`;
+    b.className = `btn${a.primary ? ' btn-main' : ''}${square ? ' btn-square' : ''}${alone ? ' btn-icon' : ''}`;
     b.replaceChildren(...(a.icon ? [fragment(ICONS[a.icon])] : []), ...(alone ? [] : [h('span.timer-act-text', {}, a.label)]));
     if (alone) {
       b.setAttribute('aria-label', a.label);
@@ -353,11 +353,7 @@ export function createTimer(ctx: UIContext, deps: TimerDeps): Timer {
     const look = paused ? 'paused' : session?.block.kind === 'break' ? 'break' : 'plain';
     el.dataset.state = v.state;
     el.dataset.look = look;
-    shapeWash(look);
     el.dataset.kind = v.segments ? 'session' : 'home';
-    // the buttons stay light on the blue, by night too
-    if (look === 'break') acts.dataset.tone = 'day';
-    else delete acts.dataset.tone;
     // someone else's garden shows a running session and nothing else of yours
     show(el, ctx.mode() !== 'placement' && (!ctx.guest || session !== null));
     veil.toggleAttribute('data-on', paused && !ctx.guest);
@@ -424,34 +420,6 @@ export function createTimer(ctx: UIContext, deps: TimerDeps): Timer {
     stripAct.replaceChildren(fragment(ICONS[session.paused ? 'play' : 'pause']));
   }
 
-  // ── sizes: after layout and before the paint, so nothing is measured twice ──────────────
-  /** how far the text goes, from the block's left edge: a long name is wider than the block */
-  function textWidth(): number {
-    const { left } = block.getBoundingClientRect();
-    return Math.max(0, ...[who, rename.el, digits, total, plan.el, note].filter((x) => !x.hidden).map((x) => x.getBoundingClientRect().right - left));
-  }
-  let shape = '';
-  function shapeWash(look: string): void {
-    const key = `${layout.mode()} ${look}`;
-    if (key === shape) return;
-    shape = key;
-    const reach = washReach(layout.mode(), look);
-    if (reach.x !== Infinity) wash.style.setProperty('--reach-x', `${reach.x}px`);
-    wash.style.setProperty('--reach-y', `${reach.y}px`);
-    wash.style.setProperty('--wash-mask', washMask(reach));
-  }
-  function measure(): void {
-    if (el.hidden || layout.mode() === 'phone') return;
-    const height = window.innerHeight;
-    const width = `${Math.ceil(textWidth())}px`;
-    if (wash.style.getPropertyValue('--text-w') !== width) wash.style.setProperty('--text-w', width);
-    // the Sessions panel stands on the block
-    const rise = `${Math.max(220, Math.round(height - block.getBoundingClientRect().top + 16))}px`;
-    if (root.style.getPropertyValue('--timer-rise') !== rise) root.style.setProperty('--timer-rise', rise);
-  }
-  const sizes = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
-  for (const x of [block, who, note]) sizes?.observe(x);
-
   // ── life ────────────────────────────────────────────────────────────────────────────────
   let swapped: { plant: string; removed: string } | null = null;
   const onVisible = (): void => void (document.visibilityState === 'visible' && render());
@@ -490,21 +458,13 @@ export function createTimer(ctx: UIContext, deps: TimerDeps): Timer {
     phase: () => (view!.state === 'done' ? 'done' : timerPhase(session)),
     confirming: () => asking !== null,
     focusTarget,
-    raisedRect() {
-      const r = block.getBoundingClientRect();
-      const transform = getComputedStyle(block).transform;
-      const lowered = transform && transform !== 'none' ? new DOMMatrixReadOnly(transform).m42 : 0;
-      return { x: r.x, y: r.y - lowered, width: Math.max(r.width, textWidth()), height: r.height };
-    },
     dispose() {
       ask(null);
       for (const off of offs) off?.();
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('visibilitychange', onVisible);
-      sizes?.disconnect();
       quiet.dispose();
       root.style.removeProperty('--strip-h');
-      root.style.removeProperty('--timer-rise');
       for (const x of [el, veil, strip]) x.remove();
     },
   };

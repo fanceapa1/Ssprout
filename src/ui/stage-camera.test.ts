@@ -49,7 +49,6 @@ function setup(o: { size?: [number, number]; still?: boolean } = {}) {
     card,
     labels: { hide() {} } as unknown as PlantLabels,
     placement: { subscribe: (fn) => ((place = fn), () => {}) },
-    timer: () => ({ x: 40, y: 690, width: 325, height: 174 }),
   });
   made = stageCamera;
   return {
@@ -60,6 +59,7 @@ function setup(o: { size?: [number, number]; still?: boolean } = {}) {
     emphasize,
     hitTest,
     opened,
+    button: (zoom: string) => stageCamera.controls.querySelector<HTMLButtonElement>(`[data-zoom="${zoom}"]`)!,
     follow: (s: TimerState) => stageCamera.follow(s),
     start(id: string) {
       state.session = session(id);
@@ -75,6 +75,27 @@ afterEach(() => {
 });
 
 describe('the view during a session', () => {
+  it('offers the way out while close, and from the resting view the way back to the plant', () => {
+    const t = setup();
+    const shown = () => ['whole', 'plant'].filter((z) => !t.button(z).hidden);
+    t.follow('idle');
+    expect(shown()).toEqual([]);
+    t.start('p1');
+    t.follow('focus');
+    expect(shown()).toEqual(['whole']);
+    const { zoom } = t.camera.pose();
+    t.button('whole').click();
+    t.follow('focus');
+    expect([t.close(), shown()]).toEqual([false, ['plant']]);
+    t.button('plant').click();
+    expect([t.camera.pose().zoom, shown()]).toEqual([zoom, ['whole']]);
+    t.follow('break');
+    expect([t.close(), shown()], 'the view follows the session again').toEqual([false, ['plant']]);
+    t.state.session = null;
+    t.follow('idle');
+    expect(shown()).toEqual([]);
+  });
+
   it('is close on the plant in focus, on the whole garden in a break, and back', () => {
     const t = setup();
     t.start('a');
@@ -112,6 +133,26 @@ describe('the view during a session', () => {
     expect(t.camera.pose()).not.toEqual(mine);
     t.follow('break');
     expect(t.close()).toBe(false);
+  });
+
+  it('frames the plant again when the phone is turned, unless the person moved the view', () => {
+    const t = setup({ size: [390, 844] });
+    t.start('a');
+    t.follow('focus');
+    t.camera.setBase(createViewport(844, 390));
+    const kept = t.camera.pose();
+    t.follow('focus');
+    expect(t.camera.pose()).not.toEqual(kept);
+    const at = t.camera.view().worldToScreen({ x: slot.x, y: slot.y - 40 });
+    expect(at.x).toBeGreaterThan(365);
+    expect(at.x).toBeLessThan(844);
+    expect(at.y).toBeGreaterThan(0);
+    expect(at.y).toBeLessThan(390);
+    t.camera.panBy(40, 0);
+    t.camera.setBase(createViewport(390, 844));
+    const mine = t.camera.pose();
+    t.follow('focus');
+    expect(t.camera.pose()).toEqual(mine);
   });
 
   it('"Whole garden" counts as moving the view', () => {
@@ -194,8 +235,8 @@ describe('a tap that only brings the controls back', () => {
 
 describe('fingers', () => {
   const PHONE: [number, number] = [390, 844];
-  const touch = (canvas: HTMLElement, type: string, x: number, y: number, id = 1) =>
-    canvas.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', bubbles: true, cancelable: true, clientX: x, clientY: y }));
+  const touch = (canvas: HTMLElement, type: string, x: number, y: number, id = 1, isPrimary = id === 1) =>
+    canvas.dispatchEvent(new PointerEvent(type, { pointerId: id, isPrimary, pointerType: 'touch', bubbles: true, cancelable: true, clientX: x, clientY: y }));
   const tap = (canvas: HTMLElement, x: number, y: number) => {
     touch(canvas, 'pointerdown', x, y);
     touch(canvas, 'pointerup', x, y);
@@ -258,6 +299,23 @@ describe('fingers', () => {
     touch(t.canvas, 'pointermove', 340, 300, 2);
     const px = t.camera.base().scale * before.zoom;
     expect((t.camera.pose().x - before.x) * px).toBeCloseTo(10);
+  });
+
+  it('a finger whose lift was never told does not make the next drag a pinch', () => {
+    const t = setup({ size: PHONE });
+    touch(t.canvas, 'pointerdown', 150, 300, 1);
+    touch(t.canvas, 'pointermove', 170, 300, 1);
+    const before = t.camera.pose();
+    // no pointerup; the next touch is the first finger on the screen again
+    touch(t.canvas, 'pointerdown', 250, 500, 7, true);
+    touch(t.canvas, 'pointermove', 220, 500, 7, true);
+    const { zoom, x } = t.camera.pose();
+    expect(zoom).toBeCloseTo(before.zoom, 6);
+    expect((x - before.x) * t.camera.base().scale * zoom).toBeCloseTo(30);
+    // a second finger beside it is still a pinch
+    touch(t.canvas, 'pointerdown', 320, 500, 8, false);
+    touch(t.canvas, 'pointermove', 370, 500, 8, false);
+    expect(t.camera.pose().zoom).toBeGreaterThan(zoom * 1.2);
   });
 
   it('a touch that stops a running view does not press the plant under it', () => {

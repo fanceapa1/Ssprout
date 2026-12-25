@@ -36,7 +36,7 @@ export function createAuth(shell: AccountShell, deps: AccountDeps, parts: { code
   let options: AuthOptions = {};
 
   const username = (hint?: string): Field => createField({ label: 'Username', name: 'username', autocomplete: 'username', ...(hint ? { hint } : {}) });
-  const link = (text: string, run: () => void) => h('button.quiet.kit-link', { type: 'button', onclick: run }, text);
+  const link = (text: string, run: () => void) => h('button.btn.btn-text', { type: 'button', onclick: run }, text);
 
   // ── what each field must be ─────────────────────────────────────────────────────────────────
   const newName = (f: Field): string | null => {

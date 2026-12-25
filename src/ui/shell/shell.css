@@ -1,65 +1,41 @@
 /*
- * The shell: the garden's name, the navigation, the top right corner and the panels
- * (docs/systems/ui.md › The shell). Layout comes from `#ui[data-layout]` only.
+ * The shell: the garden's name, the navigation, the corner beside it and the panels (docs/systems/ui.md ›
+ * The shell). All of it is ink on the page, round the painting (mount.css). Layout: `#ui[data-layout]`.
  */
-
 #ui {
-  --safe-t: env(safe-area-inset-top, 0px);
-  --safe-r: env(safe-area-inset-right, 0px);
-  --safe-b: env(safe-area-inset-bottom, 0px);
-  --safe-l: env(safe-area-inset-left, 0px);
-  --bar: 48px;
-  --bar-top: calc(16px + var(--safe-t));
-  --bar-side: 16px;
-  /* the phone navigation, and the session strip above it on a page (set by the timer) */
-  --nav-h: calc(52px + var(--safe-b));
+  --bar: 44px;
+  /* the session strip above the phone navigation, on a page (set by the timer) */
   --strip-h: 0px;
-  --rail-w: calc(72px + var(--safe-r));
-}
-#ui[data-layout='phone'] {
-  --bar: 44px;
-  --bar-top: max(16px, calc(8px + var(--safe-t)));
-}
-#ui[data-layout='rail'] {
-  --bar: 44px;
-  --bar-top: calc(12px + var(--safe-t));
-  --bar-side: 12px;
 }
 
-/* ── bars ───────────────────────────────────────────────────────────────────────────────── */
+/* ── words on the page ──────────────────────────────────────────────────────────────────── */
 .shell-bar.shell-bar {
   box-sizing: border-box;
   margin: 0;
   border: 0;
-  border-radius: 13px;
-  /* seen in forced colours only, where the shadow and the surface are gone */
-  outline: 1px solid transparent;
-  background: color-mix(in srgb, var(--surface) 95%, transparent);
-  box-shadow: var(--shadow);
+  background: none;
   color: var(--ink);
-  font: 500 var(--t-label) / 1.25rem var(--font-text);
-  transition: opacity var(--m-fade), background-color var(--m-state), color var(--m-state);
+  font: 400 var(--t-nav) / 1.375 var(--font-display);
+  transition: opacity var(--m-fade);
 }
 #ui[data-quiet='faded'] .shell-bar {
   opacity: 0;
   pointer-events: none;
 }
 
-.shell-name {
+.shell-name.shell-name {
   position: fixed;
   z-index: 3;
-  top: var(--bar-top);
-  left: calc(var(--bar-side) + var(--safe-l));
   display: flex;
   align-items: center;
   gap: 6px;
   height: var(--bar);
-  max-width: min(320px, calc(100vw - 2 * var(--bar-side) - 108px));
-  padding: 0 11px 0 15px;
+  max-width: min(320px, 100vw - 150px);
+  padding: 0;
+  font-size: 1.0625rem;
   cursor: pointer;
 }
 .shell-name:disabled {
-  padding-right: 15px;
   cursor: default;
 }
 .shell-name-text {
@@ -68,17 +44,9 @@
   white-space: nowrap;
 }
 
-/* the navigation and the corner beside it (sound on a phone, account) share a row on desk */
+/* the zoom, the navigation and the corner share a row on desk */
 .shell-top {
   display: contents;
-}
-#ui[data-layout='desk'] .shell-top {
-  position: fixed;
-  z-index: 3;
-  top: var(--bar-top);
-  right: calc(var(--bar-side) + var(--safe-r));
-  display: flex;
-  gap: 8px;
 }
 .shell-end {
   display: flex;
@@ -86,17 +54,6 @@
 }
 .shell-end:empty {
   display: none;
-}
-#ui:not([data-layout='desk']) .shell-end {
-  position: fixed;
-  z-index: 3;
-  top: var(--bar-top);
-  right: calc(var(--bar-side) + var(--safe-r));
-}
-#ui[data-layout='rail'] .shell-end {
-  top: calc(var(--bar-top) + var(--bar) + 8px);
-  right: auto;
-  left: calc(var(--bar-side) + var(--safe-l));
 }
 .shell-square {
   display: grid;
@@ -106,28 +63,78 @@
   padding: 0;
   cursor: pointer;
 }
+#ui[data-layout='desk'] .shell-top {
+  position: fixed;
+  z-index: 3;
+  right: calc(var(--mount-x) + 6px);
+  bottom: calc(26px + var(--safe-b));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#ui[data-layout='desk'] .shell-name {
+  right: calc(var(--mount-x) + 6px);
+  bottom: calc(74px + var(--safe-b));
+}
+#ui[data-layout='phone'] .shell-name {
+  top: calc(var(--mount-y) - 48px);
+  left: 18px;
+}
+#ui[data-layout='phone'] .shell-end {
+  position: fixed;
+  z-index: 3;
+  top: calc(var(--mount-y) - 48px);
+  right: 6px;
+}
+#ui[data-layout='rail'] .shell-name {
+  top: calc(var(--mount-y) - 4px);
+  left: var(--col-x);
+  max-width: calc(100vw - var(--col-x) - var(--safe-r) - 72px);
+}
+#ui[data-layout='rail'] .shell-end {
+  position: fixed;
+  z-index: 3;
+  top: calc(var(--mount-y) - 4px);
+  right: calc(8px + var(--safe-r));
+}
 
 /* ── navigation ─────────────────────────────────────────────────────────────────────────── */
 .shell-nav {
   display: flex;
 }
 .shell-nav button {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 7px;
   height: 44px;
   margin: 0;
-  padding: 0 13px;
+  padding: 0 12px;
   border: 0;
-  border-radius: 11px;
   background: none;
-  color: inherit;
+  color: var(--ink-2);
   font: inherit;
+  white-space: nowrap;
   cursor: pointer;
-  transition: background-color var(--m-fast);
 }
-.shell-nav button[hidden] {
+/* the page you are on: a small seal over its name */
+.shell-nav button[aria-current] {
+  color: var(--ink);
+}
+.shell-nav button[aria-current]::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: calc(50% - 3.5px);
+  width: 7px;
+  height: 7px;
+  background: var(--seal);
+  mask: var(--seal-cut) 0 0 / 100% 100%;
+}
+.shell-nav button[hidden],
+/* words are enough; only the sound's sign says something more: on or off */
+.shell-nav button:not([data-panel='sound']) .shell-nav-icon {
   display: none;
 }
 .shell-nav-icon,
@@ -135,8 +142,15 @@
   display: grid;
   flex: none;
 }
+.shell-nav-icon {
+  order: 1;
+}
 .shell-nav svg,
-.shell-name svg,
+.shell-name svg {
+  display: block;
+  width: 17px;
+  height: 17px;
+}
 .shell-square svg,
 .shell-icon svg {
   display: block;
@@ -144,62 +158,43 @@
   height: 20px;
 }
 #ui[data-layout='desk'] .shell-nav {
-  padding: 2px;
+  margin-right: -12px;
 }
-.shell-nav button[aria-current] {
-  background: var(--leaf-soft);
-}
-
 #ui[data-layout='phone'] .shell-nav,
 #ui[data-layout='rail'] .shell-nav {
   position: fixed;
   z-index: 5;
   right: 0;
   bottom: 0;
-  border-radius: 0;
-  background: var(--surface);
-}
-#ui[data-layout='phone'] .shell-nav button,
-#ui[data-layout='rail'] .shell-nav button {
-  flex-direction: column;
-  gap: 1px;
-  padding: 0;
-  /* large text grows as far as the longest name has room beside the others */
-  font-size: min(0.71875rem, 4vw);
-  line-height: 1.304;
-}
-#ui[data-layout='rail'] .shell-nav button {
-  font-size: min(0.71875rem, 14px);
+  height: var(--nav-h);
+  padding-bottom: var(--safe-b);
 }
 #ui[data-layout='phone'] .shell-nav {
   left: 0;
-  height: var(--nav-h);
-  padding: 4px calc(8px + var(--safe-r)) var(--safe-b) calc(8px + var(--safe-l));
-  box-shadow: 0 -1px 0 var(--line);
+  box-sizing: border-box;
+  align-items: center;
+  padding-inline: calc(6px + var(--safe-l)) calc(6px + var(--safe-r));
 }
 #ui[data-layout='phone'] .shell-nav button {
   flex: 1 1 0;
   min-width: 0;
-  height: 48px;
-  color: var(--ink-2);
+  height: 50px;
+  padding: 6px 0 0;
+  /* large text grows as far as the longest name has room beside the others */
+  font-size: min(var(--t-nav), 4.4vw);
 }
-#ui[data-layout='phone'] .shell-nav button[aria-current] {
-  background: none;
-  color: var(--leaf);
-  font-weight: 700;
+/* under a page that scrolls, a rule: the page goes on behind it */
+#ui[data-layout='phone']:has(.shell-panel:not([hidden])) .shell-nav {
+  box-shadow: 0 -1px 0 var(--line);
 }
 #ui[data-layout='rail'] .shell-nav {
-  top: 0;
-  flex-direction: column;
-  justify-content: center;
-  gap: 4px;
-  width: var(--rail-w);
-  padding: 8px calc(5px + var(--safe-r)) 8px 5px;
-  box-shadow: -1px 0 0 var(--line);
+  left: var(--col-x);
+  justify-content: space-between;
+  padding-right: calc(14px + var(--safe-r));
 }
 #ui[data-layout='rail'] .shell-nav button {
-  width: 62px;
-  height: 54px;
+  padding: 4px 0 0;
+  font-size: min(var(--t-nav), 16px);
 }
 
 /* ── panels ─────────────────────────────────────────────────────────────────────────────── */
@@ -209,67 +204,116 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  isolation: isolate;
   outline: 1px solid transparent;
-  background: var(--surface);
-  box-shadow: var(--shadow);
   color: var(--ink);
   font: 500 var(--t-body) / 1.375rem var(--font-text);
-  transition: opacity var(--m-panel), translate var(--m-panel), display var(--m-panel) allow-discrete, background-color var(--m-state);
+  transition: opacity var(--m-panel), translate var(--m-panel), display var(--m-panel) allow-discrete;
 }
 .shell-panel[hidden] {
   display: none;
   pointer-events: none;
+}
+/* one sheet of paper over the page; the edge that lies on it is torn, and lets a little shade fall */
+.shell-panel::before,
+.shell-panel::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: var(--washi), var(--surface);
+  pointer-events: none;
+}
+.shell-panel::after {
+  z-index: -2;
+  display: none;
+}
+.shell-panel:is([data-torn='side'], [data-torn='end'])::before {
+  mask:
+    var(--deckle-side) 0 0 / 14px 480px repeat-y,
+    linear-gradient(#000 0 0) 100% 0 / calc(100% - 13px) 100% no-repeat;
+}
+.shell-panel[data-torn='up']::before {
+  mask:
+    var(--deckle-up) 0 0 / 480px 14px repeat-x,
+    linear-gradient(#000 0 0) 0 100% / 100% calc(100% - 13px) no-repeat;
+}
+.shell-panel[data-torn='side']::after {
+  display: block;
+  inset: 0 auto 0 -10px;
+  width: 20px;
+  background: var(--shade-side) 0 0 / 20px 8px repeat-y;
+}
+/* a sheet from the left is the same one, turned over */
+.shell-panel[data-torn='end']::before,
+.shell-panel[data-torn='end']::after {
+  transform: scaleX(-1);
+}
+.shell-panel[data-torn='end']::after {
+  display: block;
+  inset: 0 -10px 0 auto;
+  width: 20px;
+  background: var(--shade-side) 0 0 / 20px 8px repeat-y;
+}
+.shell-panel[data-torn='up']::after {
+  display: block;
+  inset: -10px 0 auto;
+  height: 20px;
+  background: var(--shade-up) 0 0 / 8px 20px repeat-x;
 }
 /* one panel takes another's place: no motion */
 .shell-panel.is-swapped {
   transition: none;
 }
 
+/* a small slip beside what it is about */
+.shell-panel[data-torn='none'] {
+  box-shadow: var(--lift);
+}
+/* desk: from the right, as high as the painting, so the menu stays under it */
 #ui[data-layout='desk'] .shell-panel {
-  --panel-w: 400px;
-  top: calc(var(--bar-top) + var(--bar) + 12px);
-  right: calc(16px + var(--safe-r));
-  width: var(--panel-w);
+  --panel-w: 440px;
+  top: 0;
+  right: 0;
+  bottom: calc(100vh - var(--mount-y) - var(--mount-h));
+  width: calc(var(--panel-w) + var(--safe-r));
   max-width: calc(100vw - 32px);
-  max-height: calc(100dvh - var(--bar-top) - var(--bar) - 28px - var(--safe-b));
-  border-radius: 17px;
+  padding: 8px calc(8px + var(--safe-r)) 0 8px;
+}
+/* a long list goes on under the page's foot */
+#ui[data-layout='desk'] .shell-panel[data-torn='side']:not([data-size='start']) {
+  border-bottom: 1px solid var(--line);
 }
 #ui[data-layout='desk'] .shell-panel[data-size='wide'] {
-  --panel-w: 720px;
-}
-#ui[data-layout='desk'] .shell-panel[data-size='start'] {
   --panel-w: 760px;
-  top: var(--bar-top);
-  bottom: calc(16px + var(--safe-b));
-  max-height: none;
 }
-#ui[data-layout='desk'] .shell-panel[data-side='garden'] {
-  --panel-w: 360px;
-  right: auto;
-  left: calc(16px + var(--safe-l));
+/* the whole height: choosing a plant is all there is to do now */
+#ui[data-layout='desk'] .shell-panel[data-size='start'] {
+  --panel-w: 800px;
+  bottom: 0;
 }
+/* a slip on the painting, over the timer it is about */
 #ui[data-layout='desk'] .shell-panel[data-side='timer'] {
   --panel-w: 380px;
-  /* from the window's bottom to just above the timer block, which sets it */
-  --panel-b: calc(var(--timer-rise, 220px) + var(--safe-b));
   top: auto;
   right: auto;
-  bottom: var(--panel-b);
-  left: calc(40px + var(--safe-l));
-  max-height: calc(100dvh - var(--panel-b) - var(--bar-top) - var(--bar) - 12px);
+  bottom: calc(100vh - var(--mount-y) - var(--mount-h) + 14px);
+  left: calc(var(--mount-x) + 14px);
+  max-height: calc(var(--mount-h) - 28px);
+  padding: 0;
 }
 
+/* a phone on its side: over the painting, beside the timer and the menu */
 #ui[data-layout='rail'] .shell-panel {
   top: 0;
-  right: var(--rail-w);
   bottom: 0;
-  width: min(420px, calc(100vw - var(--rail-w)));
+  left: 0;
+  width: calc(var(--col-x) - 8px);
+  padding: 0 6px 0 var(--safe-l);
 }
 #ui[data-layout='rail'] .shell-panel[data-cover='full'] {
   z-index: 6;
   right: 0;
-  left: 0;
   width: auto;
   padding: 0 var(--safe-r) 0 var(--safe-l);
 }
@@ -277,7 +321,6 @@
 #ui[data-layout='phone'] .shell-panel {
   inset: 0 0 calc(var(--nav-h) + var(--strip-h));
   padding-top: max(8px, var(--safe-t));
-  box-shadow: none;
 }
 #ui[data-layout='phone'] .shell-panel[data-cover='full'] {
   z-index: 6;
@@ -288,16 +331,14 @@
   top: auto;
   bottom: 0;
   max-height: calc(100dvh - var(--safe-t) - 56px);
-  padding-top: 6px;
-  border-radius: 17px 17px 0 0;
-  box-shadow: var(--shadow);
+  padding-top: 12px;
 }
 /* over the navigation too; the sheet comes after it in the document */
 .shell-scrim {
   position: fixed;
   z-index: 6;
   inset: 0;
-  background: rgb(29 41 35 / 0.28);
+  background: rgb(var(--wash) / 0.6);
 }
 .shell-scrim[hidden] {
   display: none;
@@ -306,13 +347,13 @@
 /* where each comes from, and goes back to */
 #ui[data-layout='desk'] .shell-panel[hidden] {
   opacity: 0;
-  translate: 0 -8px;
+  translate: 24px 0;
 }
 #ui[data-layout='desk'] .shell-panel[data-side='timer'][hidden] {
   translate: 0 8px;
 }
 #ui[data-layout='rail'] .shell-panel[hidden] {
-  translate: 100% 0;
+  translate: -100% 0;
 }
 #ui[data-layout='phone'] .shell-panel[hidden] {
   translate: 0 100%;
@@ -320,13 +361,13 @@
 @starting-style {
   #ui[data-layout='desk'] .shell-panel:not([hidden]) {
     opacity: 0;
-    translate: 0 -8px;
+    translate: 24px 0;
   }
   #ui[data-layout='desk'] .shell-panel[data-side='timer']:not([hidden]) {
     translate: 0 8px;
   }
   #ui[data-layout='rail'] .shell-panel:not([hidden]) {
-    translate: 100% 0;
+    translate: -100% 0;
   }
   #ui[data-layout='phone'] .shell-panel:not([hidden]) {
     translate: 0 100%;
@@ -366,11 +407,9 @@
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: 10px;
-  background: none;
+  background: var(--rule) 50% calc(100% - 7px) / 22px 0 no-repeat;
   color: var(--ink-2);
   cursor: pointer;
-  transition: background-color var(--m-fast);
 }
 .shell-icon[hidden],
 /* a phone page is left through the navigation, a view of it with Back */
@@ -397,7 +436,7 @@
   box-sizing: border-box;
   min-height: 68px;
   padding: 12px 20px;
-  box-shadow: inset 0 1px 0 var(--line);
+  background: var(--rule) 20px 0 / calc(100% - 40px) 3px no-repeat;
 }
 #ui:not([data-layout='desk']) .shell-panel:not([data-cover='page']) .shell-foot {
   padding-bottom: max(12px, calc(8px + var(--safe-b)));
@@ -408,18 +447,21 @@
 
 /* ── states ─────────────────────────────────────────────────────────────────────────────── */
 @media (hover: hover) {
-  :is(.shell-nav button, .shell-icon):hover:not([aria-current]) {
-    background: var(--well);
+  .shell-nav button:hover {
+    color: var(--ink);
   }
-  #ui[data-layout='phone'] .shell-nav button:hover {
-    background: none;
+  .shell-icon:hover {
+    background-size: 22px 3px;
+    color: var(--ink);
   }
-  :is(.shell-name:enabled, .shell-square):hover {
-    background: var(--surface);
+  .shell-name:enabled:hover .shell-name-text {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 5px;
   }
 }
-:is(.shell-nav button, .shell-icon):active {
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
+:is(.shell-nav button, .shell-icon, .shell-name:enabled, .shell-square):active {
+  translate: 0 1px;
 }
 :is(.shell-name, .shell-square, .shell-nav button, .shell-icon):focus-visible {
   outline: 2px solid var(--ink);

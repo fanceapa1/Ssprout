@@ -43,6 +43,7 @@ function spyPreviews(drawnAtOnce: ReadonlySet<string> = new Set()) {
           }),
         ),
     ),
+    frame: vi.fn(() => null),
     size: 0,
     clear: vi.fn(),
   };
@@ -203,7 +204,7 @@ describe('the start panel’s previews', () => {
     sheet.prewarm();
     expect(cache.prewarm.mock.calls.map((c) => c[0])).toEqual(['violet', 'clover', 'iris', 'camellia', 'peony']);
     // the options key the prewarm: the card's pixel size and seed
-    expect(cache.prewarm.mock.calls[0]![1]).toMatchObject({ w: 96, h: 84, seed: 'preview:violet' });
+    expect(cache.prewarm.mock.calls[0]![1]).toMatchObject({ w: 132, h: 116, seed: 'preview:violet' });
     expect(cache.paint).not.toHaveBeenCalled();
   });
 });
@@ -260,6 +261,15 @@ describe('the start panel: the garden’s flora (ADR 0250)', () => {
     };
     expect(read('coast')).toEqual(['Ampeli', 'el-Latn', 'A terrace roof. Grows in the meadow.']);
     expect(read('oasis')).toEqual(['Dalia', 'ary-Latn', 'vine line Grows in the meadow.']);
+  });
+
+  it('tells the type of both names how long their longest word is', () => {
+    const sheet = makePanel(spyPreviews().cache, { species: [offer('moss-phlox', ['meadow'], { name: 'Shiba-zakura no hana' })] });
+    sheet.open();
+    const word = (part: string) => card(sheet.el, 'moss-phlox').querySelector<HTMLElement>(`.start-plant-${part}`)!.style.getPropertyValue('--word');
+    const shown = card(sheet.el, 'moss-phlox').querySelector('.start-plant-name')!.textContent!;
+    expect(word('name')).toBe(String(Math.max(...shown.split(/[\s-]+/).map((w) => w.length))));
+    expect(word('native')).toBe('6');
   });
 
   it('marks the native name with the species’ language (default romanised Japanese)', () => {

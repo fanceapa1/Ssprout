@@ -25,9 +25,9 @@ export interface Field {
 /** A labelled box: label above, the hint below; an error takes the hint's place. Both are read with the field. */
 export function createField(opts: FieldOptions): Field {
   const id = `kit-${opts.name}-${++uid}`;
-  const hint = opts.hint ? h('p.kit-hint', { id: `${id}-hint` }, opts.hint) : null;
-  const error = h('p.kit-error', { id: `${id}-error`, hidden: true });
-  const input = h('input.kit-input', {
+  const hint = opts.hint ? h('p.field-hint', { id: `${id}-hint` }, opts.hint) : null;
+  const error = h('p.field-error', { id: `${id}-error`, hidden: true });
+  const input = h('input.field-input', {
     id,
     name: opts.name,
     type: opts.type ?? 'text',
@@ -52,7 +52,7 @@ export function createField(opts: FieldOptions): Field {
   if (opts.reveal) {
     const what = opts.label.toLowerCase();
     const button = h(
-      'button.kit-reveal',
+      'button.btn.btn-text.kit-reveal',
       {
         type: 'button',
         'aria-label': `Show ${what}`,
@@ -70,7 +70,7 @@ export function createField(opts: FieldOptions): Field {
   input.addEventListener('input', () => setError(null));
   describe();
   return {
-    el: h('div.kit-field', { 'data-field': opts.name }, h('label.kit-label', { for: id }, opts.label), h('div.kit-box', {}, input, reveal), hint, error),
+    el: h('div.field.kit-field', { 'data-field': opts.name }, h('label.field-label', { for: id }, opts.label), h('div.kit-box', {}, input, reveal), hint, error),
     input,
     get value() {
       return input.value;
@@ -141,12 +141,12 @@ const isField = (f: Field | Node): f is Field => 'setError' in f;
 export function createForm(opts: FormOptions): Form {
   const fields = opts.fields.filter(isField);
   const error = h('p.kit-form-error', { role: 'alert' });
-  const submit = h(`button.seal${opts.danger ? '.kit-danger-seal' : ''}`, { type: 'submit' }, opts.submit);
+  const submit = h(`button.btn.btn-main`, { type: 'submit' }, opts.submit);
   const foot = h('div.kit-foot');
   let busy = false;
 
   const setError = (text: string | null, action?: FormAction): void => {
-    error.replaceChildren(...(text ? [document.createTextNode(text)] : []), ...(text && action ? [' ', h('button.quiet.kit-link', { type: 'button', onclick: () => action.run() }, action.label)] : []));
+    error.replaceChildren(...(text ? [document.createTextNode(text)] : []), ...(text && action ? [' ', h('button.btn.btn-text', { type: 'button', onclick: () => action.run() }, action.label)] : []));
   };
   const setBusy = (on: boolean): void => {
     busy = on;

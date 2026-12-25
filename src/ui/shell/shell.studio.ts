@@ -34,13 +34,12 @@ const SAMPLE_CSS = `
 .s-row{display:flex;align-items:center;gap:12px;min-height:58px;border-top:1px solid var(--line)}.s-row:first-child{border-top:0}
 .s-row b{display:block;font-weight:500}.s-row small{font-size:13.5px;line-height:18px;color:var(--ink-2)}
 .s-label{font-weight:600;font-size:14px;margin:12px 0 6px}
-.s-field{height:44px;border-radius:11px;box-shadow:inset 0 0 0 1px var(--edge)}
-.s-card{height:132px;border-radius:12px;box-shadow:inset 0 0 0 1px var(--line)}
+.s-field{height:44px;box-shadow:inset 0 -2px 0 var(--ink)}
+.s-card{height:132px;border-bottom:1px solid var(--line)}
 .s-start{display:grid;grid-template-columns:290px 1fr;gap:24px}.s-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 #ui[data-layout=phone] .s-start{display:block}
 .s-foot{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.s-go{height:44px;padding:0 22px;border:0;border-radius:11px;background:var(--leaf);color:var(--on-leaf,#fff);font:600 15px var(--font-text)}
-#ui[data-tone=night] .s-go{color:var(--on-leaf,#10211a)}#ui[data-layout=phone] .s-go{width:100%;height:48px}`;
+.s-go{height:48px;padding:0 22px;border:0;background:var(--seal);color:var(--on-seal);font:400 16px var(--font-display)}`;
 
 const row = (title: string, line: string): HTMLElement => h('div.s-row', {}, h('div', {}, h('b', {}, title), h('small', {}, line)));
 const rows = (n: number): HTMLElement[] =>

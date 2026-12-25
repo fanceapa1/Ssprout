@@ -177,6 +177,7 @@ export function createAmbienceSystem(opts: AmbienceSystemOptions = {}): Ambience
         light: daylight.at(f.now),
         lightChanged: daylight.version !== seenVersion,
         at: lightAt(daylight, f.now),
+        visible: f.view?.visible,
       }));
       seenVersion = daylight.version;
       lastNow = f.now;
@@ -198,7 +199,7 @@ export function createAmbienceSystem(opts: AmbienceSystemOptions = {}): Ambience
       const e = engine;
       if (!e) return;
       if (layer === 'waterSurface') timed(() => e.drawWater(ctx));
-      else if (layer === 'ambience') timed(() => e.drawAir(ctx));
+      else if (layer === 'ambience') timed(() => e.drawAir(ctx, f?.view?.visible));
       else if (layer === 'lighting') timed(() => e.drawLighting(ctx, reveal * reveal * (3 - 2 * reveal), f?.view?.visible));
     },
     setTime(value) {

@@ -14,7 +14,7 @@ export interface Gate {
 export function createGate(deps: { friends: Friends; reload(): void; named(): void }): Gate {
   const loading = h('p.friends-loading', { role: 'status' }, LOADING);
   const problem = h('p', { role: 'alert' });
-  const again = h('button.quiet.ink', { type: 'button' });
+  const again = h('button.btn', { type: 'button' });
   const failed = h('div.friends-failed', {}, problem, again);
   let act: () => void = () => undefined;
   again.addEventListener('click', () => act());

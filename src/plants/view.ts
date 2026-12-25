@@ -280,10 +280,26 @@ export function renderPlantView(canvas: AnyCanvas, opts: PlantViewOptions): bool
   return paintView(canvas, opts, false).state === 'drawn';
 }
 
+/** Where a drawn plant is in its canvas, in canvas px: its painted part, its base, and px per unit of `SpeciesDef.size`. */
+export interface PlantFrame {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  baseY: number;
+  scale: number;
+}
+
+/** What a layout and the ink in it (fractions of the box) come to in the canvas. */
+export function plantFrame(L: Pick<Layout, 'x' | 'y' | 'w' | 'h' | 'baseY'>, ink: Ink | null | undefined, size: SpeciesDef['size']): PlantFrame {
+  const i = ink ?? { left: 0, top: 0, right: 1, bottom: 1 };
+  return { left: L.x + i.left * L.w, top: L.y + i.top * L.h, right: L.x + i.right * L.w, bottom: L.y + i.bottom * L.h, baseY: L.baseY, scale: L.w / size.w };
+}
+
 /** What `drawPlantView` did. */
 export type PlantViewDraw =
   /** the view is drawn (a nearby growth step may stand in until the exact one lands, as in `renderPlantView`) */
-  | { state: 'drawn' }
+  | { state: 'drawn'; frame: PlantFrame }
   /**
    * a sprite it needs is queued or being painted: the canvas is untouched; `ready` resolves true
    * once a second call will draw (false: it could not be painted)
@@ -429,7 +445,8 @@ function paintView(canvas: AnyCanvas, opts: PlantViewOptions, defer: boolean): P
   const shown = imgs.a ?? imgs.b;
   const bounds = shown?.bounds;
   const morph = morphBetween(imgs.a?.bounds, imgs.b?.bounds, def.anchor);
-  const L = keepInside(framed, fadedInk(imgs.a?.bounds, imgs.b?.bounds, imgs.weight, morph), W, H);
+  const ink = fadedInk(imgs.a?.bounds, imgs.b?.bounds, imgs.weight, morph);
+  const L = keepInside(framed, ink, W, H);
   // a seed too flat to read in a growth-framed view (a dark dab) lies on a mound of soil
   // sized to the frame; seeds painted with their own mound, and water plants, keep theirs
   const bed = opts.framing === 'growth' && !(def.habitats ?? []).every((x) => x === 'water') && bounds && (def.anchor.y - bounds.top) * L.h < H * 0.1 ? seedBedAlpha(opts.growth) : 0;
@@ -488,5 +505,5 @@ function paintView(canvas: AnyCanvas, opts: PlantViewOptions, defer: boolean): P
 
   if (rig && water !== null) drawWateringFront(ctx, rig, water, seed, { w: W, h: H });
   ctx.restore();
-  return { state: 'drawn' };
+  return { state: 'drawn', frame: plantFrame(L, ink, def.size) };
 }

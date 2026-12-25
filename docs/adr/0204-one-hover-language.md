@@ -1,6 +1,6 @@
 # ADR 0204 — One hover language for every control
 
-- Status: accepted
+- Status: superseded by ADR 0447
 - Date: 2026-10-23
 - Decided by: project owner ("give me hover effects on the UI buttons"), designed in dock
   wayfinding (devlog 25)

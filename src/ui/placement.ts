@@ -1,18 +1,19 @@
 import type { CompatibleSlot } from '../core/placement';
-import { coverZoom, minZoomOf, type CameraPose } from '../render/camera';
+import { clampPose, composeView } from '../render/camera';
 import type { Pt, Viewport } from '../render/viewport';
 import type { Slot } from '../scene/geometry';
 import { GARDEN_HABITAT_WORDS } from '../scenery/japanese-garden/flora';
 import type { UIContext } from './context';
 import { clear, h, setText } from './dom';
 import { slotPlace } from './format';
+import { bringPose, circlesAt, inView, nearestTo, SEEN, spotRoom, spotsPose, type Circle } from './placement-view';
 import { createPlantPicture } from './previews';
 import type { PlacementHighlight, PlantingDraft } from './types';
 
 /**
  * Choosing a spot (docs/systems/ui.md › Choosing a spot): the draft's species' slots as markers over
- * the garden (`button[data-slot-id]`), circles for free ones and squares for taken ones, and a bar
- * with *Back* and *Begin*. `highlight` tells the renderer what is on offer.
+ * the garden (`button[data-slot-id]`), and a bar with *Back* and *Begin*. For fingers, spots too close
+ * to tell apart share one circle that brings them closer. `highlight` tells the renderer what is on offer.
  */
 export interface Placement {
   readonly bar: HTMLElement;
@@ -38,52 +39,31 @@ export interface PlacementActions {
 
 /** how far the garden is zoomed when some spots lie outside the whole view; from 1.25 a drag reaches all of it */
 export const SPOT_ZOOM = 1.3;
-/** half a marker's target, in CSS px */
-const REACH = 22;
+/** a spot this near the painting's edge, in CSS px, can still be pressed with a mouse */
+const SEEN_MOUSE = 6;
+/** where the mark of a spot beyond the edge stands */
+const EDGE = 9;
+/** CSS px between a chosen spot and the edge, and how far a point has to move for it */
+const ROOM = 44;
+const into = (v: number, size: number): number => Math.max(0, ROOM - v) - Math.max(0, v - (size - ROOM));
+/** after a circle was opened or the view moved for a press, the second tap of a double tap picks nothing */
+const OPENING_MS = 400;
 
-export interface BarBox {
-  w: number;
-  h: number;
-  /** from the window's edge */
-  margin: number;
-}
-
-/**
- * How the garden is shown for these spots: the bar goes where it covers the fewest, and the view
- * comes closer, so that it can be moved, when a spot is still covered or lies outside.
- */
-export function spotFrame(base: Viewport, spots: readonly Pt[], bar: BarBox): { side: 'top' | 'bottom'; closer: boolean } {
-  const at = spots.map((s) => base.worldToScreen(s));
-  const seen = at.filter((p) => p.x >= 8 && p.y >= 8 && p.x <= base.cssW - 8 && p.y <= base.cssH - 8);
-  const covered = (side: 'top' | 'bottom'): number =>
-    seen.filter((p) => Math.abs(p.x - base.cssW / 2) < bar.w / 2 + REACH && (side === 'top' ? p.y : base.cssH - p.y) < bar.margin + bar.h + REACH).length;
-  const [top, bottom] = [covered('top'), covered('bottom')];
-  return { side: top < bottom ? 'top' : 'bottom', closer: seen.length < at.length || Math.min(top, bottom) > 0 };
-}
-
-/** how close a phone shows the spots at most, × the cover view, and the CSS px kept free around them */
-const SPOTS = { closest: 1.3, side: 30, top: 76, bottom: 30 };
-
-/** A phone's view of all these spots at once, above a sheet `covered` px high. */
-export function spotsPose(base: Viewport, spots: readonly Pt[], covered: number): CameraPose {
-  const xs = spots.map((s) => s.x);
-  const ys = spots.map((s) => s.y);
-  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-  const w = base.cssW - 2 * SPOTS.side;
-  const h = base.cssH - SPOTS.top - SPOTS.bottom - covered;
-  const fit = Math.min(w / Math.max(1, x1 - x0), h / Math.max(1, y1 - y0)) / base.scale;
-  const zoom = Math.max(minZoomOf(base), Math.min(SPOTS.closest * coverZoom(base), fit));
-  const middle = SPOTS.top + h / 2;
-  return { zoom, x: (x0 + x1) / 2, y: (y0 + y1) / 2 + (base.cssH / 2 - middle) / (base.scale * zoom) };
-}
-
-/** The spot a finger means where several targets overlap: the nearest on the screen. */
-export function nearestSpot<T extends Pt>(view: Viewport, spots: readonly T[], at: Pt): T | undefined {
-  const far = (s: Pt): number => Math.hypot(view.worldToScreen(s).x - at.x, view.worldToScreen(s).y - at.y);
-  return [...spots].sort((a, b) => far(a) - far(b))[0];
-}
+/** Whether a spot lies outside the whole view: the garden is then shown closer, so that it can be moved. */
+export const anyOutside = (base: Viewport, spots: readonly Pt[]): boolean =>
+  spots.some((s) => !inView(base, s, SEEN_MOUSE));
 
 const sentence = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
+
+type Option = CompatibleSlot<Slot>;
+
+/** what stands on the painting: a spot, or several in one circle; `away`: beyond its edge */
+interface Mark {
+  at: Pt;
+  world: Pt;
+  options: Option[];
+  away: boolean;
+}
 
 const EMPTY: PlacementHighlight = { active: false, speciesId: null, slots: [], focused: null, selected: null };
 
@@ -91,14 +71,19 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
   const { controller, getSpecies } = ctx.deps;
   const words = () => ctx.deps.habitatWords?.() ?? GARDEN_HABITAT_WORDS;
   let open = false;
-  let options: CompatibleSlot<Slot>[] = [];
+  let options: Option[] = [];
   let focused: string | null = null;
-  let lastViewport: unknown = null;
+  let lastViewport: Viewport | null = null;
   let raf: number | null = null;
   /** the view was brought closer for the spots, and goes back with them */
   let closer = false;
-  /** the window size the bar was placed for */
-  let seated = '';
+  let marks: Mark[] = [];
+  let circles: Circle<Slot>[] = [];
+  let circlesFor = NaN;
+  const groups = new Map<string, HTMLButtonElement>();
+  /** spots lie beyond the view the step opened on */
+  let more = false;
+  let opening = -Infinity;
   const listeners = new Set<(h: PlacementHighlight) => void>();
   const buttons = new Map<string, HTMLButtonElement>();
 
@@ -117,7 +102,7 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
   );
   const layer = h('div.ui.markers', { 'aria-label': 'Places to plant', role: 'group', hidden: true });
 
-  const chosen = (): CompatibleSlot<Slot> | undefined => options.find((o) => o.slot.id === draft.slotId);
+  const chosen = (): Option | undefined => options.find((o) => o.slot.id === draft.slotId);
   function tryBegin(): void {
     if (chosen()) actions.begin();
   }
@@ -146,30 +131,87 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
     ctx.changed();
   }
 
-  function occupantName(o: CompatibleSlot<Slot>): string {
+  function occupantName(o: Option): string {
     return (o.occupiedBy && getSpecies(o.occupiedBy.speciesId)?.name) || 'this plant';
   }
 
-  function select(o: CompatibleSlot<Slot>): void {
+  function select(o: Option): void {
     draft.slotId = o.slot.id;
     for (const [id, b] of buttons) b.setAttribute('aria-pressed', String(id === o.slot.id));
     renderPrompt();
-    uncover(buttons.get(o.slot.id));
     notify();
   }
 
   /** the last two spots pressed: a double press begins only where both meant the same one */
   let pressed: [string | undefined, string | undefined] = [undefined, undefined];
 
-  /** the marker pressed, or a nearer one that lies under it; a key press means its own */
-  function meant(o: CompatibleSlot<Slot>, e: MouseEvent): CompatibleSlot<Slot> {
-    if (e.detail === 0) return o;
+  /** the mark nearest the finger, whichever button took the press */
+  function meant(e: MouseEvent): Mark | undefined {
     const r = layer.getBoundingClientRect();
-    const near = nearestSpot(ctx.deps.viewport(), options.map((x) => x.slot), { x: e.clientX - r.left, y: e.clientY - r.top });
-    return options.find((x) => x.slot === near) ?? o;
+    return nearestTo(marks, { x: e.clientX - r.left, y: e.clientY - r.top });
   }
 
-  function marker(o: CompatibleSlot<Slot>): HTMLButtonElement {
+  /** a spot is chosen, a circle of several opens, one beyond the edge comes in */
+  function press(e: MouseEvent, own: Option[]): void {
+    if (e.detail > 0 && e.timeStamp < opening + OPENING_MS) return;
+    const m = e.detail > 0 ? meant(e) : undefined;
+    const of = m?.options ?? own;
+    const one = of.length === 1 ? of[0]! : null;
+    pressed = [pressed[1], m?.away ? undefined : one?.slot.id];
+    if (m?.away) return bring(m.world);
+    if (one) {
+      select(one);
+      if (isAway(one)) bring(one.slot);
+      else if (m) nudge(m.at, e);
+      return;
+    }
+    opening = e.timeStamp;
+    apart(of);
+  }
+
+  const isAway = (o: Option): boolean => marks.some((m) => m.away && m.options.includes(o));
+
+  function bring(at: Pt): void {
+    const camera = ctx.deps.camera?.camera;
+    if (!camera) return;
+    closer = true;
+    camera.glideTo(bringPose(camera.base(), camera.state().target?.zoom ?? camera.pose().zoom, at), { reason: 'placement' });
+  }
+
+  /** a spot chosen with a finger at the painting's edge moves in, so that its circle and its plant are seen */
+  function nudge(at: Pt, e: MouseEvent): void {
+    const camera = ctx.deps.camera?.camera;
+    if (!camera || !byTouch() || camera.state().gliding) return;
+    const view = camera.view();
+    const [dx, dy] = [into(at.x, view.cssW), into(at.y, view.cssH)];
+    if (dx === 0 && dy === 0) return;
+    const { zoom, x, y } = camera.pose();
+    opening = e.timeStamp;
+    closer = true;
+    camera.glideTo({ zoom, x: x - dx / view.scale, y: y - dy / view.scale }, { reason: 'placement' });
+  }
+
+  /** closer, until these spots stand apart */
+  function apart(of: Option[]): void {
+    const camera = ctx.deps.camera?.camera;
+    if (!camera) return;
+    closer = true;
+    camera.glideTo(spotsPose(camera.base(), of.map((o) => o.slot), { apart: true }), { reason: 'placement' });
+    position();
+    focusOn(of[0]!);
+  }
+
+  /** without bringing it in: the view is on its way there */
+  function focusOn(o: Option): void {
+    still = true;
+    const b = buttons.get(o.slot.id);
+    const group = [...groups.entries()].find(([ids]) => ids.split(' ').includes(o.slot.id))?.[1];
+    (b?.hidden ? group : b)?.focus({ preventScroll: true });
+    still = false;
+  }
+  let still = false;
+
+  function marker(o: Option): HTMLButtonElement {
     const where = slotPlace(o.slot, words());
     const name = occupantName(o);
     const label = o.occupiedBy ? `Replace ${name}, ${where}` : `Plant here, ${where}`;
@@ -182,23 +224,71 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
         'data-occupied': o.occupiedBy ? 'true' : 'false',
         'aria-label': label,
         'aria-pressed': String(draft.slotId === o.slot.id),
-        onclick: (e: MouseEvent) => {
-          const m = meant(o, e);
-          pressed = [pressed[1], m.slot.id];
-          select(m);
+        onclick: (e: MouseEvent) => press(e, [o]),
+        ondblclick: () => {
+          if (pressed[1] !== undefined && pressed[0] === pressed[1]) actions.begin();
         },
-        ondblclick: (e: MouseEvent) => {
-          if (pressed[0] !== pressed[1]) return;
-          select(meant(o, e));
-          actions.begin();
+        onfocus: () => {
+          setFocused(o.slot.id);
+          if (!still && isAway(o)) bring(o.slot);
         },
-        onfocus: () => setFocused(o.slot.id),
         onblur: () => setFocused(null),
         onpointerenter: () => setFocused(o.slot.id),
         onpointerleave: () => setFocused(null),
       },
       h('span.marker-dot', { 'aria-hidden': 'true' }),
     );
+  }
+
+  /** one circle for spots too close to tell apart: it says how many, and opens */
+  function groupMarker(c: Circle<Slot>, of: Option[]): HTMLButtonElement {
+    const free = of.filter((o) => !o.occupiedBy).length;
+    const what = free === of.length ? `${free} spots` : free === 0 ? `${of.length} taken spots` : `${of.length} spots, ${free} free`;
+    return h(
+      'button.marker.marker-group',
+      {
+        type: 'button',
+        'data-spots': c.of.map((s) => s.id).join(' '),
+        'data-taken': String(free === 0),
+        'aria-label': `${what} close together, ${slotPlace(of[0]!.slot, words())}. Show them closer`,
+        onclick: (e: MouseEvent) => press(e, of),
+        onfocus: () => {
+          const m = marks.find((x) => x.options === of);
+          if (!still && m?.away) bring(m.world);
+        },
+      },
+      h('span.marker-dot', { 'aria-hidden': 'true' }, String(of.length)),
+    );
+  }
+
+  const optionsOf = new Map<string, Option[]>();
+
+  /** which spots share a circle follows how close the view is, or is about to be */
+  function regroup(vp: Viewport): void {
+    const camera = ctx.deps.camera?.camera;
+    const base = camera?.base() ?? vp;
+    const zoom = camera ? (camera.state().target?.zoom ?? camera.pose().zoom) : 1;
+    const scale = base.scale * zoom;
+    if (Math.abs(scale - circlesFor) < 1e-9) return;
+    circlesFor = scale;
+    const slots = options.map((o) => o.slot);
+    circles = byTouch() ? circlesAt(base, slots, scale) : slots.map((s) => ({ x: s.x, y: s.y, of: [s] }));
+    const shared = new Map(circles.filter((c) => c.of.length > 1).map((c) => [c.of.map((s) => s.id).join(' '), c]));
+    for (const [ids, el] of [...groups]) {
+      if (shared.has(ids)) continue;
+      el.remove();
+      groups.delete(ids);
+    }
+    optionsOf.clear();
+    for (const c of circles) {
+      const ids = c.of.map((s) => s.id).join(' ');
+      const of = c.of.map((s) => options.find((o) => o.slot === s)!);
+      optionsOf.set(ids, of);
+      if (c.of.length < 2 || groups.has(ids)) continue;
+      const el = groupMarker(c, of);
+      groups.set(ids, el);
+      layer.insertBefore(el, buttons.get(c.of[0]!.id) ?? null);
+    }
   }
 
   function setFocused(id: string | null): void {
@@ -210,13 +300,25 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
   function position(): void {
     const vp = ctx.deps.viewport();
     lastViewport = vp;
-    layer.style.setProperty('--spot', Math.min(1, Math.max(0.65, vp.scale / 0.5)).toFixed(2));
-    for (const o of options) {
-      const b = buttons.get(o.slot.id);
-      if (!b) continue;
-      const p = vp.worldToScreen(o.slot);
-      b.hidden = !(p.x >= 8 && p.y >= 8 && p.x <= vp.cssW - 8 && p.y <= vp.cssH - 8);
-      b.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)`;
+    const touch = byTouch();
+    regroup(vp);
+    const seen = touch ? SEEN : SEEN_MOUSE;
+    const inside = (v: number, size: number): number => Math.min(size - EDGE, Math.max(EDGE, v));
+    marks = [];
+    for (const b of buttons.values()) b.hidden = true;
+    for (const c of circles) {
+      const ids = c.of.map((s) => s.id).join(' ');
+      const el = groups.get(ids) ?? buttons.get(ids);
+      if (!el) continue;
+      const p = vp.worldToScreen(c);
+      const away = !inView(vp, c, seen);
+      // with a mouse the wheel and a drag bring the rest in; a finger sees where they are
+      el.hidden = away && !touch;
+      el.toggleAttribute('data-away', away);
+      const at = away ? { x: inside(p.x, vp.cssW), y: inside(p.y, vp.cssH) } : p;
+      el.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
+      if (groups.has(ids)) el.toggleAttribute('data-chosen', c.of.some((s) => s.id === draft.slotId));
+      if (!el.hidden) marks.push({ at, world: { x: c.x, y: c.y }, options: optionsOf.get(ids)!, away });
     }
   }
 
@@ -224,10 +326,11 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
   function watch(): void {
     raf = null;
     if (!open) return;
-    if (ctx.deps.viewport() !== lastViewport) {
-      const { cssW, cssH } = lastViewport as Viewport;
+    const vp = ctx.deps.viewport();
+    if (vp !== lastViewport) {
+      const turned = lastViewport !== null && (vp.cssW !== lastViewport.cssW || vp.cssH !== lastViewport.cssH);
+      if (turned && byTouch()) frame();
       position();
-      if (`${cssW}x${cssH}` !== seated) seat();
       notify();
     }
     raf = requestAnimationFrame(watch);
@@ -242,48 +345,48 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
     if (c) begin.removeAttribute('aria-disabled');
     else begin.setAttribute('aria-disabled', 'true');
     if (options.length === 0) setText(prompt, 'There is no spot for it just now.');
-    else if (!c) setText(prompt, 'Choose a spot');
+    else if (!c) setText(prompt, more ? 'Choose a spot. Drag the garden for more.' : 'Choose a spot');
     else if (c.occupiedBy) setText(prompt, `Replaces ${occupantName(c)}. It will be pressed and kept.`);
     else setText(prompt, `${sentence(slotPlace(c.slot, words()))} Pick another circle to move it.`);
   }
 
-  const onPhone = (): boolean => ctx.deps.root.dataset.layout === 'phone';
+  /** a phone, or another screen that is used with a finger */
+  const byTouch = (): boolean => ctx.deps.root.dataset.layout !== 'desk' || globalThis.matchMedia?.('(pointer: coarse)').matches === true;
 
-  /** the bar's side in this window; whether a spot lies outside the whole view */
-  function seat(): boolean {
-    const base = ctx.deps.camera?.camera.base() ?? ctx.deps.viewport();
-    seated = `${base.cssW}x${base.cssH}`;
-    const fit = spotFrame(base, options.map((o) => o.slot), { w: bar.offsetWidth, h: bar.offsetHeight, margin: 24 });
-    bar.dataset.at = onPhone() ? 'bottom' : fit.side;
-    return fit.closer;
-  }
-
-  /** the bar grows with its words: off the spot just chosen, to the other side */
-  function uncover(spot: HTMLElement | undefined): void {
-    if (!spot || onPhone()) return;
-    const a = bar.getBoundingClientRect();
-    const b = spot.getBoundingClientRect();
-    if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top) bar.dataset.at = bar.dataset.at === 'top' ? 'bottom' : 'top';
-  }
-
-  /** every spot can be reached: a phone shows them all; else the bar covers none if it can, and a drag pans to the rest */
+  /** every spot can be reached: a drag pans to those beyond the edge */
   function frame(): void {
-    const outside = seat();
-    const phone = onPhone();
     const camera = ctx.deps.camera?.camera;
-    if (!camera || options.length === 0 || !(phone || outside)) return;
+    if (!camera || options.length === 0) return;
     const base = camera.base();
     const spots = options.map((o) => o.slot);
+    if (byTouch()) {
+      closer = true;
+      const room = spotRoom(base);
+      camera.setInset(room);
+      const pose = spotsPose(base, spots, { free: options.filter((o) => !o.occupiedBy).map((o) => o.slot), keep: chosen()?.slot });
+      const view = composeView(base, clampPose(base, pose, undefined, room));
+      more = spots.some((s) => !inView(view, s, SEEN));
+      camera.glideTo(pose, { reason: 'placement' });
+      return;
+    }
+    more = false;
+    if (!anyOutside(base, spots)) return;
     closer = true;
-    // the sheet lies over the painting's lower edge: what is under it can be pulled up
-    const covered = phone ? bar.offsetHeight : 0;
-    if (covered) camera.setInset({ bottom: covered });
-    if (phone) return camera.glideTo(spotsPose(base, spots, covered), { reason: 'placement' });
     const free = options.filter((o) => !o.occupiedBy).map((o) => o.slot);
     const mid = { x: base.visible.x + base.visible.w / 2, y: base.visible.y + base.visible.h / 2 };
     const far = (s: Pt): number => Math.hypot(s.x - mid.x, s.y - mid.y);
     const to = chosen()?.slot ?? [...(free.length ? free : spots)].sort((a, b) => far(a) - far(b))[0]!;
     camera.glideTo({ zoom: SPOT_ZOOM, x: to.x, y: to.y }, { reason: 'placement' });
+  }
+
+  /** the keyboard starts at the chosen spot, or at the first one of the view the step opens on */
+  function firstSpot(): Option | undefined {
+    if (chosen()) return chosen();
+    const camera = ctx.deps.camera?.camera;
+    const to = camera && (camera.state().target ?? camera.pose());
+    const view = to ? composeView(camera.base(), to) : ctx.deps.viewport();
+    const order = [...options].sort((a, b) => a.slot.y - b.slot.y || a.slot.x - b.slot.x);
+    return order.find((o) => inView(view, o.slot, SEEN)) ?? order[0];
   }
 
   /** back to the whole garden, unless a session has taken the view to its plant */
@@ -301,6 +404,10 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
     if (!options.some((o) => o.slot.id === draft.slotId)) draft.slotId = null;
     clear(layer);
     buttons.clear();
+    groups.clear();
+    circlesFor = NaN;
+    opening = -Infinity;
+    pressed = [undefined, undefined];
     // keyboard order: back → front, left → right
     for (const o of [...options].sort((a, b) => a.slot.y - b.slot.y || a.slot.x - b.slot.x)) {
       const b = marker(o);
@@ -323,13 +430,14 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
       ctx.deps.root.classList.add('is-placing');
       window.addEventListener('keydown', onKey);
       raf ??= requestAnimationFrame(watch);
-      const first =
-        layer.querySelector<HTMLButtonElement>('button.marker[aria-pressed="true"]:not([hidden])') ??
-        layer.querySelector<HTMLButtonElement>('button.marker:not([hidden])');
-      (first ?? back).focus({ preventScroll: true });
       // after the camera's own answer to `highlight`, the whole garden
       notify();
       frame();
+      position();
+      renderPrompt();
+      const first = firstSpot();
+      if (first) focusOn(first);
+      else back.focus({ preventScroll: true });
     },
     close() {
       if (!open) return;
@@ -338,6 +446,8 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
       layer.hidden = true;
       clear(layer);
       buttons.clear();
+      groups.clear();
+      marks = [];
       options = [];
       focused = null;
       ctx.deps.root.classList.remove('is-placing');
@@ -349,7 +459,7 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
     },
     isOpen: () => open,
     markers: () => [...buttons.keys()],
-    firstSwapMarker: () => layer.querySelector<HTMLElement>('button.marker[data-occupied="true"]:not([hidden])'),
+    firstSwapMarker: () => layer.querySelector<HTMLElement>('button.marker[data-occupied="true"]:not([hidden], [data-away])'),
     highlight: {
       current: snapshot,
       subscribe(fn) {

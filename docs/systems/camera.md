@@ -6,8 +6,9 @@ focus), `src/ui/flick.ts` (a finger's speed), `src/ui/plant-card.ts` (the plant 
 
 ## Model
 - The renderer's base viewport (`createViewport`) is the **overview**, zoom 1: the resting view. It is the cover view, except on an
-  upright phone (`uprightPhone`), where it shows `REST_W` = 1100 units of the width, halfway between the top bar and the timer
-  (`phoneTop`, with at most `SKY_ABOVE` units of sky). `REST_W` may be anything from 600 to 1600; nothing else changes with it.
+  upright mount (`uprightPhone`: a phone held upright, a small tablet), where it shows `REST_W` = 1100 units of the width, the world's
+  foot at the mount's and what is left above it sky (`phoneTop`, at most `SKY_ABOVE` units). `REST_W` may be anything from 600 to
+  1600; nothing else changes with it. All sizes are the painting's (ADR 0448), not the window's.
 - **Closeness** is measured from the cover view: `coverZoom(base)` is 1, on a phone `REST_W / 600`. Every zoom
   named below is a multiple of it.
 - A **pose** is `{ zoom, x, y }`: the world point at the stage's centre.
@@ -16,8 +17,8 @@ focus), `src/ui/flick.ts` (a finger's speed), `src/ui/plant-card.ts` (the plant 
 - **Limits**: `maxZoomOf` = `MAX_ZOOM` (3) × the cover view; `minZoomOf` = 1, on a phone the zoom that shows all 1600 units. `clampPose` keeps the view inside `reachRect(base, zoom)`: the
   overview's visible rect at zoom 1, widening to that rect ∪ the world by `FULL_REACH_ZOOM` (1.25)
   — an upright tablet can look at the garden's sides its overview crops, a wide stage at the sky's top. A phone reaches both sides at
-  every zoom. Up and down it stays where `phoneTop` puts it while the painting is smaller than the screen, then goes on past the world by
-  `PAST` (150 units), below also by `BELOW` (what lies under the timer, and 60 units). `slack` (CSS px per
+  every zoom. Up and down it stays where `phoneTop` puts it while the garden is smaller than the mount; closer, it may show
+  `PAST` (150 units) of sky and nothing below the world. `slack` (CSS px per
   side) lets the view go past the edge under a card (`camera.setInset`).
 - `zoomAbout(base, pose, zoom, screenPt)` keeps the world point under the pointer still;
   `panBy(base, pose, dx, dy)` moves the painting with the hand; `framePose(base, rect, opts)`
@@ -31,9 +32,11 @@ focus), `src/ui/flick.ts` (a finger's speed), `src/ui/plant-card.ts` (the plant 
 |---|---|
 | Inside the limits | 1:1; a pinch keeps the world point between the fingers there while it moves and zooms |
 | Past an edge | `give`: 0.55 of the pull at first, at most `EDGE_GIVE` (15 % of the stage); a pinch at most `ZOOM_GIVE` |
-| An axis with nothing off the screen | stays put |
+| An axis with nothing off the screen | stays put; pinched out past the limit, the painting shrinks about its middle on every window |
 | After the lift | the speed falls by `FLING_TAU` (0.5 s, iOS's 0.998 per ms); at an edge and past it a critically damped spring (`SPRING` 14 rad/s) |
 | A new touch | stops it where it is, without a jump, and does not press the plant there |
+| A card closes while the view runs on | the limits change at once (`Pull.reach`), the spring brings the view back inside |
+| A lift that was never told (a lost `pointerup`) | the next first finger (`isPrimary`) clears the ones left over |
 | Reduced motion | firm edges, no running on |
 
 `flick.ts` takes the speed from the last 90 ms; a finger that rests 60 ms before it lifts does not flick. `settle()` ends a fling where it would have ended.
@@ -45,6 +48,7 @@ While the view runs on, `moving()` is true, so the sharp repaint waits for the r
   are clamped every frame.
 - `zoomBy(factor, about)`: gesture follow — the target zoom accumulates, the pose approaches it
   with τ = 75 ms; `{ instant: true }` (touch pinch) applies it at once. `panBy` is immediate.
+- A new window size (`setBase`) keeps the point in the middle and the closeness (× `coverZoom`), also of a glide under way.
 - Input interrupts (`interrupt()`); `settle()` finishes a glide or follow now.
 - Reduced motion: every glide and follow is a cut.
 - `update(dt)` is called by the renderer at the top of every frame with the frame's `dt`.
@@ -89,22 +93,13 @@ as solid paint at every zoom (ADR 0187). Back at the overview the scene's detail
 
 - `session:start` and `session:switch` always go to the plant. Otherwise a view **the person has moved** (wheel,
   drag, pinch, keys, *Whole garden*) stays until the next start or switch. Opening a plant's card does not count.
-- Choosing a spot shows the whole garden. A phone then frames all of the plant's spots above the sheet (`placement.ts › spotsPose`), and a tap
-  means the nearest circle (`nearestSpot`). An upright tablet whose view holds none of them goes to the nearest at `FULL_REACH_ZOOM` (`showSpot`). Given up, it returns to the plant.
+- Choosing a spot shows the whole garden. With a finger it then comes as close as keeps the plant's spots
+  apart (`placement-view.ts › spotsPose`, docs/systems/ui.md › Choosing a spot). An upright tablet whose view holds none of them goes to the nearest at `FULL_REACH_ZOOM` (`showSpot`). Given up, it returns to the plant.
+- A window that changes size (a phone turned on its side) frames the plant again, unless the person has moved the view.
 - A page opened in the middle of a session goes to its plant once the garden is painted. A visit moves nothing.
-- **Framing** is `focus-frame.ts › focusFrame(stage, mode, timer, box)`, pure, on the plant's full-grown box, so the
-  view rests while it grows. In this order: (1) **never bare paper**; (2) nowhere over the plant more than 15 % of the timer's wash (`CLEAR`, with
-  the real shape from `session/wash.ts`), and all of its painted part in the window and beside the rail's navigation; (3) else the least wash, over the
-  plant's foot and never over its upper half. It takes the first good one of: the middle of the stage (54 % across, 60 % on the
-  rail); beside the timer; above it; above it and closer; then every place and closeness down to the whole garden, the usual ones first.
-  A phone and an upright tablet start with *above*.
-- Only a phone's view may pass the world's lower edge, where the painting runs on (ADR 0432): see *Limits*.
-- *Done* has more text than focus and the view does not move for it, so `DONE_ROOM` is kept free as well: a longer first line, and a
-  note that also names a planned session.
-- The timer's place is its box with the buttons shown, so the view does not move when the block settles on a phone.
-  Where it cannot be measured (hidden while a spot is chosen) `usualTimer` stands in.
-- `focus-frame.test.ts` goes through every spot of every garden in six windows and counts the plants with some wash on their foot. Trees at the right edge
-  of a phone on its side stand partly under the navigation while it shows.
+- **Framing** is `focus-frame.ts › focusFrame(mount, box)`, pure, on the plant's full-grown box, so the view rests while it grows:
+  in the middle of the painting, about 46 % of its height, at least 1.6 × the cover view unless the plant would not fit. Nothing lies
+  over the painting, so nothing else has to be kept clear. `focus-frame.test.ts` goes through every spot of every garden in six sizes.
 - **Pale plants**: `CameraIntegration.emphasize(id)` → `plants.setEmphasis` (docs/systems/plants.md). Off while a card is
   open, on a visit, and with `sprout.camera.autoFocus(false)`.
 
@@ -115,15 +110,15 @@ double-click ×2 (at 3×: the whole garden); the mouse drags where there is more
 the point, or back to the resting view when it is closer than 1.3 ×; held and moved, it zooms about the point (130 px for a factor of e).
 A finger's target is at least 40 px round every plant (`plantUnder`); a tap that only hits that, not the paint, opens the card after the double-tap time. A tap whose `pointerdown` is `defaultPrevented` presses nothing: it only brought the faded controls back
 (`session/quiet.ts`). A drag that starts so pans at once. − / + show on desk only; "Whole garden" shows away from the resting view, as an icon on touch
-layouts; on a phone its name is "Usual view". `.zoom` in `plant-card.css`: bars like the others. + / = / − / _ / 0 / arrows / Enter on the focused canvas.
+layouts; on a phone its name is "Usual view". At the resting view during a session its place is taken by "Growing plant", which frames the plant again and lets the view follow the session as before. `.zoom` in `plant-card.css` stands on the paper, before the menu on desk. + / = / − / _ / 0 / arrows / Enter on the focused canvas.
 Cursor: a hand over plants, `grab` when zoomed.
 
 ## Plant card (ADRs 0166, 0167)
 A click/tap hit-tests painted pixels (front-most wins). The card (`.plant-story`, a dialog named after
 the plant) shows its name and native name, the task with its minutes, the day it was planted (growing: how far and how
 long to go), the poetic line, `speciesNote(id)`, what it replaced, and *Rename* (`plantStory()` / `storyLines()`, pure).
-On desk it is 300 px wide on the side away from the plant, above the timer or the zoom; on the rail always on the right;
-on a phone a sheet over the timer and the navigation, at most 60 % high. Taller than that, it scrolls inside and is then
+On desk it is a slip on the painting, 300 px wide, on the side away from the plant; on a phone and a rail it has the paper under or
+beside the painting, in place of the timer and the menu. Taller than its room, it scrolls inside and is then
 a keyboard region. The camera frames the plant beside it (inset + slack). Esc, *Close*, bare garden, or anywhere else
 closes it; focus returns to the garden. The camera stays until the next block. The hover label stays for
 desktop and shares the hit-test; taps open the card.
