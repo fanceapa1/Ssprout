@@ -5,11 +5,12 @@
  */
 import { createRng, type Rng } from '../core/rng';
 import { PIGMENTS, bounds, createPainter, createSimplex2D, makeCanvas, mix, pointInPolygon, type DryOptions, type Painter, type Pigment, type Quality } from '../paint';
+import { cutTo } from '../paint/cut';
 import type { Pt } from '../render/viewport';
 import { boulderForm, cutBoulder, type BoulderCut, type BoulderForm } from './boulder-forms';
 import type { Rock } from './geometry';
 import { atmos, type Strokes } from './paint-land';
-import { band, cutTo, fillUnder } from './pavilion-kit';
+import { band, fillUnder } from './pavilion-kit';
 import { rockBox } from './sprite-boxes';
 import type { Sprite } from './sprites';
 

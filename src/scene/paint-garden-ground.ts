@@ -5,13 +5,14 @@
  */
 import type { Rng } from '../core/rng';
 import { PIGMENTS, blob, bounds, createSimplex2D, mix, padRect, pointInPolygon, type DryOptions, type Painter, type Pigment, type Rect, type WetLayer } from '../paint';
+import { cutTo } from '../paint/cut';
 import { WORLD_W, type Pt } from '../render/viewport';
 import type { SceneGeometry, Stone } from './geometry';
 import { GROUND_TOP, bareAt, calmAt, lightAt, lipAt, nearness, smooth, stepStones, type StepStone } from './ground-forms';
 import type { TuftSpec } from './layout';
 import { paintedRect } from './paint-ground';
 import { atmos, type Strokes } from './paint-land';
-import { cutTo, fillUnder } from './pavilion-kit';
+import { fillUnder } from './pavilion-kit';
 import { perspectiveScale } from './slots';
 
 /** Moss from the deepest hollow to a sunny crest. */
