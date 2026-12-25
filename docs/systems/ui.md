@@ -388,8 +388,8 @@ the views without touching it. Contracts: `docs/research/ui-revamp.md` §13.
   one left last first. `durationText` is the interface's *1 h 40 min*.
 - **`createQuiet(deps)`**: the fade, as `#ui[data-quiet="shown|faded"]`. The caller says which block runs through
   `session()` (null: the controls stay) and calls `wake()` whenever that changes. 4 s after the last input in focus, 6 s after
-  Begin, 8 s in a break. It holds by itself for a pointer resting on a control, a pressed pointer and visible keyboard focus
-  in a control; `hold(reason)` is for what the page opened. A mouse must travel 8 px within 300 ms, lone modifiers do
+  Begin, 8 s in a break. It holds by itself for a pointer resting on a control (moved there: not one the page puts under a
+  mouse that lies still, as Begin does with *Another subject*), a pressed pointer and visible keyboard focus in a control; `hold(reason)` is for what the page opened. A mouse must travel 8 px within 300 ms, lone modifiers do
   not count. A touch that wakes swallows its click, and its `pointerdown` arrives with `defaultPrevented`: the stage
   must not treat that touch as a tap (it may still pan). `toggle` is Space with nothing focused.
   Hints and garden messages show during focus too (the owner's decision, over the design's §7). `quiet` knows nothing of them:
