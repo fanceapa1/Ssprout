@@ -122,7 +122,7 @@ export interface PlantOptions {
   /** slot id, or 'free' / 'occupied' for the first marker of that kind */
   slot?: string | 'free' | 'occupied';
   begin?: boolean;
-  /** a session is already running: from the timer's *Plant another*, or the one in Sessions */
+  /** a session is already running: from the timer's *Another subject*, or the one in Sessions */
   another?: boolean;
 }
 

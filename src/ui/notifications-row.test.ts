@@ -42,6 +42,14 @@ describe('notificationState', () => {
 });
 
 describe('More › Notifications', () => {
+  it('where there are none it says what to do instead', () => {
+    const store = createStore(createDefaultState(T0), reducer);
+    const notifications = { supported: false, permission: () => 'denied' as const, request: vi.fn() };
+    const { el } = createNotificationsView({ deps: { store, controller: {}, notifications } } as unknown as UIContext);
+    expect([...el.querySelectorAll('p')].map((p) => p.textContent)).toEqual([NOTIFICATION_LINES.unsupported, 'Keep this page open to see when a session ends.']);
+    expect(el.querySelector('button')!.hidden).toBe(true);
+  });
+
   it('turns off and on again without asking the browser twice', async () => {
     const t = setup('granted', 'granted');
     expect([t.line(), t.button.textContent]).toEqual([NOTIFICATION_LINES.on, 'Turn off']);

@@ -64,6 +64,12 @@
   overflow-wrap: anywhere;
   font-weight: inherit;
 }
+.timer-until {
+  color: var(--ink-2);
+  font-family: var(--font-text);
+  font-weight: 500;
+  white-space: nowrap;
+}
 .timer-detail,
 .timer .timer-task {
   min-width: 0;
@@ -129,6 +135,9 @@
   font-size: var(--t-body);
   line-height: 1.467;
   text-wrap: pretty;
+}
+.timer-note > span {
+  white-space: pre-line;
 }
 .timer[data-kind='session'] .timer-note {
   margin-top: 10px;

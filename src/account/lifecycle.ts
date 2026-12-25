@@ -360,7 +360,7 @@ export function createLifecycle(deps: LifecycleDeps): Lifecycle {
       clearTimer();
       publish();
     },
-    tipFacts: () => ({ accounts: true, naming: namingOffered() }),
+    tipFacts: () => ({ accounts: true, naming: namingOffered(), signedUp: accounts.status().signedIn && accounts.status().claimed }),
     tipFollowed() {
       const now = store.get();
       if (namingOffered() && now.session === null && grownEnoughToName(now)) retireTip();

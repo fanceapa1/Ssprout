@@ -13,6 +13,7 @@ export type TipId =
   | 'placement'
   | 'swap'
   | 'notifications'
+  | 'keep-open'
   | 'widget'
   | 'pressed'
   | 'sound'
@@ -28,8 +29,12 @@ export interface TipContext {
   widgetSupported?: boolean;
   /** The plan chosen for the next session has breaks. Default true. */
   breaks?: boolean;
+  /** This browser can show notifications. Default true. */
+  notificationsSupported?: boolean;
   /** The account layer is on: its tips exist (listed behind the ⓘ). Default false. */
   accounts?: boolean;
+  /** The person has an account: the garden is not on this device alone. Default false. */
+  signedUp?: boolean;
   /** The account layer offers naming this garden (unnamed, not "this device only"). Default false. */
   naming?: boolean;
 }
@@ -38,6 +43,7 @@ interface ResolvedContext {
   swapAvailable: boolean;
   widgetSupported: boolean;
   breaks: boolean;
+  notificationsSupported: boolean;
   accounts: boolean;
   naming: boolean;
 }
@@ -95,9 +101,19 @@ export const TIPS: readonly TipDef[] = [
   },
   {
     id: 'notifications',
-    anchor: 'start',
+    // `length` is there once a time is chosen: the browser asks at Begin, soon after (ADR 0455)
+    anchor: 'length',
     copy: 'We will ask once if we may tell you about breaks and the end.',
     relevant: (s) => idle(s) && s.settings.notifications === 'unasked',
+    exists: (ctx) => ctx.notificationsSupported,
+  },
+  {
+    // an iPhone's Safari tab has no notifications: the note promises only what is true
+    id: 'keep-open',
+    anchor: 'length',
+    copy: 'Keep this page open to see when it ends.',
+    relevant: idle,
+    exists: (ctx) => !ctx.notificationsSupported,
   },
   {
     id: 'widget',
@@ -154,6 +170,7 @@ const resolve = (state: GardenState, ctx: TipContext = {}): ResolvedContext => (
   swapAvailable: ctx.swapAvailable ?? state.plants.length > 0,
   widgetSupported: ctx.widgetSupported ?? true,
   breaks: ctx.breaks ?? true,
+  notificationsSupported: ctx.notificationsSupported ?? true,
   accounts: ctx.accounts ?? false,
   naming: (ctx.accounts ?? false) && (ctx.naming ?? false),
 });

@@ -101,7 +101,7 @@ store (plants, session) ──sync──▶ records ──requests──▶ spri
   growing plant draws the two steps around its growth, **cross-faded exactly** (`lighter` into a
   scratch buffer = per-pixel lerp, no double darkening) and **morphed**: the lower step is scaled
   toward the upper one's painted size (measured content bounds) and vice versa, so tips travel
-  instead of dissolving. The next two steps are queued ahead (`next`, `ahead`).
+  instead of dissolving. The next two steps are queued ahead (`next`, `ahead`), and the full plant (`ahead`).
 - Priorities: `now` (growing plant's current steps, bloom) < `visible` (finished plants, waiting seedlings,
   ghost) < `next` < `rescale` < `ahead` < `idle` (the plant view's prewarms). Duplicate requests merge
   (priority raised, and a raised held job is dispatched at once; `request(…, exact)` lowers it too).
@@ -141,7 +141,11 @@ store (plants, session) ──sync──▶ records ──requests──▶ spri
   on completion it is pressed (removed from state) while invisible.
 - **Appear**: plants added while running (dev `addPlants`, import) fade in over 0.9 s once painted.
 - **Bloom**: on completion the finished record continues from the displayed growth to 1 over
-  2.6 s with the breath easing (no overshoot), through the same morphing cross-fade.
+  2.6 s with the breath easing (no overshoot), in one morphing cross-fade from the last painted stage to the full
+  plant. The full plant is asked for from the session's first frame, at the overview's size (`ahead`), so it is there when the
+  session is done, also after a hidden page or a laptop asleep. Where it is not painted yet, the plant stands as it was
+  until it is; the stages between are never painted for a bloom (ADR 0455). With nothing growing, sprites are asked for
+  from the newest plant outward, which is the one *Done* tells of after a reload.
 - **Wither** (ADR 0115): cancel captures the seedling's current image and over 3 s blends it to a
   dried-ochre twin (`witherPixels`), droops it sideways (bend 2) and squashes it toward the base,
   dissolves it from the top (`destination-out` gradient) and fades it out; then it is dropped.

@@ -70,7 +70,7 @@ test.describe('parallel sessions', () => {
 
     // no way into the start flow; the note stands in its place, next to what can be done instead
     await expect(list.locator('[data-act="another"]')).toBeHidden();
-    await expect(list.locator('.session-limit')).toHaveText('Three plants can grow at once. Finish one to plant another.');
+    await expect(list.locator('.session-limit')).toHaveText('Three plants can grow at once. Finish one to start another.');
     await expect(list.getByRole('button', { name: 'Switch to One' })).toBeVisible();
     await expect(list.getByRole('button', { name: 'Switch to Two' })).toBeVisible();
     await expect(panel(page, 'start')).toBeHidden();
