@@ -31,5 +31,5 @@ drawing call asks the page's thread for memory and waits for the page's frame to
 
 ## Consequences
 - `paint-sprite.ts` holds what decides a sprite's pixels and nothing else: an edit there repaints every plant once.
-- About 65 KB for a plant at the overview and in a close view together.
+- A full garden takes about 1.5 MB at the overview and 7 MB with the close view of a session.
 - `?nopaintcache`, the dev server, a private window without IndexedDB and a species of `?fixtures` paint as before.
