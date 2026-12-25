@@ -49,6 +49,9 @@ test.describe('polish', () => {
     await page.keyboard.press('Enter');
     await sheet.getByRole('button', { name: 'Choose a spot' }).focus();
     await page.keyboard.press('Enter');
+    // a spot has the focus, and keeps it while the view glides in
+    await page.evaluate(() => window.sprout!.camera.settle());
+    await expect(page.locator('button.marker:focus')).toHaveCount(1);
     await page.locator('button.marker[data-occupied="false"]').first().focus();
     await page.keyboard.press('Enter');
     await page.locator('[data-ui="placement"] .begin').focus();

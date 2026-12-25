@@ -306,7 +306,7 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
     const seen = touch ? SEEN : SEEN_MOUSE;
     const inside = (v: number, size: number): number => Math.min(size - EDGE, Math.max(EDGE, v));
     marks = [];
-    for (const b of buttons.values()) b.hidden = true;
+    const shown = new Set<HTMLElement>();
     // the circles in view first: a mark at the edge gives way to them
     for (const c of [...circles].sort((a, b) => Number(!inView(vp, a, seen)) - Number(!inView(vp, b, seen)))) {
       const ids = c.of.map((s) => s.id).join(' ');
@@ -317,6 +317,7 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
       // with a mouse a drag or the wheel brings the rest in, and Tab, which reaches them unseen; a finger sees where they are
       const unseen = away && !touch;
       el.hidden = false;
+      shown.add(el);
       el.toggleAttribute('data-unseen', unseen);
       el.toggleAttribute('data-away', away);
       const at = away ? { x: inside(p.x, vp.cssW), y: inside(p.y, vp.cssH) } : p;
@@ -327,6 +328,8 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
       el.toggleAttribute('data-under', under);
       if (!unseen && !under) marks.push({ at, world: { x: c.x, y: c.y }, options: optionsOf.get(ids)!, away });
     }
+    // only those in a circle: one hidden and shown again, even at once, would lose the focus
+    for (const b of buttons.values()) if (!shown.has(b)) b.hidden = true;
   }
 
   /** follow the renderer's viewport (it is replaced on every resize) */
