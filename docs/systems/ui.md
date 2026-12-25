@@ -644,7 +644,8 @@ Below 0.45 the tone is `night`, above 0.55 `day`, and between them it stays, so 
 
 ## Audio
 `sound-mixer.ts` / `sound-mixer.css`: `createSoundView` is the mixer, `soundPanel` the panel around it; on a phone it is
-a view of More. From the top: *Turn sound on* / *off* (`toggleSound`, also for the phone's speaker button) and a status; *This
+a view of More. From the top: the bell's switch, *Bell at breaks and at the end* (`settings.bell`, ADR 0453; turned on, it rings
+once); *Turn sound on* / *off* (`toggleSound`, also for the phone's speaker button) and a status; *This
 garden* / *Everywhere* (scenery and standard sounds, `aria-pressed`); for this garden the starting mixes, *Follow the garden*
 first; the volume; a row per sound; *Clear this mix*. A row is the sound's name (a toggle: off, and on again at its level; its
 note is the tooltip), a native range and the level ("Off", or "Auto" while it follows the garden).
@@ -655,7 +656,8 @@ selected collection and place. The optional audio integration adds `getScenery()
 
 `createGardenAudio` is created in `main.ts` and passed as `audio`. The sound button toggles
 `settings.muted` via `controller.updateSettings` (audio follows `settings:changed`) and calls
-`audio.unlock()` inside the click; a persisted "sound on" unlocks on the first pointer/key gesture.
+`audio.unlock()` inside the click; a persisted "sound on" unlocks on the first pointer/key gesture; Begin unlocks for the bell too. The `bell` tip
+(first session only) points at Sound in the bar, or at More on a phone.
 
 ## More (`more.ts`, ADR 0440)
 `createMore(ctx, parts)` gives the panel `more`: a list row per thing that is needed rarely, with its name and how it stands.

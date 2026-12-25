@@ -523,6 +523,7 @@ export interface GardenState {
   faunaSeen: string[];          // creature ids already announced; outside the Japanese garden `<scenery>:<id>`
   tips: Record<string, 'seen'>; // retired tips
   settings: { muted: boolean; lastGoalMinutes: number; notifications: 'unasked' | 'granted' | 'denied';
+    bell?: boolean /* the session bell, ADR 0453; absent → off */;
     soundscape?: SoundscapeSettings /* core/soundscape.ts, ADR 0213; absent → original living-garden mix */ };
 }
 ```
@@ -766,8 +767,8 @@ setActivity(), setFauna(), setTimeOfDay(), getScenery(), setScenery(id), onScene
 playBloom(), playComplete(), playPour(), playCue(cue), dispose() }`. Muted by
 default; it follows `settings:changed` and the session/plant/fauna events on the bus. The UI calls
 `unlock()` inside a user gesture. Details: `docs/systems/audio.md`.
-The cues play on `session:break`, `session:focus`, `session:complete`, `plant:placed` and `schedule:due`
-(ADR 0453). `AudioActivity` is `{ sessionActive, paused, resting? }`.
+`settings.bell` (optional, absent: off) is the session bell, which rings on `session:break`,
+`session:focus` and `session:complete` even while muted (ADR 0453). `AudioActivity` is `{ sessionActive, paused, resting? }`.
 
 `core/soundscape.ts` owns `SoundLayer`, `SoundLevels` (0–100), `SoundSceneryId` (the audio sceneries
 `pond`/`coast`/`waterfall`/`oasis`, not a garden's `SceneryId`; ADR 0240, 0303, 0376), `SCENERIES` and

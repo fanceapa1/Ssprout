@@ -2,7 +2,7 @@
 
 `src/audio/` — a fully procedural Web Audio soundscape (no audio files), made to be in the background
 for hours: water, wind, rain, birds and insects that never repeat, a place of its own for each garden,
-and five soft cues for the session. **Muted by default**; nothing is created or played until the user
+and a small bell for the session. **Muted by default**; nothing is created or played until the user
 has unmuted *and* a user gesture has unlocked audio. Every change fades.
 
 - The **Japanese garden** is a pond: round bubbles over a thin skin of water, broad leaves, tits,
@@ -39,17 +39,16 @@ The pure files and the beds' scheduling are unit-tested without an AudioContext 
 
 ## Graph
 ```
-  beds     takes of a texture → breeze, gust (wind, leaves, palms) → wander → layer gain ─┐
-           waves, one by one ────────────────────────────────────────┘                    │
-                                            bed gain (activity) → warmth low-shelf 250 Hz ┤
-  events   voices → gain → distance LP → pan → layer dry ─────────────────────────────────┤
-                                          └→ layer wet → the garden's space (reverb) ─────┤
-                                                                                           ▼
-                                          air LP (mist 2.4 kHz, focus 9 kHz) → duck (−3 dB under a cue)
-  cues     voices → gain → pan ─┬────────────────────────────────────────────────┐        │
-                                └→ the garden's space                            ▼        ▼
-                                                                     master (2 s fades) → compressor
-                                                                     (gentle limiter, −18 dB, 3:1) → destination
+  beds       takes of a texture → breeze, gust → wander → layer gain ─┐
+             single waves ──────────────────────→ wander → layer gain ┴→ bed (activity) → warmth (250 Hz shelf) ─┐
+  events     voices → gain → distance LP → pan → layer dry ────────────────────────────────────────────────────┴→ G
+                                             └→ layer wet → air LP → garden fade → the garden's space ───────────→ L
+  bowl, due  voices → gain → pan → garden fade ──────────────────────────────────────────────────────────────────→ L
+  bell       voices → gain → pan ─┬──────────────────────────────────────────────────────────────────────────────→ L
+                                  └→ the garden's space ─────────────────────────────────────────────────────────→ L
+
+  G  air LP (mist 2.4 kHz, focus 9 kHz) → duck (−3 dB under a cue) → garden fade (master, 2 s) → L
+  L  compressor (gentle limiter, −18 dB, 3:1) → destination
 ```
 - At most `MAX_VOICES = 6` planned events sound at once and 12 one-shots in all; cues are never
   dropped, at most `MAX_CHIMES = 2` overlap. One-shot voices disconnect on `ended`.
@@ -96,17 +95,23 @@ as measured for running water.
 The planner gives birds, frogs and insects a distance (`DISTANCE`); `atDistance` makes a far voice up
 to 9 dB quieter, duller, more reverberant and nearer the middle.
 
-## Cues (ADR 0453)
-| Cue | When | Shape |
-|---|---|---|
-| `rest` | `session:break` | two small bells falling (A–D), then a drop of water |
-| `resume` | `session:focus` | two wooden notes rising (D–A), dry |
-| `completion` | `session:complete`, `playComplete()` | D G A in wood up to a held bell on D |
-| `due` | `schedule:due` | one high little bell (E), twice |
-| `rin` | `plant:placed` (1.9 s after it), `playBloom()` | a rin bowl on D |
+## The bell and the cues (ADR 0453)
+`settings.bell` (off at first) is the switch of the **session bell**, separate from the garden's sounds:
 
-Tones rise over at least 12 ms, the garden leans back 3 dB while one sounds, and they follow the
-sound switch and the overall volume. The watering pour (`session:water`) stays a garden sound.
+| Sound | When | Shape |
+|---|---|---|
+| `rest` | bell on, `session:break` | two small bells falling (A–D), then a drop of water |
+| `resume` | bell on, `session:focus` | two wooden notes rising (D–A), dry |
+| `completion` | bell on, `session:complete` (`playComplete()` always) | D G A in wood up to a held bell on D |
+| `rin` | garden on, `plant:placed` (1.9 s later when the bell rang), `playBloom()` | a rin bowl on D |
+| `due` | garden on, `schedule:due` | one high little bell (E), twice |
+
+- Tones rise over at least 12 ms, and the garden leans back 3 dB while one sounds.
+- The bell has its own way out (bus `bell`), past the garden's master fade. With the garden on it follows
+  the volume, never under 40 %; with the garden off it is 6 dB fuller, wakes the suspended context and
+  lets it sleep again (`ring` in `garden-audio.ts`). More than 3 s late, it stays silent.
+- It vibrates too where there is a motor (`BELL_VIBRATION`).
+- The watering pour (`session:water`) is a garden sound.
 
 ## Layers & events
 | Layer / event | When | Notes |
@@ -176,7 +181,7 @@ store changed) and takes weather and activity from it; it never uses the event's
 | a waiting session cancelled | unchanged (no mix is re-applied) | unchanged |
 | the active one completes or is cancelled, others waiting | none (clear) | idle; waiting sessions never sound |
 
-`session:break`, `session:focus` and `session:complete` also play their cues. Sessions that only wait are always silent.
+`session:break`, `session:focus` and `session:complete` also ring the bell, when it is on. Sessions that only wait are always silent.
 Initial muted/weather/activity/fauna come from `getState()` the same way (a reload mid-session
 sounds right). `setWeather` / `setActivity` write the same fields (the studio uses them); the last
 write wins until the next session event re-reads the state. A `state/replace` (import) or reset
@@ -227,8 +232,8 @@ life without jumps, single waves), `drift.test.ts` (takes never line up in an ho
 `beds.test.ts` (overlapping takes at slow ticks too, sources let go when silent, music straight),
 `texture-source.test.ts` (one worker, and what happens without one), `loudness.test.ts` (the
 standard's 997 Hz check), `spaces.test.ts`, and in `recipes.test.ts` the cues' shapes and attacks and
-the singers' bouts. `garden-audio.test.ts` covers each cue, focus and break, and waking after an
-interruption with a fake backend.
+the singers' bouts. `garden-audio.test.ts` covers the bell (its three sounds, off, alone with the garden
+off, late, its level), focus and break, and waking after an interruption, with a fake backend.
 
 Personal mixes (ADR 0213): `core/soundscape.test.ts`, additions
 to `params.test.ts` / `garden-audio.test.ts`, and `tests/e2e/sound-mixer.spec.ts` (including
