@@ -380,6 +380,12 @@ browsers. Respects `prefers-reduced-motion` (ambience/fauna reduced, no sway).
 - **`?dev`** exposes `window.sprout`, the debug API the e2e tests and screenshots drive (§9).
 
 ## 12. The app page (v2, ADR 0005; ADRs 0130–0136)
+*Status (2026-12-25, ADRs 0440, 0447, 0448): what follows about a scrolling page, a dock and sheets is replaced. The page is one
+sheet of washi that does not scroll, by night dyed indigo. The garden is a painting mounted on it, never covered by the timer
+or the controls: on a desk above them, on a phone between the name and the timer, on a phone held sideways at their left. The
+timer is the first thing read. The one main action is a red seal; other actions are words with a brushed line. Calendar,
+progress, gardens, sound and settings open as a sheet of paper over the page.*
+
 The page is no longer only a canvas. It scrolls as a normal document:
 
 - **Stage.** The garden sits at the top with a small margin to the window's edges (14 px; 8 px on

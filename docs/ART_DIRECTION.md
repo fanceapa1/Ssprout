@@ -80,14 +80,11 @@ the tip, never grey drop shadows.
   again for the view (ADRs 0163, 0185–0187); never a blurred upscale or a hard tile seam.
 
 ## UI style
-UI is calm paper and ink: small cards like washi slips with deckled edges, thin ink
-borders, *Zen Antique* for digits, titles and state words with *Zen Kaku Gothic New* for all small text (no italics; declared
-in `src/ui/fonts.css`, ADR 0442), muted ink text, a vermilion seal-like accent for the one primary action of the moment
-(ADR 0201). Small signs are drawn, not dotted: the inked sprout beside what begins a planting, a
-brush stroke under a choice. Hover and focus speak one language: ink deepens with a brush stroke
-drawn in under words, slips lift a hair (ADR 0204). The controls live in the dock below the garden;
-on the painting only the timer pill and the corner tools stay, resting a small step back while you
-focus, still readable (ADR 0180).
+UI is ink on one sheet of washi, by night dyed indigo (ADR 0447). The garden is a painting mounted on it with a torn edge
+(ADR 0448). No cards, borders or round corners: room, fine rules and brushed lines part things. *Zen Antique* for digits,
+titles and words that act, *Zen Kaku Gothic New* for all small text (no italics; `src/ui/fonts.css`, ADR 0442). One square
+vermilion seal is the main action of the moment; red is otherwise only what is chosen. A ring of the brush goes round a
+chosen number or plant. Texture stays quiet: it never makes a word harder to read.
 
 ## Motion
 Slow and organic: easing like breath (2–6 s), noise-driven sway, nothing snaps.

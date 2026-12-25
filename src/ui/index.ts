@@ -55,8 +55,8 @@ export { browserNotifications } from './notifications';
 export { renderPlantPreview } from './previews';
 
 /**
- * The app over the garden (docs/systems/ui.md, ADR 0440): the garden fills the window; on it stand
- * the garden's name, the navigation, the timer block and, one at a time, the panels. This file is
+ * The app over the garden (docs/systems/ui.md, ADR 0440): the painting is mounted on a page of
+ * paper (ADR 0448); round it stand the garden's name, the navigation, the timer and, over the page, one panel at a time. This file is
  * the only place that puts them together: each panel is one `panels.add` below, the timer one mount.
  * The session controller is the only API it drives.
  */
@@ -258,7 +258,6 @@ export function createUI(deps: UIDeps): UI {
           card: plantCard,
           labels,
           placement: placement.highlight,
-          timer: () => (timer.render(), timer.raisedRect()),
         })
       : null;
   let gardenShows = !gardenReady;
@@ -362,8 +361,8 @@ export function createUI(deps: UIDeps): UI {
   // ── the page, in the tab order ────────────────────────────────────────────────────────────
   stage.layer.append(line.el, labels.el, placement.layer, placement.bar);
   if (opening) stage.layer.append(opening.el);
-  if (stageCamera && plantCard) stage.layer.append(stageCamera.controls, plantCard.el);
-  stageEl.after(gardenName.el, h('div.shell-top', {}, nav.el, topEnd), timer.el, timer.strip);
+  if (stageCamera && plantCard) stage.layer.append(plantCard.el);
+  stageEl.after(gardenName.el, h('div.shell-top', {}, stageCamera?.controls ?? null, nav.el, topEnd), timer.el, timer.strip);
   if (stage.canvas) stage.canvas.after(timer.veil);
   else stageEl.prepend(timer.veil);
   root.append(tips.el, live);
