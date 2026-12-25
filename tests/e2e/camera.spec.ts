@@ -348,17 +348,27 @@ test.describe('camera', () => {
     await expect(card).toContainText('to go');
   });
 
-  test('placement works at any zoom: entering it glides to the whole garden; a marker chosen while zoomed starts there', async ({ page }) => {
+  test('placement works at any zoom: entering it glides to a view of every spot; a marker chosen while zoomed starts there', async ({ page }) => {
     await openUi(page);
     await page.evaluate(() => window.sprout!.camera.zoomTo(2.5, undefined, { animate: false }));
     await plantSession(page, { task: 'Zoomed', minutes: 25, species: 'fx-violet', slot: 'free', begin: false });
     expect((await camera(page)).reason).toBe('placement');
     await page.evaluate(() => window.sprout!.camera.settle());
-    expect((await camera(page)).overview).toBe(true);
+    // the painting is cropped above and below (ADR 0448): far enough out to show every spot, not always the overview
+    const wide = (await camera(page)).pose.zoom;
+    expect(wide).toBeLessThan(2.5);
+    const hidden = await page.evaluate(() => {
+      const mount = document.querySelector('#garden')!.getBoundingClientRect();
+      return [...document.querySelectorAll<HTMLElement>('button.marker[data-slot-id]')]
+        .map((m) => ({ id: m.dataset.slotId!, at: window.sprout!.ui.slotScreen(m.dataset.slotId!)! }))
+        .filter(({ at }) => at.x < mount.left || at.x > mount.right || at.y < mount.top || at.y > mount.bottom)
+        .map(({ id }) => id);
+    });
+    expect(hidden).toEqual([]);
     // zoom in again while choosing: the markers follow the camera
     await page.locator('[data-zoom="in"]').click();
     await page.evaluate(() => window.sprout!.camera.settle());
-    expect((await camera(page)).pose.zoom).toBeGreaterThan(1.4);
+    expect((await camera(page)).pose.zoom).toBeGreaterThan(wide * 1.3);
     const marker = page.locator('button.marker[data-occupied="false"]:not([hidden])').first();
     const slotId = (await marker.getAttribute('data-slot-id'))!;
     const box = (await marker.boundingBox())!;
@@ -501,7 +511,8 @@ test.describe('camera · phone', () => {
   const worldAt = (page: Page, p: Pt) =>
     page.evaluate((q) => {
       const { scale, visible } = window.sprout!.camera.state().view;
-      return { x: visible.x + q.x / scale, y: visible.y + q.y / scale };
+      const mount = document.querySelector('#garden')!.getBoundingClientRect();
+      return { x: visible.x + (q.x - mount.x) / scale, y: visible.y + (q.y - mount.y) / scale };
     }, p);
   const settle = (page: Page) => page.evaluate(() => window.sprout!.camera.settle());
 

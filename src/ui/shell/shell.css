@@ -193,6 +193,7 @@
   padding-right: calc(14px + var(--safe-r));
 }
 #ui[data-layout='rail'] .shell-nav button {
+  min-width: 44px;
   padding: 4px 0 0;
   font-size: min(var(--t-nav), 16px);
 }

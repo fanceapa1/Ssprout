@@ -499,8 +499,8 @@ The garden can be looked at closely, like leaning into a painting.
   gardens share speaks each garden's words, ADR 0385); and the plant's own story — what it was planted for,
   minutes of study, the day it was planted; for a seedling its growth and time to go (or that it
   rests while paused or waits while another session is active); the plant it replaced. On wide
-  screens the card stands beside the plant; on phones it is a sheet from the bottom,
-  at most 60 % high, that scrolls inside when it is longer. Esc,
+  screens the card stands beside the plant; on phones it stands on the paper under
+  the painting, in the place of the timer and the menu, and scrolls inside when it is longer (ADR 0448). Esc,
   the close mark, or a click elsewhere closes it; it is keyboard accessible (focus moves into it
   and back). The hover label stays as the quick glance on desktop.
 

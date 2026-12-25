@@ -27,8 +27,8 @@ for everything small. What the upstream files hold:
   with their tops, and the app separates names and times with it.
 - **Stand-ins while loading**: `'… Fallback'` faces over Times New Roman and Arial with `size-adjust` and
   the ascent and descent of the real ones, so the line box is the same and widths are close.
-- **Preload** all three files (`FIRST_VIEW_FONTS`): the first screen has the digits or a title, small text and a
-  bold main button.
+- **Preload** the first screen's files (`FIRST_VIEW_FONTS`): the digits or a title, and small text. The bold file was
+  a third one until ADR 0447: the main button's words are Zen Antique since, so bold is fetched when a panel needs it.
 - **No italics and no false bold**: `font-synthesis: none` on the root, since the faces have neither.
 - **Greek** (a few words in the coast's notes) goes to Avenir Next, on Apple devices the closest in shape and weight,
   then to the system's sans-serif. The small stand-in leaves Greek out for that.

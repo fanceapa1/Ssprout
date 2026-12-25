@@ -204,7 +204,7 @@ rules into the PiP window) and the studio (`src/studio/main.ts`, `src/widget/wid
 - **Greek** (a few words in the coast's plant notes): Avenir Next on Apple devices, the closest in shape and weight;
   the system's sans-serif elsewhere. The small stand-in's `unicode-range` leaves Greek out for that.
 - **Preloaded** (ADR 0231): the built `index.html` has `<link rel="preload" as="font"
-  type="font/woff2" crossorigin>` for the three files (33.9 kB), so they load with the HTML's own
+  type="font/woff2" crossorigin>` for the first view's two files (titles, digits and buttons; small text), so they load with the HTML's own
   requests and the text is in its own fonts at the first paint. A build-only plugin in `vite.config.ts` adds
   them, finding the hashed files by their names (`FIRST_VIEW_FONTS` in `src/build/font-preload.ts`). A missing
   face fails the build. `crossorigin` is required, or the file is fetched twice. The dev server and the
@@ -585,7 +585,7 @@ or the first taken spot for `swap`); a control that exists twice takes the first
 
 **Where** (`tip-place.ts › placeTip`, pure): on one of the tip's sides where it fits in the window and is clear of
 everything `tips.ts › standing` lists: every `[data-ui]`, an open panel, the timer's block and buttons, and the growing
-plant (`growingBox`). A panel counts at the place it slides to, from its first frame. Without room the tip waits. A tip for a control in a panel stands in the panel's flow, by its
+plant (`growingBox`). A panel counts at the place it slides to, from its first frame. On a desk a tip about the menu goes above the garden’s name, which hangs over it. Without room the tip waits. A tip for a control in a panel stands in the panel's flow, by its
 control (`seat`), so it never lies over the next one. Notes wait while a message shows and while a plant card is open.
 
 **During focus** tips show too. The control of a showing note has `data-tipped` and stays while the others fade

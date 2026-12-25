@@ -246,7 +246,7 @@ test.describe('shell · a tip and a panel on a phone on its side', () => {
   test.use({ viewport: SIZES.rail });
 
   // without `openUi`: the panel has to slide in as it does for a person
-  test('the tip by Sound waits while the Gardens panel lies over its place', async ({ page }) => {
+  test('the tip by Sound and the Gardens panel never lie on each other', async ({ page }) => {
     await openDev(page, 'fixtures');
     const tips = () => page.evaluate(() => window.sprout!.ui.state().tips);
     await page.evaluate(() => {
@@ -262,7 +262,14 @@ test.describe('shell · a tip and a panel on a phone on its side', () => {
     await page.evaluate(() => window.sprout!.ui.panelReady());
     await waitBrowserFrames(page, 3);
     expect(await open(page)).toEqual({ id: 'gardens', views: [] });
-    expect(await tips()).toEqual([]);
+    // the menu has its own column beside the painting and the panel (ADR 0448): the tip may stay there, or waits
+    const [over, lies] = await page.evaluate(() => {
+      const p = document.querySelector('section[data-panel-id="gardens"]')!.getBoundingClientRect();
+      const notes = [...document.querySelectorAll('.tip.is-in')].map((n) => n.getBoundingClientRect());
+      return [notes.filter((n) => n.left < p.right && n.right > p.left && n.top < p.bottom && n.bottom > p.top).length, p.width];
+    });
+    expect(lies).toBeGreaterThan(0);
+    expect(over).toBe(0);
     await page.keyboard.press('Escape');
     await expect.poll(tips).toEqual(['sound']);
   });
