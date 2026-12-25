@@ -446,6 +446,9 @@ book across gardens: once it holds specimens from more than one, each says where
 (`.specimen-garden`, "in the rocky waterfall"; `data-scenery-id` on the specimen).
 
 ## Visits (ADR 0419)
+Without a session of your own, the visit's bar stands where the home block does: whose garden, and the way home as the seal.
+While your session runs it keeps that place, and the bar is one line beside it (over the painting on a phone).
+
 With accounts on, `src/ui/visit/` frames a visit to a friend's garden (docs/research/accounts-ux.md
 §9). `attachVisit(shell, driver)` registers the handler the friends list calls.
 - `model.ts`: the words. `driver.ts`: `VisitDriver` over the friends client, `readSnapshot` (ADR 0417)
