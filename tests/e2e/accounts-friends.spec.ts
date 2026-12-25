@@ -173,12 +173,14 @@ test.describe('friends', () => {
     await expect(invite(b)).toBeHidden();
     await expect(slip).toBeFocused();
     await expect(slip).toContainText('Friend invite');
-    if (process.env.A1_SHOTS) await b.page.screenshot({ path: `${process.env.A1_SHOTS}/slip-1100.png` });
-    // beside the menu, clear of all else on the page, and the menu keeps its place when it goes
-    const parts = ['.timer-block', '.timer-acts', '[data-ui="zoom"]', '[data-ui="nav"]', '[data-ui="garden-name"]', '.account-log-in', '.account-sign-up', '#garden'];
+    // over the row and left of the garden's name, so the menu keeps its place
+    const signUp = (await account(b).getByRole('button', { name: 'Sign up' }).boundingBox())!;
+    const garden = (await b.page.locator('[data-ui="garden-name"]').boundingBox())!;
     const at = (await slip.boundingBox())!;
-    expect(at.x).toBeGreaterThanOrEqual(0);
-    for (const part of parts) {
+    expect(at.y + at.height).toBeLessThanOrEqual(signUp.y);
+    expect(at.x + at.width).toBeLessThanOrEqual(garden.x);
+    // and clear of all else on the page
+    for (const part of ['.timer-block', '.timer-acts', '[data-ui="zoom"]', '[data-ui="nav"]', '#garden']) {
       const r = (await b.page.locator(part).first().boundingBox())!;
       expect(r.x >= at.x + at.width - 1 || r.x + r.width <= at.x + 1 || r.y >= at.y + at.height - 1 || r.y + r.height <= at.y + 1, part).toBe(true);
     }

@@ -406,6 +406,19 @@ export function createPlantSystem(opts: PlantSystemOptions): PlantSystem {
     return { a, b, weight: a && b ? weight : b ? 1 : 0, lo, hi };
   }
 
+  /**
+   * The bloom goes straight from the last painted stage to the full plant. After a jump (a hidden page, a
+   * laptop asleep) the stages between are not painted for it: they would hold up the bloom itself.
+   */
+  function bloomImages(inst: Inst, from: number, final: Sprite | undefined, u: number): GrowthImages {
+    const { lo, weight } = stagePair(from);
+    const w = specFor(inst, lo).w;
+    let a: Sprite | undefined;
+    for (let s = lo; s >= 0 && !a; s--) a = cache.best(inst.speciesId, inst.seed, s, w);
+    const start = lo + 1 >= FINAL_STEP ? weight : 0;
+    return { a, b: final, weight: final ? start + (1 - start) * u : 0, lo, hi: FINAL_STEP };
+  }
+
   /** Composite (cross-faded) image for growth images, or the single one. */
   function growthImage(inst: Inst, imgs: GrowthImages, id: string): { image: CanvasImageSource; w: number; h: number; ink?: PixelRect } | null {
     const one = imgs.weight >= 1 ? imgs.b : imgs.a ?? imgs.b;
@@ -558,7 +571,9 @@ export function createPlantSystem(opts: PlantSystemOptions): PlantSystem {
   function requestAll(): void {
     requestAhead();
     // from the growing plant outward: the view opens on the whole garden and then goes to it
-    const at = activeGrow()?.inst.slot;
+    // (nothing grows: from the newest, which may be the one *Done* tells of)
+    const newest = [...finished.values()].reduce<FinishedRec | null>((n, r) => (!n || r.plant.completedAt > n.plant.completedAt ? r : n), null);
+    const at = (activeGrow() ?? newest)?.inst.slot;
     const far = (r: FinishedRec) => (at ? Math.hypot(r.inst.slot.x - at.x, r.inst.slot.y - at.y) : 0);
     for (const rec of [...finished.values()].sort((a, b) => far(a) - far(b))) {
       if (rec.presence.to === 0) cache.request(specFor(rec.inst, FINAL_STEP), PRIORITY.ahead, true);
@@ -576,6 +591,9 @@ export function createPlantSystem(opts: PlantSystemOptions): PlantSystem {
         const spec = specFor(g.inst, Math.min(step, FINAL_STEP));
         if (!cache.get(spec)) cache.request(spec, asks[i]!);
       }
+      // the full plant, at the overview's size: in bloom the moment the session is done (ADR 0455)
+      const full = specFor(g.inst, FINAL_STEP, res);
+      if (!cache.get(full)) cache.request(full, PRIORITY.ahead);
     }
     // the waiting seedlings do not grow, and are painted like the other plants
     for (const x of growing.values()) if (x.calm) growthImages(x.inst, x.shown, PRIORITY.visible);
@@ -656,16 +674,14 @@ export function createPlantSystem(opts: PlantSystemOptions): PlantSystem {
         timed(() => {
           const inst = rec.inst;
           let image: CanvasImageSource | null = null;
+          const final = imageFor(inst, FINAL_STEP, rec.bloom ? PRIORITY.now : PRIORITY.visible);
           if (rec.bloom) {
+            // the plant as it stood stays until its bloom is painted: never bare ground
+            if (!final) rec.bloom.start = t;
             const u = (t - rec.bloom.start) / BLOOM_SECONDS;
             if (u >= 1) rec.bloom = null;
-            else {
-              const g = rec.bloom.from + (1 - rec.bloom.from) * ease(0, 1, u);
-              const imgs = growthImages(inst, g, PRIORITY.now);
-              image = growthImage(inst, imgs, inst.key)?.image ?? null;
-            }
+            else image = growthImage(inst, bloomImages(inst, rec.bloom.from, final, ease(0, 1, u)), inst.key)?.image ?? null;
           }
-          const final = imageFor(inst, FINAL_STEP, PRIORITY.visible);
           let drawn: Painted | undefined;
           if (!image && final) {
             image = final.image;

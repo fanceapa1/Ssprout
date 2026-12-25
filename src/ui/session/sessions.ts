@@ -4,12 +4,11 @@ import { PAINTED_ON } from '../../paint';
 import { drawPlantView } from '../../plants/view';
 import type { UIContext } from '../context';
 import { fragment, h, setText, show } from '../dom';
-import { inSentence } from '../format';
 import { iconSet } from '../icons';
 import type { PanelDef, PanelHost } from '../shell/panels';
 import { SPOKEN } from './announce';
 import { createRenameForm, type RenameForm } from './rename-form';
-import { durationText } from './timer-view';
+import { durationText, endingLine } from './timer-view';
 
 /** The Sessions panel: every session in progress, one press from the timer (ui-revamp.md §6.7). */
 export interface SessionRowState {
@@ -27,7 +26,7 @@ export interface SessionsState {
   /** the panel is open */
   visible: boolean;
   rows: SessionRowState[];
-  /** three are growing: the note stands in place of *Plant another* */
+  /** three are growing: the note stands in place of *Another subject* */
   limit: boolean;
 }
 
@@ -38,7 +37,7 @@ export interface Sessions {
   state(): SessionsState;
 }
 
-export const LIMIT_NOTE = 'Three plants can grow at once. Finish one to plant another.';
+export const LIMIT_NOTE = 'Three plants can grow at once. Finish one to start another.';
 const PICTURE = 44;
 const ICONS = iconSet('line');
 const BY_NAME = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
@@ -188,12 +187,12 @@ export function createSessions(ctx: UIContext, deps: { panels: PanelHost; start(
       // the active one has these in the timer
       show(r.more, action !== null);
       r.more.setAttribute('aria-label', `More for ${taskName}`);
-      setText(r.endingText, `Your ${inSentence(getSpecies(speciesId)?.name ?? 'plant')} won’t bloom this time.`);
+      setText(r.endingText, endingLine(Math.round(x.timeline.focusDoneMs / MINUTE_MS), getSpecies(speciesId)?.name ?? 'plant'));
       r.el.dataset.active = String(x.active);
       paint(r, x);
     });
     show(another, canStart);
-    setText(anotherText, session ? 'Plant another' : 'Start another');
+    setText(anotherText, session ? 'Another subject' : 'Start another');
     show(limit, !canStart);
     // the last one ended from here
     if (sessions.length === 0) panels.close();

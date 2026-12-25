@@ -21,34 +21,51 @@ body {
   -webkit-font-smoothing: antialiased;
   user-select: none;
 }
+/* read inside the container: on the card itself `cqw` would be the window's */
+.ss-card > * {
+  --acts: max(116px, 32.86cqw);
+}
 :where(.ss-card) p {
   margin: 0;
 }
 
-/* ── the timer; a break dyes its part of the slip ── */
+/* ── the timer; a break dyes its part of the slip, a pause deepens it, as far as a torn edge ── */
 .ss-timer {
   flex: 1;
   min-width: 0;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
+  position: relative;
+  isolation: isolate;
   padding: 12px 14px 15px;
-  transition:
-    background-color var(--m-state),
-    color var(--m-state);
+  transition: color var(--m-state);
+}
+:is([data-mode='break'], [data-mode='paused']) .ss-timer::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 -9px 0 0;
+  background: var(--fibres), var(--ground);
+  mask:
+    var(--deckle-side) 0 0 / 14px 480px repeat-y,
+    linear-gradient(black 0 0) 100% 0 / calc(100% - 13px) 100% no-repeat;
+  transform: scaleX(-1);
 }
 [data-mode='break'] .ss-timer {
   --fill: var(--on-break);
   --rest: var(--on-break);
   --track: color-mix(in srgb, var(--on-break) 34%, var(--break));
-  background: url('../ui/theme/paper/fibres-night.svg') 0 0 / 512px, var(--break);
+  --fibres: url('../ui/theme/paper/fibres-night.svg') 0 0 / 512px;
+  --ground: var(--break);
   color: var(--on-break);
 }
 [data-mode='paused'] .ss-timer {
   --fill: var(--stone);
   --rest: var(--stone);
   --track: color-mix(in srgb, var(--stone) 30%, var(--well));
-  background: var(--washi), color-mix(in srgb, var(--well) 70%, var(--surface));
+  --fibres: var(--washi);
+  --ground: color-mix(in srgb, var(--well) 70%, var(--surface));
   color: var(--stone);
 }
 .ss-head {
@@ -73,6 +90,7 @@ body {
 }
 .ss-task {
   display: none;
+  max-width: calc(100cqw - var(--acts) - 50px); /* it ends before the buttons */
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -149,8 +167,8 @@ body {
   position: absolute;
   inset: 0 0 0 auto;
   box-sizing: border-box;
-  width: max(100px, 32.86cqw);
-  padding: 6px 10px 8px;
+  width: var(--acts);
+  padding: 6px 4px 8px;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -172,7 +190,7 @@ body {
   border: 0;
   background: var(--rule) 50% calc(50% + 12px) / 100% 3px no-repeat;
   color: var(--ink);
-  font: 400 15px / 1.2 var(--font-display);
+  font: 400 14px / 1.2 var(--font-display);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -181,7 +199,7 @@ body {
 }
 /* the page's low seal, in its small size */
 .ss-actions button[data-primary] {
-  padding: 0 12px;
+  padding: 0 11px;
   background: none;
   color: var(--on-seal);
 }
@@ -260,6 +278,9 @@ body {
   .ss-plant {
     display: none;
   }
+  .ss-card .ss-timer::before {
+    right: -15px;
+  }
   .ss-timer {
     padding: 8px 14px 10px;
   }
@@ -269,10 +290,6 @@ body {
   }
   .ss-plan {
     margin-top: 8px;
-  }
-  /* here the buttons lie over the timer: the task ends before them */
-  .ss-task {
-    max-width: calc(100cqw - 148px);
   }
   [data-mode='idle'] .ss-timer {
     padding: 0 14px 8px;

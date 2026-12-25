@@ -12,11 +12,10 @@ async function openPanel(page: Page, id: string): Promise<void> {
 test.describe('ui · menu, tips and data', () => {
   test('tips show near their control, retire when used, and stay listed in More › Tips', async ({ page }) => {
     await openUi(page);
-    // fresh garden: one tip at a time, the one by Start studying first; the one for sound waits
-    await expect(page.locator('.tip[data-tip-id="notifications"]')).toBeVisible();
+    // fresh garden: the one for sound; the browser's question waits until a time is chosen
     const soundTip = page.locator('.tip[data-tip-id="sound"]');
-    await expect(soundTip).toHaveCount(0);
-    expect((await page.evaluate(() => window.sprout!.ui.state())).tips).toEqual(['notifications']);
+    await expect(soundTip).toBeVisible();
+    expect((await page.evaluate(() => window.sprout!.ui.state())).tips).toEqual(['sound']);
     // tips never block clicks
     await expect(page.locator('.tips')).toHaveCSS('pointer-events', 'none');
 
@@ -32,9 +31,9 @@ test.describe('ui · menu, tips and data', () => {
     await expect(page.locator('.quiet-line')).not.toHaveClass(/is-in/); // that would hold it back too
     await expect.poll(async () => (await page.evaluate(() => window.sprout!.ui.state())).tips).toEqual([]);
     await page.evaluate(() => window.sprout!.camera.closeCard());
-    await expect(page.locator('.tip[data-tip-id="notifications"]')).toBeVisible();
+    await expect(soundTip).toBeVisible();
 
-    // turning sound on retires its tip, even while it was still waiting its turn
+    // turning sound on retires its tip
     await openPanel(page, 'sound');
     await panel(page, 'sound').getByRole('button', { name: 'Turn sound on' }).click();
     await expect(soundTip).toHaveCount(0);
@@ -50,7 +49,7 @@ test.describe('ui · menu, tips and data', () => {
 
   test('sound toggle persists across reloads', async ({ page }) => {
     await openUi(page);
-    const status = panel(page, 'sound').locator('.sound-status');
+    const status = panel(page, 'sound').locator('.sound-switch .sound-status');
     await openPanel(page, 'sound');
     await expect(status).toHaveText('Sound is off');
     await panel(page, 'sound').getByRole('button', { name: 'Turn sound on' }).click();
@@ -171,6 +170,7 @@ test.describe('ui · phone', () => {
       // no phone has it, but the browser this runs in may
       ...((await page.evaluate(() => window.sprout!.widget!.supported())) ? ['widget'] : []),
       'notifications',
+      ...((await page.evaluate(() => 'wakeLock' in navigator)) ? ['awake'] : []),
       'pressed',
       'data',
       'tips',

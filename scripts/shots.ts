@@ -18,9 +18,7 @@ import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { chromium, type Page } from '@playwright/test';
-import { createServer, type ViteDevServer } from 'vite';
-
-const root = resolve(import.meta.dirname, '..');
+import { root, startDevServer } from './dev-server';
 
 const NAMED: Record<string, string> = { desktop: '1440x900', hd: '1920x1080', mobile: '390x844' };
 const DEFAULT_VIEWPORTS = ['desktop', 'hd', 'mobile'];
@@ -109,19 +107,8 @@ async function prepareStudio(page: Page) {
 }
 
 async function main() {
-  let server: ViteDevServer | null = null;
-  let base = values.url;
-  if (!base) {
-    server = await createServer({
-      root,
-      configFile: resolve(root, 'vite.config.ts'),
-      logLevel: 'error',
-      server: { port: 5199, strictPort: false, host: '127.0.0.1' },
-    });
-    await server.listen();
-    base = server.resolvedUrls?.local[0];
-    if (!base) throw new Error('could not resolve dev server url');
-  }
+  const server = values.url ? null : await startDevServer();
+  const base = values.url ?? server!.url;
 
   const outDir = resolve(root, values.out);
   await mkdir(outDir, { recursive: true });

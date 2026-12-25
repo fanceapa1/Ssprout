@@ -65,7 +65,8 @@ session discards its draft, so it cannot rename another session.
 | `duration.ts` | numeral + slider 10–180/5 + chips 25/50/90 + tier words |
 | `session/timer-view.ts` · `quiet.ts` · `announce.ts` · `begin.ts` | behaviour without views: the revamp's timer block in words, the fade, the spoken lines, starting a session (below, › The timer's seams) |
 | `start-panel.ts` | starting a session: name, time, breaks, plants, a fixed footer (below, › Starting a session); `applyPrefill` / `clearPrefill` for a planned start (ADR 0173) |
-| `duration.ts` | the number, the shortcuts 25/50/90 and a slider 10–180 in steps of 5 |
+| `duration.ts` | the number between minus and plus, the shortcuts 25/50/90 and a slider 10–180 in steps of 5 |
+| `recent-names.ts` | the last three names under an empty name field, in the start and the plan form (ADR 0450) |
 | `start.studio.ts` | studio section `ui-start`: the panel and the spots in every layout, day and night; `demoStart` mounts them by hand |
 | `plan-line.ts` | plan as a segmented brush line (focus strokes, water-drop breaks); pure geometry `planSegments`, `xAtMinutes`, `planSummary` |
 | `placement.ts` | choosing a spot: markers `button[data-slot-id]` for `controller.placementOptions(speciesId)`, the bar with Back and Begin, `highlight` observable (below, › Choosing a spot) |
@@ -140,7 +141,7 @@ room, a fine rule or a brushed line. By night the paper is dyed indigo and the i
 | Second action | `button.btn`: a word with a brushed line. Gap between two: 20 px |
 | … that deletes · without a line | add `.btn-danger` · `.btn-bare` |
 | Icon button | `button.btn.btn-icon[aria-label]`, 44 × 44 |
-| Inside a sentence | `button.btn.btn-text`: the text's own face, underlined |
+| Inside a sentence, or one of a few names | `button.btn.btn-text`: the text's own face, underlined |
 | Tooltip | `data-tooltip="Pause"` on a button with the same `aria-label`; `data-tooltip-side="top"` or `"start"`. After 500 ms, mouse only |
 | Field | `label.field` > `.field-label`, `input.field-input` (`aria-invalid`), `.field-hint` or `.field-error` |
 | Tabs | `.seg` > `button` with `aria-selected`, `aria-checked` or `aria-pressed` |
@@ -268,6 +269,10 @@ shared `PlantingDraft`, so *Back* from the garden finds every choice.
 - **phone**: the first page has the name, the time and the breaks. *Choose a plant* pushes the view `plant` (`PLANT_VIEW`), which holds
   the same plants element while it is open. Turning the phone pops the view, so rail shows both columns. `open('start', { view: PLANT_VIEW })` is for coming back from
   the garden: it focuses the chosen plant.
+- **The breaks** follow the time until a plan is pressed: `planToOffer` (core/plans) has breaks from 50 min on. `draft.chosenPlan` is what was
+  pressed; it wins wherever it is offered, and is forgotten after a planned session, whose breaks were its own.
+- **The last names** (`createRecentNames(field, state, onPick)`) stand under the field while it is empty. The row keeps its room once a name
+  is typed, so nothing moves; opened with a name, it is not there.
 - **Focus** goes to the name on opening, unless the main pointer is a finger, where it would raise the keyboard.
 - **Plants** stand in groups by the time they need. A card never leaves its group: a change of time reorders the groups and renames
   their headings (*50 min or more*, *Needs 90 min or more*).
@@ -346,6 +351,8 @@ Design: docs/research/ui-revamp.md §6, §7, §9.1.
   the text) or `session` (buttons beside it, under it on a phone and a rail), `data-look` is `plain`, `break` or `paused` and picks the colours.
   Every button has `data-act`. One element per action is kept, so a button that stays keeps the focus; if the focused one goes,
   the main button gets it.
+- **The next plan** (`nextLine`) stands under the note at rest (`first` and `idle`) when it is within a day. The scheduler's tick redraws it
+  when it comes within reach or its day begins.
 - **Its place** is the paper beside the painting: under it on a desk and a phone, in the column of a rail, in the middle of the
   height that is free. A break has its colour on the words, the digits and the line; paused is grey, and the painting pales.
 - **Fading** takes the buttons, the menu, the name and the zoom by opacity; the block, its line and the painting stay where they are.
@@ -356,6 +363,13 @@ Design: docs/research/ui-revamp.md §6, §7, §9.1.
 - **Sessions** (`createSessions(ctx, { panels, start })`): `panels.add(sessions.def)`, and `render()` with the timer's. It draws
   only while it is open. A waiting row's ⋯ unfolds *Rename* and *End session* under the row.
 - **Studio**: section `ui-timer`, every state in every layout (`testing-page.ts` puts both on a real controller).
+
+### The screen stays on (`session/keep-awake.ts`, ADR 0455)
+`createKeepAwake({ running })` holds one `navigator.wakeLock` sentinel while `running()` (the timer's phase is focus or break),
+the page is visible and the choice is on. `index.ts` calls `sync()` with every timer render: without a change it does nothing.
+The browser takes the lock back when the page is hidden; `visibilitychange` asks again. A refusal (a low battery; Safari
+before a tap) waits for the next click or return. The choice is `localStorage['studysprout:awake'] = 'off'`, on by default: it belongs to
+the device, so it is neither exported nor synced. More shows it as a switch row (`Row.on`), only where the API is.
 
 ## The timer's seams (`src/ui/session/`, ADR 0440)
 Behaviour pulled out of the pill, the Study panel and `index.ts`, so the full-window layout can replace
@@ -463,6 +477,9 @@ book across gardens: once it holds specimens from more than one, each says where
 (`.specimen-garden`, "in the rocky waterfall"; `data-scenery-id` on the specimen).
 
 ## Visits (ADR 0419)
+Without a session of your own, the visit's bar stands where the home block does: whose garden, and the way home as the seal.
+While your session runs it keeps that place, and the bar is one line beside it (over the painting on a phone).
+
 With accounts on, `src/ui/visit/` frames a visit to a friend's garden (docs/research/accounts-ux.md
 §9). `attachVisit(shell, driver)` registers the handler the friends list calls.
 - `model.ts`: the words. `driver.ts`: `VisitDriver` over the friends client, `readSnapshot` (ADR 0417)
@@ -472,7 +489,7 @@ With accounts on, `src/ui/visit/` frames a visit to a friend's garden (docs/rese
   reading `deps.store`. `ctx.setGuest` also closes an open card.
 - During a visit: `.ui-root[data-visiting]` (the friend's id); the section `visit` (order 5) with their
   gardens; `plant`, `gardens`, `calendar` and `tools` hidden, `session` shown only while a session runs;
-  corner tools other than sound, the idle pill and "Plant another" hidden by `visit.css`; tips and quiet
+  corner tools other than sound, the idle pill and "Another subject" hidden by `visit.css`; tips and quiet
   lines held back; the stage's labels name the friend's garden.
 - Home: the bar's button, `Esc`, the browser's Back (one `history` entry per visit), a reload,
   `openPlanting`, the toast after a completed session, logging out, and a garden the engine could not
@@ -489,7 +506,7 @@ idle ── Start studying ──▶ planting sheet ── Choose a spot ──�
 paused ≥ 30 min → "Still with us?" Resume / End session
 
 several sessions (ADRs 0150–0156):
-focus ── Plant another ──▶ planting sheet ── … ── Begin ──▶ new session active, the previous one waits
+focus ── Another subject ──▶ planting sheet ── … ── Begin ──▶ new session active, the previous one waits
   ⇅ Switch (a row)                    at 3 in progress: the limit note, focus on the first Switch
 bloom / End ──▶ nothing active: rows offer Resume (the one left last as a small seal)
 ```
@@ -506,8 +523,8 @@ bloom / End ──▶ nothing active: rows offer Resume (the one left last as a 
   `controller.updateSettings({ notifications })`.
 - Plant previews use the shared PlantView (src/plants/view.ts, same renderer as the widget), which frames
   what is painted (ADR 0445); species it doesn't know fall back to `renderPlantPreview`.
-- Three cards stand beside each other, fewer where 6.3 rem do not fit (6.6 on a phone: two up to 372 px; large text). The type of
-  both names shrinks until the longest word (`--word` letters) fits its card with at least 6 % to spare: Linux rounds every letter to whole px.
+- As many plants stand on a shelf as their pictures and names have room for: three on most phones, two at 320 px, one with large text. A place
+  is as wide as its name, and has 6 % more than the longest word needs: Linux rounds every letter to whole px. No word breaks.
 - **Large text.** Type and line heights are in `rem`, never a line height in `px`. Rows with buttons wrap; the
   navigation's names stop growing where the longest one would touch its neighbour.
 - **The sheet opens at once (ADR 0222).** Opening it paints no species: each card calls
@@ -524,7 +541,7 @@ bloom / End ──▶ nothing active: rows offer Resume (the one left last as a 
 - **Prewarm**: `planting.prewarm()` queues every selectable preview at idle priority in card order.
   `createUI` calls it on the first idle callback after `deps.whenGardenReady()` (main:
   `renderer.whenReady()`), and on `pointerover`/`focusin` of a Start control
-  (`[data-anchor="start"]`, "Plant another"). A preview is composed as soon as its prewarm lands,
+  (`[data-anchor="start"]`, "Another subject"). A preview is composed as soon as its prewarm lands,
   so a later open only blits. The prewarm key is the card canvas's pixel size, DPR included
   (`previewPixels`). `ui.previewsReady()` (dev: `sprout.ui.previewsReady()`) resolves once every
   card shows its preview. The herbarium keeps the synchronous `paint`.
@@ -593,6 +610,12 @@ control (`seat`), so it never lies over the next one. Notes wait while a message
 (`tips.css`); nothing else comes back. On a phone the timer sinks into its buttons' place, so a tip about one of them
 goes and comes with the buttons.
 
+**The note about notifications** (ADR 0455) is anchored at `length`, which the start panel sets on *How long?* once a time is
+picked, a plant is chosen or a plan brought one, and on the plants of a phone's second page. It goes before the panel's
+other notes, because the browser asks at Begin. Without notifications (`canNotify`) `keep-open` stands in its place.
+
+**The breaks tip** needs `TipContext.breaks`: the draft's plan has some.
+
 **Dismissing** (ADR 0211): a note is `p.tip > span.tip-copy + button.tip-x`; only the ×, 44 px, takes the pointer. It, or
 Esc in the note (stopped there), calls `controller.retireTip(id, 'dismissed')`, and focus goes back to the control. No
 new note shows until the old one has faded. Notes stand in their own layer, so Tab is threaded by hand: control → × →
@@ -648,7 +671,8 @@ Below 0.45 the tone is `night`, above 0.55 `day`, and between them it stays, so 
 
 ## Audio
 `sound-mixer.ts` / `sound-mixer.css`: `createSoundView` is the mixer, `soundPanel` the panel around it; on a phone it is
-a view of More. From the top: *Turn sound on* / *off* (`toggleSound`, also for the phone's speaker button) and a status; *This
+a view of More. From the top: the bell's switch, *Bell at breaks and at the end* (`settings.bell`, ADR 0453; turned on, it rings
+once); *Turn sound on* / *off* (`toggleSound`, also for the phone's speaker button) and a status; *This
 garden* / *Everywhere* (scenery and standard sounds, `aria-pressed`); for this garden the starting mixes, *Follow the garden*
 first; the volume; a row per sound; *Clear this mix*. A row is the sound's name (a toggle: off, and on again at its level; its
 note is the tooltip), a native range and the level ("Off", or "Auto" while it follows the garden).
@@ -659,7 +683,8 @@ selected collection and place. The optional audio integration adds `getScenery()
 
 `createGardenAudio` is created in `main.ts` and passed as `audio`. The sound button toggles
 `settings.muted` via `controller.updateSettings` (audio follows `settings:changed`) and calls
-`audio.unlock()` inside the click; a persisted "sound on" unlocks on the first pointer/key gesture.
+`audio.unlock()` inside the click; a persisted "sound on" unlocks on the first pointer/key gesture; Begin unlocks for the bell too. The `bell` tip
+(first session only) points at Sound in the bar, or at More on a phone.
 
 ## More (`more.ts`, ADR 0440)
 `createMore(ctx, parts)` gives the panel `more`, set like a table of contents: a row per thing that is needed rarely, its name
@@ -670,10 +695,11 @@ its window at once, and is there only where the browser has one. *Gardens* and *
 `render()` runs with every UI refresh; the rows also look again when the window gets the focus.
 - **Notifications** (`notifications-row.ts`): `notificationState(setting, browser)` is `on`, `off` (the person's own choice, kept as
   `denied` under a browser that allows it, ADR 0091), `blocked`, `unasked` (also after a reset in the browser) or
-  `unsupported`. *Turn on* asks the browser when it has not answered; a dismissed question changes nothing.
+  `unsupported` (then the view says to keep the page open). *Turn on* asks the browser when it has not answered; a dismissed question changes nothing.
 - **Garden data** (`garden-data.ts`): *Save a copy* and *Bring one back*. Before it replaces anything it says what is lost and what the file
   holds. `GardenDataView.el` is the account host's `dataBody`; the account's Settings has a second copy of the rows.
 - **Tips** (`hints.ts`): every tip, the learned ones marked.
+- Under the rows: *This garden lives on this device.*, until there is an account (`TipContext.signedUp`).
 - **Pressed flowers**: the book is `progress/pressed.ts`, through `parts.pressed()`.
 
 Studio: `ui-more` (the three panels by day and night, in all layouts).

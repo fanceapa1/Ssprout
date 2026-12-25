@@ -21,12 +21,12 @@ const token = (tone: string, name: string) => {
 /** `color-mix(in srgb, a share%, b)` */
 const mix = (a: string, share: number, b: string) =>
   `#${[1, 3, 5].map((i) => Math.round((parseInt(a.slice(i, i + 2), 16) * share + parseInt(b.slice(i, i + 2), 16) * (100 - share)) / 100).toString(16).padStart(2, '0')).join('')}`;
-/** the background's and the text's colour of `.ss-timer` in a mode (focus: the plain rule) */
+/** the ground's and the text's colour of `.ss-timer` in a mode (focus: the card's own paper) */
 const colours = (tone: string, mode: string) => {
   const rule = mode === 'focus' ? /\n\.ss-card \{([^}]*)\}/ : new RegExp(`\\[data-mode='${mode}'\\] \\.ss-timer \\{([^}]*)\\}`);
   const body = rule.exec(css)![1]!;
   // the colour is the last layer, under the paper's fibres
-  const layer = /background: ([^;]+);/.exec(body)![1]!;
+  const layer = (/--ground: ([^;]+);/.exec(body) ?? /background: ([^;]+);/.exec(body))![1]!;
   const mixed = /color-mix\(in srgb, var\(--([\w-]+)\) (\d+)%, var\(--([\w-]+)\)\)$/.exec(layer);
   const ground = mixed ? mix(token(tone, mixed[1]!), Number(mixed[2]), token(tone, mixed[3]!)) : token(tone, /var\(--([\w-]+)\)$/.exec(layer)![1]!);
   return [ground, token(tone, /[^-]color: var\(--([\w-]+)\)/.exec(body)![1]!)] as const;

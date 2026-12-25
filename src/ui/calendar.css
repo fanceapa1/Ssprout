@@ -721,6 +721,16 @@ td[aria-selected='true'] > .pick-day::after {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
   gap: 10px 20px;
 }
+/* on the page's margin, as the lengths below */
+.sched-days {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: 4px;
+  margin-left: -12px;
+}
+.ui .sched-days > .shortcut {
+  padding-inline: 12px;
+}
 .sched-when > .field {
   container: sched-when / inline-size;
 }
@@ -773,6 +783,12 @@ td[aria-selected='true'] > .pick-day::after {
 }
 .sched-body .seg > * {
   padding-inline: 4px;
+}
+.sched-again {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  margin-bottom: 18px;
 }
 .sched-more {
   display: flex;

@@ -20,7 +20,7 @@ describe('applyPrefill', () => {
   it('name, length and plan from the schedule; plant and spot are chosen now; the link is kept', () => {
     const d = draft();
     applyPrefill(d, startPrefill(occ(50, 'pomodoro')), recommendPlans);
-    expect(d).toEqual({ taskName: 'Essay draft', goalMinutes: 50, planId: 'pomodoro', speciesId: null, slotId: null, link });
+    expect(d).toEqual({ taskName: 'Essay draft', goalMinutes: 50, planId: 'pomodoro', chosenPlan: 'pomodoro', speciesId: null, slotId: null, link });
   });
 
   it('a length without a plan: the sheet offers its first plan for that length', () => {

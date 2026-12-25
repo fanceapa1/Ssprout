@@ -1,6 +1,6 @@
 # ADR 0303: The oasis's sound bed
 
-- Status: accepted
+- Status: accepted; amended by ADRs 0451, 0452
 - Date: 2026-11-06
 - Builds on: ADRs 0100–0103 (procedural soundscape), 0213 (personal mixes), 0240 (schema v4,
   `<scenery>:<id>` sightings), 0283 (the waterfall's bed, `Scenery.sound`)

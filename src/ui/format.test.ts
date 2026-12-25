@@ -99,10 +99,10 @@ describe('ui format helpers', () => {
     const all = ['sound', 'notifications', 'duration', 'task', 'plan', 'swap', 'placement', 'widget', 'mystery'].map(tip);
     it('shows one tip at a time, the most relevant first', () => {
       expect(pickTips(all, () => true)).toEqual(['placement']);
+      // the browser's question comes at Begin: its note goes first, once a time is chosen
+      expect(pickTips(['task', 'plan', 'notifications'].map(tip), () => true)).toEqual(['notifications']);
       const sheet = ['duration', 'plan', 'task', 'sound'].map(tip);
       expect(pickTips(sheet, () => true)).toEqual(['task']);
-      // a fresh garden: the note by Start studying before the speaker's
-      expect(pickTips(['sound', 'notifications'].map(tip), () => true)).toEqual(['notifications']);
       // during a session: the floating window, then sound
       expect(pickTips(['sound', 'widget'].map(tip), () => true)).toEqual(['widget']);
     });
@@ -112,7 +112,7 @@ describe('ui format helpers', () => {
       expect(pickTips(idle, (a) => a === 'sound')).toEqual(['sound']);
     });
     it('can show more (one per region) and ranks unknown ids last', () => {
-      expect(pickTips(all, () => true, 2)).toEqual(['placement', 'task']);
+      expect(pickTips(all, () => true, 2)).toEqual(['placement', 'notifications']);
       expect(pickTips([tip('mystery'), tip('sound')], () => true, 2)).toEqual(['sound', 'mystery']);
     });
   });
