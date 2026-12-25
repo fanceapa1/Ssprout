@@ -225,3 +225,42 @@ test.describe('ui · choosing a spot on a phone', () => {
     expect((await bar(page).locator('.begin').boundingBox())!.y).toBeGreaterThan(844 / 2);
   });
 });
+
+/** `pickSpot` presses at a place, whatever lies there. Here nothing may lie over a spot and take the press. */
+for (const [device, use] of [
+  ['a finger on a phone', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }],
+  ['a mouse on a desk', { viewport: { width: 1440, height: 900 } }],
+] as const) {
+  test.describe(`ui · nothing lies over a spot: ${device}`, () => {
+    test.use(use);
+
+    test('every spot in view gets the press at its middle, and one is chosen by it', async ({ page }) => {
+      await openUi(page);
+      await openStart(page);
+      const next = panel(page).getByRole('button', { name: 'Choose a plant' });
+      if (await next.isVisible()) await next.click();
+      await plant(page, 'fx-violet').click();
+      await panel(page).getByRole('button', { name: 'Choose a spot' }).click();
+      const settle = () => page.evaluate(() => window.sprout!.camera.settle());
+      const press = (l: Locator) => ('hasTouch' in use ? l.tap() : l.click());
+      await settle();
+      const free = page.locator('button.marker[data-occupied="false"]:not([data-away])').filter({ visible: true });
+      // on a phone they may all share circles at first: a press opens one
+      for (let i = 0; i < 3 && (await free.count()) === 0; i++) {
+        await press(page.locator('button.marker-group:not([data-away])').first());
+        await settle();
+      }
+      const covered = await page.locator('button.marker:not([data-away])').filter({ visible: true }).evaluateAll((els) =>
+        els.flatMap((el) => {
+          const r = el.getBoundingClientRect();
+          const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+          return top?.closest('.marker') ? [] : [`${(el as HTMLElement).dataset.slotId ?? (el as HTMLElement).dataset.spots}: ${top?.className}`];
+        }),
+      );
+      expect(covered).toEqual([]);
+      const id = (await free.first().getAttribute('data-slot-id'))!;
+      await press(page.locator(`button.marker[data-slot-id="${id}"]`));
+      await expect(page.locator(`button.marker[data-slot-id="${id}"]`)).toHaveAttribute('aria-pressed', 'true');
+    });
+  });
+}
