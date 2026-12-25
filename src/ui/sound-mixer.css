@@ -20,6 +20,9 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.25rem), 1fr));
   gap: 0 18px;
 }
+.ui .sound-presets .choice {
+  border-top: 0;
+}
 .sound-view > .sound-layer {
   margin-bottom: -12px;
 }
