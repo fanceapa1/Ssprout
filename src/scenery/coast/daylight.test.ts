@@ -21,7 +21,7 @@ import { COAST_GRADES, COAST_WATER_ALPHA } from './daylight';
 import { CHAPEL, COAST_SKY_LAYOUT, COLUMNS, OLIVE, skylineAt, STYLOBATE, VILLAGE } from './layout';
 import { CHAPEL_LAMP, COAST_LIGHT, LIT_WINDOWS } from './light';
 import { PINE_PADS, VILLAGE_CUBES } from './shapes';
-import { COAST_NIGHT_STARS, COAST_SKY_RECT, COAST_WATER_SKY, groundAt, plateSky, TEMPLE_CUT, WATER_NEAR } from './sky';
+import { COAST_NIGHT_STARS, COAST_SKY_RECT, COAST_WATER_SKY, groundAt, landShare, plateSky, TEMPLE_CUT, WATER_NEAR } from './sky';
 import { columnShapes } from './temple';
 
 // the painters are a lazy chunk (ADR 0341)
@@ -159,6 +159,14 @@ describe('the coast daylight (G5)', () => {
     // the architrave keeps its own stone, and the sky runs under it
     expect(open(720, STYLOBATE.y - 101)).toBe(false);
     expect(open(719, STYLOBATE.y - 60)).toBe(true);
+  });
+
+  it('carries the sky to the painting’s sides: only the land takes the margins’ lift', () => {
+    for (const x of [0, 40, 100, 1480, 1560, 1600]) {
+      for (const y of [COAST_SKY_RECT.y, 0, 140, groundAt(x) - 61]) expect(landShare(x, y), `${x},${y}`).toBe(0);
+      expect(landShare(x, groundAt(x)), `${x}`).toBe(1);
+      for (let y = groundAt(x) - 60; y < groundAt(x); y += 4) expect(landShare(x, y + 4)).toBeGreaterThanOrEqual(landShare(x, y));
+    }
   });
 
   it('scatters the night’s extra stars in open sky, off the pine, the olive and the temple', () => {
