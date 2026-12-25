@@ -1,7 +1,7 @@
 import type { PlantFrame } from '../plants/view';
 import { h } from './dom';
 import { previewPixels, type PreviewCache, type PreviewOptions } from './previews';
-import { plantScale, shelfScale, standIn } from './shelf';
+import { shelfScale, standIn } from './shelf';
 
 /**
  * What stands on the line above the panel's footer, in the room the questions leave: on a phone some of
@@ -25,8 +25,10 @@ export interface StandPlant {
 const PORTRAIT = { w: 256, h: 216 };
 /** less room than this stays empty */
 const LEAST = 84;
-const TALLEST = 150;
+const TALLEST = 190;
 const GAP = 10;
+/** the picture of a plant that stands here, larger than its card's */
+const portraitOf = (id: string, dpr: number): PreviewOptions => ({ ...PORTRAIT, dpr, seed: `preview:${id}` });
 
 export function createStartStand(previews: PreviewCache, onclick: () => void): StartStand {
   const el = h('div.start-stand', { 'aria-hidden': 'true', onclick });
@@ -43,21 +45,29 @@ export function createStartStand(previews: PreviewCache, onclick: () => void): S
   function row(list: readonly StandPlant[]): void {
     const [W, H] = [el.clientWidth, el.clientHeight];
     if (H < LEAST || list.length === 0) return put('', () => []);
-    const room = { w: 150, h: Math.min(TALLEST, H - 14) };
+    const room = { w: W * 0.42, h: Math.min(TALLEST, H - 14) };
+    const scaleOf = (some: readonly StandPlant[]): number => shelfScale(some.map((p) => p.frame), room);
     const wide = (n: number): number => {
-      const s = shelfScale(list.slice(0, n).map((p) => p.frame), room);
-      return list.slice(0, n).reduce((sum, p) => sum + ((p.frame.right - p.frame.left) / p.frame.scale) * plantScale(p.frame, s, dpr()) + 20 + GAP, 0);
+      const some = list.slice(0, n);
+      return some.reduce((sum, p) => sum + ((p.frame.right - p.frame.left) / p.frame.scale) * scaleOf(some) + 20 + GAP, 0);
     };
-    let n = Math.min(5, list.length);
+    let n = Math.min(4, list.length);
     while (n > 1 && wide(n) > W) n--;
     const some = list.slice(0, n);
-    const scale = shelfScale(some.map((p) => p.frame), room);
-    put(JSON.stringify([some.map((p) => p.id), scale]), () =>
-      some.map((p) => {
-        const canvas = h('canvas.plant-preview', { width: p.canvas.width, height: p.canvas.height });
-        canvas.getContext('2d')?.drawImage(p.canvas, 0, 0);
+    const scale = scaleOf(some);
+    const big = some.map((p) => previews.frame(p.id, portraitOf(p.id, dpr())));
+    put(JSON.stringify([some.map((p) => p.id), scale, big.map(Boolean)]), () =>
+      some.map((p, i) => {
+        const opts = portraitOf(p.id, dpr());
+        const canvas = h('canvas.plant-preview', big[i] ? previewPixels(opts) : { width: p.canvas.width, height: p.canvas.height });
         const box = h('span.picture', {}, canvas);
-        standIn(box, canvas, p.frame, plantScale(p.frame, scale, dpr()), 0);
+        if (big[i]) previews.paintReady(canvas, p.id, opts);
+        else {
+          // its card's picture, a little soft, until the larger one is painted
+          canvas.getContext('2d')?.drawImage(p.canvas, 0, 0);
+          void previews.whenReady(p.id, opts).then(() => draw(), () => undefined);
+        }
+        standIn(box, canvas, big[i] ?? p.frame, scale, 0);
         return box;
       }),
     );
@@ -66,7 +76,7 @@ export function createStartStand(previews: PreviewCache, onclick: () => void): S
   function alone(id: string | null): void {
     const H = el.clientHeight;
     if (H < LEAST) return put('', () => []);
-    const opts: PreviewOptions = { ...PORTRAIT, dpr: dpr(), seed: `preview:${id}` };
+    const opts = portraitOf(id ?? '', dpr());
     const drawn = (): boolean => !!id && previews.frame(id, opts) !== null;
     put(JSON.stringify([id, H, drawn()]), () => {
       const canvas = h('canvas.plant-preview', previewPixels(opts));

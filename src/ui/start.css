@@ -15,6 +15,10 @@
   flex-direction: column;
   gap: 26px;
 }
+/* phone: the questions spread a little on a tall page */
+[data-layout='phone'] .start-what {
+  gap: clamp(26px, 4.6vh, 42px);
+}
 /* phone: two pages, the plants are on the second */
 [data-layout='phone'] .start > .start-plants {
   display: none;
@@ -183,6 +187,7 @@
   text-wrap: balance;
 }
 .start-plant-name {
+  max-width: 8.1em;
   margin-top: 9px;
   font: 400 var(--t-label) / 1.25 var(--font-display);
 }
@@ -235,6 +240,15 @@
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+/* large text on a small screen: the shelves keep their room; the plant's card says all of it */
+@media (max-height: 30rem) {
+  .start-foot-line {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
 }
 .start-foot .btn {
   flex: none;

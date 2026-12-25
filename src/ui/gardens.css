@@ -1,7 +1,7 @@
 /* The gardens to choose from and the message while one opens (docs/systems/ui.md › Gardens). */
 .gardens {
   display: grid;
-  gap: clamp(20px, 3.4vh, 32px);
+  gap: clamp(20px, 6vh, 56px);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -14,9 +14,9 @@
   appearance: none;
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-items: center;
-  gap: 4px 18px;
+  gap: 4px 16px;
   width: 100%;
   margin: 0;
   padding: 0;
@@ -29,6 +29,11 @@
 }
 .garden-card[aria-pressed='true'] {
   cursor: default;
+}
+@container (min-width: 21rem) {
+  .garden-card {
+    grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
+  }
 }
 /* large text: the title goes under its painting */
 @container (max-width: 15.5rem) {
@@ -56,7 +61,7 @@
   display: block;
 }
 .garden-name {
-  font: 400 1.125rem / 1.25 var(--font-display);
+  font: 400 1.0625rem / 1.25 var(--font-display);
 }
 .garden-line {
   margin-top: 3px;
