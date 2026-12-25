@@ -48,7 +48,7 @@ body {
   --fill: var(--stone);
   --rest: var(--stone);
   --track: color-mix(in srgb, var(--stone) 30%, var(--well));
-  background: color-mix(in srgb, var(--well) 70%, transparent);
+  background: var(--washi), color-mix(in srgb, var(--well) 70%, var(--surface));
   color: var(--stone);
 }
 .ss-head {
