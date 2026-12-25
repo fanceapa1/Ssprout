@@ -20,7 +20,7 @@ export function recentNames(state: Pick<GardenState, 'log' | 'schedules'>, count
 /** The last names under an empty name field (ADR 0450); one press fills it. */
 export interface RecentNames {
   readonly el: HTMLElement;
-  /** the form opened: read the names anew */
+  /** the form opened, and its field is on the page: read the names anew */
   open(): void;
 }
 
@@ -41,6 +41,10 @@ export function createRecentNames(field: HTMLInputElement, state: () => Pick<Gar
       el.replaceChildren(...names.map((name) => h('button.btn.btn-text', { type: 'button', onclick: () => pick(name) }, name)));
       show(el, names.length > 0);
       sync();
+      // one row: a name that has no room in it is left out
+      const all = [...el.children] as HTMLElement[];
+      const later = all.filter((b) => b.offsetTop > all[0]!.offsetTop);
+      for (const b of later) b.remove();
     },
   };
 }
