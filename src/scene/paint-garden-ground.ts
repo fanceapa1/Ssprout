@@ -114,36 +114,18 @@ const sideAt = (x: number): number => 0.55 + 0.45 * smooth(20, 400, Math.min(x, 
 const STEP = 4;
 const BAND = 10;
 
-/**
- * The banks: one continuous moss ground whose tone is the light field, so the mounds are modelled
- * by pigment and no bank has an outline. Thin over the crests, loaded in the hollows. Before the
- * pond's reserve.
- */
-export function* paintBanks(p: Painter, rng: Rng): Strokes {
-  const area = groundIn(paintedRect(p));
-  if (!area) return;
-  const L = p.layer(area);
+/** A colour field: writes r, g, b (0..255) and alpha (0..1) of the world point (x, y) at `out[o]`. */
+type Field = (x: number, y: number, out: Float32Array, o: number) => void;
+
+/** Lay a continuous field into a fresh wet layer, sampled every STEP pixels and interpolated, a band of rows a part. */
+export function* fieldInto(L: WetLayer, field: Field): Strokes {
   const c = L.ctx;
   const [W, H] = [c.canvas.width, c.canvas.height];
   const m = c.getTransform().inverse();
-  const table = mossTable();
-  const noise = createSimplex2D(rng.fork('glaze'));
   const gw = Math.ceil(W / STEP) + 1;
   const row = (gy: number): Float32Array => {
     const out = new Float32Array(gw * 4);
-    for (let gx = 0; gx < gw; gx++) {
-      const x = m.a * (gx * STEP) + m.e;
-      const y = m.d * (gy * STEP) + m.f;
-      const lip = lipAt(x);
-      if (y < lip) continue;
-      const v = Math.max(0, Math.min(1, glazed(lightAt(x, y), noise(x / 44, y / 17) + 0.5 * noise(x / 13, y / 6))));
-      const near = nearness(y);
-      const i = (Math.round(near * 8) * 33 + Math.round(v * 32)) * 3;
-      out[gx * 4] = table[i]!;
-      out[gx * 4 + 1] = table[i + 1]!;
-      out[gx * 4 + 2] = table[i + 2]!;
-      out[gx * 4 + 3] = (1 - 0.5 * v) * (0.68 + 0.32 * near) * sideAt(x) * smooth(-1, 16, y - lip) * (1 - 0.94 * bareAt(x, y));
-    }
+    for (let gx = 0; gx < gw; gx++) field(m.a * (gx * STEP) + m.e, m.d * (gy * STEP) + m.f, out, gx * 4);
     return out;
   };
   let upper = row(0);
@@ -171,6 +153,30 @@ export function* paintBanks(p: Painter, rng: Rng): Strokes {
     c.putImageData(img, 0, top);
     yield;
   }
+}
+
+/**
+ * The banks: one continuous moss ground whose tone is the light field, so the mounds are modelled
+ * by pigment and no bank has an outline. Thin over the crests, loaded in the hollows. Before the
+ * pond's reserve.
+ */
+export function* paintBanks(p: Painter, rng: Rng): Strokes {
+  const area = groundIn(paintedRect(p));
+  if (!area) return;
+  const L = p.layer(area);
+  const table = mossTable();
+  const noise = createSimplex2D(rng.fork('glaze'));
+  yield* fieldInto(L, (x, y, out, o) => {
+    const lip = lipAt(x);
+    if (y < lip) return;
+    const v = Math.max(0, Math.min(1, glazed(lightAt(x, y), noise(x / 44, y / 17) + 0.5 * noise(x / 13, y / 6))));
+    const near = nearness(y);
+    const i = (Math.round(near * 8) * 33 + Math.round(v * 32)) * 3;
+    out[o] = table[i]!;
+    out[o + 1] = table[i + 1]!;
+    out[o + 2] = table[i + 2]!;
+    out[o + 3] = (1 - 0.5 * v) * (0.68 + 0.32 * near) * sideAt(x) * smooth(-1, 16, y - lip) * (1 - 0.94 * bareAt(x, y));
+  });
   yield* L.dryParts({ opacity: 0.86, edge: 0.05, edgeWidth: 2.5, sharpness: 0.05, centreLift: 0, granulation: 0.42, granules: 0.08, flow: 0.18, flowScale: 60 });
   yield;
 }
