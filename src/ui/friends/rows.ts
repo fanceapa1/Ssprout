@@ -104,7 +104,7 @@ export function createRow(data: string, id: string): RowParts {
 
 /** The ⋯ button with its menu. */
 export function moreButton(displayName: () => string | null, items: () => MenuItem[]): { el: HTMLButtonElement; render(): void } {
-  const el = h('button.friends-more', { type: 'button' }, h('span', { 'aria-hidden': 'true' }, '⋯'));
+  const el = h('button.btn.btn-icon.friends-more', { type: 'button' }, h('span', { 'aria-hidden': 'true' }, '⋯'));
   const render = (): void => el.setAttribute('aria-label', moreLabel(displayName()));
   render();
   createMenu(el, { label: 'More options', items });

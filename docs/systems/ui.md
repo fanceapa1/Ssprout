@@ -571,6 +571,9 @@ signatures are in `docs/research/accounts-ux.md` §10. What they leave to know:
 - `confirmRow` returns the group: put it in the row. It leaves by itself once answered.
 - `createToaster`: one toaster per page, the shell's (`shell.toast`). Toasts wait while a dialog is
   open; the six seconds are real time, also under `?uitime`.
+- A toast lies on the painting, above its lower edge (`--mount-*`), so the timer and the menu stay free.
+- On paper: a part of a dialog starts with its name and a fine rule (`.friends-part h3`), rows are parted by fine rules, a
+  question in place hangs from a brushed line, and names of people, devices and settings are in the display face.
 - `kit/testing.ts` has `fakeHost()`, an `AccountHost` for unit tests.
 
 ## Tooltips
@@ -658,7 +661,8 @@ selected collection and place. The optional audio integration adds `getScenery()
 `audio.unlock()` inside the click; a persisted "sound on" unlocks on the first pointer/key gesture.
 
 ## More (`more.ts`, ADR 0440)
-`createMore(ctx, parts)` gives the panel `more`: a list row per thing that is needed rarely, with its name and how it stands.
+`createMore(ctx, parts)` gives the panel `more`, set like a table of contents: a row per thing that is needed rarely, its name
+and under it how it stands, without icons or arrows.
 Each opens as a view inside the panel (`panels.open('more', { view: 'data' })` goes straight to one); *Floating timer* opens
 its window at once, and is there only where the browser has one. *Gardens* and *Sound* show on a phone only
 (`.more-phone`), where the bar has no button for them: their views borrow the elements of the two panels.

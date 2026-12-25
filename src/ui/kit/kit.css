@@ -67,13 +67,14 @@ dialog.sheet.kit-dialog:has(.kit-tablist),
 .kit-actions [aria-disabled='true'] {
   cursor: progress;
 }
+/* a question asked in place hangs from a brushed line */
 .kit-confirm {
-  margin: 10px 0;
-  padding: 10px 0 12px;
-  border-block: 1px solid var(--line);
+  margin: 8px 0 10px;
+  padding-top: 12px;
+  background: var(--rule) 0 0 / 100% 3px no-repeat;
 }
-.kit-confirm p {
-  margin: 0 0 6px;
+.kit-dialog .kit-confirm p {
+  margin: 0 0 4px;
 }
 
 /* ── the menu ───────────────────────────────────────────────────────────────────────────── */
@@ -105,7 +106,7 @@ dialog.sheet.kit-dialog:has(.kit-tablist),
   border: 0;
   background: var(--rule) 0 calc(100% - 6px) / 100% 0 no-repeat;
   color: inherit;
-  font: 500 var(--t-body) / 1.333 var(--font-text);
+  font: 400 1rem / 1.333 var(--font-display);
   cursor: pointer;
   text-align: left;
 }
@@ -173,8 +174,9 @@ dialog.sheet.kit-dialog:has(.kit-tablist),
 /* ── toast ──────────────────────────────────────────────────────────────────────────────── */
 .ui .kit-toast {
   position: fixed;
-  left: 50%;
-  bottom: 24px;
+  /* on the painting, above its lower edge: the timer and the menu under it stay free */
+  left: calc(var(--mount-x) + var(--mount-w) / 2);
+  bottom: calc(var(--win-h) - var(--mount-y) - var(--mount-h) + 14px);
   z-index: 5;
   display: flex;
   align-items: center;
@@ -193,12 +195,6 @@ dialog.sheet.kit-dialog:has(.kit-tablist),
   flex: none;
 }
 
-/* where the timer is at the bottom centre, above it */
-@media (max-width: 899px), (max-aspect-ratio: 5/4) {
-  .ui .kit-toast {
-    bottom: 118px;
-  }
-}
 @media (max-width: 600px) {
   dialog.sheet.kit-dialog {
     width: calc(100vw - 16px);
@@ -206,7 +202,7 @@ dialog.sheet.kit-dialog:has(.kit-tablist),
   /* the words and the × on one line, the action under them */
   .ui .kit-toast {
     flex-wrap: wrap;
-    width: calc(100vw - 16px);
+    width: calc(var(--mount-w) - 16px);
   }
   .kit-toast p {
     flex: 1 1 calc(100% - 60px);

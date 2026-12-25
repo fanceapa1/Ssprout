@@ -5,7 +5,7 @@
 const CSS = `
 .ui-root .shell-end{min-width:var(--account-w,var(--bar));justify-content:flex-end}
 #ui[data-layout='phone'] .shell-end{min-width:calc(2 * var(--bar) + 8px)}
-@media (min-width:1100px){#ui[data-layout='desk'][data-account='guest']{--account-w:184px}}`;
+@media (min-width:1100px){#ui[data-layout='desk'][data-account='guest']{--account-w:152px}}`;
 
 export function reserveAccountRoom(root: HTMLElement): void {
   if (!document.getElementById('account-room')) {

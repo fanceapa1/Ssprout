@@ -1,4 +1,4 @@
-/* The floating timer (docs/systems/widget.md). It sizes itself by its own box: 280 x 150 is the plan. */
+/* The floating timer (docs/systems/widget.md): a slip of paper that sizes itself by its own box, 280 x 150 as planned. */
 html,
 body {
   margin: 0;
@@ -14,7 +14,7 @@ body {
   position: fixed;
   inset: 0;
   display: flex;
-  background: var(--surface);
+  background: var(--washi), var(--surface);
   color: var(--ink);
   font-family: var(--font-text);
   font-weight: 500;
@@ -25,15 +25,14 @@ body {
   margin: 0;
 }
 
-/* ── the timer, on its state's colour ── */
+/* ── the timer; a break dyes its part of the slip ── */
 .ss-timer {
   flex: 1;
   min-width: 0;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  padding: 12px 14px 14px;
-  background: var(--surface);
+  padding: 12px 14px 15px;
   transition:
     background-color var(--m-state),
     color var(--m-state);
@@ -42,14 +41,14 @@ body {
   --fill: var(--on-break);
   --rest: var(--on-break);
   --track: color-mix(in srgb, var(--on-break) 34%, var(--break));
-  background: var(--break);
+  background: url('../ui/theme/paper/fibres-night.svg') 0 0 / 512px, var(--break);
   color: var(--on-break);
 }
 [data-mode='paused'] .ss-timer {
   --fill: var(--stone);
   --rest: var(--stone);
   --track: color-mix(in srgb, var(--stone) 30%, var(--well));
-  background: color-mix(in srgb, var(--stone) 8%, var(--well));
+  background: var(--washi), color-mix(in srgb, var(--well) 70%, var(--surface));
   color: var(--stone);
 }
 .ss-head {
@@ -102,8 +101,8 @@ body {
   display: flex;
   flex: none;
   gap: 4px;
-  height: 8px;
-  margin-top: 10px;
+  height: 6px;
+  margin-top: 11px;
 }
 .ss-seg {
   min-width: 0;
@@ -148,12 +147,15 @@ body {
 /* ── the buttons: over the plant, for a mouse over the window or the keyboard ── */
 .ss-actions {
   position: absolute;
-  inset: 6px 4px 6px auto;
-  width: max(92px, 32.86cqw - 8px);
+  inset: 0 0 0 auto;
+  box-sizing: border-box;
+  width: max(100px, 32.86cqw);
+  padding: 6px 10px 8px;
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
-  gap: 4px;
+  justify-content: center;
+  align-items: center;
+  background: var(--washi), var(--surface);
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--m-fast);
@@ -162,29 +164,39 @@ body {
   appearance: none;
   box-sizing: border-box;
   flex: 0 1 44px;
+  position: relative;
+  isolation: isolate;
   min-height: 0;
   margin: 0;
   padding: 0 4px;
   border: 0;
-  background: var(--washi), var(--surface);
-  box-shadow: inset 0 0 0 1px var(--edge);
+  background: var(--rule) 50% calc(50% + 12px) / 100% 3px no-repeat;
   color: var(--ink);
-  font: inherit;
-  font-size: 13.5px;
-  line-height: 1.2;
+  font: 400 15px / 1.2 var(--font-display);
   white-space: nowrap;
   cursor: pointer;
 }
+.ss-actions button:hover {
+  background-size: 100% 5px;
+}
+/* the page's low seal, in its small size */
 .ss-actions button[data-primary] {
-  background: var(--seal);
-  box-shadow: none;
+  padding: 0 12px;
+  background: none;
   color: var(--on-seal);
 }
-.ss-actions button:hover {
-  background: color-mix(in srgb, var(--ink) 6%, var(--surface));
+.ss-actions button[data-primary]::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 3px 0;
+  background: var(--seal);
+  mask: url('../ui/theme/paper/seal-wide.svg') 0 0 / 100% 100% no-repeat;
 }
 .ss-actions button[data-primary]:hover {
-  background: color-mix(in srgb, var(--ink) 14%, var(--seal));
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
 }
 .ss-actions button:focus-visible {
   outline: 2px solid var(--ink);
@@ -232,15 +244,15 @@ body {
   width: auto;
   flex-direction: row;
   justify-content: flex-start;
-  gap: 8px;
+  gap: 18px;
   padding: 0 16px;
+  background: none;
   opacity: 1;
   pointer-events: auto;
 }
 [data-mode='idle'] .ss-actions button {
   flex: none;
-  height: 40px;
-  padding: 0 14px;
+  height: 44px;
 }
 
 /* ── smaller: the plant goes first, then the plan line; the digits stay ── */
