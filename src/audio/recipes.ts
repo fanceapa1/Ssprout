@@ -45,11 +45,6 @@ export interface SoundSpec {
 
 export const EPS = 1e-4;
 
-/** Japanese yo pentatonic (D E G A B) from D5, two octaves, Hz. */
-export const YO_SCALE: readonly number[] = [0, 2, 5, 7, 9].flatMap((s) => [s, s + 12]).sort((a, b) => a - b).map(
-  (semi) => 587.33 * 2 ** (semi / 12),
-);
-
 const lastT = (pts: readonly Point[]) => pts[pts.length - 1]?.[0] ?? 0;
 
 export function voiceEnd(v: Voice): number {
@@ -181,31 +176,92 @@ export function pour(rng: Rng, pan = 0): SoundSpec {
 // Birds and insects (all distant: low gain, distance low-pass, reverb)
 // ---------------------------------------------------------------------------------------------
 
-/** A small chirp: 1–3 quick whistled notes with up or down pitch sweeps. */
-export function chirp(rng: Rng, pan = 0): SoundSpec {
-  const voices: Voice[] = [];
-  const notes = rng.int(1, 3);
-  const base = rng.range(2800, 4400);
-  let t = 0;
-  for (let i = 0; i < notes; i++) {
-    const dur = rng.range(0.05, 0.12);
-    const f0 = base * rng.range(0.9, 1.1);
-    const f1 = f0 * (rng.chance(0.5) ? rng.range(1.15, 1.4) : rng.range(0.7, 0.85));
-    voices.push(
-      delay(
-        {
-          kind: 'tone',
-          wave: 'sine',
-          freq: [[0, f0], [dur, f1]],
-          env: [[0, EPS], [dur * 0.25, 1], [dur * 0.7, 0.6], [dur, EPS]],
-          fm: { ratio: 0.5, depth: f0 * 0.015 },
-        },
-        t,
-      ),
-    );
-    t += dur + rng.range(0.04, 0.12);
+/** One sung note: when, how long, from and to which pitch, how strong. */
+interface Note { at: number; dur: number; from: number; to: number; amp: number }
+
+/** A line of notes as one whistling voice, silent between them; every note eases in over at least 12 ms. */
+function sing(notes: readonly Note[], fm?: ToneVoice['fm']): ToneVoice {
+  const freq: Point[] = [], env: Point[] = [[0, EPS]];
+  for (const n of notes) {
+    const rise = Math.max(0.012, n.dur * 0.3);
+    freq.push([n.at, n.from], [n.at + n.dur, n.to]);
+    if (n.at > 0) env.push([n.at, EPS]);
+    env.push([n.at + rise * 0.4, n.amp * 0.35], [n.at + rise, n.amp], [n.at + n.dur * 0.75, n.amp * 0.5], [n.at + n.dur, EPS]);
   }
-  return finish({ name: 'chirp', gain: 0.045, pan, reverb: 0.35, lowpass: 6000, voices });
+  return { kind: 'tone', wave: 'sine', freq, env, ...(fm ? { fm } : {}) };
+}
+
+/** A Japanese tit's strophe (shijukara): one short figure of two pitches, said four to seven times. */
+function titStrophe(rng: Rng, at: number, high: number, low: number, figure: readonly number[], amp: number): Note[] {
+  const notes: Note[] = [], times = rng.int(4, 7), dur = rng.range(0.075, 0.105), rest = rng.range(0.09, 0.15);
+  let t = at;
+  for (let k = 0; k < times; k++) {
+    for (const up of figure) {
+      const f = up ? high : low;
+      notes.push({ at: t, dur: up ? dur : dur * 1.25, from: f * 1.03, to: f * 0.985, amp: amp * (up ? 0.7 : 1) * (k === 0 ? 0.75 : 1) });
+      t += (up ? dur : dur * 1.25) + 0.035;
+    }
+    t += rest;
+  }
+  return notes;
+}
+
+/** A white-eye's strophe (mejiro): a quick, sweet, wandering warble that swells and thins. */
+function warbleStrophe(rng: Rng, at: number, centre: number, amp: number): Note[] {
+  const notes: Note[] = [], count = rng.int(14, 24);
+  let t = at, f = centre;
+  for (let i = 0; i < count; i++) {
+    const dur = rng.range(0.05, 0.1);
+    f += (centre - f) * 0.35 + centre * rng.range(-0.17, 0.17);
+    notes.push({ at: t, dur, from: f, to: f * (rng.chance(0.5) ? rng.range(1.06, 1.18) : rng.range(0.84, 0.94)), amp: amp * (0.5 + 0.5 * Math.sin((Math.PI * (i + 0.5)) / count)) });
+    t += dur + rng.range(0.025, 0.06);
+  }
+  return notes;
+}
+
+const lastNote = (notes: readonly Note[]) => { const n = notes[notes.length - 1]!; return n.at + n.dur; };
+
+/**
+ * A small bird singing from one perch: two to four strophes of the same song with a few seconds
+ * between them, then silence until another bird. A tit's figure or a white-eye's warble.
+ */
+export function chirp(rng: Rng, pan = 0): SoundSpec {
+  const tit = rng.chance(0.6), strophes = rng.int(2, 4);
+  const high = rng.range(4300, 4900), low = rng.range(3200, 3700), centre = rng.range(3300, 3900);
+  const figure = rng.pick([[1, 0], [1, 1, 0], [0, 1], [1, 0, 0]]);
+  const notes: Note[] = [];
+  let t = 0;
+  for (let k = 0; k < strophes && t < 12; k++) {
+    const amp = k === 0 ? 0.8 : rng.range(0.75, 1);
+    notes.push(...(tit ? titStrophe(rng, t, high, low, figure, amp) : warbleStrophe(rng, t, centre, amp)));
+    t = lastNote(notes) + rng.range(2.4, 4.6);
+  }
+  return finish({ name: 'chirp', gain: 0.03, pan, reverb: 0.35, lowpass: 6000, voices: [sing(notes, { ratio: 0.5, depth: 20 })] });
+}
+
+/**
+ * The wren of the gorge (misosazai): five or six seconds of quick notes strung together, runs
+ * and fast trills, far up the stream.
+ */
+export function wren(rng: Rng, pan = 0): SoundSpec {
+  const notes: Note[] = [], end = rng.range(4.6, 6);
+  let t = 0;
+  while (t < end) {
+    const f = rng.range(3300, 5200);
+    if (rng.chance(0.45)) {
+      const n = rng.int(8, 16), step = rng.range(0.05, 0.068);
+      for (let i = 0; i < n; i++, t += step) notes.push({ at: t, dur: step * 0.72, from: f * 1.05, to: f * 0.93, amp: 0.45 + 0.4 * Math.sin((Math.PI * (i + 0.5)) / n) });
+    } else {
+      const n = rng.int(4, 8);
+      for (let i = 0; i < n; i++) {
+        const dur = rng.range(0.045, 0.085), g = f * rng.range(0.82, 1.18);
+        notes.push({ at: t, dur, from: g, to: g * (rng.chance(0.5) ? 1.12 : 0.88), amp: rng.range(0.55, 0.95) });
+        t += dur + rng.range(0.02, 0.05);
+      }
+    }
+    t += rng.range(0.04, 0.12);
+  }
+  return finish({ name: 'wren', gain: 0.022, pan, reverb: 0.5, lowpass: 5500, voices: [sing(notes)] });
 }
 
 /**
@@ -269,31 +325,52 @@ export function swallow(rng: Rng, pan = 0): SoundSpec {
   return finish({ name: 'swallow', gain: 0.03, pan, reverb: 0.3, lowpass: 8000, voices });
 }
 
-/** Night cricket: 2–4 chirps, each a train of 3–5 tiny pulses on a high sine. */
+/** Rings of a cricket's wings: `strokes` pulses on one carrier, dipping to `floor` between them. */
+function rub(env: Point[], at: number, strokes: number, period: number, floor: number, level: (i: number) => number): number {
+  if (at > 0) env.push([at, EPS]);
+  for (let i = 0; i < strokes; i++) env.push([at + (i + 0.45) * period, level(i)], [at + (i + 1) * period - 0.001, Math.max(EPS, floor * level(i))]);
+  const end = at + strokes * period;
+  env.push([end + 0.012, EPS]);
+  return end + 0.012;
+}
+
+/** A field cricket at night: a steady run of short chirps, three or four wing strokes each, from one spot in the grass. */
 export function cricket(rng: Rng, pan = 0): SoundSpec {
-  const f = rng.range(4200, 4800);
-  const chirps = rng.int(2, 4);
-  const pulses = rng.int(3, 5);
-  const period = rng.range(0.022, 0.03);
-  const env: Point[] = [[0, EPS]];
-  let t = 0;
+  const f = rng.range(4000, 4500), strokes = rng.int(3, 4), period = rng.range(0.026, 0.032), chirps = rng.int(7, 15);
+  const beat = rng.range(0.42, 0.56), env: Point[] = [[0, EPS]];
+  let end = 0;
   for (let c = 0; c < chirps; c++) {
-    for (let p = 0; p < pulses; p++) {
-      const s = t + p * period;
-      // hold silence up to each pulse so the exponential ramps never swell across gaps
-      if (s > 0) env.push([s, EPS]);
-      env.push([s + 0.003, 1], [s + period * 0.55, EPS]);
-    }
-    t += pulses * period + rng.range(0.25, 0.4);
+    const amp = Math.min(1, 0.4 + 0.2 * c, 0.4 + 0.25 * (chirps - 1 - c));
+    end = rub(env, c === 0 ? 0 : c * beat * rng.range(0.99, 1.01), strokes, period, 0.03, (i) => amp * (0.7 + 0.3 * Math.min(1, i / 2)));
+  }
+  return finish({ name: 'cricket', gain: 0.012, pan, reverb: 0.25, lowpass: 6500, voices: [{ kind: 'tone', wave: 'sine', freq: [[0, f], [end, f * 0.992]], env }] });
+}
+
+/**
+ * The bell cricket (suzumushi), the voice of a Japanese garden after dark: "riiin, riiin", each
+ * ring a shimmer of about thirty strokes a second near 4.3 kHz that swells and stops.
+ */
+export function bellCricket(rng: Rng, pan = 0): SoundSpec {
+  const f = rng.range(4050, 4500), rings = rng.int(5, 9), period = rng.range(0.031, 0.036), env: Point[] = [[0, EPS]];
+  let t = 0;
+  for (let k = 0; k < rings; k++) {
+    const strokes = rng.int(16, 25), amp = Math.min(1, 0.45 + 0.25 * k, 0.5 + 0.3 * (rings - 1 - k));
+    t = rub(env, t, strokes, period, 0.35, (i) => amp * (0.15 + 0.85 * ((i + 1) / strokes) ** 0.8)) + rng.range(0.28, 0.46);
   }
   const end = lastT(env);
-  return finish({
-    name: 'cricket',
-    gain: 0.018,
-    pan,
-    reverb: 0.25,
-    voices: [{ kind: 'tone', wave: 'sine', freq: [[0, f], [end, f * 0.99]], env }],
-  });
+  return finish({ name: 'bellcricket', gain: 0.011, pan, reverb: 0.35, lowpass: 6500, voices: [{ kind: 'tone', wave: 'sine', freq: [[0, f], [end, f * 0.99]], env }] });
+}
+
+/** A tree cricket of the Mediterranean night (Oecanthus): soft, low trills near 2.5 kHz, about one a second, on and on. */
+export function treeCricket(rng: Rng, pan = 0): SoundSpec {
+  const f = rng.range(2350, 2700), env: Point[] = [[0, EPS]], period = rng.range(0.021, 0.025), end = rng.range(11, 19);
+  let t = 0;
+  for (let k = 0; t < end; k++) {
+    const strokes = rng.int(15, 27), amp = Math.min(1, 0.35 + 0.22 * k, 0.3 + 0.35 * (end - t));
+    t = rub(env, t, strokes, period, 0.3, (i) => amp * Math.min(1, 0.4 + i / 6)) + rng.range(0.4, 0.62);
+  }
+  const stop = lastT(env);
+  return finish({ name: 'treecricket', gain: 0.013, pan, reverb: 0.4, lowpass: 5000, voices: [{ kind: 'tone', wave: 'sine', freq: [[0, f], [stop, f * 0.99]], env }] });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -671,73 +748,99 @@ export function scops(rng: Rng, pan = 0): SoundSpec {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Chimes (never loud; long reverb tail)
+// Cues (ADR 0453): one small family of wood, water and a little bell, on the yo scale from D. Each
+// has its own shape, so it is known without looking. Every attack takes about 20 ms: soft, never a start.
 // ---------------------------------------------------------------------------------------------
+
+/** Rise in ~20 ms (10–90 % of the peak in about 15), then fade over `decay` s. */
+function soft(decay: number, peak = 1, rise = 0.022): Point[] {
+  return [[0, EPS], [rise * 0.18, peak * 0.1], [rise * 0.6, peak * 0.6], [rise, peak], [rise + decay * 0.3, peak * 0.3], [rise + decay, EPS]];
+}
+const steady = (f: number, seconds: number): Point[] => [[0, f], [seconds, f]];
+
+/** A tuned wooden bar, struck with a soft mallet. */
+export function wood(f: number, peak = 1): Voice[] {
+  return [
+    { kind: 'tone', wave: 'sine', freq: steady(f, 1), env: soft(0.95, peak) },
+    { kind: 'tone', wave: 'sine', freq: steady(f * 3.98, 0.3), env: soft(0.2, peak * 0.1) },
+    { kind: 'noise', filter: { type: 'bandpass', freq: f * 0.9, q: 0.8 }, env: soft(0.09, peak * 0.22) },
+  ];
+}
 
 /** Inharmonic partials of a small rin bowl: [ratio, gain, decay s]. */
 export const RIN_PARTIALS: readonly (readonly [number, number, number])[] = [
   [1, 1, 4.2],
-  [2.74, 0.42, 2.4],
-  [5.1, 0.18, 1.2],
-  [8.2, 0.07, 0.6],
+  [2.74, 0.3, 2.2],
+  [5.1, 0.07, 1],
 ];
 
-/** Bloom chime: a small rin bowl struck softly, with a slow beat on the fundamental. */
-export function rinBowl(rng: Rng, pan = 0): SoundSpec {
-  const f0 = rng.pick(YO_SCALE.slice(2, 7)) / 2;
-  const voices: Voice[] = RIN_PARTIALS.map(([ratio, g, decay]) => {
-    const f = f0 * ratio * rng.range(0.997, 1.003);
-    return { kind: 'tone' as const, wave: 'sine' as const, freq: [[0, f], [decay, f]], env: pluck(0.004, decay, g) };
-  });
-  // a detuned twin of the fundamental → gentle beating, like a real bowl
-  voices.push({
-    kind: 'tone',
-    wave: 'sine',
-    freq: [[0, f0 + rng.range(0.6, 1.2)], [4, f0 + 0.9]],
-    env: pluck(0.006, 3.8, 0.5),
-  });
-  // the soft mallet touch
-  voices.push({ kind: 'noise', filter: { type: 'bandpass', freq: f0 * 4, q: 1.2 }, env: pluck(0.001, 0.02, 0.25) });
-  return finish({ name: 'rin', gain: 0.075, pan, reverb: 0.55, voices });
-}
-
-/** A kalimba-like plucked note: sine fundamental, a short bright tine partial and a soft thunk. */
-export function kalimbaNote(freq: number, decay: number, peak = 1): Voice[] {
+/** A little bell: the rin's partials, with a detuned twin that makes it beat slowly. */
+export function bell(f: number, peak = 1, length = 1): Voice[] {
   return [
-    { kind: 'tone', wave: 'sine', freq: [[0, freq], [decay, freq]], env: pluck(0.003, decay, peak) },
-    { kind: 'tone', wave: 'sine', freq: [[0, freq * 5.4], [0.2, freq * 5.4]], env: pluck(0.002, 0.18, peak * 0.12) },
-    { kind: 'noise', filter: { type: 'lowpass', freq: 1400, q: 0.7 }, env: pluck(0.001, 0.012, peak * 0.2) },
+    ...RIN_PARTIALS.filter(([ratio]) => f * ratio < 9000).map(([ratio, g, decay]): Voice => ({ kind: 'tone', wave: 'sine', freq: steady(f * ratio, decay), env: soft(decay * length, peak * g) })),
+    { kind: 'tone', wave: 'sine', freq: steady(f + 0.9, 4), env: soft(3.8 * length, peak * 0.4) },
   ];
 }
 
-/** Scale-degree patterns for the completion phrase (indices into YO_SCALE): gently rising. */
-export const PHRASES: readonly (readonly number[])[] = [
-  [0, 2, 4],
-  [1, 3, 4],
-  [2, 4, 5],
-  [0, 3, 4],
-  [2, 4],
-  [1, 4],
-];
-
-/** The completion phrase's frequencies (2–3 notes from the yo pentatonic). */
-export function completionPhrase(rng: Rng): number[] {
-  return rng.pick(PHRASES).map((i) => YO_SCALE[i]!);
+/** One drop of water: a short note that rises as the bubble closes. */
+export function drop(f: number, peak = 1): Voice[] {
+  return [{ kind: 'tone', wave: 'sine', freq: [[0, f], [0.13, f * 1.32]], env: [[0, EPS], [0.004, peak * 0.1], [0.012, peak], [0.05, peak * 0.4], [0.14, EPS]] }];
 }
 
-/** Session complete: a short 2–3 note pentatonic kalimba phrase, last note held. */
+const [D5, G5, A5, D6, E6] = [587.33, 783.99, 880, 1174.66, 1318.51] as const;
+/** The notes of each cue, in Hz: its shape is what tells it apart. */
+export const CUE_NOTES = {
+  /** a break begins: two bells, falling */
+  rest: [A5, D5],
+  /** focus resumes: two wooden notes, rising */
+  resume: [D5, A5],
+  /** done: four rising, the last a held bell */
+  completion: [D5, G5, A5, D6],
+  /** a planned session's time has come: one bell, twice */
+  due: [E6, E6],
+} as const;
+
+const placed = (voices: Voice[], at: number) => (at > 0 ? voices.map((v) => delay(v, at)) : voices);
+/** Bells and wood are never struck twice exactly alike. */
+const touch = (rng: Rng) => rng.range(0.92, 1);
+
+/** The focus block is over, a break begins: two small bells going down, and a drop of water after them. */
+export function restCue(rng: Rng, pan = 0): SoundSpec {
+  const [a, b] = CUE_NOTES.rest;
+  return finish({ name: 'rest', gain: 0.075, pan, reverb: 0.45, voices: [
+    ...bell(a, 0.8 * touch(rng), 0.45), ...placed(bell(b, touch(rng), 0.6), 0.5), ...placed(drop(rng.range(900, 1050), 0.3), 1.25), ...placed(drop(rng.range(1150, 1300), 0.18), 1.52),
+  ] });
+}
+
+/** The break is over: two wooden notes going up, short and dry. */
+export function resumeCue(rng: Rng, pan = 0): SoundSpec {
+  const [a, b] = CUE_NOTES.resume;
+  return finish({ name: 'resume', gain: 0.095, pan, reverb: 0.3, voices: [...wood(a, 0.85 * touch(rng)), ...placed(wood(b, touch(rng)), 0.3)] });
+}
+
+/** Session complete: three wooden notes climbing to a held bell. */
 export function completion(rng: Rng, pan = 0): SoundSpec {
-  const notes = completionPhrase(rng);
-  const gap = rng.range(0.3, 0.38);
-  const voices = notes.flatMap((f, i) => {
-    const lastNote = i === notes.length - 1;
-    return kalimbaNote(f, lastNote ? 2.6 : 1.4, lastNote ? 1 : 0.8).map((v) => delay(v, i * gap));
-  });
-  return finish({ name: 'completion', gain: 0.07, pan, reverb: 0.5, voices });
+  const [a, b, c, d] = CUE_NOTES.completion, step = rng.range(0.29, 0.32);
+  return finish({ name: 'completion', gain: 0.085, pan, reverb: 0.45, voices: [
+    ...wood(a, 0.75 * touch(rng)), ...placed(wood(b, 0.8 * touch(rng)), step), ...placed(wood(c, 0.85 * touch(rng)), step * 2),
+    ...placed(wood(d, 0.5), step * 3.2), ...placed(bell(d, 0.7 * touch(rng), 0.7), step * 3.2),
+  ] });
+}
+
+/** A planned session is waiting: the same high little bell, twice, the second fainter. */
+export function dueCue(rng: Rng, pan = 0): SoundSpec {
+  const [a, b] = CUE_NOTES.due;
+  return finish({ name: 'due', gain: 0.06, pan, reverb: 0.5, voices: [...bell(a, touch(rng), 0.3), ...placed(bell(b, 0.7 * touch(rng), 0.45), 0.62)] });
+}
+
+/** Bloom: a small rin bowl, touched softly, that rings on. */
+export function rinBowl(rng: Rng, pan = 0): SoundSpec {
+  return finish({ name: 'rin', gain: 0.075, pan, reverb: 0.55, voices: [...bell(D5 * rng.range(0.998, 1.002), 0.9 * touch(rng)), ...placed(drop(rng.range(1000, 1200), 0.12), 0.9)] });
 }
 
 export type RecipeName = 'plip' | 'drip' | 'pour' | 'chirp' | 'warbler' | 'swallow' | 'cricket' | 'splash' | 'dipper' | 'kajika' |
-  'dove' | 'bunting' | 'beeeater' | 'cicada' | 'gecko' | 'frogs' | 'caique' | 'gull' | 'goatbell' | 'chapel' | 'scops' | 'rin' | 'completion';
+  'dove' | 'bunting' | 'beeeater' | 'cicada' | 'gecko' | 'frogs' | 'caique' | 'gull' | 'goatbell' | 'chapel' | 'scops' |
+  'wren' | 'bellcricket' | 'treecricket' | 'rin' | 'completion' | 'rest' | 'resume' | 'due';
 
 export const RECIPES: Readonly<Record<RecipeName, (rng: Rng, pan?: number) => SoundSpec>> = {
   plip,
@@ -761,6 +864,12 @@ export const RECIPES: Readonly<Record<RecipeName, (rng: Rng, pan?: number) => So
   goatbell: goatBells,
   chapel: chapelBell,
   scops,
+  wren,
+  bellcricket: bellCricket,
+  treecricket: treeCricket,
   rin: rinBowl,
   completion,
+  rest: restCue,
+  resume: resumeCue,
+  due: dueCue,
 };

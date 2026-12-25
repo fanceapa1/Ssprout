@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createRng } from '../core/rng';
-import { completionPhrase, EPS, RECIPES, YO_SCALE, type Point, type RecipeName, type SoundSpec, type ToneVoice } from './recipes';
+import { CUE_NOTES, EPS, RECIPES, type Point, type RecipeName, type SoundSpec, type ToneVoice } from './recipes';
 
 const names = Object.keys(RECIPES) as RecipeName[];
 
@@ -61,7 +61,6 @@ describe('sound recipes', () => {
   it('keeps short sounds short and the chimes long and reverberant', () => {
     const rng = createRng(1);
     expect(RECIPES.plip(rng).duration).toBeLessThan(0.35);
-    expect(RECIPES.chirp(rng).duration).toBeLessThan(0.7);
     expect(RECIPES.warbler(rng).duration).toBeLessThan(2.6);
     expect(RECIPES.rin(rng).duration).toBeGreaterThan(3);
     expect(RECIPES.rin(rng).reverb).toBeGreaterThan(0.4);
@@ -106,14 +105,94 @@ describe('sound recipes', () => {
     expect(spec.voices).toHaveLength(4);
   });
 
-  it('the completion phrase is 2–3 notes from the yo pentatonic', () => {
-    for (let seed = 1; seed <= 50; seed++) {
-      const notes = completionPhrase(createRng(seed));
-      expect(notes.length).toBeGreaterThanOrEqual(2);
-      expect(notes.length).toBeLessThanOrEqual(3);
-      for (const f of notes) expect(YO_SCALE).toContain(f);
+  /** Seconds an envelope takes from a tenth to nine tenths of its first peak (exponential ramps). */
+  const rise = (env: readonly Point[]): number => {
+    let peak = 1;
+    while (peak + 1 < env.length && env[peak + 1]![1] >= env[peak]![1]) peak++;
+    const top = env[peak]![1];
+    const when = (level: number) => {
+      for (let i = 1; i <= peak; i++) {
+        const [t0, v0] = env[i - 1]!, [t1, v1] = env[i]!;
+        if (v1 >= level) return t0 + ((t1 - t0) * Math.log(level / v0)) / Math.log(v1 / v0);
+      }
+      return env[peak]![0];
+    };
+    return when(0.9 * top) - when(0.1 * top);
+  };
+  const CUES = ['rest', 'resume', 'completion', 'due', 'rin'] as const;
+
+  it('the cues are one family on the yo scale from D, each with its own shape (ADR 0453)', () => {
+    const yo = [0, 2, 5, 7, 9];
+    for (const notes of Object.values(CUE_NOTES)) for (const hz of notes) {
+      const semis = 12 * Math.log2(hz / 587.33);
+      expect(Math.abs(semis - Math.round(semis))).toBeLessThan(0.02);
+      expect(yo).toContain(((Math.round(semis) % 12) + 12) % 12);
     }
-    expect(YO_SCALE[0]).toBeCloseTo(587.33);
+    const [r1, r2] = CUE_NOTES.rest, [f1, f2] = CUE_NOTES.resume, [d1, d2] = CUE_NOTES.due;
+    expect(r2).toBeLessThan(r1);
+    expect(f2).toBeGreaterThan(f1);
+    expect(d2).toBe(d1);
+    for (let i = 1; i < CUE_NOTES.completion.length; i++) expect(CUE_NOTES.completion[i]!).toBeGreaterThan(CUE_NOTES.completion[i - 1]!);
+  });
+
+  it('no cue can startle: every tone eases in over 12 ms or more, and the state cues are short', () => {
+    for (const name of CUES) for (let seed = 1; seed <= 20; seed++) {
+      const spec = RECIPES[name](createRng(seed));
+      for (const v of spec.voices) {
+        const drop = v.kind === 'tone' && v.freq[0]![1] < v.freq[v.freq.length - 1]![1];
+        expect(rise(v.env), name).toBeGreaterThan(drop ? 0.006 : 0.012);
+      }
+    }
+    expect(RECIPES.resume(createRng(1)).duration).toBeLessThan(1.5);
+    for (const name of ['rest', 'due'] as const) expect(RECIPES[name](createRng(1)).duration).toBeLessThan(3.5);
+  });
+
+  it('small birds sing in bouts from one perch: a few strophes with real pauses between them', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const song = notes(only(RECIPES.chirp(createRng(seed))).env);
+      const gaps = song.slice(1).map((n, i) => n[0] - song[i]![0]);
+      const pauses = gaps.filter((g) => g > 1.5);
+      expect(pauses.length).toBeGreaterThanOrEqual(1);
+      expect(pauses.length).toBeLessThanOrEqual(3);
+      expect(song.length).toBeGreaterThan(12);
+      for (const [, attack] of song) expect(attack).toBeGreaterThanOrEqual(0.011);
+    }
+  });
+
+  it('the wren strings quick notes together for five seconds or so', () => {
+    for (let seed = 1; seed <= 30; seed++) {
+      const spec = RECIPES.wren(createRng(seed)), song = notes(only(spec).env);
+      expect(spec.duration).toBeGreaterThan(4.5);
+      expect(song.length / spec.duration).toBeGreaterThan(8);
+      expect(song.length / spec.duration).toBeLessThan(20);
+    }
+  });
+
+  it('the bell cricket rings 5–9 times near 4.3 kHz at about thirty strokes a second, each ring swelling', () => {
+    for (let seed = 1; seed <= 30; seed++) {
+      const v = only(RECIPES.bellcricket(createRng(seed)));
+      expect(v.freq[0]![1]).toBeGreaterThan(4000);
+      expect(v.freq[0]![1]).toBeLessThan(4700);
+      const rings = notes(v.env);
+      expect(rings.length).toBeGreaterThanOrEqual(5);
+      expect(rings.length).toBeLessThanOrEqual(9);
+      for (let i = 1; i < rings.length; i++) expect(rings[i]![0] - rings[i - 1]![0]).toBeGreaterThan(0.7);
+      const strokes = v.env.filter(([, x], i) => i > 0 && i < v.env.length - 1 && x > v.env[i - 1]![1] && x > v.env[i + 1]![1]);
+      const first = strokes.filter(([t]) => t < rings[1]![0]);
+      expect((first.length - 1) / (first[first.length - 1]![0] - first[0]![0])).toBeGreaterThan(26);
+      expect(first[first.length - 1]![1]).toBeGreaterThan(first[0]![1] * 2);
+    }
+  });
+
+  it('the tree cricket trills low and soft, about once a second', () => {
+    for (let seed = 1; seed <= 30; seed++) {
+      const v = only(RECIPES.treecricket(createRng(seed))), trills = notes(v.env);
+      expect(v.freq[0]![1]).toBeGreaterThan(2300);
+      expect(v.freq[0]![1]).toBeLessThan(2750);
+      const every = (trills[trills.length - 1]![0] - trills[0]![0]) / (trills.length - 1);
+      expect(every).toBeGreaterThan(0.75);
+      expect(every).toBeLessThan(1.3);
+    }
   });
 
   it('a splash is short and soft: rounded attack, low bubbles under the slap', () => {

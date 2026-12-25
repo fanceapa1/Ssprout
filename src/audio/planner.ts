@@ -18,16 +18,18 @@ export interface PlannedEvent {
   seed: number;
   /** expected length in seconds (voice budget) */
   duration: number;
+  /** 0 near … 1 at the edge of hearing */
+  far: number;
 }
 
 /** Approximate lengths used for the voice budget (recipes stay within these). */
 export const EVENT_DURATION_S: Readonly<Record<EventKind, number>> = {
   plip: 0.35,
   drip: 0.15,
-  chirp: 0.7,
+  chirp: 17,
   warbler: 2.6,
   swallow: 1.3,
-  cricket: 1.6,
+  cricket: 9,
   gust: 7,
   splash: 0.45,
   dipper: 2.2,
@@ -43,16 +45,19 @@ export const EVENT_DURATION_S: Readonly<Record<EventKind, number>> = {
   goatbell: 3.6,
   chapel: 12,
   scops: 42,
+  wren: 7.5,
+  bellcricket: 13,
+  treecricket: 21,
 };
 
 /** Minimum seconds between two events of the same kind. */
 export const MIN_GAP_S: Readonly<Record<EventKind, number>> = {
   plip: 0.6,
   drip: 0.15,
-  chirp: 1.2,
+  chirp: 20,
   warbler: 25,
   swallow: 6,
-  cricket: 0.9,
+  cricket: 5,
   gust: 9,
   splash: 4,
   dipper: 30,
@@ -68,6 +73,9 @@ export const MIN_GAP_S: Readonly<Record<EventKind, number>> = {
   goatbell: 45,
   chapel: 3600,
   scops: 150,
+  wren: 40,
+  bellcricket: 9,
+  treecricket: 12,
 };
 
 /** Stereo spread per kind: the pond, the plunge pool and the basin sit centre, birds and insects all around; the coast's far places set their own side. */
@@ -93,6 +101,29 @@ export const PAN_SPREAD: Readonly<Record<EventKind, number>> = {
   goatbell: 0.3,
   chapel: 0.1,
   scops: 0.6,
+  wren: 0.7,
+  bellcricket: 0.85,
+  treecricket: 0.8,
+};
+
+/**
+ * How far away each kind may stand: [nearest, farthest], 0 near … 1 at the edge of hearing.
+ * Kinds not listed carry their distance in the recipe.
+ */
+export const DISTANCE: Readonly<Partial<Record<EventKind, readonly [number, number]>>> = {
+  chirp: [0.1, 1],
+  warbler: [0.1, 0.9],
+  swallow: [0.1, 0.7],
+  cricket: [0, 1],
+  bellcricket: [0, 1],
+  treecricket: [0, 0.9],
+  dipper: [0, 0.6],
+  wren: [0.2, 0.9],
+  kajika: [0, 0.8],
+  dove: [0.1, 0.9],
+  bunting: [0, 0.8],
+  beeeater: [0.1, 0.8],
+  frogs: [0, 0.6],
 };
 
 /** Voices (excluding gusts, which only move the wind bed) that may sound at once. */
@@ -150,8 +181,8 @@ export function createPlanner({ rng, maxVoices = MAX_VOICES }: PlannerOptions): 
           voices.push(abs + duration);
         }
         lastAt.set(kind, abs);
-        const spread = PAN_SPREAD[kind];
-        out.push({ kind, at, pan: rng.range(-spread, spread), seed: rng.int(1, 0x7fffffff), duration });
+        const spread = PAN_SPREAD[kind], reach = DISTANCE[kind];
+        out.push({ kind, at, pan: rng.range(-spread, spread), seed: rng.int(1, 0x7fffffff), duration, far: reach ? rng.range(reach[0], reach[1]) : 0 });
       }
       return out;
     },
