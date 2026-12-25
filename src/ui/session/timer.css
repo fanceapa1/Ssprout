@@ -299,11 +299,13 @@
   inset: 0;
   background: rgb(var(--wash));
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity var(--m-state);
+  transition: opacity var(--m-state), visibility var(--m-state);
 }
 .stage-veil[data-on] {
   opacity: 0.48;
+  visibility: visible;
 }
 /* by night a mist, not more dark: the garden stays to be seen behind it */
 [data-tone='night'] .stage-veil {
