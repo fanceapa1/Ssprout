@@ -1,4 +1,4 @@
-/* Friends: rows of people, requests and links in the account kit's paper and ink (docs/systems/friends.md › The dialogs). */
+/* Friends: rows of people, requests and links in paper and ink (docs/systems/friends.md › The dialogs). */
 .friends-list {
   list-style: none;
   margin: 0;
@@ -6,7 +6,7 @@
 }
 .friends-row {
   padding: 8px 0;
-  border-top: 1px solid var(--ui-ink-ghost);
+  border-top: 1px solid var(--line);
 }
 .friends-row:first-child {
   border-top: 0;
@@ -27,12 +27,12 @@
   overflow-wrap: anywhere;
 }
 .friends-name {
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.25;
 }
 .friends-sub {
-  font-size: 18.5px;
-  color: var(--ui-ink-soft);
+  font-size: var(--t-small);
+  color: var(--ink-2);
 }
 .friends-actions {
   flex: none;
@@ -40,7 +40,7 @@
   align-items: center;
   gap: 4px;
 }
-.friends-actions .quiet {
+.friends-actions .btn {
   white-space: nowrap;
 }
 .friends-actions [aria-disabled='true'] {
@@ -52,7 +52,6 @@
   width: 46px;
   height: 46px;
   border: 0;
-  border-radius: 4px;
   background: none;
   cursor: pointer;
   font-size: 24px;
@@ -60,25 +59,25 @@
 }
 .friends-more:hover,
 .friends-more[aria-expanded='true'] {
-  background: rgba(59, 53, 46, 0.08);
+  background: var(--well);
 }
 .kit-dialog p.friends-note,
 .kit-dialog p.friends-said {
   margin: 4px 0;
-  font-size: 19px;
-  color: var(--ui-ink-soft);
+  font-size: var(--t-small);
+  color: var(--ink-2);
 }
 .kit-dialog p.friends-said {
   margin: 0 0 12px;
-  color: var(--ui-ink);
-  font-weight: 600;
+  color: var(--ink);
+  font-weight: 700;
 }
 .kit-foot > p.friends-said {
   margin: 4px 0 0;
 }
 .kit-dialog p.friends-note.is-wrong {
-  color: var(--ui-vermilion-ink);
-  font-weight: 600;
+  color: var(--danger);
+  font-weight: 700;
 }
 /* emptied, not hidden: a live region has to be in the page before it speaks */
 .kit-dialog p.friends-note:empty,
@@ -90,8 +89,8 @@
 }
 .friends-part h3 {
   margin: 0 0 4px;
-  font-family: var(--ui-display);
-  font-size: 18.5px;
+  font-family: var(--font-display);
+  font-size: var(--t-small);
   font-weight: 500;
 }
 .friends-said + .friends-empty + .friends-part {
@@ -99,13 +98,13 @@
 }
 .friends-blocked {
   margin-top: 14px;
-  border-top: 1px solid var(--ui-ink-ghost);
+  border-top: 1px solid var(--line);
 }
 .friends-blocked summary {
   min-height: 46px;
   line-height: 46px;
   cursor: pointer;
-  color: var(--ui-ink-soft);
+  color: var(--ink-2);
 }
 .friends-mine {
   display: flex;
@@ -114,8 +113,8 @@
   gap: 4px 14px;
 }
 .friends-code {
-  font-size: 23px;
-  font-weight: 600;
+  font-size: var(--t-title);
+  font-weight: 700;
   font-variant-numeric: lining-nums;
   user-select: all;
   overflow-wrap: anywhere;
@@ -123,7 +122,7 @@
 .friends-url {
   width: 100%;
   margin-bottom: 8px;
-  font-size: 18.5px;
+  font-size: var(--t-small);
 }
 .friends-stale {
   display: flex;
@@ -140,9 +139,9 @@
 .kit-dialog p.friends-me {
   margin: 18px 0 0;
   padding-top: 6px;
-  border-top: 1px solid var(--ui-ink-ghost);
-  font-size: 19px;
-  color: var(--ui-ink-soft);
+  border-top: 1px solid var(--line);
+  font-size: var(--t-small);
+  color: var(--ink-2);
 }
 
 /* ── settings › profile ─────────────────────────────────────────────────────────────────── */
@@ -161,7 +160,7 @@
   align-self: start;
   margin-top: 31px;
 }
-.friends-inline-form > .kit-actions > .seal {
+.friends-inline-form > .kit-actions > .btn-main {
   min-width: 0;
 }
 .friends-inline-form > .kit-form-error,
@@ -175,7 +174,7 @@
 }
 .friends-visibility legend {
   padding: 0;
-  font-weight: 600;
+  font-weight: 700;
 }
 .friends-radios {
   display: flex;
@@ -190,10 +189,7 @@
   cursor: pointer;
 }
 .friends-radio input {
-  width: 20px;
-  height: 20px;
   margin: 0;
-  accent-color: var(--ui-ink);
 }
 
 @media (max-width: 600px) {
@@ -219,9 +215,6 @@
   }
   .friends-row[data-request-id]:has(.friends-more) .friends-text {
     flex-basis: calc(100% - 60px);
-  }
-  .friends-actions .quiet.ink {
-    padding-inline: 16px;
   }
   .friends-profile {
     grid-template-columns: minmax(0, 1fr);

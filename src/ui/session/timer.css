@@ -1,55 +1,22 @@
-/* The timer block on the garden (docs/systems/ui.md › The timer block). Layout comes from `#ui[data-layout]`. */
+/* The timer on the page, beside or under the painting (docs/systems/ui.md › The timer block). Layout: `#ui[data-layout]`. */
 .timer {
-  --timer-x: 40px;
-  --timer-y: 36px;
-  --timer-w: calc(var(--t-digits) * 3.7);
+  --timer-w: 300px;
   position: fixed;
   z-index: var(--z-timer);
-  bottom: calc(var(--timer-y) + var(--safe-b, 0px));
-  left: calc(var(--timer-x) + var(--safe-l, 0px));
+  top: calc(var(--mount-y) + var(--mount-h));
+  bottom: calc(var(--nav-h) + var(--safe-b) * 0.5);
+  left: calc(var(--mount-x) + 2px);
   display: flex;
-  align-items: flex-end;
-  gap: 36px;
-  /* clear of the zoom buttons */
-  max-width: calc(100vw - var(--timer-x) - 124px);
-  pointer-events: none;
-}
-.timer[data-kind='home'] {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 14px;
-}
-.timer :is(button, input) {
-  pointer-events: auto;
+  align-items: center;
+  gap: 40px;
+  /* clear of the menu */
+  max-width: calc(var(--mount-w) - 440px);
 }
 .timer[hidden] {
   display: none;
 }
-
-/* ── the pale area: paper, and blue over it in a break; its shape comes from wash.ts ── */
-.timer-wash {
-  position: absolute;
-  bottom: calc(-1 * (var(--timer-y) + var(--safe-b, 0px)));
-  left: calc(-1 * (var(--timer-x) + var(--safe-l, 0px)));
-  width: calc(var(--timer-x) + var(--safe-l, 0px) + var(--text-w, var(--timer-w)) + var(--reach-x, 0px));
-  height: calc(100% + var(--timer-y) + var(--safe-b, 0px) + var(--reach-y, 0px));
-  mask-image: var(--wash-mask);
-  mask-composite: intersect;
-}
-.timer-wash::before,
-.timer-wash::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: rgb(var(--wash));
-  transition: opacity var(--m-state);
-}
-.timer-wash::after {
-  background: var(--break);
-}
-.timer:not([data-look='break']) .timer-wash::after,
-.timer[data-look='break'] .timer-wash::before {
-  opacity: 0;
+.timer[data-kind='home'] {
+  gap: 34px;
 }
 
 /* ── the block ── */
@@ -60,20 +27,15 @@
   color: var(--ink);
 }
 .timer[data-kind='home'] .timer-block {
+  flex: 0 1 auto;
   width: max-content;
-  min-width: min(290px, 100%);
-  max-width: min(330px, 100%);
+  min-width: 0;
+  max-width: 330px;
 }
-.timer[data-look='break'] {
-  --track: color-mix(in srgb, var(--on-break) 34%, transparent);
-  --focus-fill: var(--on-break);
-  --break-fill: var(--on-break);
-}
+/* a break: its colour on the words, the digits and the line */
 .timer[data-look='break'] .timer-block {
-  color: var(--on-break);
-}
-.timer[data-look='break'] :focus-visible {
-  outline-color: var(--on-break);
+  --focus-fill: var(--water);
+  color: var(--water);
 }
 .timer[data-look='paused'] {
   --focus-fill: var(--stone);
@@ -88,7 +50,7 @@
   align-items: center;
   column-gap: 8px;
   width: max-content;
-  max-width: min(460px, 100vw - var(--timer-x) * 2);
+  max-width: 460px;
 }
 .timer-icon svg {
   display: block;
@@ -115,7 +77,6 @@
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: 4px;
   background: none;
   color: inherit;
   font-family: var(--font-text);
@@ -139,7 +100,7 @@
 }
 .timer-digits {
   width: max-content;
-  margin: 4px 0 12px -0.04em;
+  margin: 2px 0 10px -0.04em;
   white-space: nowrap;
 }
 .timer-digits.is-long {
@@ -187,20 +148,19 @@
 /* ── the plan line ── */
 .plan-bar {
   display: flex;
-  gap: 4px;
-  height: 8px;
+  gap: 5px;
+  height: 5px;
 }
 .plan-part {
   position: relative;
   min-width: 8px;
   overflow: hidden;
-  border-radius: 4px;
-  background: var(--track, color-mix(in srgb, var(--leaf) 24%, transparent));
+  background: var(--track, color-mix(in srgb, var(--ink) 24%, transparent));
 }
 .plan-part i {
   position: absolute;
   inset: 0 auto 0 0;
-  background: var(--focus-fill, var(--leaf));
+  background: var(--focus-fill, var(--ink));
 }
 .plan-part[data-kind='break'] i {
   background: var(--break-fill, var(--water));
@@ -210,7 +170,7 @@
 .timer-acts {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px 22px;
   min-width: 0;
 }
 .timer .timer-acts .btn {
@@ -257,68 +217,48 @@
   flex: 1 0 100%;
 }
 .timer .rename {
-  width: min(400px, 100vw - var(--timer-x) * 2);
+  width: min(400px, 100%);
 }
 
-/* ── a phone on its side ── */
+/* ── a phone on its side: a column beside the painting ── */
 [data-layout='rail'] .timer {
-  --timer-x: 28px;
-  --timer-y: 22px;
-  --timer-w: 232px;
-  gap: 24px;
-  max-width: calc(100vw - var(--timer-x) - var(--safe-l, 0px) - var(--rail-w, 72px) - 12px);
-}
-[data-layout='rail'] .timer[data-kind='home'] {
-  gap: 14px;
-}
-
-/* a panel covers half of these buttons: none, rather than a piece of one */
-[data-layout='rail']:has(.shell-panel:not([hidden])) .timer[data-kind='session'] .timer-acts {
-  visibility: hidden;
-}
-
-/* a long name ends in an ellipsis, so the plant has the room beside the timer; it can be read out in full */
-[data-layout='rail'] .timer[data-kind='session'] .timer-who {
-  flex-wrap: nowrap;
-  max-width: var(--timer-w);
-}
-[data-layout='rail'] .timer[data-kind='session'] :is(.timer-task, .timer-label, .timer-detail) {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-[data-layout='rail'] .timer[data-kind='session'] .timer-task {
-  margin-block: -11px;
-  padding-block: 11px;
-}
-[data-layout='rail'] .timer[data-kind='session']:not([data-state='done']) .timer-label,
-[data-layout='rail'] .timer[data-state='done'] .timer-detail,
-[data-layout='rail'] .timer-icon {
-  flex: none;
-}
-
-/* ── a phone: the buttons under the block, all of it above the navigation ── */
-[data-layout='phone'] .timer {
-  --timer-x: 20px;
-  --timer-y: 16px;
   --timer-w: 100%;
-  /* what is left under the block once it has settled */
-  --timer-rest: max(36px, 14px + var(--safe-b, 0px));
-  right: calc(var(--timer-x) + var(--safe-r, 0px));
-  bottom: calc(var(--nav-h, 52px) + var(--timer-y));
+  top: calc(var(--mount-y) + 42px);
+  right: calc(14px + var(--safe-r));
+  bottom: var(--nav-h);
+  left: var(--col-x);
   flex-direction: column;
   align-items: stretch;
-  gap: 18px;
-  max-width: none;
-}
-[data-layout='phone'] .timer[data-kind='home'] {
+  justify-content: center;
   gap: 14px;
-}
-[data-layout='phone'] .timer .timer-block {
-  width: 100%;
   max-width: none;
 }
-[data-layout='phone'] .timer-who {
+
+/* ── a phone: between the painting and the menu ── */
+[data-layout='phone'] .timer {
+  --timer-w: 100%;
+  right: 20px;
+  bottom: var(--nav-h);
+  left: 20px;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: clamp(12px, 2.2vh, 22px);
+  max-width: none;
+}
+:is([data-layout='phone'], [data-layout='rail']) .timer[data-kind='home'] {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+:is([data-layout='phone'], [data-layout='rail']) .timer[data-kind='home'] .timer-acts {
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  max-width: 46%;
+}
+:is([data-layout='phone'], [data-layout='rail']) .timer-who {
   max-width: 100%;
 }
 /* one line less than wrapping: the name beside its tick and its length, as long as it has the room */
@@ -327,48 +267,6 @@
 }
 [data-layout='phone'] .timer[data-state='done'] :is(.timer-icon, .timer-detail) {
   flex: none;
-}
-[data-layout='phone'] .timer-wash {
-  top: calc(-1 * var(--reach-y, 0px));
-  right: -20px;
-  bottom: -400px;
-  left: -20px;
-  width: auto;
-  height: auto;
-}
-[data-layout='phone'] .timer .btn-main {
-  width: auto;
-}
-[data-layout='phone'] .timer[data-kind='session'] .btn-main {
-  min-height: 44px;
-}
-[data-layout='phone'] .timer[data-kind='home'] .btn {
-  min-height: 48px;
-}
-[data-layout='phone'] .timer-acts .btn:first-child {
-  flex: 1 1 6.25rem;
-  min-width: 0;
-}
-
-/* settling: the buttons fade, then the block sinks into their place; the way back is quicker */
-[data-layout='phone'] :is(.timer-wash, .timer-block) {
-  transition: transform 240ms ease-out;
-}
-[data-layout='phone'] .timer-acts {
-  transition: opacity 180ms ease 120ms;
-}
-[data-layout='phone'] .timer-acts button {
-  transition: pointer-events 0s 300ms allow-discrete;
-}
-[data-layout='phone'][data-quiet='faded'] .timer-acts {
-  transition: opacity var(--m-fade);
-}
-[data-layout='phone'][data-quiet='faded'] .timer-acts button {
-  transition: none;
-}
-[data-layout='phone'][data-quiet='faded'] :is(.timer-wash, .timer-block) {
-  transform: translateY(calc(var(--nav-h, 52px) + var(--timer-y) + 62px - var(--timer-rest)));
-  transition: transform 500ms ease-in-out 400ms;
 }
 
 /* ── paused: the picture washes out ── */
@@ -393,14 +291,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #ui :is(.timer-wash, .timer-block, .timer-acts, .timer-acts button) {
+  #ui .timer-acts {
     transition: none;
   }
 }
 @media (forced-colors: active) {
-  .timer-wash {
-    display: none;
-  }
   .plan-part {
     outline: 1px solid CanvasText;
     outline-offset: -1px;

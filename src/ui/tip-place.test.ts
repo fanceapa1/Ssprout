@@ -54,42 +54,23 @@ describe('tip placement (ADR 0181)', () => {
   });
 });
 
-describe('where a message stands', () => {
-  const bars = { top: 16, bottom: 64 };
+describe('where a message stands on the painting', () => {
   const size = { w: 300, h: 38 };
-  const place = (avoid: Box[], w = 1440) => placeMessage(size, { w, h: 900 }, bars, 690, avoid);
+  const mount = { w: 1396, h: 730 };
 
-  it('level with the bars, in the middle, when nothing is there', () => {
-    expect(place([box(16, 16, 160, 48), box(1040, 16, 384, 48)])).toMatchObject({ left: 570, top: 21 });
-  });
-
-  it('under the bars where they leave no room between them', () => {
-    expect(place([box(16, 16, 140, 48), box(420, 16, 384, 48)], 820).top).toBeGreaterThan(bars.bottom);
+  it('near its top, in the middle, when nothing is there', () => {
+    expect(placeMessage(size, mount, [])).toMatchObject({ left: 548, top: 18 });
   });
 
   it('to the side of a tall growing plant, never over it', () => {
     const cherry = box(520, 10, 500, 700);
-    const at = place([box(16, 16, 160, 48), box(1040, 16, 384, 48), cherry]);
+    const at = placeMessage(size, mount, [cherry]);
     expect(at.right <= cherry.left || at.left >= cherry.right).toBe(true);
   });
 
-  it('above the timer when a plant fills the width of a phone', () => {
-    const at = place([box(16, 16, 358, 48), box(0, 79, 390, 453)], 390);
-    expect(at.bottom).toBeLessThan(690);
-    expect(at.top).toBeGreaterThan(532);
-  });
-
-  it('above the pale area of the timer, which would lie over its words, while there is room', () => {
-    const avoid = [box(16, 16, 358, 48), box(0, 79, 390, 353)];
-    expect(placeMessage(size, { w: 390, h: 900 }, bars, 690, avoid, 610).bottom).toBeLessThanOrEqual(610);
-    // the plant reaches further down: over the pale area rather than on the plant
-    const tall = placeMessage(size, { w: 390, h: 900 }, bars, 690, [box(16, 16, 358, 48), box(0, 79, 390, 510)], 610);
-    expect([tall.top >= 589, tall.bottom <= 690]).toEqual([true, true]);
-  });
-
-  it('at the left under the bars, beside a button that takes the right', () => {
-    const wide = { w: 300, h: 40 };
-    const at = placeMessage(wide, { w: 390, h: 844 }, { top: 16, bottom: 60 }, 600, [box(16, 16, 160, 44), box(330, 16, 44, 96)]);
-    expect([at.left, at.top]).toEqual([16, 60 + TIP_MARGIN]);
+  it('near the foot when a plant fills the width of a phone, and at the top when it fills everything', () => {
+    const phone = { w: 366, h: 399 };
+    expect(placeMessage(size, phone, [box(0, 0, 366, 320)]).top).toBe(399 - 18 - 38);
+    expect(placeMessage(size, phone, [box(0, 0, 366, 399)]).top).toBe(18);
   });
 });

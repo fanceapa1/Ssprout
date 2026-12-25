@@ -42,10 +42,9 @@
   margin: 0;
   padding: 2px 0;
   border: 0;
-  border-radius: var(--r-picture);
   background: none;
   color: var(--ink);
-  font: 400 var(--t-body) / 1.2 var(--font-text);
+  font: 500 var(--t-body) / 1.2 var(--font-text);
   text-align: start;
 }
 button.sound-name {
@@ -69,7 +68,7 @@ button.sound-name {
 }
 /* the garden sets these levels: the sliders show your own mix, set aside */
 .sound-layer[data-automatic='true'] .slider {
-  --leaf: var(--edge);
+  --ink: var(--edge);
 }
 .ui .sound-clear {
   justify-self: start;

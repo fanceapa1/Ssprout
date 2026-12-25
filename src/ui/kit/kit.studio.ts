@@ -1,8 +1,6 @@
 import type { StudioEntry, StudioSection } from '../../studio/types';
 import accountCss from '../account/account.css?inline';
 import { h } from '../dom';
-import hoverCss from '../hover.css?inline';
-import { installPaper } from '../paper';
 import uiCss from '../theme/index.css?inline';
 import { AVATAR_WASHES, createAvatar, createBadge } from './avatar';
 import { confirmRow } from './dialog';
@@ -15,16 +13,14 @@ import { createMenu, createTabs } from './menu';
  * real styles, drawn through an SVG `foreignObject`. Web fonts do not load there: the shapes and
  * colours are what to judge; the page itself is in the account specs' screenshots.
  */
-const PAPER = '#f3ecd9';
+const PAPER = '#f1e8d4';
 
 function draw(canvas: HTMLCanvasElement, w: number, hgt: number, ...nodes: Node[]): void {
   const ctx = canvas.getContext('2d')!;
   ctx.fillStyle = PAPER;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  installPaper();
-  const paper = document.getElementById('ui-paper')?.textContent ?? '';
-  const css = [paper, uiCss, kitCss, accountCss, hoverCss, '*{animation:none!important}'].join('\n').replace(/@import[^;]+;/g, '');
-  const root = h('div.ui-root', { style: { padding: '16px', boxSizing: 'border-box', width: `${w}px` } }, ...nodes);
+  const css = [uiCss, kitCss, accountCss, '*{animation:none!important}'].join('\n').replace(/@import[^;]+;/g, '');
+  const root = h('div.ui.ui-root', { 'data-tone': 'day', style: { padding: '16px', boxSizing: 'border-box', width: `${w}px` } }, ...nodes);
   const style = h('style', {}, css);
   const page = h('div', {}, style, root);
   const html = new XMLSerializer().serializeToString(page);
@@ -100,9 +96,9 @@ const section: StudioSection = {
       h(
         'div.sheet.kit-dialog',
         {},
-        h('div.sheet-inner', {}, h('header.sheet-head', {}, h('h2.title', {}, 'Log out?')), h('p', {}, 'Your garden is saved to your account. It will be removed from this browser until you log in again.'), h('div.kit-actions', {}, h('button.seal', {}, 'Log out'), h('button.quiet', {}, 'Cancel'))),
+        h('div.sheet-inner', {}, h('header.sheet-head', {}, h('h2.title', {}, 'Log out?')), h('p', {}, 'Your garden is saved to your account. It will be removed from this browser until you log in again.'), h('div.kit-actions', {}, h('button.btn.btn-main', {}, 'Log out'), h('button.btn', {}, 'Cancel'))),
       ),
-      h('div.kit-toast', { style: { position: 'static', transform: 'none', marginTop: '14px' } }, h('p', {}, 'Gardens combined: 54 plants.'), h('button.quiet.ink', {}, 'Download backup')),
+      h('div.slip.kit-toast', { style: { position: 'static', transform: 'none', marginTop: '14px' } }, h('p', {}, 'Gardens combined: 54 plants.'), h('button.btn', {}, 'Download backup')),
     ]),
   ],
 };

@@ -4,7 +4,7 @@ import { clampPose, composeView, coverZoom, createCamera } from '../render/camer
 import { createViewport } from '../render/viewport';
 import { sceneries } from '../scenery/registry';
 import type { UIContext } from './context';
-import { createPlacement, nearestSpot, SPOT_ZOOM, spotFrame, spotsPose } from './placement';
+import { createPlacement, nearestSpot, SPOT_ZOOM, anyOutside, SPOT_ROOM, spotsPose } from './placement';
 import type { PlantingDraft } from './types';
 
 const WORDS = { water: 'on the water', shore: 'by the pond', meadow: 'in the meadow', path: 'by the path', back: 'on the far bank', rock: 'on the rocks' };
@@ -77,18 +77,6 @@ describe('choosing a spot', () => {
     expect(p.draft.slotId).toBe('free');
   });
 
-  it('the bar leaves the spot just chosen when its longer words would cover it', () => {
-    const p = setup();
-    const at = p.placement.bar.dataset.at;
-    vi.spyOn(p.placement.bar, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 20, 600, 60));
-    vi.spyOn(p.spot('edge'), 'getBoundingClientRect').mockReturnValue(new DOMRect(900, 30, 44, 44));
-    vi.spyOn(p.spot('free'), 'getBoundingClientRect').mockReturnValue(new DOMRect(300, 30, 44, 44));
-    p.spot('edge').click();
-    expect(p.placement.bar.dataset.at).toBe(at);
-    p.spot('free').click();
-    expect(p.placement.bar.dataset.at).toBe(at === 'top' ? 'bottom' : 'top');
-  });
-
   it('without a spot it says so', () => {
     expect(setup({ none: true }).line()).toBe('There is no spot for it just now.');
   });
@@ -118,37 +106,29 @@ describe('choosing a spot', () => {
 describe('every spot of every garden can be pressed', () => {
   const all = sceneries(new URLSearchParams()).map((s) => [s.id, s.geometry.slots] as const);
 
-  it.each(all)('%s: a phone opens on all of them, above the sheet and under the top bar, and a finger finds each', (_id, slots) => {
-    const sheet = 150;
-    for (const [w, h] of [[390, 844], [430, 932], [375, 667], [320, 568]] as const) {
+  it.each(all)('%s: a phone opens on all of them, and a finger finds each', (_id, slots) => {
+    for (const [w, h] of [[366, 399], [406, 442], [351, 293], [296, 250]] as const) {
       const base = createViewport(w, h, 1);
       for (const habitat of new Set(slots.map((s) => s.habitat))) {
         const spots = slots.filter((s) => s.habitat === habitat);
-        const view = composeView(base, clampPose(base, spotsPose(base, spots, sheet), undefined, { bottom: sheet }));
+        const view = composeView(base, clampPose(base, spotsPose(base, spots), undefined, SPOT_ROOM));
         expect(view.scale / base.scale).toBeLessThanOrEqual(SPOT_ZOOM * coverZoom(base) + 1e-9);
         for (const s of spots) {
           const p = view.worldToScreen(s);
-          expect(p.x >= 8 && p.x <= w - 8 && p.y >= 60 && p.y <= h - sheet - 11, `${s.id} at ${w}x${h}`).toBe(true);
+          expect(p.x >= 6 && p.x <= w - 6 && p.y >= 6 && p.y <= h - 6, `${s.id} at ${w}x${h}`).toBe(true);
           expect(nearestSpot(view, spots, { x: p.x + 3, y: p.y - 3 })?.id).toBe(s.id);
         }
       }
     }
   });
 
-  it.each(all)('%s: on desk and rail the bar covers no spot that no pan can free', (_id, slots) => {
-    const bar = { w: 600, h: 64, margin: 24 };
-    for (const [w, h] of [[1440, 900], [1280, 720], [1920, 1080], [820, 1180], [844, 390], [667, 375]] as const) {
+  it.each(all)('%s: on desk and rail every spot is seen, or a drag brings it in', (_id, slots) => {
+    for (const [w, h] of [[1396, 732], [1132, 552], [1876, 912], [776, 776], [506, 362], [339, 347]] as const) {
       const base = createViewport(w, h, 1);
-      const { side, closer } = spotFrame(base, slots, bar);
-      const zoom = closer ? SPOT_ZOOM : 1;
+      const zoom = anyOutside(base, slots) ? SPOT_ZOOM : 1;
       for (const s of slots) {
-        // as far up, down and to the middle as the view may go
-        const free = [-400, 0, 400].some((dy) => {
-          const p = composeView(base, clampPose(base, { zoom, x: s.x, y: s.y + dy })).worldToScreen(s);
-          const edge = side === 'top' ? p.y : h - p.y;
-          return p.x >= 8 && p.x <= w - 8 && p.y >= 8 && p.y <= h - 8 && (Math.abs(p.x - w / 2) > bar.w / 2 || edge > bar.margin + bar.h);
-        });
-        expect(free, `${s.id} at ${w}x${h}, bar at the ${side}`).toBe(true);
+        const p = composeView(base, clampPose(base, { zoom, x: s.x, y: s.y })).worldToScreen(s);
+        expect(p.x >= 6 && p.x <= w - 6 && p.y >= 6 && p.y <= h - 6, `${s.id} at ${w}x${h}`).toBe(true);
       }
     }
   });

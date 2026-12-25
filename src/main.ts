@@ -143,7 +143,8 @@ async function boot(): Promise<void> {
   // one daylight for every system that paints or behaves with it (docs/systems/daylight.md)
   const daylight = createDaylightSource();
   // a phone paints the whole width at once: a drag or a pinch shows the sides at any moment (ADR 0444)
-  const wide = uprightPhone(window.innerWidth, window.innerHeight);
+  const mount = canvas.getBoundingClientRect();
+  const wide = uprightPhone(mount.width, mount.height);
   const sceneSystem = createSceneSystem({ art: initialScenery.art, invalidate: (layer) => renderer.invalidate(layer), showSlots: dev && params.has('slots'), daylight, draft: !(dev && params.has('nodraft')), ...(wide ? { margin: WORLD_W - REST_W } : {}) });
   void renderer.add(createPaperSystem());
   void renderer.add(sceneSystem);

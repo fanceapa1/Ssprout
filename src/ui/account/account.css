@@ -4,8 +4,8 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  animation: ui-fade-in var(--ui-mid) var(--ui-breath) both;
-  transition: opacity var(--ui-slow) var(--ui-breath);
+  animation: ui-fade-in var(--m-fade) both;
+  transition: opacity var(--m-fade);
 }
 #ui[data-quiet='faded'] .account {
   opacity: 0;
@@ -16,54 +16,31 @@
 .account-slip {
   appearance: none;
   display: none;
-  height: 48px;
+  height: var(--bar);
+  padding: 0 14px;
   border: 0;
+  background: var(--washi), var(--surface);
+  box-shadow: var(--lift);
   cursor: pointer;
   white-space: nowrap;
-  font-size: 20px !important;
-  filter: brightness(var(--ui-dim));
+  color: var(--ink);
+  font: 400 var(--t-nav) / 1.375 var(--font-display) !important;
 }
-.account-log-in,
-.account-slip {
-  width: 80px;
-  padding: 0 0 2px;
-  background: var(--slip-faint) 0 0 / 100% 100% no-repeat;
+:is(.account-log-in, .account-sign-up, .account-slip):is(:hover, :focus-visible) {
   text-decoration: underline;
-  text-decoration-color: transparent;
+  text-decoration-thickness: 1px;
   text-underline-offset: 5px;
-  transition: text-decoration-color var(--hover-ms) var(--hover-ease);
-}
-.account-log-in:is(:hover, :focus-visible),
-.account-slip:is(:hover, :focus-visible) {
-  text-decoration-color: currentColor;
 }
 .account-slip {
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  width: 150px;
 }
 .account-slip .kit-badge,
 .account-round .kit-badge {
   position: absolute;
   top: -3px;
   right: -3px;
-  box-shadow: 0 0 0 2px var(--ui-paper);
-}
-.account-sign-up {
-  width: 104px;
-  padding: 0 0 2px;
-  background: var(--grain), var(--slip-dense-1);
-  background-size: auto, 100% 100%;
-  background-repeat: repeat, no-repeat;
-  font-weight: 600;
-  transition: translate var(--hover-ms) var(--hover-ease);
-}
-.account-sign-up:is(:hover, :focus-visible) {
-  translate: 0 var(--hover-lift);
-}
-.account-sign-up:active {
-  translate: 0 var(--press-sink);
 }
 @media (min-width: 1100px) {
   .account[data-state='guest'] .account-log-in,
@@ -75,14 +52,10 @@
     display: none;
   }
 }
-/* the round button: the person icon on a chip like its neighbours, or the avatar alone */
-.account[data-state='user'] .account-round::before,
+/* the round button: the person icon, or the avatar alone */
 .account[data-state='user'] .account-person,
 .account[data-state='guest'] .account-round .kit-avatar {
   display: none;
-}
-.account-round .kit-avatar {
-  filter: brightness(var(--ui-dim));
 }
 
 .kit-menu.account-menu {
@@ -95,7 +68,7 @@
   gap: 0 12px;
   margin: 0 14px 10px;
   padding: 2px 0 12px;
-  border-bottom: 1px solid var(--ui-ink-ghost);
+  border-bottom: 1px solid var(--line);
 }
 .account-head p {
   margin: 0;
@@ -108,39 +81,27 @@
   grid-column: 1 / -1;
 }
 .account-name {
-  font-weight: 600;
-  font-size: 21px;
+  font-weight: 700;
+  font-size: var(--t-body);
 }
 .account-username {
-  font-size: 18.5px;
-  color: var(--ui-ink-soft);
+  font-size: var(--t-small);
+  color: var(--ink-2);
 }
 .account-head .account-sync {
   grid-column: 1 / -1;
   margin-top: 8px;
-  font-size: 18.5px;
-  color: var(--ui-ink-soft);
+  font-size: var(--t-small);
+  color: var(--ink-2);
 }
 
-/* on bars, like the rest of the top row */
-.account :is(.account-log-in, .account-sign-up, .account-slip, .account-round) {
-  height: var(--bar);
-  padding: 0;
-  border-radius: 13px;
-  background: color-mix(in srgb, var(--surface) 95%, transparent);
-  box-shadow: var(--shadow);
-  color: var(--ink);
-  font: 500 var(--t-label) / 1.25rem var(--font-text) !important;
-  filter: none;
-}
-.account .account-round {
+.ui .account-round {
   width: var(--bar);
+  height: var(--bar);
 }
-.account .account-round::before {
-  content: none;
-}
-.account .account-sign-up {
-  width: 88px;
+.account[data-state='guest'] .account-round {
+  background-color: var(--surface);
+  box-shadow: var(--lift);
 }
 @media (prefers-reduced-motion: reduce) {
   .account {
@@ -151,8 +112,8 @@
 /* ── the dialogs ────────────────────────────────────────────────────────────────────────── */
 .kit-dialog p.account-note,
 .account-choice-text {
-  font-size: 18.5px;
-  color: var(--ui-ink-soft);
+  font-size: var(--t-small);
+  color: var(--ink-2);
 }
 .account-note:empty {
   display: none;
@@ -162,10 +123,10 @@
   align-items: flex-start;
   gap: 10px;
   margin: 2px 0 18px;
-  font-size: 18.5px;
+  font-size: var(--t-small);
   line-height: 1.35;
 }
-.account-info .ink-icon {
+.account-info .icon {
   flex: none;
   margin-top: 1px;
 }
@@ -202,7 +163,7 @@
   rotate: 45deg;
 }
 .account-fold > p {
-  font-size: 18.5px;
+  font-size: var(--t-small);
 }
 
 .kit-dialog p.account-code {
@@ -211,12 +172,9 @@
   gap: 6px 18px;
   margin: 0 0 12px;
   padding: 18px 24px 20px;
-  border: 1px solid var(--ui-ink-faint);
-  border-radius: 4px 3px 5px 3px;
-  background: var(--kit-field);
-  font-family: var(--ui-display);
-  font-size: 23px;
-  letter-spacing: 0.02em;
+  border: 1px solid var(--edge);
+  font-family: var(--font-display);
+  font-size: var(--t-title);
   text-align: center;
   user-select: text;
 }
@@ -239,7 +197,7 @@
 }
 .account-meet :is(td, th) {
   padding: 5px 0 6px 12px;
-  border-bottom: 1px solid var(--ui-ink-ghost);
+  border-bottom: 1px solid var(--line);
   font-weight: 500;
   text-align: right;
 }
@@ -248,8 +206,8 @@
   text-align: left;
 }
 .account-meet thead :is(td, th) {
-  font-size: 18px;
-  font-weight: 600;
+  font-size: var(--t-small);
+  font-weight: 700;
   vertical-align: bottom;
 }
 .account-choices {
@@ -270,7 +228,7 @@
   gap: 2px 16px;
   min-height: 48px;
   padding: 9px 0;
-  border-bottom: 1px solid var(--ui-ink-ghost);
+  border-bottom: 1px solid var(--line);
 }
 .settings-row p {
   margin: 0;
@@ -278,7 +236,7 @@
 .settings-label {
   margin: 0;
   font-size: inherit;
-  font-weight: 600;
+  font-weight: 700;
 }
 .settings-value {
   overflow-wrap: anywhere;
@@ -293,23 +251,19 @@
 }
 .kit-dialog .settings-result {
   margin: 12px 0 0;
-  color: var(--ui-ink);
+  color: var(--ink);
 }
 .settings-heading {
   margin: 4px 0 10px;
-  font-family: var(--ui-display);
-  font-size: 22px;
+  font-family: var(--font-display);
+  font-size: var(--t-title);
   font-weight: 500;
 }
 .settings-heading:focus {
   outline: none;
 }
-.ui-root .quiet.settings-back {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  margin-left: -8px;
-  padding-inline: 2px 10px;
+.ui .settings-back {
+  gap: 4px;
 }
 .settings-view .kit-form {
   max-width: 400px;
@@ -326,13 +280,13 @@
   gap: 12px;
   min-height: 56px;
   padding: 7px 0;
-  border-bottom: 1px solid var(--ui-ink-ghost);
+  border-bottom: 1px solid var(--line);
 }
 .settings-device p {
   margin: 0;
 }
 .settings-device-name {
-  font-weight: 600;
+  font-weight: 700;
 }
 .settings-others {
   margin-top: 14px;
@@ -344,7 +298,7 @@
 }
 .data-rows + .data-row,
 .data-row.account-backup {
-  border-top: 1px dotted var(--ui-ink-faint);
+  border-top: 1px solid var(--edge);
 }
 
 /* ── automatic backup, in Garden data ───────────────────────────────────────────────────── */
@@ -354,7 +308,7 @@
   gap: 16px;
 }
 .account-backup-title {
-  font-weight: 600;
+  font-weight: 700;
 }
 
 @media (max-width: 600px) {
@@ -382,10 +336,10 @@
   }
   .account-meet :is(td, th) {
     padding-left: 8px;
-    font-size: 18px;
+    font-size: var(--t-small);
   }
   .account-meet thead :is(td, th) {
-    font-size: 16.5px;
+    font-size: var(--t-small);
     line-height: 1.2;
   }
 }

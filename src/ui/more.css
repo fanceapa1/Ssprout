@@ -66,9 +66,8 @@
 }
 .import-confirm {
   margin-bottom: 12px;
-  padding: 14px 16px 16px;
-  border-radius: var(--r-card);
-  background: var(--well);
+  padding: 12px 0 14px;
+  border-block: 1px solid var(--line);
 }
 .confirm-text {
   margin: 0 0 12px;
@@ -77,9 +76,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-[data-layout='phone'] .import-confirm .btn {
-  width: 100%;
 }
 
 /* tips */

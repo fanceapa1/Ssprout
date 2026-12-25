@@ -32,8 +32,8 @@ test.describe('signing up and logging in', () => {
     await form.getByLabel('Username').fill('a');
     await form.getByLabel('Password', { exact: true }).fill('short');
     await form.getByRole('button', { name: 'Sign up' }).click();
-    await expect(form.locator('[data-field="username"] .kit-error')).toHaveText('Use 3–32 letters or numbers, with at least one letter. You can use . - _ between them.');
-    await expect(form.locator('[data-field="password"] .kit-error')).toHaveText('Use at least 8 characters.');
+    await expect(form.locator('[data-field="username"] .field-error')).toHaveText('Use 3–32 letters or numbers, with at least one letter. You can use . - _ between them.');
+    await expect(form.locator('[data-field="password"] .field-error')).toHaveText('Use at least 8 characters.');
     await expect(form.getByLabel('Username')).toBeFocused();
     await look(a, 'sign-up-errors');
     await form.getByLabel('Username').fill(user.name);
@@ -83,7 +83,7 @@ test.describe('signing up and logging in', () => {
     await form.getByLabel('Username').fill(user.name);
     await form.getByLabel('Password', { exact: true }).fill('another quiet phrase');
     await form.getByRole('button', { name: 'Sign up' }).click();
-    await expect(form.locator('[data-field="username"] .kit-error')).toHaveText('That username is taken. Try another.');
+    await expect(form.locator('[data-field="username"] .field-error')).toHaveText('That username is taken. Try another.');
     await expect(form.getByLabel('Username')).toBeFocused();
     await expect(form.getByLabel('Username')).toHaveAttribute('aria-invalid', 'true');
     await expect(form.getByLabel('Password', { exact: true })).toHaveValue('another quiet phrase');

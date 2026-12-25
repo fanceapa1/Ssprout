@@ -1,42 +1,42 @@
-/* The design tokens (docs/systems/ui.md › Theme): colours by tone, sizes by layout. */
+/* The design tokens (docs/systems/ui.md › Theme): paper and ink by tone, sizes by layout. */
 :where(#ui),
 [data-tone='day'] {
-  --surface: #fbfaf4;
-  --wash: 247 241 226;
-  --well: #edf0e7;
-  --tile: #f1efe2;
-  --line: #d3d9cb;
-  --edge: #7b877d;
-  --ink: #1d2923;
-  --ink-2: #4b5850;
-  --leaf: #2e6143;
-  --on-leaf: #ffffff;
-  --leaf-soft: #dce8d6;
-  --water: #1c5f73;
-  --break: #1c5f73;
-  --on-break: #ffffff;
-  --stone: #5c645e;
-  --danger: #9a3524;
-  --shadow: 0 1px 2px rgb(29 41 35 / 0.1), 0 8px 24px rgb(29 41 35 / 0.13);
+  --surface: #f1e8d4;
+  --wash: 241 232 212;
+  --well: #e5dac1;
+  --line: #cfc2a6;
+  --edge: #857760;
+  --ink: #26221c;
+  --ink-2: #5a5144;
+  --seal: #a93a22;
+  --on-seal: #fff4e2;
+  --water: #2c5a72;
+  --break: #24506a;
+  --on-break: #f6eedd;
+  --stone: #5c5448;
+  --danger: #96331f;
+  --lift: 0 1px 5px rgb(60 42 18 / 0.32);
+  --washi: url('./paper/grain.png') 0 0 / 80px, url('./paper/fibres-day.svg') 0 0 / 512px;
+  --rule: url('./paper/rule-day.svg');
 }
 [data-tone='night'] {
-  --surface: #17212b;
-  --wash: 20 29 40;
-  --well: #222e3a;
-  --tile: #f1efe2;
-  --line: #35434f;
-  --edge: #8595a0;
-  --ink: #eff3ee;
-  --ink-2: #b6c2c4;
-  --leaf: #a6d3a3;
-  --on-leaf: #10211a;
-  --leaf-soft: #2a4037;
-  --water: #9ed2e2;
-  --break: #1c5f73;
-  --on-break: #ffffff;
-  --stone: #a9b3b5;
+  --surface: #1d2535;
+  --wash: 29 37 53;
+  --well: #2a3448;
+  --line: #3e495e;
+  --edge: #8b94a5;
+  --ink: #ece5d3;
+  --ink-2: #bdb9ab;
+  --seal: #c04a2e;
+  --on-seal: #fff4e2;
+  --water: #9cc4d8;
+  --break: #24506a;
+  --on-break: #f6eedd;
+  --stone: #b9b7a6;
   --danger: #f0a493;
-  --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 28px rgb(0 0 0 / 0.34);
+  --lift: 0 1px 6px rgb(0 0 0 / 0.55);
+  --washi: url('./paper/grain.png') 0 0 / 80px, url('./paper/fibres-night.svg') 0 0 / 512px;
+  --rule: url('./paper/rule-night.svg');
 }
 
 :root {
@@ -45,16 +45,16 @@
   --font-display: 'Zen Antique', 'Zen Antique Fallback', serif;
   --font-digits: var(--font-display);
 
-  --t-digits: clamp(5rem, 6.1vw, 6.5rem);
+  --t-digits: 4.75rem;
   --t-word: calc(var(--t-digits) * 0.72);
-  --t-total: 1.875rem;
+  --t-total: 2rem;
   --t-title-big: 1.5rem;
-  --t-title: 1.25rem;
+  --t-title: 1.375rem;
   --t-state: 1rem;
   --t-body: 0.9375rem;
   --t-field: 0.9375rem;
   --t-label: 0.875rem;
-  --t-nav: 0.875rem;
+  --t-nav: 1rem;
   --t-small: 0.84375rem;
   --t-micro: 0.78125rem;
 
@@ -66,12 +66,15 @@
   --space-6: 24px;
   --space-7: 36px;
 
-  --r-panel: 17px;
-  --r-bar: 13px;
-  --r-card: 12px;
-  --r-field: 11px;
-  --r-picture: 9px;
-  --r-chart: 4px;
+  /* masks: the cut of a seal, one turn of the brush, a sheet's torn edge */
+  --seal-cut: url('./paper/seal.svg');
+  --ring: url('./paper/ring.svg');
+  --deckle-side: url('./paper/deckle-side.svg');
+  --deckle-up: url('./paper/deckle-up.svg');
+  --deckle-down: url('./paper/deckle-down.svg');
+  --deckle-end: url('./paper/deckle-end.svg');
+  --shade-side: url('./paper/shade-side.svg');
+  --shade-up: url('./paper/shade-up.svg');
 
   --z-veil: 1;
   --z-timer: 2;
@@ -88,19 +91,19 @@
   --m-emphasis: 1200ms ease-in-out;
 }
 [data-layout='phone'] {
-  --t-digits: 4rem;
+  --t-digits: 4.25rem;
   --t-word: 2.875rem;
-  --t-total: 1.75rem;
+  --t-total: 2rem;
   --t-title: 1.375rem;
   --t-field: 1rem;
-  --t-nav: 0.71875rem;
+  --t-nav: 0.9375rem;
 }
 [data-layout='rail'] {
   --t-digits: 3.5rem;
   --t-word: 2.5rem;
   --t-total: 1.75rem;
   --t-state: 0.9375rem;
-  --t-nav: 0.71875rem;
+  --t-nav: 0.9375rem;
   --t-micro: 0.71875rem;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -117,67 +120,57 @@
 @property --surface {
   syntax: '<color>';
   inherits: true;
-  initial-value: #fbfaf4;
+  initial-value: #f1e8d4;
 }
 @property --wash {
   syntax: '<number>+';
   inherits: true;
-  initial-value: 247 241 226;
+  initial-value: 241 232 212;
 }
 @property --well {
   syntax: '<color>';
   inherits: true;
-  initial-value: #edf0e7;
+  initial-value: #e5dac1;
 }
 @property --line {
   syntax: '<color>';
   inherits: true;
-  initial-value: #d3d9cb;
+  initial-value: #cfc2a6;
 }
 @property --edge {
   syntax: '<color>';
   inherits: true;
-  initial-value: #7b877d;
+  initial-value: #857760;
 }
 @property --ink {
   syntax: '<color>';
   inherits: true;
-  initial-value: #1d2923;
+  initial-value: #26221c;
 }
 @property --ink-2 {
   syntax: '<color>';
   inherits: true;
-  initial-value: #4b5850;
+  initial-value: #5a5144;
 }
-@property --leaf {
+@property --seal {
   syntax: '<color>';
   inherits: true;
-  initial-value: #2e6143;
-}
-@property --on-leaf {
-  syntax: '<color>';
-  inherits: true;
-  initial-value: #ffffff;
-}
-@property --leaf-soft {
-  syntax: '<color>';
-  inherits: true;
-  initial-value: #dce8d6;
+  initial-value: #a93a22;
 }
 @property --water {
   syntax: '<color>';
   inherits: true;
-  initial-value: #1c5f73;
+  initial-value: #2c5a72;
 }
 @property --stone {
   syntax: '<color>';
   inherits: true;
-  initial-value: #5c645e;
+  initial-value: #5c5448;
 }
 @property --danger {
   syntax: '<color>';
   inherits: true;
-  initial-value: #9a3524;
+  initial-value: #96331f;
 }
 :where(#ui) {
   transition:
@@ -188,9 +181,7 @@
     --edge var(--m-state),
     --ink var(--m-state),
     --ink-2 var(--m-state),
-    --leaf var(--m-state),
-    --on-leaf var(--m-state),
-    --leaf-soft var(--m-state),
+    --seal var(--m-state),
     --water var(--m-state),
     --stone var(--m-state),
     --danger var(--m-state);

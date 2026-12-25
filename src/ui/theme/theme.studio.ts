@@ -19,9 +19,9 @@ type Layout = 'desk' | 'phone' | 'rail';
 
 function draw(canvas: HTMLCanvasElement, w: number, hgt: number, tone: Tone, layout: Layout, nodes: Node[]): void {
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = tone === 'night' ? '#17212b' : '#fbfaf4';
+  ctx.fillStyle = tone === 'night' ? '#1d2535' : '#f1e8d4';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  const root = h('div.ui', { 'data-tone': tone, 'data-layout': layout, style: { padding: '16px', boxSizing: 'border-box', width: `${w}px`, height: `${hgt}px`, background: 'var(--surface)' } }, ...nodes);
+  const root = h('div.ui.paper', { 'data-tone': tone, 'data-layout': layout, style: { padding: '16px', boxSizing: 'border-box', width: `${w}px`, height: `${hgt}px` } }, ...nodes);
   const html = new XMLSerializer().serializeToString(h('div', {}, h('style', {}, held), root));
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${hgt}"><foreignObject width="100%" height="100%">${html}</foreignObject></svg>`;
   const img = new Image();
@@ -45,18 +45,16 @@ const off = (s: State): Record<string, unknown> => (s === 'disabled' ? { 'aria-d
 const inStates = (name: string, make: (s: State) => Node): Node[] => [note(name), ...STATES.map(make)];
 
 const TOKENS: ReadonlyArray<[token: string, use: string]> = [
-  ['surface', 'panels, buttons, bars'],
-  ['well', 'segments, shortcuts, tracks'],
-  ['tile', 'behind plant pictures'],
-  ['line', 'dividers, card outlines'],
-  ['edge', 'outlines of fields and buttons'],
-  ['ink', 'text'],
+  ['surface', 'the paper'],
+  ['well', 'a deeper tone of it: a chosen row'],
+  ['line', 'fine rules'],
+  ['edge', 'empty squares, thin tracks'],
+  ['ink', 'text, marks, growth'],
   ['ink-2', 'secondary text'],
-  ['leaf', 'main button, focus, growth, chosen'],
-  ['on-leaf', 'on leaf'],
-  ['leaf-soft', 'chosen cards, current page'],
-  ['water', 'breaks on a plan line'],
-  ['break', 'the corner in a break'],
+  ['seal', 'the main action, what is chosen'],
+  ['on-seal', 'on the seal'],
+  ['water', 'breaks'],
+  ['break', 'a break as a ground: strip, widget'],
   ['on-break', 'on break'],
   ['stone', 'paused'],
   ['danger', 'delete account, field errors'],
@@ -64,7 +62,7 @@ const TOKENS: ReadonlyArray<[token: string, use: string]> = [
 const TYPE = ['digits', 'word', 'total', 'title-big', 'title', 'state', 'body', 'label', 'small', 'micro'] as const;
 
 const swatch = (token: string, use: string, fill = `var(--${token})`): Node[] => [
-  h('span', { style: { width: '44px', height: '28px', borderRadius: '6px', background: fill, border: '1px solid var(--edge)' } }),
+  h('span', { style: { width: '44px', height: '28px', background: fill, border: '1px solid var(--edge)' } }),
   h('span.t-label', {}, `--${token}`),
   note(use),
 ];
@@ -78,7 +76,9 @@ const buttons = (): Node[] => [
   grid(
     '70px repeat(5, auto)',
     ...heads(),
-    ...inStates('main', (s) => h(`button.btn.btn-main${cls(s)}`, off(s), 'Start studying')),
+    ...inStates('main', (s) => h(`button.btn.btn-main${cls(s)}`, off(s), 'Save plan')),
+    ...inStates('square', (s) => h(`button.btn.btn-main.btn-square${cls(s)}`, off(s), 'Start studying')),
+    ...inStates('in a line', (s) => h(`button.btn.btn-text${cls(s)}`, off(s), 'Rename')),
     ...inStates('button', (s) => h(`button.btn${cls(s)}`, off(s), 'Skip break')),
     ...inStates('with icon', (s) => h(`button.btn${cls(s)}`, off(s), icon('pause'), 'Pause')),
     ...inStates('danger', (s) => h(`button.btn.btn-danger${cls(s)}`, off(s), 'Remove')),
@@ -98,12 +98,17 @@ const choosing = (): Node[] => [
     ...inStates('shortcut', (s) => h(`button.shortcut${cls(s)}`, { 'aria-pressed': 'false', ...off(s) }, '25')),
     ...inStates('chosen', (s) => h(`button.shortcut${cls(s)}`, { 'aria-pressed': 'true', ...off(s) }, '50')),
     ...inStates('slider', (s) => slider(0.4, cls(s), off(s))),
-    ...inStates('card', (s) => plan(cls(s), { 'aria-checked': 'false', ...off(s) })),
+    ...inStates('switch', (s) => h(`button.toggle${cls(s)}`, { role: 'switch', 'aria-checked': String(s !== 'rest'), ...off(s) }, h('span.toggle-track'), s === 'rest' ? 'Off' : 'On')),
+    ...inStates('picture', (s) => plant(cls(s), { 'aria-checked': String(s === 'is-active' || s === 'rest'), ...off(s) })),
+    ...inStates('line', (s) => plan(cls(s), { 'aria-checked': 'false', ...off(s) })),
     ...inStates('chosen', (s) => plan(cls(s), { 'aria-checked': 'true', ...off(s) })),
   ),
 ];
 const plan = (state: string, attrs: Record<string, unknown>): HTMLElement =>
-  h(`button.choice${state}`, { role: 'radio', style: { width: '136px' }, ...attrs }, h('span.picture', { style: { height: '34px', marginBottom: '6px' } }), 'Pomodoro', h('span.list-line', {}, '35, break 5, 35'));
+  h(`button.choice${state}`, { role: 'radio', style: { width: '136px' }, ...attrs }, 'Pomodoro', h('span.list-line', {}, '35, break 5, 35'));
+
+const plant = (state: string, attrs: Record<string, unknown>): HTMLElement =>
+  h(`button.choice.choice-ring${state}`, { role: 'radio', style: { width: '96px' }, ...attrs }, h('span.picture', { style: { height: '76px', marginBottom: '6px' } }), 'Azalea');
 
 const fields = (): Node[] => [
   row(
@@ -119,7 +124,7 @@ const fields = (): Node[] => [
 const listRow = (name: LineIconName, title: string, line: string, state = ''): HTMLElement =>
   h('li', {}, h(`button.list-row${state}`, {}, icon(name), h('span.list-text', {}, title, h('span.list-line', {}, line)), icon('forward')));
 const rows = (): Node[] => [
-  h('div.bar', { style: { display: 'inline-flex', padding: '2px', marginBottom: '18px' } }, h('button.btn.btn-bare', {}, icon('progress'), 'Progress'), h('button.btn.btn-bare.is-hover', {}, icon('calendar'), 'Calendar'), h('button.btn.btn-bare', {}, icon('more'), 'More')),
+  h('div.slip', { style: { display: 'inline-flex', gap: '12px', padding: '2px 14px', marginBottom: '18px' } }, h('button.btn.btn-bare', {}, icon('progress'), 'Progress'), h('button.btn.btn-bare.is-hover', {}, icon('calendar'), 'Calendar'), h('button.btn.btn-bare', {}, icon('more'), 'More')),
   h(
     'ul.list',
     {},
@@ -160,13 +165,13 @@ const section: StudioSection = {
     ...inTones('colours', 'the colour tokens', 420, 700, () => [
       grid('44px 90px 1fr', ...TOKENS.flatMap(([t, use]) => swatch(t, use)), ...swatch('wash', 'behind the timer, the veil', 'rgb(var(--wash))')),
     ]),
-    ...inTones('buttons', 'buttons in every state', 960, 480, buttons),
-    ...inTones('choosing', 'segments, shortcuts, slider and cards in every state', 860, 500, choosing),
+    ...inTones('buttons', 'buttons in every state', 960, 660, buttons),
+    ...inTones('choosing', 'what is chosen, in every state', 860, 700, choosing),
     ...inTones('fields', 'fields: hint, focus, error, disabled', 480, 230, fields),
     ...inTones('rows', 'a bar and list rows: rest, hover, focus, plain', 420, 330, rows),
     ...inTones('icons', 'the line icons at 20 px', 620, 260, icons),
     ...(['desk', 'phone', 'rail'] as const).map((l) => entry(`type-${l}`, `the type scale on ${l}`, 420, 480, type, 'day', l)),
-    entry('phone-main', 'the main button on a phone, alone and beside another', 390, 150, () => [h('button.btn.btn-main', { style: { marginBottom: '12px' } }, 'Start studying'), row(h('button.btn.btn-main', {}, 'Resume'), h('button.btn', {}, 'End'))], 'day', 'phone'),
+    entry('type-phone-large', 'the phone scale beside the seal', 390, 130, () => [row(h('span.t-total', {}, '12 plants'), h('button.btn.btn-main.btn-square', {}, 'Start studying'))], 'day', 'phone'),
   ],
 };
 

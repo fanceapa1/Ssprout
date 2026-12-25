@@ -62,7 +62,7 @@ test.describe('friends', () => {
     await openFriends(b);
     await expect(friends(b).getByRole('heading', { name: 'Choose a display name' })).toBeVisible();
     await friends(b).getByRole('button', { name: 'Continue' }).click();
-    await expect(friends(b).locator('.kit-error:visible')).toHaveText('Enter a display name.');
+    await expect(friends(b).locator('.field-error:visible')).toHaveText('Enter a display name.');
     await friends(b).getByLabel('Display name').fill('Noor');
     await friends(b).getByRole('button', { name: 'Continue' }).click();
     const code = await codeOf(b);
@@ -70,7 +70,7 @@ test.describe('friends', () => {
 
     await openFriends(a);
     await sendCode(a, 'moss-moss-moss-00');
-    await expect(friends(a).locator('.kit-error:visible')).toHaveText('No one has that code. Check it and try again.');
+    await expect(friends(a).locator('.field-error:visible')).toHaveText('No one has that code. Check it and try again.');
     await sendCode(a, ` ${code.toUpperCase().replaceAll('-', ' ')} `);
     await expect(friends(a)).toContainText('Request sent.');
     await tab(a, 'requests').click();

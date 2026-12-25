@@ -49,7 +49,6 @@ function setup(o: { size?: [number, number]; still?: boolean } = {}) {
     card,
     labels: { hide() {} } as unknown as PlantLabels,
     placement: { subscribe: (fn) => ((place = fn), () => {}) },
-    timer: () => ({ x: 40, y: 690, width: 325, height: 174 }),
   });
   made = stageCamera;
   return {

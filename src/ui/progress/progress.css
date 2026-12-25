@@ -57,7 +57,6 @@
   margin: 0;
   padding: 4px 0;
   border: 0;
-  border-radius: var(--r-picture);
   background: none;
   color: var(--ink-2);
   font: 400 var(--t-micro) / 1rem var(--font-text);
@@ -69,7 +68,6 @@ button.progress-col {
   cursor: pointer;
 }
 .progress-col[aria-expanded='true'] {
-  background: var(--leaf-soft);
   color: var(--ink);
 }
 .progress-time {
@@ -87,10 +85,9 @@ button.progress-col {
   border-bottom: 1px solid var(--edge);
 }
 .progress-bar {
-  width: 20px;
+  width: 14px;
   height: max(3px, 105px * var(--v));
-  border-radius: var(--r-chart) var(--r-chart) 0 0;
-  background: var(--leaf);
+  background: var(--ink);
 }
 .progress-label {
   margin-top: 5px;
@@ -150,17 +147,15 @@ button.progress-col {
   text-align: end;
 }
 .progress-track {
-  height: 4px;
+  height: 3px;
   margin-top: 4px;
-  border-radius: 2px;
   background: var(--well);
 }
 .progress-track > * {
   display: block;
   width: calc(100% * var(--v));
   height: 100%;
-  border-radius: 2px;
-  background: var(--leaf);
+  background: var(--ink);
 }
 .progress-more {
   margin-top: 10px;
@@ -186,7 +181,6 @@ button.progress-col {
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: var(--r-picture);
   background: none;
   cursor: pointer;
 }
@@ -231,10 +225,10 @@ button.progress-col {
 
 @media (hover: hover) {
   button.progress-col:not([aria-expanded='true']):hover {
-    background: var(--well);
+    color: var(--ink);
   }
   .progress-plant:hover .picture {
-    box-shadow: 0 0 0 2px var(--edge);
+    translate: 0 -1px;
   }
 }
 .progress :is(button.progress-col, .progress-plant):active {

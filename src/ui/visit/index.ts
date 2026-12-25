@@ -32,7 +32,7 @@ export function attachVisit(shell: AccountShell, driver: VisitDriver): VisitHand
   const avatar = createAvatar({ size: 32 });
   // their gardens open from the name, as yours do
   const name: HTMLButtonElement = h('button.visit-bar-name', { type: 'button', 'aria-haspopup': 'dialog', onclick: () => panels.toggle(PANEL, name) });
-  const home = h('button.seal.visit-home', { type: 'button', onclick: () => void leave() }, HOME_LABEL);
+  const home = h('button.btn.btn-main.visit-home', { type: 'button', onclick: () => void leave() }, HOME_LABEL);
   const bar = h(
     'div.visit-bar',
     { role: 'region', 'aria-label': 'Visiting', 'data-ui': 'visit-bar', tabindex: -1, hidden: true },

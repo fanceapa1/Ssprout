@@ -54,7 +54,7 @@ export function createFriendsPanel(deps: PanelDeps & { add(): void; close(): voi
   const { friends, shell, clock } = deps;
   const status = said();
   const tell = (text: string): void => setText(status, text);
-  const empty = h('div.friends-empty', {}, h('p', {}, NO_FRIENDS), h('button.quiet.ink', { type: 'button', onclick: () => deps.add() }, 'Add friend'));
+  const empty = h('div.friends-empty', {}, h('p', {}, NO_FRIENDS), h('button.btn', { type: 'button', onclick: () => deps.add() }, 'Add friend'));
   const list = h('ul.friends-list', { 'aria-label': 'Friends' });
   const blockedList = h('ul.friends-list', { 'aria-label': 'Blocked people' });
   const summary = h('summary');
@@ -63,7 +63,7 @@ export function createFriendsPanel(deps: PanelDeps & { add(): void; close(): voi
   const friendRow = (first: ListedFriend): Row<ListedFriend> => {
     let friend = first;
     const row = createRow('data-friend-id', first.id);
-    const visit = h('button.quiet.ink', { type: 'button' }, 'Visit');
+    const visit = h('button.btn', { type: 'button' }, 'Visit');
     let loading = false;
     const label = (): void => {
       setText(visit, loading ? 'Loading…' : 'Visit');
@@ -105,7 +105,7 @@ export function createFriendsPanel(deps: PanelDeps & { add(): void; close(): voi
   const blockedRow = (first: BlockedPerson): Row<BlockedPerson> => {
     let person = first;
     const row = createRow('data-blocked-id', first.id);
-    const unblock = h('button.quiet.ink', { type: 'button', onclick: () => void row.run(() => friends.unblock(person.id), () => tell(`${nameOf(person.displayName)} was unblocked.`)) }, 'Unblock');
+    const unblock = h('button.btn', { type: 'button', onclick: () => void row.run(() => friends.unblock(person.id), () => tell(`${nameOf(person.displayName)} was unblocked.`)) }, 'Unblock');
     row.actions.append(unblock);
     return {
       el: row.el,
@@ -156,11 +156,11 @@ export function createRequestsPanel(deps: PanelDeps): Panel {
     const row = createRow('data-request-id', first.id);
     const who = (): string => nameOf(request.displayName);
     const accept = h(
-      'button.quiet.ink',
+      'button.btn',
       { type: 'button', onclick: () => void row.run(() => friends.accept(request.id), (v) => tell(nowFriends(v ? v.friend.displayName : request.displayName))) },
       'Accept',
     );
-    const decline = h('button.quiet', { type: 'button', onclick: () => void row.run(() => friends.decline(request.id), () => tell('Request declined.')) }, 'Decline');
+    const decline = h('button.btn', { type: 'button', onclick: () => void row.run(() => friends.decline(request.id), () => tell('Request declined.')) }, 'Decline');
     const more = moreButton(
       () => request.displayName,
       () => personMenu(deps, row, () => ({ accountId: request.accountId, displayName: request.displayName }), false, tell),
@@ -181,7 +181,7 @@ export function createRequestsPanel(deps: PanelDeps): Panel {
 
   const sentRow = (first: OutgoingRequest): Row<OutgoingRequest> => {
     const row = createRow('data-request-id', first.id);
-    const cancel = h('button.quiet', { type: 'button', onclick: () => void row.run(() => friends.withdraw(first.id), () => tell('Request cancelled.')) }, 'Cancel');
+    const cancel = h('button.btn', { type: 'button', onclick: () => void row.run(() => friends.withdraw(first.id), () => tell('Request cancelled.')) }, 'Cancel');
     row.actions.append(cancel);
     return {
       el: row.el,
@@ -195,7 +195,7 @@ export function createRequestsPanel(deps: PanelDeps): Panel {
 
   const linkRow = (first: Invite): Row<Invite> => {
     const row = createRow('data-invite-id', first.id);
-    const remove = h('button.quiet', { type: 'button', onclick: () => void row.run(() => friends.withdrawInvite(first.id), () => tell('Invite link deleted.')) }, 'Delete');
+    const remove = h('button.btn', { type: 'button', onclick: () => void row.run(() => friends.withdrawInvite(first.id), () => tell('Invite link deleted.')) }, 'Delete');
     row.actions.append(remove);
     return {
       el: row.el,

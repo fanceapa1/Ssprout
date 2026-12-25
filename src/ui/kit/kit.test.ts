@@ -62,7 +62,7 @@ describe('createField and createForm', () => {
     expect(f.input.getAttribute('aria-invalid')).toBe('true');
     const read = f.input.getAttribute('aria-describedby')!.split(' ').map((id) => document.getElementById(id)!.textContent);
     expect(read).toEqual(['Enter a username.']);
-    expect(f.el.querySelector<HTMLElement>('.kit-hint')!.hidden).toBe(true);
+    expect(f.el.querySelector<HTMLElement>('.field-hint')!.hidden).toBe(true);
     f.input.dispatchEvent(new Event('input', { bubbles: true }));
     expect(f.hasError()).toBe(false);
     expect(f.input.hasAttribute('aria-invalid')).toBe(false);
@@ -209,7 +209,7 @@ describe('createAvatar and createBadge', () => {
     expect(a.el.textContent).toBe('É');
     expect(a.el.innerHTML).toContain(washFor('acc-1'));
     a.set({ name: null, seed: 'acc-1' });
-    expect(a.el.querySelector('.ink-icon')).toBeTruthy();
+    expect(a.el.querySelector('.icon')).toBeTruthy();
     expect([initialOf('…'), initialOf('7 pines')]).toEqual([null, '7']);
     expect(new Set(Array.from({ length: 60 }, (_, i) => washFor(`acc-${i}`))).size).toBe(6);
   });

@@ -154,9 +154,9 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
   const picture = createPlantPicture(ctx.previews);
   const footName = h('strong.start-foot-name');
   const footLine = h('span.start-foot-line');
-  const main = h('button.btn.btn-main.choose-spot', { type: 'button', onclick: pressMain }, 'Choose a spot');
+  const main = h('button.btn.btn-main.btn-square.choose-spot', { type: 'button', onclick: pressMain }, 'Choose a spot');
   const foot = h('div.ui.start-foot', {}, picture.el, h('p.start-foot-text', { 'aria-live': 'polite' }, footName, footLine), main);
-  const nextFoot = h('div.ui.start-foot', {}, h('button.btn.btn-main.choose-plant', { type: 'button', onclick: showPlants }, 'Choose a plant'));
+  const nextFoot = h('div.ui.start-foot', {}, h('button.btn.btn-main.btn-square.choose-plant', { type: 'button', onclick: showPlants }, 'Choose a plant'));
 
   function setMinutes(minutes: number, committed: boolean): void {
     draft.goalMinutes = minutes;
@@ -287,7 +287,7 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
     const art = h('span.picture.start-art', {}, canvas);
     const desc = h('span.visually-hidden', { id: `plant-desc-${def.id}` });
     const button = h(
-      'button.choice.start-plant',
+      'button.choice.choice-ring.start-plant',
       { type: 'button', 'data-species-id': def.id, 'data-tier': def.tier, 'aria-pressed': 'false', 'aria-describedby': desc.id, onclick: () => choose(def.id) },
       art,
       h('span.start-plant-name', { style: longestWord(def.name) }, def.name),
