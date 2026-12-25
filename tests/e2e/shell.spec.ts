@@ -191,6 +191,8 @@ test.describe('shell · a phone page over the garden', () => {
     await page.evaluate(() => window.sprout!.ui.panelReady());
     expect(await page.evaluate(() => window.sprout!.stageVisible())).toBe(false);
     for (const part of ['#stage', '[data-ui="timer"]', '[data-ui="garden-name"]']) await expect(page.locator(part)).toHaveAttribute('inert', '');
+    // the garden's own card takes its picture soon after the opening: one still frame, also under a page
+    await page.waitForFunction(() => window.sprout!.ui.gardenThumbs().find((t) => t.id === 'japanese-garden')?.source === 'live');
     await page.evaluate(() => window.sprout!.resetFrameStats());
     const title = await page.title();
     await expect.poll(() => page.title()).not.toBe(title);
