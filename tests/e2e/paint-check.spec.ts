@@ -50,7 +50,7 @@ async function waterfall(page: Page, query = '') {
     const { data } = c.getContext('2d')!.getImageData(0, 0, c.width, c.height);
     let hash = 0x811c9dc5;
     for (let i = 0; i < data.length; i++) hash = Math.imul(hash ^ data[i]!, 0x01000193);
-    return { hash: hash >>> 0, faults: [...s.paintFaults()], scale: s.sceneStats().lastView!.scale, failed: s.paintWorkers()?.failed ?? null };
+    return { hash: hash >>> 0, faults: [...s.paintFaults()], scale: s.sceneStats().lastView!.scale, tall: s.sceneStats().lastView!.rect.h, failed: s.paintWorkers()?.failed ?? null };
   });
 }
 
@@ -149,11 +149,11 @@ test('a lost canvas is painted again at a safe size, and not stored', async ({ p
   test.slow();
   const full = await waterfall(page, '&nopaintcache&nopaintworkers');
   await page.addInitScript((most) => {
-    // every landscape-sized canvas is lost, as in a phone short of memory
+    // every canvas nearly as tall as the landscape is lost, as in a phone short of memory
     OffscreenCanvasRenderingContext2D.prototype.isContextLost = function (this: OffscreenCanvasRenderingContext2D) {
       return !!(this as unknown as CanvasRenderingContext2D).getContextAttributes().willReadFrequently && this.canvas.height > most;
     };
-  }, 900 * full.scale);
+  }, 0.9 * full.tall * full.scale);
   const seen = await waterfall(page, '&nopaintworkers');
   expect(seen.faults.join('\n')).toMatch(/waterfall: lost/);
   expect(seen.scale).toBeCloseTo(full.scale / 2, 5);

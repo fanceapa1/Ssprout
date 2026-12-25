@@ -22,7 +22,7 @@ test.describe('polish', () => {
       window.sprout!.reset();
       window.sprout!.ui.refresh();
     });
-    await expect(page.locator('.tip[data-tip-id="notifications"]')).toBeVisible();
+    await expect(page.locator('.tip[data-tip-id="sound"]')).toBeVisible();
     await expect(page.locator('.tip')).toHaveCount(1);
 
     await act(page, 'start').click();
@@ -98,7 +98,7 @@ test.describe('polish', () => {
     expect(await page.evaluate(() => window.sprout!.frameStats().frames)).toBeGreaterThan(0);
   });
 
-  test('no dark line along the canvas edge: the painting runs to the window’s edge as it is', async ({ page }) => {
+  test('no dark line along the canvas edge: the painting runs to its own edge as it is', async ({ page }) => {
     await openDev(page);
     await page.evaluate(async () => {
       window.sprout!.reset();
@@ -108,18 +108,18 @@ test.describe('polish', () => {
     const rows = await page.evaluate(() => {
       const c = document.querySelector<HTMLCanvasElement>('#garden')!;
       const d = c.getContext('2d')!.getImageData(0, 0, c.width, 64).data;
-      // the sky, along the top: the mean of each of its first rows
+      // along the top, from side to side: the mount crops the sky, so one part of it may well be darker (ADR 0448)
       return Array.from({ length: 64 }, (_, y) => {
         let sum = 0;
         let n = 0;
-        for (let x = Math.floor(c.width * 0.4); x < c.width * 0.6; x += 7, n++) {
+        for (let x = Math.floor(c.width * 0.05); x < c.width * 0.95; x++, n++) {
           const i = (y * c.width + x) * 4;
           sum += (d[i]! + d[i + 1]! + d[i + 2]!) / 3;
         }
         return sum / n;
       });
     });
-    // no step from the very edge to the rows beside it, and no darker than the sky gets by itself
+    // no step from the very edge to the rows beside it, and no darker than the painting gets by itself
     expect(rows[0]!).toBeGreaterThan(rows[4]! * 0.98);
     expect(rows[0]!).toBeGreaterThan(Math.min(...rows.slice(8)) * 0.97);
   });

@@ -164,6 +164,8 @@ export interface PlantingDraft {
   taskName: string;
   goalMinutes: number;
   planId: string | null;
+  /** the plan the person pressed; without one, or where it is not offered, the time decides (ADR 0450) */
+  chosenPlan?: string | null;
   speciesId: string | null;
   slotId: string | null;
   /** the scheduled occurrence this start was prefilled from (linked on Begin, ADR 0173) */

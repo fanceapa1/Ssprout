@@ -33,6 +33,7 @@ describe('tip registry', () => {
       'placement',
       'swap',
       'notifications',
+      'keep-open',
       'widget',
       'bell',
       'switch',
@@ -57,6 +58,11 @@ describe('activeTips', () => {
     expect(ids(idle())).toEqual(['task', 'duration', 'plan', 'placement', 'notifications', 'sound']);
   });
 
+  it('the breaks tip needs a chosen plan that has breaks', () => {
+    expect(ids(idle(), { breaks: false })).not.toContain('plan');
+    expect(ids(idle(), { breaks: true })).toContain('plan');
+  });
+
   it('swap appears once there are plants to replace (or when the UI says so)', () => {
     expect(ids({ ...idle(), plants: [makePlant()] })).toContain('swap');
     expect(ids({ ...idle(), plants: [makePlant()] }, { swapAvailable: false })).not.toContain('swap');
@@ -65,6 +71,13 @@ describe('activeTips', () => {
   it('notifications tip disappears once permission was asked', () => {
     const s = run(idle(), { type: 'settings/update', patch: { notifications: 'denied' } });
     expect(ids(s)).not.toContain('notifications');
+  });
+
+  it('a browser without notifications is promised none', () => {
+    const s = ids(idle(), { notificationsSupported: false });
+    expect(s).toContain('keep-open');
+    expect(s).not.toContain('notifications');
+    expect(ids(idle())).not.toContain('keep-open');
   });
 
   it('during focus: widget (when supported), the bell and sound', () => {
@@ -99,9 +112,9 @@ describe('activeTips', () => {
 
   it('allTips lists every tip with its retired flag', () => {
     const list = allTips(run(idle(), { type: 'tip/retire', id: 'swap' }));
-    expect(list.map((t) => t.id)).toEqual(TIP_IDS.filter((id) => id !== 'name-garden'));
+    expect(list.map((t) => t.id)).toEqual(TIP_IDS.filter((id) => id !== 'name-garden' && id !== 'keep-open'));
     expect(list.filter((t) => t.retired).map((t) => t.id)).toEqual(['swap']);
-    expect(allTips(idle(), { accounts: true }).map((t) => t.id)).toEqual(TIP_IDS);
+    expect(allTips(idle(), { accounts: true }).map((t) => t.id)).toEqual(TIP_IDS.filter((id) => id !== 'keep-open'));
   });
 });
 

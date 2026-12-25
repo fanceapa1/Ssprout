@@ -39,6 +39,8 @@ export function createStartFlow(deps: StartDeps, draft: PlantingDraft): StartFlo
       // started from a scheduled session: link it back, so the calendar shows it done (ADR 0173)
       const startedId = store.get().session?.id;
       if (draft.link && startedId) deps.schedules?.link(draft.link, startedId);
+      // a plan's breaks were for that plan
+      if (draft.link) draft.chosenPlan = null;
       // next time starts fresh, but remembers the time and plan
       Object.assign(draft, { link: null, taskName: '', speciesId: null, slotId: null });
       return { plantName: deps.getSpecies(speciesId)?.name ?? 'Your seedling', minutes: goalMinutes };

@@ -1,6 +1,6 @@
 /**
  * A plant's cast shadow on the ground (ADR 0146): one pre-painted watercolour blot — a soft,
- * cool violet-grey glaze with a pooled edge, darker at the foot — stretched from the plant's base
+ * cool violet-grey glaze with a lost edge, darker at the foot — stretched from the plant's base
  * away from the sun (long and sideways at sunrise and sunset, a short pool at midday, a whisper
  * under the moon) and multiplied under the plant every frame. One sprite for every plant.
  */
@@ -24,8 +24,8 @@ export function shadowBlot(): Picture | null {
     p.ctx.setTransform(res, 0, 0, res, 0, 0);
     const rng = createRng('plant-shadow');
     const pig = mix(PIGMENTS.shadow, PIGMENTS.ultramarine, 0.22);
-    p.glaze({ cx: 80, cy: 24, rx: 70, ry: 13 }, pig, { rng, opacity: 0.85, deform: 0.28, edge: 0.3, fade: { angle: 0, start: 0.25, amount: 0.95, ragged: 0.5 } });
-    p.glaze({ cx: 28, cy: 24, rx: 16, ry: 8 }, pig, { rng, opacity: 0.5, deform: 0.2 });
+    p.glaze({ cx: 80, cy: 24, rx: 70, ry: 13 }, pig, { rng, opacity: 0.85, deform: 0.4, spread: 0.6, sharpness: 0.08, edge: 0.04, fade: { angle: 0, start: 0.25, amount: 0.95, ragged: 0.5 } });
+    p.glaze({ cx: 28, cy: 24, rx: 16, ry: 8 }, pig, { rng, opacity: 0.5, deform: 0.35, spread: 0.6, sharpness: 0.08, edge: 0.02 });
     blot = sealed(c);
   } catch {
     blot = null;

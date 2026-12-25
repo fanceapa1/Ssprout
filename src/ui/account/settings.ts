@@ -235,7 +235,7 @@ export function createSettings(
   );
   const dataNote = h('p.account-note.settings-result', { role: 'status' });
   const exportBtn = button('Download my account data', () => void exportAccount());
-  const data = h('div', {}, rows, h('section.data-row', { 'data-row': 'account-data' }, h('p', {}, 'Everything we store about your account.'), exportBtn, dataNote));
+  const data = h('div', {}, rows, h('section.data-row', { 'data-row': 'account-data' }, exportBtn, h('p', {}, 'Everything we store about your account.'), dataNote));
 
   async function exportAccount(): Promise<void> {
     if (exportBtn.getAttribute('aria-disabled') === 'true') return;

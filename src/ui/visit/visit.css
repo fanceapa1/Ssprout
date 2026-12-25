@@ -1,12 +1,15 @@
 /* A visit to a friend's garden (docs/systems/ui.md › Visits, ADR 0419). */
+/* whose garden and the way home, where your own garden has its count and *Start studying* */
 .visit-bar {
   position: fixed;
   z-index: 4;
-  right: calc(var(--mount-x) + 2px);
-  bottom: calc(74px + var(--safe-b));
+  top: calc(var(--mount-y) + var(--mount-h));
+  bottom: 6px;
+  left: calc(var(--mount-x) + 6px);
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
+  max-width: min(600px, var(--mount-w) - 200px);
   color: var(--ink);
   animation: visit-bar-in var(--m-fade);
 }
@@ -19,30 +22,43 @@
   outline: none;
 }
 .visit-bar-text {
-  flex: 1;
+  display: grid;
+  justify-items: start;
   min-width: 0;
   margin: 0;
-  font-size: var(--t-body);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+}
+.visit-bar-lead {
+  font-size: var(--t-small);
 }
 .visit-bar-name {
+  position: relative;
   padding: 0;
   border: 0;
   background: none;
-  font: inherit;
-  font-weight: 700;
+  font: 400 var(--t-title-big) / 1.2 var(--font-display);
+  text-align: start;
+  overflow-wrap: anywhere;
   cursor: pointer;
+}
+/* 44 px to press, one line to see */
+.visit-bar-name::after {
+  content: '';
+  position: absolute;
+  inset: -8px -6px;
+}
+@media (hover: hover) {
+  .visit-bar-name:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 5px;
+  }
 }
 .ui .visit-home {
   flex: none;
-  min-height: 40px;
-  padding: 6px 18px;
+  margin-left: 14px;
 }
 .visit-empty {
   margin: 0;
-  font-size: var(--t-body);
   color: var(--ink-2);
 }
 
@@ -50,38 +66,91 @@
 #ui[data-visiting] :is(.shell-name, .shell-nav, .timer:not([data-state='focus'], [data-state='break'], [data-state='paused'], [data-state='still'], [data-state='ending'])) {
   display: none;
 }
-#ui[data-layout='phone'] .visit-bar {
-  top: calc(var(--mount-y) - 51px);
-  right: 12px;
-  bottom: auto;
-  left: 14px;
-  height: 48px;
-}
-/* the account's button is under the painting then: the bar has the row above it */
-#ui[data-layout='phone'][data-visiting] .shell-end {
-  top: auto;
-  bottom: calc(6px + var(--safe-b));
-}
-#ui[data-layout='rail'] .visit-bar {
-  top: var(--mount-y);
-  right: calc(60px + var(--safe-r));
-  bottom: auto;
-  left: var(--col-x);
-  flex-wrap: wrap;
-}
 #ui[data-visiting] .timer :is([data-act='go'], [data-act='another']) {
   display: none;
 }
 
-@media (max-width: 600px) {
-  .visit-bar {
-    gap: 8px;
-  }
-  .visit-bar-lead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
+/* the way home under the name, which may take two lines */
+#ui[data-layout='phone'] .visit-bar {
+  right: 18px;
+  bottom: calc(var(--nav-h) * 0.5 + 6px);
+  left: 18px;
+  flex-wrap: wrap;
+  align-content: center;
+  gap: 18px 12px;
+  max-width: none;
+}
+#ui:is([data-layout='phone'], [data-layout='rail']) .visit-bar-text {
+  flex: 1 1 calc(100% - 60px);
+}
+#ui[data-layout='phone'] .visit-home {
+  margin-left: 0;
+}
+#ui[data-layout='rail'] .visit-bar {
+  top: calc(var(--mount-y) + 44px);
+  right: calc(14px + var(--safe-r));
+  bottom: calc(14px + var(--safe-b));
+  left: var(--col-x);
+  flex-wrap: wrap;
+  align-content: center;
+  gap: 18px 12px;
+  max-width: none;
+}
+#ui[data-layout='rail'] .visit-home {
+  margin-left: 0;
+}
+
+/* your own session has that place: one line instead, beside it or over the painting */
+#ui:has(.timer:is([data-state='focus'], [data-state='break'], [data-state='paused'], [data-state='still'], [data-state='ending'])) .visit-bar {
+  top: auto;
+  right: calc(var(--mount-x) + 2px);
+  bottom: calc(74px + var(--safe-b));
+  left: auto;
+  flex-wrap: nowrap;
+  max-width: calc(var(--mount-w) - 500px);
+}
+#ui:has(.timer:is([data-state='focus'], [data-state='break'], [data-state='paused'], [data-state='still'], [data-state='ending'])) .visit-bar-lead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+#ui:has(.timer:is([data-state='focus'], [data-state='break'], [data-state='paused'], [data-state='still'], [data-state='ending'])) .visit-bar-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 1.0625rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#ui:has(.timer:is([data-state='focus'], [data-state='break'], [data-state='paused'], [data-state='still'], [data-state='ending'])) .visit-home {
+  min-height: 44px;
+  margin-left: 0;
+  padding: 6px 16px;
+}
+#ui[data-layout='phone']:has(.timer:is([data-state='focus'], [data-state='break'], [data-state='paused'], [data-state='still'], [data-state='ending'])) .visit-bar {
+  flex-wrap: nowrap;
+  gap: 8px;
+  top: calc(var(--mount-y) - 51px);
+  right: 12px;
+  bottom: auto;
+  left: 14px;
+  max-width: none;
+}
+/* the account's button is under the painting then: the bar has the row above it */
+#ui[data-layout='phone'][data-visiting]:has(.timer:is([data-state='focus'], [data-state='break'], [data-state='paused'], [data-state='still'], [data-state='ending'])) .shell-end {
+  top: auto;
+  bottom: calc(6px + var(--safe-b));
+}
+#ui[data-layout='rail']:has(.timer:is([data-state='focus'], [data-state='break'], [data-state='paused'], [data-state='still'], [data-state='ending'])) .visit-bar {
+  flex-wrap: nowrap;
+  gap: 8px;
+  top: calc(var(--mount-y) - 4px);
+  right: calc(60px + var(--safe-r));
+  bottom: auto;
+  left: var(--col-x);
+  max-width: none;
+}
+#ui:is([data-layout='phone'], [data-layout='rail']):has(.timer:is([data-state='focus'], [data-state='break'], [data-state='paused'], [data-state='still'], [data-state='ending'])) .visit-bar-text {
+  flex: 1 1 0;
 }

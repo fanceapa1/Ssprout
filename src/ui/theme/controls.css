@@ -218,6 +218,27 @@
   color: var(--danger);
 }
 
+/* the last names under an empty name field (recent-names.ts) */
+.ui .recent-names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  font: 500 var(--t-small) / 1.333 var(--font-text);
+}
+.ui .recent-names[hidden] {
+  display: none;
+}
+.ui .recent-names[data-away='true'] {
+  visibility: hidden;
+}
+.ui .recent-names > .btn {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ── segments: words in a row, the chosen one underlined; tabs or a radio group ── */
 .ui .seg {
   box-sizing: border-box;

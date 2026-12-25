@@ -4,12 +4,12 @@
  * docs/systems/scene.md › Boulders.
  */
 import { createRng, type Rng } from '../core/rng';
-import { PIGMENTS, bounds, createPainter, createSimplex2D, makeCanvas, mix, type DryOptions, type Painter, type Pigment, type Quality } from '../paint';
+import { PIGMENTS, bounds, createPainter, createSimplex2D, makeCanvas, mix, pointInPolygon, type DryOptions, type Painter, type Pigment, type Quality } from '../paint';
 import type { Pt } from '../render/viewport';
 import { boulderForm, cutBoulder, type BoulderCut, type BoulderForm } from './boulder-forms';
 import type { Rock } from './geometry';
 import { atmos, type Strokes } from './paint-land';
-import { band, fillUnder } from './pavilion-kit';
+import { band, cutTo, fillUnder } from './pavilion-kit';
 import { rockBox } from './sprite-boxes';
 import type { Sprite } from './sprites';
 
@@ -17,7 +17,7 @@ const STONE = {
   /** weathered granite: warm grey, violet in shade */
   granite: { paper: '#f7f1e4', body: '#c9c2b4', shade: '#8b8784', deep: '#4d4a4c', stain: '#bf9f74', speck: '#fbf6ea' },
   /** blue-green schist: cooler, darker along its beds */
-  schist: { paper: '#f0f1e6', body: '#b9bfb0', shade: '#7d8a87', deep: '#48524f', stain: '#a89d74', speck: '#f4f6ea' },
+  schist: { paper: '#e4e7db', body: '#a9b2a5', shade: '#7d8a87', deep: '#48524f', stain: '#a89d74', speck: '#f4f6ea' },
 } satisfies Record<BoulderForm['stone'], Record<string, Pigment>>;
 type StoneTones = (typeof STONE)['granite'];
 const MOSS: readonly Pigment[] = ['#55644a', '#6a7b52', '#84935a', '#9fa866', '#bbbf7d'];
@@ -42,20 +42,18 @@ const smooth = (a: number, b: number, v: number): number => {
   return t * t * (3 - 2 * t);
 };
 
-/** Marks of several pigments wet in one layer (inside `clip`), dried once. */
+/** Marks of several pigments wet in one layer (cut to `clip`), dried once. */
 function* wet(p: Painter, marks: readonly Wash[], dry: DryOptions, clip?: readonly Pt[]): Strokes {
   if (!marks.length) return;
   const b = bounds(clip ?? marks.flatMap((m) => m.poly));
   const L = p.layer({ x: b.x - 4, y: b.y - 4, w: b.w + 8, h: b.h + 8 });
-  L.ctx.save();
-  if (clip) L.clip(clip);
   for (const [i, m] of marks.entries()) {
     L.fill(m.poly, m.pigment, m.alpha);
     if (i % 200 !== 199) continue;
     L.flush();
     yield;
   }
-  L.ctx.restore();
+  if (clip) cutTo(L, clip);
   L.flush();
   yield;
   yield* L.dryParts(dry);
@@ -297,7 +295,8 @@ function mossMarks({ stone, moss, r, form, cut, rng, noise, tone, k, wetAt }: Wo
       if (rng.next() > swell * 1.6 + 0.1 * noise(x / 4, 41)) continue;
       const v = rng.next() ** 1.3;
       const y = cut.crown(x) - 1.3 * k * swell + v * (cut.lip(x) - cut.crown(x)) * 1.25 * thick * swell * (1 + 0.6 * noise(x / 7, 33));
-      if (noise(x / 9, y / 5) < v * 1.3 - 0.9) continue;
+      // on the stone, not hanging in the air beside a steep end
+      if (noise(x / 9, y / 5) < v * 1.3 - 0.9 || !pointInPolygon({ x, y: y + 2.4 * k }, cut.shape)) continue;
       put(x, y, 0.92 - 0.45 * v - 0.22 * clamp01((x - cut.x0) / (cut.x1 - cut.x0)));
     }
   }

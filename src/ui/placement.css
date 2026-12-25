@@ -100,7 +100,7 @@
 /* taken: another shape, not only another colour */
 .marker[data-occupied='true'] .marker-dot {
   --ring: var(--water);
-  border-radius: 2px;
+  border-radius: 0;
 }
 .marker:not([data-away]) {
   z-index: 1;
@@ -138,6 +138,10 @@
 /* beyond the painting's edge: a small mark on it, on the side where the spot lies */
 .marker[data-away] {
   z-index: 0;
+}
+.marker:is([data-under], [data-unseen]) {
+  opacity: 0;
+  pointer-events: none;
 }
 .marker[data-away] .marker-dot {
   width: 7px;

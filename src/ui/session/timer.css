@@ -64,6 +64,12 @@
   overflow-wrap: anywhere;
   font-weight: inherit;
 }
+.timer-until {
+  color: var(--ink-2);
+  font-family: var(--font-text);
+  font-weight: 500;
+  white-space: nowrap;
+}
 .timer-detail,
 .timer .timer-task {
   min-width: 0;
@@ -130,6 +136,9 @@
   line-height: 1.467;
   text-wrap: pretty;
 }
+.timer-note > span {
+  white-space: pre-line;
+}
 .timer[data-kind='session'] .timer-note {
   margin-top: 10px;
 }
@@ -144,6 +153,15 @@
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+/* at rest: the next plan */
+.timer-next {
+  max-width: 100%;
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 /* ── the plan line ── */
@@ -230,6 +248,15 @@
   width: min(400px, 100%);
 }
 
+/* the page's foot is low: one line, under the buttons too */
+[data-layout='desk'] .timer[data-kind='session'] .timer-note {
+  width: max-content;
+  max-width: calc(var(--mount-w) - 500px);
+}
+[data-layout='desk'] .timer-note > span {
+  white-space: normal;
+}
+
 /* ── a phone on its side: a column beside the painting ── */
 [data-layout='rail'] .timer {
   --timer-w: 100%;
@@ -255,6 +282,13 @@
   justify-content: center;
   gap: clamp(12px, 2.2vh, 22px);
   max-width: none;
+}
+/* with large text the digits stop at the window's width */
+[data-layout='phone'] .timer-digits {
+  font-size: min(var(--t-digits), 36vw - 15px);
+}
+[data-layout='phone'] .timer-digits.is-long {
+  font-size: calc(min(var(--t-digits), 36vw - 15px) * 0.78);
 }
 :is([data-layout='phone'], [data-layout='rail']) .timer[data-kind='home'] {
   flex-direction: row;

@@ -96,12 +96,12 @@ Its time running out changes nothing in the store, so the tab ticks while it sho
 ### Floating timer (Document Picture-in-Picture)
 `documentPictureInPicture.requestWindow({ width: 280, height: 150 })`, called synchronously in `open()`,
 so `open()` must be called from a click.
-- **Left, on the state's colour:** icon, word, digits, plan line. Focus is the surface colour, a break is solid blue,
-  paused is grey. Done: *Your Japanese Iris has bloomed* (or *was pressed and kept*) in place of the digits.
+- **Left, on the state's colour:** icon, word, digits, plan line. Focus is the paper itself, a break is paper dyed blue,
+  paused is a deeper, greyer paper. Done: *Your Japanese Iris has bloomed* (or *was pressed and kept*) in place of the digits.
 - **Right, on paper:** the session's plant at its live growth (`drawPlantView`: painted in the worker, so opening or resizing
   the window never paints on the page's thread). Grey when paused.
-- **A mouse over the window, or keyboard focus in it,** shows the task in place of the word, and the buttons over
-  the plant: *Pause* / *Resume*, *Skip break*, *Switch* (another session is in progress; not in a break) and
+- **A mouse over the window, or keyboard focus in it,** shows the task in place of the word, and the buttons on paper
+  over the plant, words with a brushed line and a seal for the main one: *Pause* / *Resume*, *Skip break*, *Switch* (another session is in progress; not in a break) and
   *Open garden*. At rest they are only transparent: they stay in the tab order and the accessibility tree.
   A click leaves no keyboard focus behind that would hold them (`:focus-visible`).
 - **Nothing runs:** *No session running* and *Open garden*; or who waits, with *Resume* for the one left last. It never

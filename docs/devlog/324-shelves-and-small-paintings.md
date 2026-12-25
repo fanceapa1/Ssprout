@@ -19,4 +19,7 @@
 - `plant-pictures.spec.ts` reads the paint on the screen: nothing between a plant and the panel cuts it, and every word has 6 % to spare.
 
 ## Left / for others
-LEFT
+- On a phone the picture of the garden on view can show its stones and nothing else: seen when a page covered the garden within about a
+  second of its painting being ready, and the picture was taken then. A first visit straight to Gardens was fine. The likely cause, not
+  proven: nothing is drawn under a phone page, so the painting's fade-in stands still. `drawOverview` in `main.ts` should refuse until it is over.
+- The four shipped pictures still have the old washed edges inside the torn one.

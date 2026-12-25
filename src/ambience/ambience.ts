@@ -10,7 +10,7 @@ import { sharpenShare } from '../paint/frame-budget';
 import { bounds, type Rect } from '../paint/geometry';
 import { WORLD_H, WORLD_W } from '../render/viewport';
 import type { SceneGeometry } from '../scene/geometry';
-import { drawSpread, onPixelRows, pastWorld, RUN_ON, spreadOf, type Side } from '../scene/run-on';
+import { drawSpread, onPixelRows, pastSides, pastWorld, RUN_ON, spreadOf, type Side } from '../scene/run-on';
 import { createEnvelope, settleEnvelope, stepEnvelope, targetsFor, type Channel, type EnvelopeState, type Levels } from './envelope';
 import { createCastLight, type CastLight, type LightArt } from './cast';
 import { createDevicePlate } from './device-plate';
@@ -398,12 +398,16 @@ export function createAmbience(opts: AmbienceOptions): Ambience {
         const b = 0.5 * LOOK.sunBreath * Math.sin((sim.t / LOOK.sunBreathS) * Math.PI * 2);
         const a = LOOK.sunGlaze * lv.sun * daylight();
         const past = pastWorld(area);
+        const w: Rect = { x: 0, y: 0, w: WORLD_W, h: WORLD_H };
+        const { y: top, h } = past.above || past.below ? onPixelRows(ctx, w) : w;
         for (const [i, share] of [0.5 + b, 0.5 - b].entries()) {
           ctx.globalAlpha = a * share;
-          ctx.drawImage(sprites.sun[i]! as CanvasImageSource, 0, 0, WORLD_W, WORLD_H);
-          // a tall screen shows the sky above the world and the paper below it: the glaze goes on there (ADR 0432)
-          if (past.above) ctx.drawImage(sprites.sunEnds.above as CanvasImageSource, 0, -SUN_ABOVE, WORLD_W, SUN_ABOVE);
-          if (past.below) ctx.drawImage(sprites.sunEnds.below[i]! as CanvasImageSource, 0, WORLD_H, WORLD_W, RUN_ON.below);
+          pastSides(ctx, area, () => {
+            ctx.drawImage(sprites.sun[i]! as CanvasImageSource, 0, top, WORLD_W, h);
+            // a tall screen shows the sky above the world and the paper below it: the glaze goes on there (ADR 0432)
+            if (past.above) ctx.drawImage(sprites.sunEnds.above as CanvasImageSource, 0, top - SUN_ABOVE, WORLD_W, SUN_ABOVE);
+            if (past.below) ctx.drawImage(sprites.sunEnds.below[i]! as CanvasImageSource, 0, top + h, WORLD_W, RUN_ON.below);
+          });
         }
       }
       fill(LOOK.rainGrade.rgb, LOOK.rainGrade.alpha * lv.rain, 'multiply');
@@ -559,7 +563,6 @@ export function createAmbience(opts: AmbienceOptions): Ambience {
         const past = pastWorld(shown);
         const on = (r: Rect) => (past.above || past.below ? onPixelRows(c, r) : r);
         const r = on(d ? d.rect : world);
-        c.drawImage((d ?? cast()).canvas as CanvasImageSource, r.x, r.y, r.w, r.h);
         // paper beyond the world's top/bottom (tall phones) takes the light of the nearest edge, spreading (ADR 0432)
         const lc = cast().canvas as CanvasImageSource & { width: number; height: number };
         const { y: top, h } = on(world);
@@ -567,8 +570,11 @@ export function createAmbience(opts: AmbienceOptions): Ambience {
           const s = spreadOf(lc, cast().version(), side, lc.width, (x) => x.drawImage(lc, 0, row, lc.width, 1, 0, 0, lc.width, 1));
           if (s) drawSpread(c, s, side, 0, y, WORLD_W);
         };
-        if (past.above) lit('above', 0, top);
-        if (past.below) lit('below', lc.height - 1, top + h);
+        pastSides(c, shown, () => {
+          c.drawImage((d ?? cast()).canvas as CanvasImageSource, r.x, r.y, r.w, r.h);
+          if (past.above) lit('above', 0, top);
+          if (past.below) lit('below', lc.height - 1, top + h);
+        });
       });
       // in dark light the wash stops short of the stage's dissolve with a watercolour edge (ADR 0184)
       ctx.globalAlpha = 1;

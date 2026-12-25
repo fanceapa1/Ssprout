@@ -4,7 +4,7 @@
  * BUILD-TIME ONLY (Node): imported by `vite.config.ts`, whose `fontPreload` plugin adds the links
  * to the production HTML. App code never imports this module, and the dev server adds nothing.
  *
- * The first view uses exactly three faces (ADR 0442), all in `src/ui/fonts.css`. Without a preload
+ * The first view uses exactly two faces (ADRs 0442, 0447), both in `src/ui/fonts.css`. Without a preload
  * the browser finds them only once the JS has built the dock, so text shows in the stand-in faces
  * and then reflows. A preload starts them with the HTML's own requests.
  *
@@ -13,11 +13,10 @@
  * dropped face must fail the build, not quietly drop its preload.
  */
 
-/** The files of src/ui/fonts the first view uses: the digits or a title, small text, the main button (ADR 0442). */
+/** The files of src/ui/fonts the first view uses: titles, digits and buttons, and small text. Bold comes with the panels (ADR 0447). */
 export const FIRST_VIEW_FONTS = [
   'zen-antique-latin-400-normal.woff2',
   'zen-kaku-gothic-new-latin-500-normal.woff2',
-  'zen-kaku-gothic-new-latin-700-normal.woff2',
 ] as const;
 
 /** One output asset, as the plugin describes it. */

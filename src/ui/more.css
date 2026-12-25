@@ -8,21 +8,35 @@
 .more-list {
   margin-top: -6px;
 }
+.ui .more-list .list-row {
+  min-height: 62px;
+}
+.more-list .toggle {
+  display: flex;
+  justify-content: space-between;
+}
 .list-name {
   display: block;
+  font: 400 1.0625rem / 1.35 var(--font-display);
+}
+
+.more-lives {
+  margin: 16px 0 0;
+  color: var(--ink-2);
+  font-size: var(--t-small);
 }
 
 /* notifications */
 .notifications-view {
   display: grid;
   justify-items: start;
-  gap: 8px;
+  gap: 6px;
 }
 .notifications-view p {
   margin: 0;
 }
 .notifications-state {
-  font-weight: 500;
+  font: 400 1.0625rem / 1.4 var(--font-display);
 }
 .notifications-state:focus {
   outline: none;
@@ -31,15 +45,15 @@
   color: var(--ink-2);
 }
 .notifications-toggle {
-  margin-top: 8px;
+  margin-top: 10px;
 }
 
 /* garden data: also in the account's Settings */
 .data-row {
   display: grid;
   justify-items: start;
-  gap: 6px;
-  padding: 12px 0 16px;
+  gap: 2px;
+  padding: 10px 0 16px;
 }
 .data-row + .data-row {
   border-top: 1px solid var(--line);
@@ -50,8 +64,6 @@
 .data-row p {
   margin: 0;
   color: var(--ink-2);
-  font-size: var(--t-small);
-  line-height: 1.333;
 }
 .data-error,
 .data-status {
@@ -66,8 +78,8 @@
 }
 .import-confirm {
   margin-bottom: 12px;
-  padding: 12px 0 14px;
-  border-block: 1px solid var(--line);
+  padding: 14px 0 4px;
+  background: var(--rule) 0 0 / 100% 3px no-repeat;
 }
 .confirm-text {
   margin: 0 0 12px;
@@ -75,11 +87,12 @@
 .import-confirm .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 8px 20px;
 }
 
 /* tips */
-.hint {
+.hint.list-row {
+  align-items: baseline;
   justify-content: space-between;
   gap: 16px;
 }

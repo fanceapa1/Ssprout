@@ -4,11 +4,13 @@
  */
 import { createRng } from '../../core/rng';
 import type { Painter } from '../../paint';
+import { WORLD_W } from '../../render/viewport';
 import type { ElementId, PaintStep, SceneArt } from '../../scene/background';
 import { paintBoulder } from '../../scene/paint-boulder';
 import { pavilionOf } from '../../scene/geometry';
 import { paintBanks, paintMoss, paintPath, paintSprigs, paintStones, paintTufts } from '../../scene/paint-garden-ground';
-import { paintHills, paintMargins, paintSky } from '../../scene/paint-land';
+import { paintHills } from '../../scene/paint-hills';
+import { paintMargins, paintSky } from '../../scene/paint-land';
 import { paintPavilion } from '../../scene/paint-pavilion';
 import { paintReflections, paintWater, paintWaterDetail } from '../../scene/paint-pond';
 import { paintShore, reservePond } from '../../scene/paint-shore-garden';
@@ -24,6 +26,7 @@ export function gardenSteps(art: SceneArt, only?: readonly string[]): PaintStep[
   const r = (label: string) => root.fork(label);
   const { scene } = art;
   const pavilion = pavilionOf(scene);
+  const shrubs = art.shrubs.map((s, i) => ({ edge: s.x > WORLD_W - 120, step: { el: 'shrubs' as const, name: `shrub-${i}`, run: (p: Painter) => paintShrub(p, r(`shrub-${i}`), s) } }));
   const steps: (PaintStep & { el: ElementId })[] = [
     { el: 'sky', name: 'sky', soft: true, run: (p) => paintSky(p, r('sky')) },
     { el: 'hills', name: 'hills', soft: true, run: (p) => paintHills(p, r('hills')) },
@@ -44,15 +47,16 @@ export function gardenSteps(art: SceneArt, only?: readonly string[]): PaintStep[
     { el: 'pond', name: 'water-detail', run: (p) => paintWaterDetail(p, r('water-detail'), scene.pond) },
     { el: 'path', name: 'path', run: (p) => paintPath(p, r('path'), scene.path) },
     { el: 'pond', name: 'shore', run: (p) => paintShore(p, r('shore'), scene.pond) },
-    ...art.shrubs.map((s, i) => ({ el: 'shrubs' as const, name: `shrub-${i}`, run: (p: Painter) => paintShrub(p, r(`shrub-${i}`), s) })),
+    ...shrubs.filter((s) => !s.edge).map((s) => s.step),
     ...art.trees
       .filter((t) => t.distance < 0.4)
       .map((t) => ({ el: 'trees' as const, name: t.id, run: (p: Painter) => paintTree(p, r(t.id), t) })),
     { el: 'tufts', name: 'tufts', run: (p) => paintTufts(p, r('tufts'), art.tufts) },
     { el: 'margins', name: 'margins', soft: true, run: (p) => paintMargins(p, r('margins')) },
     { el: 'path', name: 'stones', run: (p) => paintStones(p, r('stones'), scene.path) },
-    // after the margins: the engawa runs off the right edge of the sheet, crisp
+    // after the margins: the engawa and the shrub beside it run off the right edge of the sheet, crisp
     ...(pavilion ? [{ el: 'pavilion' as const, name: 'pavilion', run: (p: Painter) => paintPavilion(p, r('pavilion'), pavilion) }] : []),
+    ...shrubs.filter((s) => s.edge).map((s) => s.step),
   ];
   return only ? steps.filter((s) => only.includes(s.el)) : steps;
 }
