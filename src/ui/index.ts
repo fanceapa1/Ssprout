@@ -483,6 +483,10 @@ export function createUI(deps: UIDeps): UI {
     window.addEventListener('keydown', unlockOnGesture, true);
   }
 
+  // Safari on a phone shows a pressed control as pressed only on a page that listens for touches
+  const heard = () => {};
+  document.addEventListener('touchstart', heard, { passive: true });
+
   renderBars();
   renderTimer();
   line.check();
@@ -534,6 +538,7 @@ export function createUI(deps: UIDeps): UI {
       document.documentElement.classList.remove('has-sheet');
       for (const off of offs) off();
       awake.dispose();
+      document.removeEventListener('touchstart', heard);
       window.removeEventListener('pointerdown', unlockOnGesture, true);
       window.removeEventListener('keydown', unlockOnGesture, true);
       root.removeEventListener('pointerover', warmOnIntent);
