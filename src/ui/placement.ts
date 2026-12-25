@@ -43,6 +43,7 @@ export const SPOT_ZOOM = 1.3;
 const SEEN_MOUSE = 6;
 /** where the mark of a spot beyond the edge stands */
 const EDGE = 9;
+const EDGE_APART = 24;
 /** CSS px between a chosen spot and the edge, and how far a point has to move for it */
 const ROOM = 44;
 const into = (v: number, size: number): number => Math.max(0, ROOM - v) - Math.max(0, v - (size - ROOM));
@@ -306,7 +307,8 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
     const inside = (v: number, size: number): number => Math.min(size - EDGE, Math.max(EDGE, v));
     marks = [];
     for (const b of buttons.values()) b.hidden = true;
-    for (const c of circles) {
+    // the circles in view first: a mark at the edge gives way to them
+    for (const c of [...circles].sort((a, b) => Number(!inView(vp, a, seen)) - Number(!inView(vp, b, seen)))) {
       const ids = c.of.map((s) => s.id).join(' ');
       const el = groups.get(ids) ?? buttons.get(ids);
       if (!el) continue;
@@ -318,7 +320,10 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
       const at = away ? { x: inside(p.x, vp.cssW), y: inside(p.y, vp.cssH) } : p;
       el.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
       if (groups.has(ids)) el.toggleAttribute('data-chosen', c.of.some((s) => s.id === draft.slotId));
-      if (!el.hidden) marks.push({ at, world: { x: c.x, y: c.y }, options: optionsOf.get(ids)!, away });
+      // of marks that would lie on each other at the edge, one is seen and pressed
+      const under = away && marks.some((m) => Math.hypot(m.at.x - at.x, m.at.y - at.y) < EDGE_APART);
+      el.toggleAttribute('data-under', under);
+      if (!el.hidden && !under) marks.push({ at, world: { x: c.x, y: c.y }, options: optionsOf.get(ids)!, away });
     }
   }
 

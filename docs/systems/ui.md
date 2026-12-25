@@ -294,7 +294,7 @@ Esc and *Back* go one step back. While `#ui[data-mode="placement"]`, the bars an
 - Spots that would still be under 36 px apart share **one circle with their number** (`circlesAt`, `button.marker-group[data-spots]`). It never
   chooses: pressed, the view comes closer until they stand apart. Which spots share one follows the zoom the view has or is going to. At the closest view every spot stands alone.
   A spot chosen at the painting's edge moves in (`nudge`).
-- A spot beyond the painting's edge has a small mark on the edge (`data-away`). Pressed, or reached with the keyboard, it is brought in. The line under the plant's name says that a drag shows more.
+- A spot beyond the painting's edge has a small mark on the edge (`data-away`). Pressed, or reached with the keyboard, it is brought in. Of marks within 24 px of each other or of a circle one shows. The line under the plant's name says that a drag shows more.
 - A press means the nearest mark on the screen, whichever button took it. Only two presses on the same spot begin, and for 400 ms after a circle opened a press does nothing.
 - `SPOT_ROOM` keeps the lowest spots off the painting's edge on an upright phone.
 
