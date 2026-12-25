@@ -104,8 +104,11 @@
 /* square, where it stands alone and its words fit two short lines */
 .ui .btn-square {
   flex: none;
-  width: 92px;
-  height: 92px;
+  /* as wide as its longest word: large text makes the seal larger, never cuts it */
+  width: min-content;
+  min-width: 92px;
+  height: auto;
+  aspect-ratio: 1;
   padding: 10px;
   line-height: 1.35;
   text-wrap: balance;
@@ -239,6 +242,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+@media (pointer: fine) {
+  .ui .recent-names > .btn {
+    min-height: 32px;
+  }
 }
 
 /* ── segments: words in a row, the chosen one underlined; tabs or a radio group ── */

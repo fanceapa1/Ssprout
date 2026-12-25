@@ -225,6 +225,7 @@
 }
 .plant-story-rows p {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
@@ -234,6 +235,7 @@
   border-top: 1px solid var(--line);
 }
 .plant-story-rows span:first-child {
+  flex: 1 1 6em;
   min-width: 0;
   text-wrap: balance;
   overflow-wrap: anywhere;

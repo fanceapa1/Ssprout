@@ -5,13 +5,13 @@
   z-index: var(--z-timer);
   top: calc(var(--mount-y) + var(--mount-h));
   bottom: calc(var(--nav-h) + var(--safe-b) * 0.5 + 6px);
-  /* in line with the painting's torn edge */
-  left: calc(var(--mount-x) + 6px);
+  left: var(--foot-x);
   display: flex;
   align-items: center;
   gap: 40px;
   /* clear of the menu */
-  max-width: calc(var(--mount-w) - 500px);
+  --timer-max: calc(var(--foot-w) - var(--menu-w));
+  max-width: var(--timer-max);
 }
 .timer[hidden] {
   display: none;
@@ -189,6 +189,7 @@
 .timer-acts {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 6px 22px;
   min-width: 0;
 }
@@ -202,7 +203,7 @@
 /* a word on a button is never cut: a plan's long name takes a second line */
 .timer-act-text {
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   text-wrap: balance;
 }
 /* as high with words as with a seal, so pausing moves nothing */
@@ -232,7 +233,7 @@
   gap: 6px;
 }
 .ui .rename .field-input {
-  flex: 1 1 150px;
+  flex: 1 1 9.5rem;
 }
 /* the two buttons stay together: beside the name, or both under it */
 .rename-acts {
@@ -247,10 +248,42 @@
   width: min(400px, 100%);
 }
 
-/* the page's foot is low: one line, under the buttons too */
+/* the page's foot is low: the first row may run on over the buttons, the note stands under them */
+[data-layout='desk'] .timer[data-kind='session'] .timer-who {
+  max-width: min(560px, var(--timer-max));
+}
+[data-layout='desk'] .timer[data-kind='session'] .timer-acts {
+  translate: 0 13px;
+}
+[data-layout='desk'] .timer[data-kind='session']:has(.timer-note:not([hidden])) .timer-acts {
+  flex-wrap: nowrap;
+  translate: 0 -4px;
+}
 [data-layout='desk'] .timer[data-kind='session'] .timer-note {
+  position: absolute;
+  top: calc(50% + 28px);
+  left: calc(100% + 40px);
   width: max-content;
-  max-width: calc(var(--mount-w) - 500px);
+  max-width: calc(var(--timer-max) - var(--timer-w) - 40px);
+  margin: 0;
+  font-size: var(--t-small);
+  line-height: 1.35;
+}
+/* two buttons beside a plan's long name: the name takes a second line */
+[data-layout='desk'] .timer[data-kind='home'] .timer-acts {
+  flex: none;
+  flex-wrap: nowrap;
+}
+/* upright: the menu has a row of its own under it */
+@media (max-width: 899.98px), (max-aspect-ratio: 1/1) {
+  [data-layout='desk'] .timer {
+    bottom: calc(56px + var(--safe-b));
+  }
+}
+@media (max-width: 1099.98px) {
+  [data-layout='desk'] .timer {
+    --timer-w: 260px;
+  }
 }
 [data-layout='desk'] .timer-note > span {
   white-space: normal;
@@ -269,6 +302,22 @@
   --gap: 14px;
   gap: var(--gap);
   max-width: none;
+}
+
+/* large text grows as far as a page this low has room for it */
+[data-layout='rail'] :is(.timer, .placement-bar) {
+  --t-digits: min(3.5rem, 60px);
+  --t-word: min(2.5rem, 42px);
+  --t-total: min(1.75rem, 30px);
+  --t-title-big: min(1.5rem, 26px);
+  --t-title: min(1.375rem, 24px);
+  --t-state: min(0.9375rem, 18px);
+  --t-body: min(0.9375rem, 17px);
+  --t-small: min(0.84375rem, 15.5px);
+  font-size: var(--t-body);
+}
+.ui[data-layout='rail'] :is(.timer, .placement-bar) .btn {
+  font-size: min(1rem, 18px);
 }
 
 /* ── a phone: between the painting and the menu ── */
@@ -368,9 +417,8 @@
   }
 }
 [data-layout='phone'] .timer[data-kind='home'] .btn-square {
-  width: 104px;
-  height: 104px;
-  font-size: 1.125rem;
+  min-width: 104px;
+  font-size: min(1.125rem, 7vw);
 }
 /* a long name wraps beside its tick and its length */
 :is([data-layout='phone'], [data-layout='rail']) .timer[data-state='done'] .timer-who {
@@ -405,6 +453,47 @@
 }
 [data-tone='night'] .stage-veil[data-on] {
   opacity: 0.32;
+}
+
+/* ── large text on a phone: words and seal under each other, each as wide as the page ── */
+[data-layout='phone'] .timer {
+  container: timer / inline-size;
+  flex-wrap: wrap;
+}
+[data-layout='phone'] .timer[data-kind='session'] {
+  flex-wrap: nowrap;
+}
+@container timer (max-width: 16rem) {
+  [data-layout='phone'] .timer[data-kind='home'] :is(.timer-block, .timer-acts) {
+    flex: 1 0 100%;
+    max-width: none;
+  }
+  [data-layout='phone'] .timer[data-kind='home'] .timer-acts {
+    flex-flow: row wrap;
+    align-items: center;
+  }
+  [data-layout='phone'] .timer[data-kind='home'] .btn-square {
+    width: auto;
+    aspect-ratio: auto;
+    padding: 8px 22px;
+    font-size: 1rem;
+  }
+  [data-layout='phone'] .timer .timer-digits {
+    font-size: 27vw;
+  }
+  [data-layout='phone'] .timer .timer-digits.is-long {
+    font-size: 21vw;
+  }
+  [data-layout='phone'] .timer[data-state='done'] .timer-acts {
+    flex-wrap: wrap;
+  }
+  [data-layout='phone'] .timer[data-state='done'] .plan-bar {
+    display: none;
+  }
+  /* the wide seal's own print */
+  [data-layout='phone'] .timer .btn-square::before {
+    mask-image: url('../theme/paper/seal-wide.svg'), url('../theme/paper/seal-print.svg');
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

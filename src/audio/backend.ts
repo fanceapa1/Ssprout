@@ -315,6 +315,7 @@ export function createWebAudioBackend(
         layerBuses[id].wet.gain.setTargetAtTime(mix.eventLevels[id] / 100, t, tc);
         if (BEDS[id]) beds?.setLevel(id, levels[id] ?? mix.extra[id] / 100, tc);
       }
+      beds?.settle();
       beds?.setWind(mix.leaves, mix.windHz, tc);
       enter(mix.space, tc);
       bed.gain.setTargetAtTime(mix.bed, t, tc);
