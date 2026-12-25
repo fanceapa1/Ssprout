@@ -53,6 +53,7 @@ describe('waterfall vegetation painting (S8)', () => {
       'banks',
       'meadow',
       'grass',
+     
       'crown-woods',
       'overhang',
       'ferns',
@@ -81,6 +82,6 @@ describe('waterfall vegetation painting (S8)', () => {
 
   it('pauses inside the vegetation steps: each comes in many parts', () => {
     const parts = (name: string) => runs.overview!.chunks.filter((c) => c.name === name).length;
-    for (const step of ['far-ridge', 'banks', 'meadow', 'crown-woods', 'overhang', 'ferns', 'foreground']) expect(parts(step), step).toBeGreaterThan(5);
+    for (const step of ['far-ridge', 'banks', 'meadow', 'grass', 'crown-woods', 'overhang', 'ferns', 'foreground']) expect(parts(step), step).toBeGreaterThan(5);
   });
 });

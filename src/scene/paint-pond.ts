@@ -183,7 +183,7 @@ type Chord = (y: number) => readonly [number, number] | null;
  * than the last so it pales with depth, its sides wavering more and more, here and there broken
  * through, and a few level strokes come loose from its edges.
  */
-function mirrorInto(L: WetLayer, rng: Rng, y0: number, y1: number, chord: Chord, pigment: Pigment, alpha: number): void {
+export function mirrorInto(L: WetLayer, rng: Rng, y0: number, y1: number, chord: Chord, pigment: Pigment, alpha: number): void {
   const ph = rng.range(0, Math.PI * 2);
   const sway = (y: number, t: number) => Math.sin(y * 0.24 + ph) * (0.2 + 2 * t);
   for (const reach of [1, 0.74, 0.46]) {
@@ -222,7 +222,7 @@ function mirrorInto(L: WetLayer, rng: Rng, y0: number, y1: number, chord: Chord,
 }
 
 /** The span of a closed outline at height `y`. */
-function spanAt(poly: readonly Pt[], y: number): [number, number] | null {
+export function spanAt(poly: readonly Pt[], y: number): [number, number] | null {
   let lo = Infinity;
   let hi = -Infinity;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {

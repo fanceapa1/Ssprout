@@ -8,7 +8,8 @@ import { paintMargins, paintStones } from '../../scene/paint-land';
 import type { GardenPainters } from '../types';
 import { WATERFALL_LIGHT } from './light';
 import { paintButtress, paintCliff, paintGorge, paintLedges } from './paint-rocks';
-import { paintFalls, paintPool, paintStream } from './paint-water';
+import { paintPool, paintPoolShore } from './paint-pool';
+import { paintFalls, paintStream } from './paint-water';
 import { paintBanks, paintFarRidge, paintForeground, paintWaterfallGrass, paintWaterfallMeadow } from './paint-veg';
 import { paintCrownWoods, paintFerns, paintOverhang } from './paint-woods';
 import { WATERFALL_SKY_PAINTERS } from './sky';
@@ -37,9 +38,10 @@ export function waterfallSteps(art: SceneArt, only?: readonly string[]): PaintSt
     { el: 'woods', name: 'crown-woods', run: (p) => paintCrownWoods(p, r('crown-woods')) },
     { el: 'woods', name: 'overhang', run: (p) => paintOverhang(p, r('overhang')) },
     { el: 'ferns', name: 'ferns', run: (p) => paintFerns(p, r('ferns')) },
-    // the water (S7): the pool and the stream, then the falls over the cliff and the pool's back edge
+    // the water (S7, PV2): the pool, the stream and their banks, then the falls over the cliff and the pool's back edge
     { el: 'water', name: 'pool', run: (p) => paintPool(p, r('pool')) },
     { el: 'water', name: 'stream', run: (p) => paintStream(p, r('stream')) },
+    { el: 'water', name: 'shore', run: (p) => paintPoolShore(p, r('shore')) },
     { el: 'falls', name: 'falls', run: (p) => paintFalls(p, r('falls')) },
     // the near foreground and the paper margins (S8), before the stones as in the garden
     { el: 'near', name: 'foreground', run: (p) => paintForeground(p, r('foreground')) },

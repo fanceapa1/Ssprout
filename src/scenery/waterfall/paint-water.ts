@@ -1,5 +1,5 @@
 /**
- * The waterfall's water: the falling sheet (still), the plunge pool and the outflow stream.
+ * The waterfall's water: the falling sheet (still) and the outflow stream (the pool is `paint-pool.ts`).
  * Painted on white in world units, in parts (ADR 0226, 0238), after the rock so the falls lie
  * over the cliff. docs/systems/scenery.md › Waterfall › Painting › Water.
  */
@@ -7,20 +7,17 @@ import type { Rng } from '../../core/rng';
 import {
   PIGMENTS,
   blob,
-  bounds,
   insetPolygon,
   lighten,
   mix,
-  pointInPolygon,
   shade,
-  smoothPolygon,
   type Painter,
   type Pigment,
 } from '../../paint';
 import type { Pt } from '../../render/viewport';
 import type { Rock } from '../../scene/geometry';
 import type { Strokes } from '../../scene/paint-land';
-import { FALLS, POOL, ROCKS, STREAM, STREAM_LINE, WATERLINE } from './geometry';
+import { FALLS, POOL, ROCKS, STREAM, STREAM_LINE } from './geometry';
 import { WET_ROCK } from './paint-rocks';
 
 /** The water's palette: a cooler, bluer celadon than the garden's still pond. */
@@ -165,8 +162,6 @@ function* reserveRim(p: Painter, rng: Rng, shape: readonly Pt[]): Strokes {
   yield* p.parts.lift(rim, { rng, amount: 0.9, deform: 0.03, spread: 0.08, layers: 8, sharpness: 0.5 });
 }
 
-const inPool = (q: Pt) => pointInPolygon(q, POOL);
-
 /** Clip what follows to `shapes` (or, `outside`, to everything but one) until `p.ctx.restore()`. */
 function clipTo(p: Painter, shapes: readonly (readonly Pt[])[], outside = false): void {
   const { ctx } = p;
@@ -178,86 +173,6 @@ function clipTo(p: Painter, shapes: readonly (readonly Pt[])[], outside = false)
     ctx.closePath();
   }
   ctx.clip(outside ? 'evenodd' : 'nonzero');
-}
-
-/** The plunge pool: a deep, cool centre, warm shallows, the cliff's reflection and the churn round the foot. */
-export function* paintPool(p: Painter, rng: Rng): Strokes {
-  const b = bounds(POOL);
-  yield* reserveRim(p, rng, POOL);
-  yield;
-  yield* p.parts.waterBody(POOL, { rng, pigments: [WATER.light, WATER.mid, WATER.deep], bands: 4, ripples: 0, reflection: 0, farShadow: 0.7, granulation: 0.3 });
-  yield;
-  const clip = smoothPolygon(insetPolygon(POOL, 6), 1);
-  clipTo(p, [clip]);
-  // the deep heart under the falls, bled in wet: two glazes, the inner darker
-  for (const [rx, ry, a] of [[230, 56, 0.34], [140, 34, 0.3]] as const) {
-    yield* p.parts.glaze(blob(660, 668, rx, ry, rng, { irregularity: 0.2, points: 24 }), WATER.deep, { rng, opacity: a, deform: 0.4, spread: 0.35, edge: 0.05, sharpness: 0.05, flow: 0.6, flowScale: 60 });
-    yield;
-  }
-  // warm shallows along the near edge, fading out toward the deep
-  const near = clip.filter((q) => q.y > 690);
-  const shallows: Pt[] = [...near, ...near.slice().reverse().map((q) => ({ x: q.x + (660 - q.x) * 0.05, y: q.y - 26 }))];
-  yield* p.parts.glaze(shallows, WATER.shallow, { rng, opacity: 0.26, deform: 0.25, spread: 0.3, fade: { angle: -Math.PI / 2, start: 0.2, amount: 1, ragged: 0.8 } });
-  yield;
-  // the cliff's dark, wet reflection under the waterline, broken; the falls' reflection stays pale
-  for (let x = b.x + 20; x < b.x + b.w - 30; ) {
-    const w = rng.range(50, 130);
-    const under = x + w > 530 && x < 700;
-    if (!under) {
-      const shape: Pt[] = [
-        { x, y: WATERLINE + 2 },
-        { x: x + w, y: WATERLINE + 4 },
-        { x: x + w * 0.9, y: WATERLINE + rng.range(26, 46) },
-        { x: x + w * 0.1, y: WATERLINE + rng.range(30, 50) },
-      ];
-      yield* p.parts.glaze(shape, mix(WET_ROCK, WATER.deep, 0.4), { rng, opacity: 0.3, deform: 0.3, spread: 0.3, fade: { angle: Math.PI / 2, start: 0.3, amount: 1, ragged: 0.8 } });
-      yield;
-    }
-    x += w + rng.range(4, 24);
-  }
-  // the boulders' soft, dark reflections (their wet waterline is the sprite's own)
-  for (const r of ROCKS.filter((q) => inPool({ x: q.x, y: q.y + 4 }))) {
-    yield* p.parts.glaze(blob(r.x, r.y + r.h * 0.22, r.w * 0.42, r.h * 0.28, rng, { irregularity: 0.25, points: 16 }), mix(WET_ROCK, WATER.deep, 0.5), {
-      rng,
-      opacity: 0.32,
-      deform: 0.3,
-      spread: 0.3,
-      fade: { angle: Math.PI / 2, start: 0.3, amount: 1, ragged: 0.8 },
-    });
-    yield;
-  }
-  // reserves: the falls' pale reflection and the sky band, lifted in broken horizontal strokes
-  for (let i = 0; i < 12; i++) {
-    const y = 640 + i * 7 + rng.range(-2, 2);
-    const w = rng.range(30, 70) * (1 - i / 24);
-    const x = 615 + rng.range(-20, 20);
-    if (!inPool({ x: x - w / 2, y }) || !inPool({ x: x + w / 2, y })) continue;
-    yield* p.parts.lift({ cx: x, cy: y, rx: w / 2, ry: rng.range(1, 2.2) }, { rng, amount: rng.range(0.25, 0.45), deform: 0.25, spread: 0.3, layers: 4 });
-    yield;
-  }
-  for (let i = 0; i < 9; i++) {
-    const y = b.y + b.h * (0.42 + 0.48 * (i / 9)) + rng.range(-5, 5);
-    const w = rng.range(40, 150);
-    const x = rng.range(b.x + 60, b.x + b.w - 60);
-    if (Math.abs(x - 615) < 60) continue;
-    if (!inPool({ x: x - w / 2, y }) || !inPool({ x: x + w / 2, y })) continue;
-    yield* p.parts.lift({ cx: x, cy: y, rx: w / 2, ry: rng.range(0.8, 1.6) }, { rng, amount: rng.range(0.2, 0.38), deform: 0.2, spread: 0.3, layers: 4 });
-    yield;
-  }
-  // the churn: rings spreading from the foot, drifting toward the outflow
-  for (const [dx, dy, w, n] of [[10, 22, 150, 3], [70, 44, 220, 3], [150, 70, 200, 2], [280, 92, 160, 2]] as const) {
-    p.ripple({ x: FALLS.foot.x + dx, y: FALLS.foot.y + dy }, { rng, width: w, count: n, squash: 0.1, pigment: WATER.deep, opacity: 0.3, light: 0.8, lineWidth: 1.1 });
-    yield;
-  }
-  // foam flecks carried off on the current
-  for (let i = 0; i < 12; i++) {
-    const x = FALLS.foot.x + rng.range(-60, 340);
-    const y = FALLS.foot.y + 24 + (x - FALLS.foot.x) * 0.2 + rng.range(-10, 14);
-    if (!inPool({ x, y })) continue;
-    yield* p.parts.lift({ cx: x, cy: y, rx: rng.range(6, 22), ry: rng.range(1.2, 2.6) }, { rng, amount: rng.range(0.5, 0.8), deform: 0.3, spread: 0.3, layers: 3 });
-    yield;
-  }
-  p.ctx.restore();
 }
 
 /** The direction of the flow at a point of the stream's centre line. */
