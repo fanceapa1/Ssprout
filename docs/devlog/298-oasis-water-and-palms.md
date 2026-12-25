@@ -56,4 +56,13 @@ moved only because the low suns are painted first and warm the paint caches. The
 - Creatures' reflections do not exist here, and the towers' horns are lost in the water.
 - The small falls are combed a little evenly when seen at three times.
 - The head ditch behind the beds (`paint-plots.ts`) is still a flat ribbon.
-- `oasis/thumb.webp`, the garden's still, shows the old painting until the stills are taken again.
+
+## Joined with 297
+- The new water has no `clip()` left, so nothing of 297's basin, channels and oued was kept; `layMarks` cuts with `cutTo`, with the
+  same pixels as before. The houses, the bluff, the walls and the low sun's light use 297's holds.
+- Whole paintings at 1.84 px a unit, compared in Chrome: the joined oasis is this one but for 0.16 % of its pixels, along 297's edges;
+  the other three gardens are 297's to the pixel.
+- The rock's grain lies differently than before this entry, with the same marks: each layer draws its flow offset from the painting's
+  one generator, and the ground and the grove before it now have fewer layers.
+- Paint time in the installed Chrome, by turns with the release before, median of 6: 4827 → 4241 ms (−12 %); least 4496 → 4143 ms.
+- The garden cards' stills were taken again.
