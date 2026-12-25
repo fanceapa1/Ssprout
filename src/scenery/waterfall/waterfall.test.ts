@@ -72,8 +72,8 @@ describe('the waterfall scenery', () => {
   it('paints its land, rock, vegetation and water steps back to front, and only the asked-for elements', () => {
     const steps = waterfallSteps(WATERFALL.art);
     // the water over the rock (the falls over the cliff and the pool), the stepping stones over the water
-    expect(steps.map((s) => s.name)).toEqual(['far-ridge', 'banks', 'meadow', 'grass', 'trail', 'gorge', 'cliff', 'buttress', 'ledges', 'crown-woods', 'overhang', 'ferns', 'pool', 'stream', 'shore', 'falls', 'foreground', 'margins', 'stones']);
-    expect(waterfallSteps(WATERFALL.art, ['water']).map((s) => s.name)).toEqual(['pool', 'stream', 'shore']);
+    expect(steps.map((s) => s.name)).toEqual(['far-ridge', 'banks', 'meadow', 'grass', 'trail', 'gorge', 'cliff', 'buttress', 'ledges', 'crown-woods', 'overhang', 'ferns', 'pool', 'stream', 'shore', 'stream-shore', 'falls', 'foreground', 'margins', 'stones']);
+    expect(waterfallSteps(WATERFALL.art, ['water']).map((s) => s.name)).toEqual(['pool', 'stream', 'shore', 'stream-shore']);
     expect(waterfallSteps(WATERFALL.art, ['falls']).map((s) => s.name)).toEqual(['falls']);
   });
 

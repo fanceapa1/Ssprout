@@ -1,5 +1,5 @@
 /**
- * The waterfall's water: the falling sheet (still) and the outflow stream (the pool is `paint-pool.ts`).
+ * The waterfall's falling sheet, still (the pool is `paint-pool.ts`, the stream `paint-stream.ts`).
  * Painted on white in world units, in parts (ADR 0226, 0238), after the rock so the falls lie
  * over the cliff. docs/systems/scenery.md › Waterfall › Painting › Water.
  */
@@ -7,17 +7,14 @@ import type { Rng } from '../../core/rng';
 import {
   PIGMENTS,
   blob,
-  insetPolygon,
   lighten,
   mix,
-  shade,
   type Painter,
   type Pigment,
 } from '../../paint';
 import type { Pt } from '../../render/viewport';
-import type { Rock } from '../../scene/geometry';
 import type { Strokes } from '../../scene/paint-land';
-import { FALLS, POOL, ROCKS, STREAM, STREAM_LINE } from './geometry';
+import { FALLS } from './geometry';
 import { WET_ROCK } from './paint-rocks';
 
 /** The water's palette: a cooler, bluer celadon than the garden's still pond. */
@@ -149,137 +146,4 @@ function* paintFoam(p: Painter, rng: Rng): Strokes {
   // mist rising off the foam into the base of the sheet
   yield* p.parts.lift({ cx: foot.x, cy: foot.y - 26, rx: 80, ry: 30 }, { rng, amount: 0.45, deform: 0.3, spread: 0.4, layers: 5, sharpness: 0.05 });
   yield;
-}
-
-/** The rim between water and bank: thin at the back, wider toward the viewer (as the garden's pond). */
-function* reserveRim(p: Painter, rng: Rng, shape: readonly Pt[]): Strokes {
-  const unit = insetPolygon(shape, -1);
-  const rim = shape.map((q, i) => {
-    const k = 3 + 8 * Math.min(1, Math.max(0, (q.y - 600) / 360));
-    const u = unit[i]!;
-    return { x: q.x + (u.x - q.x) * k, y: q.y + (u.y - q.y) * k };
-  });
-  yield* p.parts.lift(rim, { rng, amount: 0.9, deform: 0.03, spread: 0.08, layers: 8, sharpness: 0.5 });
-}
-
-/** Clip what follows to `shapes` (or, `outside`, to everything but one) until `p.ctx.restore()`. */
-function clipTo(p: Painter, shapes: readonly (readonly Pt[])[], outside = false): void {
-  const { ctx } = p;
-  ctx.save();
-  ctx.beginPath();
-  if (outside) ctx.rect(-1e4, -1e4, 2e4, 2e4);
-  for (const shape of shapes) {
-    shape.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
-    ctx.closePath();
-  }
-  ctx.clip(outside ? 'evenodd' : 'nonzero');
-}
-
-/** The direction of the flow at a point of the stream's centre line. */
-function flowAt(i: number): Pt {
-  const a = STREAM_LINE[Math.max(0, i - 1)]!;
-  const c = STREAM_LINE[Math.min(STREAM_LINE.length - 1, i + 1)]!;
-  const len = Math.hypot(c.x - a.x, c.y - a.y);
-  return { x: (c.x - a.x) / len, y: (c.y - a.y) / len };
-}
-
-/** A point beside the centre line: `s` along it (0..length-1), `side` across (-1 left bank, 1 right). */
-function streamAt(s: number, side: number): Pt {
-  const i = Math.min(STREAM_LINE.length - 2, Math.floor(s));
-  const f = s - i;
-  const a = STREAM_LINE[i]!;
-  const c = STREAM_LINE[i + 1]!;
-  const d = flowAt(f < 0.5 ? i : i + 1);
-  const half = a.half + (c.half - a.half) * f;
-  return { x: a.x + (c.x - a.x) * f - d.y * side * half, y: a.y + (c.y - a.y) * f + d.x * side * half };
-}
-
-const STREAM_ROCKS: readonly Rock[] = ROCKS.filter((r) => ['rock-outflow', 'rock-stream', 'rock-stream-bank'].includes(r.id));
-
-/** The stream: shallow and light, deeper down its channel, broken ripple strokes and pale riffles round its rocks. */
-export function* paintStream(p: Painter, rng: Rng): Strokes {
-  // the rim stops where the stream leaves the pool
-  clipTo(p, [POOL], true);
-  yield* reserveRim(p, rng, STREAM);
-  p.ctx.restore();
-  yield;
-  yield* p.parts.wetInWet(STREAM, WATER.mid, lighten(WATER.light, 0.15), {
-    rng,
-    angle: Math.PI / 2,
-    split: 0.4,
-    softness: 0.5,
-    fingers: 0.5,
-    deform: 0.04,
-    spread: 0.1,
-    opacity: 0.6,
-    edge: 0.45,
-    edgeWidth: 2,
-    centreLift: 0.2,
-    granulation: 0.15,
-    flow: 0.4,
-    flowScale: 50,
-  });
-  yield;
-  // the channel: a deeper ribbon down the middle, lost toward the banks
-  const last = STREAM_LINE.length - 1;
-  const ribbon = (lo: number, hi: number): Pt[] => {
-    const l: Pt[] = [];
-    const r: Pt[] = [];
-    for (let s = lo; s <= hi + 1e-6; s += 0.5) {
-      const sway = Math.sin(s * 1.7) * 0.15;
-      l.push(streamAt(s, sway - 0.35));
-      r.push(streamAt(s, sway + 0.3));
-    }
-    return [...l, ...r.reverse()];
-  };
-  yield* p.parts.glaze(ribbon(0.2, last - 0.2), WATER.mid, { rng, opacity: 0.3, deform: 0.25, spread: 0.3, fade: { angle: Math.PI / 2, start: 0.55, amount: 0.8 } });
-  yield;
-  // warm shallows on the inside of each bend
-  for (const [s, side] of [[2.6, 1], [5.2, -1], [7.2, 1]] as const) {
-    const c = streamAt(s, side * 0.6);
-    yield* p.parts.glaze({ cx: c.x, cy: c.y, rx: 34 + s * 4, ry: 10 + s }, WATER.shallow, { rng, opacity: 0.22, deform: 0.4, spread: 0.4 });
-    yield;
-  }
-  // broken ripple strokes: short, nearly level marks (the stream lies flat, seen from above), dark and pale
-  clipTo(p, [STREAM, POOL]);
-  for (let i = 0; i < 30; i++) {
-    const s = rng.range(0.5, last - 0.1);
-    const q = streamAt(s, rng.range(-0.6, 0.6));
-    const len = rng.range(10, 26) * (1 + s * 0.1);
-    const tilt = rng.range(-0.12, 0.12) * len;
-    const pts: Pt[] = [
-      { x: q.x - len / 2, y: q.y - tilt },
-      { x: q.x, y: q.y + rng.range(-1.5, 1.5) },
-      { x: q.x + len / 2, y: q.y + tilt },
-    ];
-    if (rng.chance(0.5)) {
-      p.stroke(pts, { rng, pigment: shade(WATER.mid, 0.2), width: rng.range(0.8, 1.4), opacity: 0.32, wetness: 0.4, wobble: 0.6, taper: [0.4, 0.4] });
-    } else {
-      yield* p.parts.lift([...pts, ...pts.slice().reverse().map((v) => ({ x: v.x, y: v.y + 2 }))], { rng, amount: 0.6, deform: 0.1, spread: 0.2, layers: 3, sharpness: 0.4, edge: 0 });
-    }
-    yield;
-  }
-  // riffles: a pale collar where the water piles against each rock, and a broken wake below it
-  for (const r of STREAM_ROCKS) yield* riffle(p, rng, r);
-  p.ctx.restore();
-}
-
-function* riffle(p: Painter, rng: Rng, r: Rock): Strokes {
-  const cy = r.y - r.h * 0.02;
-  yield* p.parts.lift(blob(r.x, cy, r.w * 0.78, r.h * 0.26, rng, { irregularity: 0.3, points: 16 }), { rng, amount: 0.75, deform: 0.3, spread: 0.3, layers: 5, sharpness: 0.2, edge: 0 });
-  yield;
-  for (const side of [-1, 1]) {
-    for (let k = 0; k < 2; k++) {
-      const x0 = r.x + side * r.w * (0.35 + k * 0.12);
-      const y0 = cy + r.h * (0.12 + k * 0.1);
-      const len = r.w * rng.range(0.4, 0.7);
-      const pts: Pt[] = [
-        { x: x0, y: y0 },
-        { x: x0 + side * len * 0.5, y: y0 + len * 0.25 },
-        { x: x0 + side * len, y: y0 + len * 0.42 },
-      ];
-      yield* p.parts.lift([...pts, ...pts.slice().reverse().map((v) => ({ x: v.x, y: v.y + 2 }))], { rng, amount: 0.6, deform: 0.15, spread: 0.2, layers: 3, sharpness: 0.3, edge: 0 });
-      yield;
-    }
-  }
 }

@@ -10,8 +10,9 @@ import { WATERFALL_LIGHT } from './light';
 import { paintBankTufts, paintBanks, paintMoss, paintSprigs, paintTrail, paintTrailStones } from './paint-land';
 import { paintButtress, paintCliff, paintGorge, paintLedges } from './paint-rocks';
 import { paintPool, paintPoolShore } from './paint-pool';
+import { paintStream, paintStreamShore } from './paint-stream';
 import { paintFarRidge } from './paint-veg';
-import { paintFalls, paintStream } from './paint-water';
+import { paintFalls } from './paint-water';
 import { paintCrownWoods, paintFerns, paintOverhang } from './paint-woods';
 import { WATERFALL_SKY_PAINTERS } from './sky';
 import { paintWaterfallRock } from './sprites';
@@ -43,6 +44,7 @@ export function waterfallSteps(art: SceneArt, only?: readonly string[]): PaintSt
     { el: 'water', name: 'pool', run: (p) => paintPool(p, r('pool')) },
     { el: 'water', name: 'stream', run: (p) => paintStream(p, r('stream')) },
     { el: 'water', name: 'shore', run: (p) => paintPoolShore(p, r('shore')) },
+    { el: 'water', name: 'stream-shore', run: (p) => paintStreamShore(p, r('stream-shore')) },
     { el: 'falls', name: 'falls', run: (p) => paintFalls(p, r('falls')) },
     // the near foreground and the paper margins (S8), before the stones as in the garden
     { el: 'near', name: 'foreground', run: (p) => paintBankTufts(p, r('foreground')) },
