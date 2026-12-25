@@ -22,12 +22,16 @@ their fills is a few hundredths strong and ends elsewhere than the last.
 - All of the table but what 293 did, the light of the coast and the oasis on their water, 18 creatures (birds, heron, koi, trout, frogs,
   crab, cat, insects) and four plants (colocynth, mizubasho, wasabi, peacock's tail).
 - Compared with the pictures before: 0.1 to 0.6 % of a landscape's pixels differ at all, along those edges only.
+- The boulders, stepping stones and pond that 293 cut by hand use the shared cut.
 
-**Cost.** COST
+**Cost.** A whole landscape at the overview's scale (1.84 px a unit), old and new by turns in headless Chromium, everything rasterised,
+least of five each, on a busy laptop: Japanese garden 2.47 → 2.47 s, waterfall 3.17 → 3.18 s, coast 5.51 → 5.71 s (+3.8 %),
+oasis 4.88 → 5.09 s (+4.2 %). The old code against itself differs by up to 2.4 %. The copies and cuts themselves take 6 to 80 ms.
+- The first version cost 7 to 12 %, though its cuts took milliseconds. Its box was an object `{ x0, y0, x1, y1 }` with
+  fractions, the shape the drying pass uses for its box of whole pixels. The engine then keeps fractions in every object of that
+  shape, and the drying of everything painted afterwards got slower (docs/systems/paint.md › Performance).
 
 **Left.**
-- `pavilion-kit.ts` has 293's own `cutTo`, for the boulders, stepping stones and pond; both branches merged, it can go in favour of the
-  shared one, with `clipTo` beside it, which nothing uses any more.
 - Skies: the plates are still clipped at the coast's temple and at the skylines, where the land covers the edge or it is faded.
 - `ambience/cast.ts`: a boulder's shadow is clipped at the water and at the stones before it, on a plate of 0.4 px a unit.
 - On the stage (water, plants' reflections, weather) clips stay: a page canvas smooths them, and a copy per frame costs too much.
