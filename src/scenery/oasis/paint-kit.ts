@@ -85,14 +85,6 @@ export function fillUnder(p: Painter, shape: readonly Pt[], pigment: Pigment): v
   c.restore();
 }
 
-/** Keep what follows inside `shape`; the caller saves and restores. */
-export function clipTo(p: Painter, shape: readonly Pt[]): void {
-  p.ctx.beginPath();
-  shape.forEach((q, i) => (i ? p.ctx.lineTo(q.x, q.y) : p.ctx.moveTo(q.x, q.y)));
-  p.ctx.closePath();
-  p.ctx.clip();
-}
-
 /** A hand-cut outline: resampled and nudged by noise, so no edge is ruled. */
 export function rough(poly: readonly Pt[], rng: Rng, amp = 1.2, spacing = 5): Pt[] {
   const noise = createSimplex2D(rng.fork('rough'));

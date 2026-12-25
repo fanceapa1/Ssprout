@@ -4,7 +4,8 @@
  * Painted on white in world units, in parts (ADR 0226, 0238). docs/systems/scenery.md › Oasis › Water.
  */
 import type { Rng } from '../../core/rng';
-import { PAPER_WHITE, blob, bounds, insetPolygon, lighten, mix, pathNormals, pointInPolygon, resample, rgba, ribbon, shade, smoothPath, type Painter, type Pigment } from '../../paint';
+import { PAPER_WHITE, blob, bounds, insetPolygon, lighten, mix, padRect, pathNormals, pointInPolygon, resample, rgba, ribbon, shade, smoothPath, type Painter, type Pigment } from '../../paint';
+import { holdTo } from '../../paint/cut';
 import type { Pt, Rect } from '../../render/viewport';
 import type { Strokes } from '../../scene/paint-land';
 import { BASIN_STONE, BASIN_WATER, OUED_WATER, SEGUIA, SLUICE_WATER, WATERLINE } from './geometry';
@@ -154,29 +155,15 @@ export const WATER_SHAPES = {
   bars: OUED_BARS,
 } as const;
 
-function trace(p: Painter, shapes: readonly (readonly Pt[])[], outside = false): void {
-  p.ctx.beginPath();
-  if (outside) p.ctx.rect(-1e4, -1e4, 2e4, 2e4);
-  for (const shape of shapes) {
-    shape.forEach((q, i) => (i ? p.ctx.lineTo(q.x, q.y) : p.ctx.moveTo(q.x, q.y)));
-    p.ctx.closePath();
-  }
-}
-
 /** Paper over `shape`, so nothing painted earlier shows through it. */
 function fillPaper(p: Painter, shape: readonly Pt[]): void {
   p.ctx.save();
-  trace(p, [shape]);
+  p.ctx.beginPath();
+  shape.forEach((q, i) => (i ? p.ctx.lineTo(q.x, q.y) : p.ctx.moveTo(q.x, q.y)));
+  p.ctx.closePath();
   p.ctx.fillStyle = rgba(PAPER_WHITE);
   p.ctx.fill();
   p.ctx.restore();
-}
-
-/** Clip what follows to `shapes` (or, `outside`, to everything but them) until `p.ctx.restore()`. */
-function clipTo(p: Painter, shapes: readonly (readonly Pt[])[], outside = false): void {
-  p.ctx.save();
-  trace(p, shapes, outside);
-  p.ctx.clip(outside ? 'evenodd' : 'nonzero');
 }
 
 /** A thin horizontal lifted line (a glint or a break in a reflection). */
@@ -200,8 +187,8 @@ export function* paintBasin(p: Painter, rng: Rng): Strokes {
 
 function* paintRim(p: Painter, rng: Rng): Strokes {
   fillPaper(p, BASIN_STONE);
-  // washes run past the stone and are clipped to it, so no paper is left at its corners
-  clipTo(p, [BASIN_STONE]);
+  // washes run past the stone and are cut to it, so no paper is left at its corners
+  const lay = holdTo(p.ctx, [BASIN_STONE]);
   // the coping: a pale lime wash, warm and granular
   yield* p.parts.wash(RIM_WASHES.stone, STONE.coping, { rng, opacity: 0.7, deform: 0.02, spread: 0.02, layers: 8, edge: 0.3, sharpness: 0.8, granulation: 0.6, granules: 0.2 });
   yield;
@@ -209,7 +196,7 @@ function* paintRim(p: Painter, rng: Rng): Strokes {
   yield* p.parts.wetInWet(RIM_WASHES.face, STONE.near, mix(STONE.face, EARTH.shade, 0.35), { rng, angle: Math.PI / 2, split: 0.45, opacity: 0.75, deform: 0.02, spread: 0.02, edge: 0.3, sharpness: 0.8, granulation: 0.5 });
   yield;
   // the inner faces under the coping: the far one in soft shade, the left lit by the sun, the right turned away
-  p.ctx.restore();
+  lay();
   yield* p.parts.wash([LIP[0]!, LIP[1]!, WFR, WFL], STONE.face, { rng, opacity: 0.7, deform: 0.03, spread: 0.03, layers: 8, edge: 0.3, sharpness: 0.7, granulation: 0.5 });
   yield;
   yield* p.parts.wash([LIP[0]!, WFL, WNL, LIP[3]!], mix(STONE.face, STONE.coping, 0.45), { rng, opacity: 0.6, deform: 0.03, spread: 0.03, layers: 8, edge: 0.25, sharpness: 0.7, granulation: 0.5 });
@@ -262,7 +249,7 @@ function* paintBasinWater(p: Painter, rng: Rng): Strokes {
   const water = BASIN_WATER;
   const b = bounds(water);
   fillPaper(p, water);
-  clipTo(p, [water]);
+  const lay = holdTo(p.ctx, [water]);
   // the body: turquoise under the far wall going deep teal toward the near rim, green-brown in the depths
   yield* p.parts.wetInWet(RIM_WASHES.water, WATER.turquoise, WATER.deep, { rng, angle: Math.PI / 2, split: 0.45, softness: 0.6, fingers: 0.5, opacity: 0.75, deform: 0.04, spread: 0.04, edge: 0.1, granulation: 0.3, flow: 0.5, flowScale: 90 });
   yield;
@@ -322,7 +309,7 @@ function* paintBasinWater(p: Painter, rng: Rng): Strokes {
   }
   yield* p.parts.lift(blob(INLET.to.x + 6, INLET.to.y + 1, 12, 2.5, rng, { irregularity: 0.3 }), { rng, amount: 0.6, deform: 0.3, spread: 0.3, layers: 4 });
   yield;
-  p.ctx.restore();
+  lay();
   // wet stain at the waterline on the inner faces, a little algae green just above it
   for (const [a, c] of [[WFL, WFR], [WFL, WNL], [WFR, WNR]] as const) {
     const n = pathNormals([a, c])[0]!;
@@ -337,7 +324,7 @@ function* paintSteps(p: Painter, rng: Rng): Strokes {
   // the flight's soft shade on the water to its left (the light comes from the upper right)
   const first = BASIN_STEPS[0]!;
   const last = BASIN_STEPS[BASIN_STEPS.length - 1]!;
-  clipTo(p, [BASIN_WATER]);
+  const lay = holdTo(p.ctx, [BASIN_WATER]);
   yield* p.parts.glaze([first.tread[3]!, last.tread[2]!, { x: last.tread[2]!.x - 8, y: last.tread[2]!.y + 6 }, { x: first.tread[3]!.x - 6, y: first.tread[3]!.y + 4 }], mix(WATER.deep, EARTH.shade, 0.4), {
     rng, opacity: 0.22, deform: 0.3, spread: 0.35, fade: { angle: Math.PI, start: 0.3, amount: 1 },
   });
@@ -359,7 +346,7 @@ function* paintSteps(p: Painter, rng: Rng): Strokes {
     // the wet line where the water meets the step
     if (s.depth > -1 && s.depth < 0.6) p.stroke([s.tread[3]!, s.tread[2]!].map((q) => ({ x: q.x, y: q.y + 4 })), { rng, pigment: STONE.wet, width: 1.2, opacity: 0.45, wetness: 0.3, taper: [0.1, 0.1] });
   }
-  p.ctx.restore();
+  lay();
   // the flight's lit front edges
   for (const s of BASIN_STEPS.filter((q) => q.depth < 0)) p.dryBrush([s.tread[3]!, s.tread[2]!].map((q) => ({ x: q.x, y: q.y + 0.5 })), { rng, pigment: lighten(STONE.coping, 0.3), width: 1.6, opacity: 0.6, dryness: 0.4, blend: 'source-over' });
   yield;
@@ -431,14 +418,14 @@ const FALL_WALLS = SEGUIA_FALLS.map((f) => {
 /**
  * A clay-lined channel: the cut in the earth, the shaded far face with its lining stones, the
  * water with the far bank dark in it, the near bank's lit lip over the water's edge, dark wet
- * edges and a broken sky glint. `keep` clips it (a run ending at a fall stops at the wall's lip).
+ * edges and a broken sky glint. `keep` cuts it (a run ending at a fall stops at the wall's lip).
  */
 function* paintChannel(p: Painter, rng: Rng, run: readonly Pt[], w: number, grow = 0, keep: readonly Pt[] | null = null): Strokes {
   const line = smoothPath(run.map((q) => ({ ...q })), 4);
   const long = extend(line, 5, keep ? 10 : 3);
   const half = (t: number) => w * (1 + grow * t);
   const far = farSign(line);
-  if (keep) clipTo(p, [keep]);
+  const layRun = keep && holdTo(p.ctx, [keep], { within: padRect(bounds(long), w * 6) });
   // damp clay along both banks, wider than the cut
   yield* p.parts.wash(ribbon(long, (t) => half(t) * 2.1), mix(STONE.clay, STONE.sand, 0.35), { rng, opacity: 0.4, deform: 0.12, spread: 0.12, layers: 6, edge: 0.08, granulation: 0.6, granules: 0.25, fade: { angle: rng.range(0, 6), start: 0.5, amount: 0.4, ragged: 0.8 } });
   yield;
@@ -456,13 +443,13 @@ function* paintChannel(p: Painter, rng: Rng, run: readonly Pt[], w: number, grow
   // the water; its wash runs on past the reserve's ends, so resampling its outline leaves no paper corners
   const water = ribbon(long, half);
   fillPaper(p, water);
-  clipTo(p, [water]);
+  const layWater = holdTo(p.ctx, [water]);
   yield* p.parts.wetInWet(ribbon(extend(long, 12, 12), (t) => half(t) + 3), WATER.light, WATER.teal, { rng, angle: Math.PI / 2, split: 0.5, softness: 0.6, opacity: 0.7, deform: 0.03, spread: 0.04, edge: 0.35, edgeWidth: 2, sharpness: 0.7, granulation: 0.2, flow: 0.5, flowScale: 30 });
   yield;
   // the far bank mirrored in the water: a dark, warm band under it, lost toward the middle
   yield* p.parts.glaze(ribbon(long, (t) => half(t) * 0.42, (t) => far * half(t) * 0.7), mix(WATER.deep, STONE.clayWet, 0.45), { rng, opacity: 0.5, deform: 0.08, spread: 0.12, layers: 4, edge: 0.1, fade: { angle: rng.range(0, 6), start: 0.6, amount: 0.4, ragged: 0.8 } });
   yield;
-  p.ctx.restore();
+  layWater();
   // the near bank's lip: a lit, broken edge of clay lying over the water's near edge
   yield* p.parts.wash(ribbon(long, (t) => half(t) * 0.12 + 0.45, (t) => -far * half(t) * 0.98), mix(STONE.coping, STONE.clay, 0.3), { rng, opacity: 0.75, deform: 0.08, spread: 0.08, layers: 4, edge: 0.3, sharpness: 0.8, granulation: 0.3 });
   yield;
@@ -486,7 +473,7 @@ function* paintChannel(p: Painter, rng: Rng, run: readonly Pt[], w: number, grow
     yield* p.parts.lift(ribbon([a, c].map((q) => ({ x: q.x, y: q.y + o })), () => 0.9 + grow * t), { rng, amount: rng.range(0.35, 0.6), deform: 0.1, spread: 0.15, layers: 3, edge: 0 });
     yield;
   }
-  if (keep) p.ctx.restore();
+  layRun?.();
 }
 
 /** A strip of a fall's sheet from `u0` to `u1` across it (-1 left edge, 1 right) and `k0` to `k1` down it, tapering by `taper`. */
@@ -612,30 +599,30 @@ function* paintFall(p: Painter, rng: Rng, f: (typeof SEGUIA_FALLS)[number]): Str
  */
 export function* paintSeguia(p: Painter, rng: Rng): Strokes {
   for (const [i, f] of SEGUIA_FALLS.entries()) yield* paintFallStain(p, rng.fork(`stain-${i}`), f);
-  clipTo(p, [BASIN_STONE], true);
+  const layRuns = holdTo(p.ctx, [BASIN_STONE], { outside: true });
   for (const [i, run] of SEGUIA_RUNS.entries()) {
     const fw = FALL_WALLS[i];
     yield* paintChannel(p, rng.fork(`run-${i}`), run, i === 2 ? 8 * 1.6 : 7, i === 2 ? 0.25 : 0, fw ? aboveWall(fw.wall, fw.dy + 0.5) : null);
   }
   yield* paintChannel(p, rng.fork('sluice'), SLUICE, 6.5);
-  p.ctx.restore();
+  layRuns();
   // the inlet: the last fall's water in a short cut to the coping, then alone through its notch into the basin
-  clipTo(p, [BASIN_STONE], true);
+  const layInlet = holdTo(p.ctx, [BASIN_STONE], { outside: true });
   yield* paintChannel(p, rng.fork('inlet'), [INLET.from, lerp(INLET.from, INLET.to, 0.5), INLET.to], 3);
-  p.ctx.restore();
-  clipTo(p, [BASIN_WATER], true);
+  layInlet();
+  const layBank = holdTo(p.ctx, [BASIN_WATER], { outside: true });
   const notch = ribbon(extend([INLET.from, INLET.to], 0, 2), () => 2.6);
-  clipTo(p, [BASIN_STONE]);
+  const layNotch = holdTo(p.ctx, [BASIN_STONE]);
   fillPaper(p, notch);
   yield* p.parts.wetInWet(notch, WATER.light, WATER.teal, { rng, angle: Math.PI / 2, split: 0.55, softness: 0.6, opacity: 0.65, deform: 0.03, spread: 0.04, edge: 0.35, sharpness: 0.7 });
-  p.ctx.restore();
-  p.ctx.restore();
+  layNotch();
+  layBank();
   yield;
   for (const [i, f] of SEGUIA_FALLS.entries()) yield* paintFall(p, rng.fork(`fall-${i}`), f);
   // the gate's spill lands in the sluice's head, a little downstream of the board: the water paled
   // round the drop, then the foam as reserved paper (lifts left it grey over the turquoise)
   const [g1, g2] = SLUICE_GATE.foam;
-  clipTo(p, SLUICE_GATE.posts, true);
+  const layFoam = holdTo(p.ctx, SLUICE_GATE.posts, { outside: true });
   const mid = lerp(g1, g2, 0.5);
   yield* p.parts.lift(blob(mid.x + 1, mid.y + 1, 9, 6, rng, { irregularity: 0.3 }), { rng, amount: 0.45, deform: 0.25, spread: 0.3, layers: 3, sharpness: 0.1, edge: 0 });
   for (let j = 0; j < 3; j++) {
@@ -647,7 +634,7 @@ export function* paintSeguia(p: Painter, rng: Rng): Strokes {
     const r = rng.range(1.1, 1.9);
     fillPaper(p, blob(q.x + rng.range(1, 3.5), q.y + rng.range(-0.5, 1.5), r, r * 0.6, rng, { irregularity: 0.4, points: 10 }));
   }
-  p.ctx.restore();
+  layFoam();
   yield;
   // where the last run leaves the basin's near face: a spout, wet under it
   const s = SEGUIA_RUNS[2]![0]!;
@@ -672,7 +659,7 @@ export function* paintOued(p: Painter, rng: Rng): Strokes {
   }
   // the bed: gold sand under the water
   fillPaper(p, water);
-  clipTo(p, [water]);
+  const lay = holdTo(p.ctx, [water]);
   yield* p.parts.wash(insetPolygon(water, -10), STONE.sand, { rng, opacity: 0.42, deform: 0.05, spread: 0.06, layers: 8, edge: 0.05, granulation: 0.6, granules: 0.25 });
   yield;
   // the milky water over it, bluer where it runs deeper along the outer bank
@@ -722,7 +709,7 @@ export function* paintOued(p: Painter, rng: Rng): Strokes {
     else yield* p.parts.lift([...pts, ...pts.slice().reverse().map((v) => ({ x: v.x, y: v.y + 1.8 }))], { rng, amount: 0.55, deform: 0.1, spread: 0.2, layers: 3, sharpness: 0.4, edge: 0 });
     yield;
   }
-  p.ctx.restore();
+  lay();
   // lost-and-found edges: crisp wet lines along stretches of each bank, nothing elsewhere
   for (const u of [0.005, 0.995]) {
     for (let s = rng.range(0, 0.1); s < 1; s += rng.range(0.12, 0.24)) {
