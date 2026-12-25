@@ -114,6 +114,26 @@ describe('the view during a session', () => {
     expect(t.close()).toBe(false);
   });
 
+  it('frames the plant again when the phone is turned, unless the person moved the view', () => {
+    const t = setup({ size: [390, 844] });
+    t.start('a');
+    t.follow('focus');
+    t.camera.setBase(createViewport(844, 390));
+    const kept = t.camera.pose();
+    t.follow('focus');
+    expect(t.camera.pose()).not.toEqual(kept);
+    const at = t.camera.view().worldToScreen({ x: slot.x, y: slot.y - 40 });
+    expect(at.x).toBeGreaterThan(365);
+    expect(at.x).toBeLessThan(844);
+    expect(at.y).toBeGreaterThan(0);
+    expect(at.y).toBeLessThan(390);
+    t.camera.panBy(40, 0);
+    t.camera.setBase(createViewport(390, 844));
+    const mine = t.camera.pose();
+    t.follow('focus');
+    expect(t.camera.pose()).toEqual(mine);
+  });
+
   it('"Whole garden" counts as moving the view', () => {
     const t = setup();
     t.start('a');

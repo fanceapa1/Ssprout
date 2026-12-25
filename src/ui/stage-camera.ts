@@ -259,7 +259,12 @@ export function createStageCamera(ctx: UIContext, deps: StageCameraDeps): StageC
     camera.focusRect(box, { reason, ...frame });
   }
 
-  const followKey = (want: 'plant' | 'garden') => [want, ctx.deps.store.get().session?.id, ctx.deps.store.get().scenery].join('|');
+  /** a window of another size is another view: a phone turned on its side frames its plant again */
+  const followKey = (want: 'plant' | 'garden') => {
+    const { session, scenery } = ctx.deps.store.get();
+    const { cssW, cssH } = camera.base();
+    return [want, session?.id, scenery, cssW, cssH].join('|');
+  };
 
   /** a start or a switch: always to its plant */
   function focusSession(id: string, reason: CameraReason): void {
