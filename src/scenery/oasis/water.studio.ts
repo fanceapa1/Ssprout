@@ -37,10 +37,12 @@ const section: StudioSection = {
   entries: [
     region('water', 'the water element: the basin, the seguia with its falls, the sluice and the oued', { x: 260, y: 420, w: 1360, h: 600 }, ['water']),
     region('basin-corner', 'the basin’s far-right corner and overflow: the steps into the water, the sluice gate in its stone slots', { x: 940, y: 470, w: 200, h: 190 }, IN_PLACE),
-    region('fall', 'a seguia fall over the middle terrace wall: the glassy tongue at the lip, the sheet breaking into strands, foam and a churned pool at the foot, the wet wall, the inlet through the coping', { x: 440, y: 540, w: 180, h: 110 }, IN_PLACE),
+    region('fall', 'a seguia fall over the middle terrace wall: whole at the lip, then strands of uneven length, loose foam in a dark pool at the foot, the wet wall, the inlet through the coping', { x: 440, y: 540, w: 180, h: 110 }, IN_PLACE),
     region('falls', 'both seguia drops down the terraces: lined runs between them, a fall over each wall', { x: 400, y: 460, w: 200, h: 170 }, IN_PLACE),
     region('gate', 'the sluice gate close up: the tongue over the board, the foam at the sluice’s head', { x: 1060, y: 590, w: 90, h: 70 }, IN_PLACE),
-    region('oued-bar', 'the oued’s bend: milky water over gold sand, the braids round the bar, pebbles, lost-and-found edges', { x: 1220, y: 640, w: 380, h: 380 }, IN_PLACE),
+    region('basin', 'the basin whole: brick under fallen lime, the bluff, the towers and the palms lying on the water, the heap at its corner', { x: 460, y: 540, w: 700, h: 150 }, IN_PLACE, 1200),
+    region('run', 'the last run from the spout to the viewer: clay banks, lining stones, rushes, silt', { x: 200, y: 650, w: 400, h: 350 }, IN_PLACE),
+    region('oued-bar', 'the oued’s bend: gravel under clear water, the deep thread along the cut bank, bars, reeds, dried mud', { x: 1220, y: 640, w: 380, h: 380 }, IN_PLACE),
     region('scene', 'the painting so far, with the water in it', { x: 0, y: 0, w: WORLD_W, h: WORLD_H }, undefined),
   ],
 };

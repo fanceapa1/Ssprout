@@ -768,15 +768,18 @@ plots; `paint-walls.ts` the pisé walls; `paint-kit.ts` the palette `LAND` and t
 - **Foreground**: a stone inlet where the bund meets the seguia, field stones, the corner heap (Water), a reed mat with dates drying, two baskets and a water jar by the basin, a
   hoe on the middle plot's bund, dry fronds under the palms, halfa tufts.
 
-### Vegetation (O4, `paint-veg.ts`)
-Steps `grove` (after the ground) and `big-palms` (after the water), in parts. Every palm is the
-date-palm species' tree (devlog 106), planned by `planPalm` (`shapes.ts`): arching rachises,
-V-set leaflets, a wet crown wash, a few gold old fronds, the diamond leaf-base lattice.
-- **Grove**: a shaded floor, a hazy back row and a nearer row of palms (batched wet layers), fig,
-  pomegranate and olive masses lit from the right, crops as soft green bands before the wall.
-- **Big palms**: the four `BIG_PALMS`, planned from fixed seeds: crown wash, back fronds, trunk on
-  reserved paper (flared foot, lattice, sun on the right flank), the crown's heart, front fronds,
-  date bunches on the three near ones, and a shadow cast left.
+### Vegetation (O4, `paint-veg.ts`; trunks and orchard AO3, `paint-trunk.ts`)
+Steps `grove` (after the ground) and `big-palms` (after the water), in parts. Every palm's crown is the
+date-palm species' (devlog 106), planned by `planPalm` (`shapes.ts`): arching rachises,
+V-set leaflets, a wet crown wash, a few gold old fronds.
+- **Grove**: a shaded floor with light falling through the crowns (`paintDapple`), a hazy back row and a
+  nearer row of palms, some with a skirt of dead fronds, their trunks ringed and lit on the right; fig,
+  pomegranate and olive as boughs of single leaves (`paintOrchard`); crops as soft green bands before the wall.
+- **Big palms**: the four `BIG_PALMS`, planned from fixed seeds: crown wash, back fronds, trunk, the
+  crown's heart, front fronds, date bunches on the three near ones, and a shadow cast left. The trunk
+  (`paintTrunk`) is a round column, dark on the left; on it the stubs of old leaves climb in a spiral, laid
+  from the top down so each stands before the one above, cut across unevenly, with fibre between them and roots at the foot. `SKIRTS` says
+  which palms keep dead fronds; two have an offshoot at the foot. The species keeps its own lattice (`palm-paint.ts`).
   Two crowns pass the world's top (to about 80 and 160 units over it): `OASIS_ABOVE` paints them to their end for
   the views that show it, without the paper margin's lift at the top (ADR 0434). Views inside the world are as before.
 - **Seams for O5**: `VEG_SHAPES` (`bigPalms` with trunk, width and crown outline, `grovePalms`,
@@ -1701,7 +1704,8 @@ hurt a first look. The lasting ones:
   big mark's work (overview and the basin's corner close up), many parts per step, the steps in
   the water and the gate across the coping, each fall off a wall's coping inside its box, each
   fall spilling from its run's end as wide as the channel onto the next run or the inlet (O11), the
-  bars in the oued, the big one the layout's bar and none on the shallows' slots, the exported boxes.
+  bars in the oued, the big one the layout's bar and none on the shallows' slots, the exported boxes;
+  the tank's hand-cut lines near the shared shapes, reeds and rushes off slots and stands (AO2).
 - `src/scenery/oasis/oasis.test.ts` (O1, O8): offered to everyone; self-consistency
   with no building, lantern, eave, falls or motion; its own steps in order, by element; habitat words; the portrait crop and `pathOut`; the basin inside its stone and the
   streams to the bottom edge; 40–49 slots with prefixed ids, every habitat (4+) and size (2+); in
