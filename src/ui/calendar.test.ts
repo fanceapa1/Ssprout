@@ -263,6 +263,15 @@ describe('the plan editor', () => {
     expect([views(), store.get().schedules.length]).toEqual([['plan'], before]);
   });
 
+  it('offers the last names under an empty name', () => {
+    const { press, $, all } = setup();
+    press('.cal-add');
+    const names = all('.recent-names .btn').map((b) => b.textContent);
+    expect(names).toHaveLength(3);
+    press('.recent-names .btn');
+    expect([$<HTMLInputElement>('#sched-name').value, document.activeElement]).toEqual([names[0], $('#sched-date')]);
+  });
+
   it('Today and Tomorrow set the day and a likely time; a chosen time stays', () => {
     const { press, $, said, scheduler } = setup();
     press('.cal-add');

@@ -9,6 +9,7 @@ import { localeWeekStart, noonOf, viewRange } from './calendar-model';
 import type { UIContext } from './context';
 import { clear, h, setText, show } from './dom';
 import { createDayPicker, createTimePicker, type PickerSurface } from './pickers';
+import { createRecentNames } from './recent-names';
 import type { Layout } from './shell/layout';
 import type { Panel } from './shell/panels';
 
@@ -191,6 +192,7 @@ export function createScheduleEditor(ctx: UIContext, deps: ScheduleEditorDeps): 
   /** a finger's keyboard slides away; a real one moves on */
   const byTouch = (): boolean => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   const afterName = (): void => (byTouch() ? name.blur() : date.field.focus());
+  const recent = createRecentNames(name, () => ctx.deps.store.get(), afterName);
   /** Return ends a field; only *Save plan* saves (ADR 0450). */
   function onReturn(e: KeyboardEvent): void {
     if (e.key !== 'Enter' || e.isComposing || (e.target !== name && e.target !== other)) return;
@@ -212,7 +214,7 @@ export function createScheduleEditor(ctx: UIContext, deps: ScheduleEditorDeps): 
     h(
       'form.sched-form',
       { id: 'sched-form', novalidate: true, onsubmit: (e: Event) => e.preventDefault(), onkeydown: onReturn },
-      h('div.field', {}, h('label.field-label', { for: 'sched-name' }, 'What will you study?'), name),
+      h('div.field', {}, h('label.field-label', { for: 'sched-name' }, 'What will you study?'), name, recent.el),
       h('div.sched-when', {}, h('div.sched-days', { role: 'group', 'aria-label': 'Quick days' }, ...quickDays), date.el, time.el),
       h('div.field', {}, label('sched-repeat-label', 'Repeat'), repeats, repeatHint),
       h('div.field', {}, h('div.sched-head', {}, label('sched-length-label', 'How long?'), h('span.field-hint', {}, 'You can leave this open')), h('div.sched-choices', {}, lengths, other)),
@@ -393,6 +395,7 @@ export function createScheduleEditor(ctx: UIContext, deps: ScheduleEditorDeps): 
 
   function open(title: string): void {
     name.value = form.name;
+    recent.open();
     showWhen();
     setText(error, '');
     renderChoices();

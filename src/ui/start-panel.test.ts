@@ -70,7 +70,7 @@ function makePanel(previews: PreviewCache, over: Over = {}) {
     updateSettings: vi.fn(),
   };
   const slots = over.slots ?? [{ id: 's1', habitat: 'meadow' }];
-  const store = { get: () => ({ scenery: over.scenery ?? 'japanese-garden' }) };
+  const store = { get: () => ({ scenery: over.scenery ?? 'japanese-garden', log: [], schedules: [] }) };
   const deps = { controller, store, slots: () => slots, habitatWords: over.habitatWords } as unknown as UIDeps;
   const ctx = { deps, previews, changed: () => {} } as unknown as UIContext;
   const draft: PlantingDraft = { taskName: '', goalMinutes: 25, planId: null, speciesId: null, slotId: null };

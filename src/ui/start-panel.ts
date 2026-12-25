@@ -7,6 +7,7 @@ import { clear, h, setText } from './dom';
 import { createDurationControl } from './duration';
 import { placesPhrase } from './format';
 import { cardPreview, PICTURE, previewPixels } from './previews';
+import { createRecentNames } from './recent-names';
 import { guessFrame, heightOf, plantScale, shelfScale, standIn } from './shelf';
 import type { Layout } from './shell/layout';
 import type { Panel, PanelDef } from './shell/panels';
@@ -132,17 +133,19 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
     draft.taskName = task.value.slice(0, TASK_MAX);
     if (draft.taskName.trim()) controller.retireTip('task');
   });
+  const toDuration = (): void => duration.el.querySelector('input')?.focus();
   task.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' || e.isComposing) return;
     e.preventDefault();
-    duration.el.querySelector('input')?.focus();
+    toDuration();
   });
+  const recent = createRecentNames(task, () => ctx.deps.store.get(), toDuration);
   const duration = createDurationControl(draft.goalMinutes, setMinutes);
   const plans = h('div.start-plans', { role: 'radiogroup', 'aria-labelledby': 'start-breaks', 'data-anchor': 'plan' });
   const what = h(
     'div.start-what',
     {},
-    h('label.field', {}, h('span.field-label', {}, 'What are you studying?'), task),
+    h('div', {}, h('label.field', {}, h('span.field-label', {}, 'What are you studying?'), task), recent.el),
     h('section', {}, h('h3.t-state', {}, 'How long?'), duration.el),
     h('section', {}, h('h3#start-breaks.t-state', {}, 'Breaks'), plans),
   );
@@ -531,6 +534,7 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
         open = true;
         asked = null;
         task.value = draft.taskName;
+        recent.open();
         duration.set(draft.goalMinutes);
         opening = true;
         refill();
