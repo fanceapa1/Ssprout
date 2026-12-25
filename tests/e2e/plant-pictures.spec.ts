@@ -60,6 +60,9 @@ test.describe('plant pictures', () => {
       if (await next.isVisible()) await next.click();
       await page.evaluate(() => window.sprout!.ui.previewsReady());
       await page.locator('button[data-species-id]:not([aria-disabled])').first().click();
+      // a shelf out of sight keeps the boxes it had before its plants landed: lay them all out
+      await page.addStyleTag({ content: '.start-group { content-visibility: visible !important; }' });
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
       const wrong = await page.evaluate(() => {
         const out: string[] = [];
         for (const box of document.querySelectorAll<HTMLElement>('section[data-panel-id="start"] .picture')) {
@@ -82,7 +85,7 @@ test.describe('plant pictures', () => {
             if (ink.left < a.left || ink.right > a.right || ink.top < a.top - 0.5 || ink.bottom > a.bottom + 0.5) out.push(`${id}: cut by ${el.className}`);
           }
           const own = box.getBoundingClientRect();
-          if (card && (ink.left < own.left - 1 || ink.right > own.right + 1)) out.push(`${id}: wider than its place`);
+          if (card && (ink.left < own.left - 1 || ink.right > own.right + 1)) out.push(`${id} (${box.dataset.preview}): paint ${Math.round(ink.left)}–${Math.round(ink.right)}, place ${Math.round(own.left)}–${Math.round(own.right)}`);
           for (const line of card?.querySelectorAll('.start-plant-name, .start-plant-native') ?? []) {
             const text = line.firstChild as Text;
             for (const m of text.data.matchAll(/[^\s-]+/g)) {
