@@ -25,7 +25,7 @@ Look at it: studio sections **Plants · watering**, **· wither**, **· growth t
 | `bounds.ts` | `plantWorldBounds` / `plantWorldEdges` — world box of a placed plant |
 | `hit-test.ts` | painted-pixel hit-testing: per-bitmap alpha masks (`MASK_CELLS`, `HIT_ALPHA`) (ADR 0166) |
 | `notes.ts` | `speciesNote(id, sceneryId?)`, `pickNote`, `SPECIES_NOTES` — the plant card's note per species, globbed from `notes/<id>.ts` (`{ note, in? }`); main thread only (ADRs 0167, 0251) |
-| `view.ts` | `renderPlantView` (widget, previews, studio; returns `false` for an unknown species or no 2D context), `drawPlantView` / `prewarmPlantView` / `plantViewSprites` / `whenPlantViewsReady` (ADR 0221), `plantLayout`, `growthZoom`, `seedBedAlpha`, `setPlantViewSpecies`, `setPlantViewCacheOptions`, `plantViewStats` |
+| `view.ts` | `renderPlantView` (widget, previews, studio; returns `false` for an unknown species or no 2D context), `drawPlantView` / `prewarmPlantView` / `plantViewMeasure` / `whenPlantViewsReady` (ADR 0221), `plantLayout`, `frameInk`, `keepInside` (ADR 0445), `seedBedAlpha`, `setPlantViewSpecies`, `setPlantViewCacheOptions`, `plantViewStats` |
 | `wind-adapter.ts` | the garden wind for sway: `src/ambience/wind.ts`'s `wind`/`windBoost` (picked up by glob; a local `createFallbackWind` stays as a stand-in if that module is absent) |
 | `debug.ts` | `window.sprout.plants` (?dev) |
 | `plants.studio.ts` | studio sections |
@@ -212,9 +212,10 @@ the plants; the focused (else selected) slot shows a **ghost** of the species at
 
 ## Plant view (ADR 0118)
 `renderPlantView(canvas, { speciesId, seed, growth, watering, wilt?, framing? })`.
-Contains the species (base bottom centre) — or, with `framing: 'growth'`, what has grown so far,
-enlarged about its base up to `MAX_GROWTH_ZOOM` (8×; `growthZoom`; "Your plant" and the "Growing
-now" thumbnails, ADR 0189); below growth 0.2 a seed painted as a flat dab is raised onto a small
+Frames what the plant paints, whole and in the middle, 7 % bare on every side (`frameInk`, ADR 0445): the
+full-grown plant, at most 3× its box laid in the frame, measured on a small sprite of it — or, with
+`framing: 'growth'`, what has grown so far, up to `MAX_GROWTH_ZOOM` (8×; the Sessions rows, ADR 0189).
+`keepInside` brings a cross-fade that still reaches the edge back in. Below growth 0.2 a seed painted as a flat dab lies on a small
 mound of soil that eases away by its first leaves (`seedBedAlpha`, `SEED_BED_START` 0.06 →
 `SEED_BED_END` 0.2; not for water plants) — a soft ground wash, the morphing cross-fade between
 the two nearest of 24 steps (lower step painted synchronously on first use, upper step queued and
@@ -228,10 +229,9 @@ one sprite per idle callback. `setPlantViewSpecies(fn)` adds species the registr
 
 **Prewarm and deferred draws** (ADR 0221), for callers that must not paint on the main thread
 (the planting sheet, task P2):
-- `plantViewSprites(size, opts)`: the sprites a first full frame of that size looks up (lower step,
-  plus the upper one between steps; for `framing: 'growth'` the unzoomed ones).
-- `prewarmPlantView(size, opts)` queues them at `PRIORITY.idle` (held while the garden paints) and,
-  for growth framing, the zoomed ones once the lower step lands. Resolves true when a draw will not
+- `plantViewMeasure(size, opts)`: the sprite the frame is measured on, the first one asked for.
+- `prewarmPlantView(size, opts)` queues it at `PRIORITY.idle` (held while the garden paints) and, once it
+  lands, those the frame draws (lower step, plus the upper one between steps). Resolves true when a draw will not
   paint; false for an unknown species or a failed render. `size` is a canvas or `{ width, height }`.
 - `drawPlantView(canvas, opts)` draws like `renderPlantView` from cached sprites (a nearby lower
   step stands in as usual). If the lower step is missing it is queued at `now` (raising a prewarm),
