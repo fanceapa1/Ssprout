@@ -154,6 +154,7 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
     draft.slotId = o.slot.id;
     for (const [id, b] of buttons) b.setAttribute('aria-pressed', String(id === o.slot.id));
     renderPrompt();
+    uncover(buttons.get(o.slot.id));
     notify();
   }
 
@@ -255,6 +256,14 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
     const fit = spotFrame(base, options.map((o) => o.slot), { w: bar.offsetWidth, h: bar.offsetHeight, margin: 24 });
     bar.dataset.at = onPhone() ? 'bottom' : fit.side;
     return fit.closer;
+  }
+
+  /** the bar grows with its words: off the spot just chosen, to the other side */
+  function uncover(spot: HTMLElement | undefined): void {
+    if (!spot || onPhone()) return;
+    const a = bar.getBoundingClientRect();
+    const b = spot.getBoundingClientRect();
+    if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top) bar.dataset.at = bar.dataset.at === 'top' ? 'bottom' : 'top';
   }
 
   /** every spot can be reached: a phone shows them all; else the bar covers none if it can, and a drag pans to the rest */

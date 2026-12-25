@@ -302,7 +302,7 @@ dialog .kit-input:focus-visible {
   font-size: 16px;
   font-weight: 700;
   font-variant-numeric: lining-nums;
-  line-height: 21px;
+  line-height: 1.3125rem;
   text-align: center;
 }
 

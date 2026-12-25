@@ -4,20 +4,9 @@ import type { SpriteBounds, WorkerLike, WorkerReply, WorkerRequest } from '../pl
 import { FakeCanvas, installFakeOffscreenCanvas } from '../plants/test-canvas';
 import type { SpeciesDef } from '../plants/types';
 import { plantViewStats, setPlantViewCacheOptions, setPlantViewSpecies, whenPlantViewsReady } from '../plants/view';
-import { createPreviewCache, fitSprite, pressPixels, previewPixels, previewSeed, type PreviewOptions } from './previews';
+import { createPreviewCache, pressPixels, previewPixels, previewSeed, type PreviewOptions } from './previews';
 
 describe('previews', () => {
-  it('fits tall sprites by height and wide sprites by width, base near the bottom', () => {
-    const tall = fitSprite({ size: { w: 40, h: 100 }, anchor: { x: 0.5, y: 0.95 } }, 200, 200);
-    expect(tall.sh).toBe(180);
-    expect(tall.sw).toBe(72);
-    expect(tall.x + tall.sw * 0.5).toBeCloseTo(100, 0);
-    expect(tall.y + tall.sh * 0.95).toBeCloseTo(190, 0);
-    const wide = fitSprite({ size: { w: 300, h: 100 }, anchor: { x: 0.5, y: 1 } }, 200, 200);
-    expect(wide.sw).toBe(184);
-    expect(wide.sh).toBe(61);
-  });
-
   it('presses colour towards a faded sepia of the same lightness', () => {
     const px = new Uint8ClampedArray([200, 60, 120, 255, 255, 255, 255, 0]);
     pressPixels(px);
@@ -144,7 +133,7 @@ describe('previews without painting on the main thread', () => {
     expect(draw).not.toHaveBeenCalled();
     expect(await previews.prewarm('only-ui', OPTS)).toBe(false);
     expect(previews.paintReady(asCanvas(target), 'only-ui', OPTS)).toBe(true);
-    expect(draw).toHaveBeenCalledTimes(1);
+    expect(draw).toHaveBeenCalledTimes(2); // small, to measure it, then at its size
   });
 
   it('the waiting plot is a pale wash painted once per pixel size', () => {

@@ -45,6 +45,7 @@ export const WATERFALL: Scenery = {
   name: 'Rocky waterfall',
   blurb: 'Falls over mossy ledges into a plunge pool, and a stream winding down to you.',
   order: 1,
+  still: new URL('./thumb.webp', import.meta.url).href,
   available: () => true,
   geometry: waterfallScene,
   art: WATERFALL_ART,

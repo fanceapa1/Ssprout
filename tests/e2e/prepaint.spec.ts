@@ -6,8 +6,8 @@ import { storedOf } from './paint-store';
 /**
  * Pre-painting the gardens not on view (ADR 0339): once the Gardens panel is opened, the other
  * gardens' overview paintings go into the paint cache in idle time, so a switch to one paints no
- * landscape; never on a visit that does not open it. Skipped on save-data; paused while a session runs. The coast has a shipped
- * still instead and is never pre-painted (ADR 0399).
+ * landscape; never on a visit that does not open it. Skipped on save-data; paused while a session runs. The coast is
+ * never painted ahead (ADR 0399); every garden's card has a shipped picture (ADR 0446).
  */
 
 const prepaint = (page: Page) => page.evaluate(() => window.sprout!.gardens.prepaint());
@@ -38,7 +38,7 @@ test.describe('gardens · pre-painting the gardens not on view (ADR 0339)', () =
     expect(await prepaint(page)).toEqual({ state: 'done', reason: null });
     expect(await stats(page)).toMatchObject({ painted: 2, cancelled: 0, painting: null });
     expect(await overviews(page)).toEqual(['japanese-garden', 'oasis', 'waterfall']);
-    // the cards' thumbnails come from those paintings
+    // the cards have their shipped pictures (ADR 0446)
     expect(await page.evaluate(() => window.sprout!.ui.gardenThumbs().filter((t) => t.id !== 'japanese-garden'))).toEqual([
       { id: 'waterfall', source: 'painted' },
       { id: 'oasis', source: 'painted' },
@@ -77,7 +77,7 @@ test.describe('gardens · pre-painting the gardens not on view (ADR 0339)', () =
     expect((await coast()).length).toBeGreaterThan(0);
   });
 
-  test('nothing is pre-painted on save-data; the coast still has its picture', async ({ page }) => {
+  test('nothing is pre-painted on save-data; every garden still has its picture', async ({ page }) => {
     await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'connection', { get: () => ({ saveData: true }), configurable: true }));
     await openUi(page);
     await openGardens(page);
@@ -86,7 +86,7 @@ test.describe('gardens · pre-painting the gardens not on view (ADR 0339)', () =
     expect(await prepaint(page)).toEqual({ state: 'skipped', reason: 'save-data' });
     expect(await stats(page)).toMatchObject({ painted: 0, cached: 0, painting: null });
     expect(await overviews(page)).toEqual(['japanese-garden']);
-    expect(await page.evaluate(() => window.sprout!.ui.gardenThumbs().filter((t) => t.id !== 'japanese-garden').map((t) => t.source))).toEqual(['waiting', 'waiting', 'painted']);
+    expect(await page.evaluate(() => window.sprout!.ui.gardenThumbs().filter((t) => t.id !== 'japanese-garden').map((t) => t.source))).toEqual(['painted', 'painted', 'painted']);
   });
 
   test('a session start pauses the pre-paint; it goes on once the session ends', async ({ page }) => {

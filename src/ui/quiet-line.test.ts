@@ -27,7 +27,7 @@ function setup(faunaSeen: string[]) {
     deps: { store, bus, controller, root: document.body, reducedMotion: true },
     guest: null,
     layout: { mode: () => page.layout },
-    panels: { current: () => page.panel },
+    panels: { onChange: () => () => {}, current: () => page.panel },
     mode: () => 'garden',
     openDialogs: () => [],
     changed: () => {},
@@ -55,6 +55,22 @@ describe('quiet line: fauna arrivals per garden', () => {
     expect(store.get().scenery).toBe('japanese-garden');
     bus.emit('fauna:arrived', { id: 'wagtail', sceneryId: 'waterfall' });
     expect(store.get().faunaSeen).toEqual(['waterfall:wagtail']);
+    line.dispose();
+  });
+
+  it('moves clear of a timer that grew under it', () => {
+    const { bus, line } = setup([]);
+    document.body.append(line.el);
+    bus.emit('fauna:arrived', { id: 'dragonfly', sceneryId: 'waterfall' });
+    const was = line.el.style.translate;
+    vi.spyOn(line.el, 'getBoundingClientRect').mockReturnValue(new DOMRect(500, 40, 20, 10));
+    const timer = document.createElement('div');
+    timer.dataset.ui = 'timer';
+    vi.spyOn(timer, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 30, 1024, 30));
+    document.body.append(timer);
+    line.check();
+    expect(line.el.style.translate).not.toBe(was);
+    timer.remove();
     line.dispose();
   });
 

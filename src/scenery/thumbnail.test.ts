@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { SceneryId } from './ids';
 import { cacheStore, createThumbnails, prepaintThumbnail, replaces, thumbKey, THUMB_KIND, type Prepainter, type ThumbnailsOptions } from './thumbnail';
+import type { Painted } from '../scene/background';
+import type { Scenery } from './types';
 import { getScenery } from './registry';
 import type { PaintCache } from '../paint/persist';
 
@@ -149,9 +151,9 @@ describe('garden thumbnails: where each comes from (ADR 0285)', () => {
     const store = cacheStore(cache, 448, 280);
     await store.stored('waterfall');
     store.store('japanese-garden', {} as never);
-    expect(gets).toEqual([`${THUMB_KIND}:waterfall|448x280`]);
-    expect(puts).toEqual(['scenery-thumb:japanese-garden|448x280']);
-    expect(thumbKey('waterfall', 1, 2)).toBe('waterfall|1x2');
+    expect(gets).toEqual([`${THUMB_KIND}:waterfall|448x280|2`]);
+    expect(puts).toEqual(['scenery-thumb:japanese-garden|448x280|2']);
+    expect(thumbKey('waterfall', 1, 2)).toBe('waterfall|1x2|2');
   });
 });
 
@@ -169,6 +171,14 @@ describe('thumbnails from the pre-painted overview (ADR 0339)', () => {
     const f = fake('cached');
     expect(await prepaintThumbnail(f.scene, getScenery('oasis'), 448, 280, yieldTo, false)).toBeNull();
     expect(f.asked).toEqual([false]);
+  });
+
+  it('a phone’s strip is not made a card: the garden is painted small instead', async () => {
+    const strip = { canvas: {}, sprites: [], view: { rect: { x: 560, y: 0, w: 460, h: 1000 }, scale: 1 } } as unknown as Painted;
+    const scene: Prepainter = { prepaint: async () => ({ status: 'painted', painting: strip }) };
+    const art = { get scene(): never { throw new Error('painted small'); } };
+    const scenery = { ...getScenery('oasis'), art } as unknown as Scenery;
+    await expect(prepaintThumbnail(scene, scenery, 448, 280, yieldTo, true)).rejects.toThrow();
   });
 
   it('gives no thumbnail when the pre-paint was cancelled or the garden is on view', async () => {

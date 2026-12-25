@@ -85,7 +85,8 @@ The Japanese garden's painters stay in `src/scene/` (docs/systems/scene.md): its
 ```ts
 interface Scenery {
   id: SceneryId; name: string; blurb: string; order: number;
-  still?: string;                               // a shipped card picture; such a garden is not pre-painted (ADR 0399)
+  still?: string;                               // a shipped card picture (ADRs 0399, 0446)
+  prepaint?: boolean;                           // false: never painted ahead (the coast, ADR 0399)
   available(flags: URLSearchParams): boolean;   // a scenery in progress hides behind a dev flag
   geometry: SceneGeometry;                      // pond, waterline, streams, falls, rocks, path, structure, lights, eave, slots, skyBand
   art: SceneArt;                                // scenery id, seed, painting layout, steps(art, only?); art.scene === geometry

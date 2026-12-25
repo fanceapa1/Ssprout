@@ -61,6 +61,7 @@
   bottom: 0;
   z-index: var(--z-sheet);
   flex-wrap: wrap;
+  row-gap: 12px;
   width: auto;
   max-width: none;
   padding: 14px 20px max(14px, calc(8px + var(--safe-b, 0px)));

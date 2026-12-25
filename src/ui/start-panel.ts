@@ -287,7 +287,7 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
       'button.choice.start-plant',
       { type: 'button', 'data-species-id': def.id, 'data-tier': def.tier, 'aria-pressed': 'false', 'aria-describedby': desc.id, onclick: () => choose(def.id) },
       art,
-      h('span.start-plant-name', {}, def.name),
+      h('span.start-plant-name', { style: { '--word': String(Math.max(...def.name.split(/[ -]/).map((w) => w.length))) } }, def.name),
       words.nativeName ? h('span.start-plant-native', { lang: words.nativeLang }, words.nativeName) : null,
     );
     return {

@@ -60,6 +60,7 @@ export const OASIS: Scenery = {
   name: 'Ksar oasis',
   blurb: 'Palm terraces under a mud-brick ksar, a stone basin fed by a seguia, and the oued bending past.',
   order: 2,
+  still: new URL('./thumb.webp', import.meta.url).href,
   available: () => true,
   geometry: oasisScene,
   art: OASIS_ART,
