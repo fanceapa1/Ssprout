@@ -6,6 +6,7 @@
  */
 import { FIXTURE_SPECIES } from '../dev/fixture-species';
 import { paintCacheVersion } from '../paint/persist';
+import { useRoomyCanvases } from './roomy-canvas';
 import { createSpriteStore, openSpriteShelf, SPRITE_DB_NAME, type SpriteStore } from './sprite-store';
 import { FINAL_STEP, type WorkerReply, type WorkerRequest } from './sprites';
 import type { SpeciesDef } from './types';
@@ -24,6 +25,8 @@ const scope = self as unknown as WorkerScope;
 const fixtures = new Map<string, SpeciesDef>(FIXTURE_SPECIES.map((s) => [s.id, s]));
 const versions = typeof __SPRITE_VERSIONS__ === 'object' ? __SPRITE_VERSIONS__ : {};
 const versionOf = (id: string): string | undefined => (versions[id] ? paintCacheVersion(versions[id]) : undefined);
+
+useRoomyCanvases();
 
 let painting: Promise<typeof import('./sprite-painting')> | null = null;
 let store: SpriteStore | null = null;
