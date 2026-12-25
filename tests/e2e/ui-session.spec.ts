@@ -157,7 +157,7 @@ test.describe('ui · planting a session', () => {
     const selected = page.locator('button.marker[aria-pressed="true"]');
     await expect(selected).toHaveAttribute('data-occupied', 'true');
     await expect(selected).toHaveAttribute('aria-label', /^Replace .+, /);
-    await expect(bar).toContainText(/Replaces .+\. It will be pressed and kept\./);
+    await expect(bar).toContainText(/Replaces .+\.\s+It will be pressed and kept\./);
     const slotId = await selected.getAttribute('data-slot-id');
     const old = await page.evaluate((id) => window.sprout!.state().plants.find((p) => p.slotId === id)!, slotId);
     await bar.locator('.begin').click();
