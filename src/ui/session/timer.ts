@@ -59,6 +59,8 @@ export interface RunningNote {
 }
 const RUNNING_KEY = 'studysprout:running';
 const ICONS = iconSet('line');
+/** letters that stand beside the state and the time on a phone */
+const LONG_NAME = 16;
 
 /** Two short words stand in a square seal; a task's name needs a wide one. */
 const fitsSquare = (label: string): boolean => label.split(' ').length <= 2 && label.split(' ').every((w) => w.length <= 9);
@@ -386,6 +388,7 @@ export function createTimer(ctx: UIContext, deps: TimerDeps): Timer {
     }
     show(until, v.until !== null);
     setText(until, v.until ?? '');
+    who.toggleAttribute('data-long', named && v.until !== null && session!.taskName.length > LONG_NAME);
     show(digits, v.digits !== null);
     if (v.digits !== null) {
       setText(digits, v.digits);

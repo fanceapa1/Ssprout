@@ -89,9 +89,22 @@
   width: auto;
   max-width: none;
   margin: 8px 0 0;
+  padding-left: 0;
   border-block: 1px solid var(--line);
   background: none;
   box-shadow: none;
+}
+/* the next row's own rule closes it */
+.list > li:not(:last-child) > .tip.tip-inline {
+  border-bottom: 0;
+}
+/* right under a line to write on: that line is its upper one */
+.field + .tip.tip-inline {
+  margin-top: 0;
+  border-top: 0;
+}
+.tip.tip-inline .tip-x.tip-x {
+  right: -12px;
 }
 .tip .tip-x.tip-x {
   position: absolute;

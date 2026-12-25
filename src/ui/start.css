@@ -34,7 +34,7 @@
 }
 :is([data-layout='desk'], [data-layout='rail']) .start > * {
   box-sizing: border-box;
-  scroll-padding-block: 8px;
+  scroll-padding-block: 14px;
   min-height: 0;
   overflow: hidden auto;
   overscroll-behavior: contain;
@@ -43,10 +43,10 @@
 }
 :is([data-layout='desk'], [data-layout='rail']) .start-what {
   width: 314px;
-  padding: 6px 18px 0 20px;
+  padding: 12px 18px 0 20px;
 }
 :is([data-layout='desk'], [data-layout='rail']) .start-plants {
-  padding: 6px 20px 20px 18px;
+  padding: 12px 20px 20px 18px;
 }
 .start-page > .tip-inline {
   margin: 0 0 16px;
