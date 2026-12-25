@@ -205,12 +205,16 @@ export function createScheduleEditor(ctx: UIContext, deps: ScheduleEditorDeps): 
   const planRow = h('div.field', {}, label('sched-plan-label', 'Breaks'), plans);
   const error = h('p.field-error', { role: 'alert' });
   const startNow = h('button.btn', { type: 'button', 'data-act': 'start-now', onclick: () => editing && deps.startNow(editing, startNow) }, 'Start now');
+  const moveOn = h('button.btn', { type: 'button', 'data-act': 'tomorrow', onclick: () => moveToTomorrow() }, 'Move to tomorrow');
+  /** what a passed plan offers first; there it has *Start now*, too */
+  const again = h('div.sched-again', {}, moveOn);
   const remove = h('button.btn.btn-danger', { type: 'button', 'data-act': 'remove', onclick: () => setAsk('remove') }, 'Remove');
   const more = h('div.sched-more', {}, startNow, remove);
 
   const body = h(
     'div.ui.sched-body',
     {},
+    again,
     h(
       'form.sched-form',
       { id: 'sched-form', novalidate: true, onsubmit: (e: Event) => e.preventDefault(), onkeydown: onReturn },
@@ -370,14 +374,21 @@ export function createScheduleEditor(ctx: UIContext, deps: ScheduleEditorDeps): 
     setAsk('save');
   }
 
-  function commit(edit: ScheduleEdit, s: EditScope): void {
+  /** A plan that passed, tomorrow at its hour; of a repeat only this one. */
+  function moveToTomorrow(): void {
+    setDay(addDays(dayKey(clock.now()), 1));
+    const f = readForm();
+    if (f && editing) commit(diff(f, editing), 'this', `Moved to tomorrow, ${time.field.textContent}.`);
+  }
+
+  function commit(edit: ScheduleEdit, s: EditScope, words = 'Plan changed.'): void {
     if (!editing) return;
     const ok = scheduler.edit({ scheduleId: editing.scheduleId, date: editing.date }, edit, s);
     if (!ok) {
       setAsk(null);
       return void fail('That change could not be saved.');
     }
-    ctx.announce('Plan changed.');
+    ctx.announce(words);
     saved = savedPlan(form, editing.scheduleId);
     leave();
   }
@@ -426,6 +437,7 @@ export function createScheduleEditor(ctx: UIContext, deps: ScheduleEditorDeps): 
       timeChosen = at.timeChosen ?? false;
       form = { name: '', date: at.date, time: at.time, length: null, planId: null, repeat: 'none' };
       show(more, false);
+      show(again, false);
       open('Plan a session');
     },
     openEdit(o) {
@@ -434,8 +446,14 @@ export function createScheduleEditor(ctx: UIContext, deps: ScheduleEditorDeps): 
       timeChosen = true;
       form = { name: o.name, date: o.date, time: o.time, length: o.lengthMinutes, planId: o.planId, repeat: o.repeat };
       show(more, true);
-      show(startNow, o.date === dayKey(clock.now()) && (o.status === 'upcoming' || o.status === 'due'));
-      open(o.status === 'missed' || o.status === 'dismissed' ? 'A plan that passed' : 'Your plan');
+      const today = dayKey(clock.now());
+      const passed = o.status === 'missed' || o.status === 'dismissed';
+      show(again, passed);
+      (passed ? again : more).prepend(startNow);
+      show(startNow, o.status === 'due' || (o.date === today && (passed || o.status === 'upcoming')));
+      // a repeat that has its own plan tomorrow needs no second one
+      show(moveOn, scheduler.get({ scheduleId: o.scheduleId, date: addDays(today, 1) }) === null);
+      open(passed ? 'A plan that passed' : 'Your plan');
     },
     state: () => ({ mode, date: mode ? date.value : null, time: mode ? time.value : null, ask, occurrence: editing?.key ?? null }),
   };
