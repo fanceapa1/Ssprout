@@ -113,10 +113,11 @@ export async function pickSpot(page: Page, slotId: string): Promise<void> {
     if ((await marker.getAttribute('data-unseen')) !== null) await marker.focus();
     else {
       const target = (await group.count()) > 0 ? group : marker;
-      // under another mark at the edge: a finger presses the one it sees there, then the keyboard would bring it in
+      // a finger's press means the nearest mark, whichever button lies on top there; one under another at the
+      // edge is not seen: the press brings the other one in, and after two of them the keyboard brings this one
       const under = (await target.getAttribute('data-under')) !== null;
       if (under && i > 1) await target.focus();
-      else await target.click({ force: under });
+      else await target.click({ force: under || (await page.evaluate(() => 'sprout' in window)) });
     }
   }
   await expect(marker).toHaveAttribute('aria-pressed', 'true');
