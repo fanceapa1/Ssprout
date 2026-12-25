@@ -51,8 +51,8 @@ function fibres(tone: PaperTone): string {
 }
 
 const DECKLE = 480;
-/** A torn edge: the sheet, and a thinner feather of fibres past it. Along the top, or down the left. */
-function deckle(up: boolean): string {
+/** A torn edge: the sheet, and a thinner feather of fibres past it. Along the top or down the left; `turned`: the opposite side. */
+function deckle(up: boolean, turned = false): string {
   const deep = 14;
   const rng = createRng(up ? 'deckle-up' : 'deckle-side');
   const edge = (at: number, amp: number, waves: number[], step: number): string => {
@@ -68,9 +68,10 @@ function deckle(up: boolean): string {
     hairs += up ? `M${g(t)} 8L${g(b)} ${g(a)}` : `M8 ${g(t)}L${g(a)} ${g(b)}`;
   }
   const [w, h] = up ? [DECKLE, deep] : [deep, DECKLE];
+  const turn = !turned ? '' : up ? ` transform="matrix(1 0 0 -1 0 ${deep})"` : ` transform="matrix(-1 0 0 1 ${deep} 0)"`;
   return svg(
     `${w} ${h}`,
-    `<path d="${edge(4.6, 1.8, [5, 12, 31, 60], 5)}" opacity=".5"/><path d="${edge(7.2, 2, [4, 10, 24, 48, 85], 3)}"/><path d="${hairs}" stroke="#000" stroke-width=".5" opacity=".4"/>`,
+    `<g${turn}><path d="${edge(4.6, 1.8, [5, 12, 31, 60], 5)}" opacity=".5"/><path d="${edge(7.2, 2, [4, 10, 24, 48, 85], 3)}"/><path d="${hairs}" stroke="#000" stroke-width=".5" opacity=".4"/></g>`,
     ` width="${w}" height="${h}"`,
   );
 }
@@ -154,6 +155,8 @@ export const PAPER_ART: Record<string, () => string> = {
   'fibres-night.svg': () => fibres('night'),
   'deckle-up.svg': () => deckle(true),
   'deckle-side.svg': () => deckle(false),
+  'deckle-down.svg': () => deckle(true, true),
+  'deckle-end.svg': () => deckle(false, true),
   'shade-up.svg': () => shade(true),
   'shade-side.svg': () => shade(false),
   'ring.svg': () => ring(),

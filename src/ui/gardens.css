@@ -119,11 +119,11 @@
   }
 }
 
-/* the message: under the bars, so it never lies on one, whatever the window */
+/* the message: on the painting, at its top */
 .stage-opening {
   position: absolute;
   z-index: var(--z-bar);
-  top: calc(var(--bar-top, 16px) + var(--bar, 48px) + 12px);
+  top: 18px;
   left: 50%;
   box-sizing: border-box;
   display: flex;

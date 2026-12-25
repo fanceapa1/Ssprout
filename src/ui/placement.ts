@@ -38,39 +38,25 @@ export interface PlacementActions {
 
 /** how far the garden is zoomed when some spots lie outside the whole view; from 1.25 a drag reaches all of it */
 export const SPOT_ZOOM = 1.3;
-/** half a marker's target, in CSS px */
-const REACH = 22;
+/** a spot this near the painting's edge, in CSS px, can still be pressed */
+const SEEN = 6;
 
-export interface BarBox {
-  w: number;
-  h: number;
-  /** from the window's edge */
-  margin: number;
-}
-
-/**
- * How the garden is shown for these spots: the bar goes where it covers the fewest, and the view
- * comes closer, so that it can be moved, when a spot is still covered or lies outside.
- */
-export function spotFrame(base: Viewport, spots: readonly Pt[], bar: BarBox): { side: 'top' | 'bottom'; closer: boolean } {
-  const at = spots.map((s) => base.worldToScreen(s));
-  const seen = at.filter((p) => p.x >= 8 && p.y >= 8 && p.x <= base.cssW - 8 && p.y <= base.cssH - 8);
-  const covered = (side: 'top' | 'bottom'): number =>
-    seen.filter((p) => Math.abs(p.x - base.cssW / 2) < bar.w / 2 + REACH && (side === 'top' ? p.y : base.cssH - p.y) < bar.margin + bar.h + REACH).length;
-  const [top, bottom] = [covered('top'), covered('bottom')];
-  return { side: top < bottom ? 'top' : 'bottom', closer: seen.length < at.length || Math.min(top, bottom) > 0 };
-}
+/** Whether a spot lies outside the whole view: the garden is then shown closer, so that it can be moved. */
+export const anyOutside = (base: Viewport, spots: readonly Pt[]): boolean =>
+  spots.map((s) => base.worldToScreen(s)).some((p) => p.x < SEEN || p.y < SEEN || p.x > base.cssW - SEEN || p.y > base.cssH - SEEN);
 
 /** how close a phone shows the spots at most, × the cover view, and the CSS px kept free around them */
-const SPOTS = { closest: 1.3, side: 30, top: 76, bottom: 30 };
+const SPOTS = { closest: 1.3, side: 30, top: 34, bottom: 30 };
 
-/** A phone's view of all these spots at once, above a sheet `covered` px high. */
-export function spotsPose(base: Viewport, spots: readonly Pt[], covered: number): CameraPose {
+export const SPOT_ROOM = { bottom: 24 };
+
+/** A phone's view of all these spots at once. */
+export function spotsPose(base: Viewport, spots: readonly Pt[]): CameraPose {
   const xs = spots.map((s) => s.x);
   const ys = spots.map((s) => s.y);
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   const w = base.cssW - 2 * SPOTS.side;
-  const h = base.cssH - SPOTS.top - SPOTS.bottom - covered;
+  const h = base.cssH - SPOTS.top - SPOTS.bottom;
   const fit = Math.min(w / Math.max(1, x1 - x0), h / Math.max(1, y1 - y0)) / base.scale;
   const zoom = Math.max(minZoomOf(base), Math.min(SPOTS.closest * coverZoom(base), fit));
   const middle = SPOTS.top + h / 2;
@@ -97,8 +83,6 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
   let raf: number | null = null;
   /** the view was brought closer for the spots, and goes back with them */
   let closer = false;
-  /** the window size the bar was placed for */
-  let seated = '';
   const listeners = new Set<(h: PlacementHighlight) => void>();
   const buttons = new Map<string, HTMLButtonElement>();
 
@@ -154,7 +138,6 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
     draft.slotId = o.slot.id;
     for (const [id, b] of buttons) b.setAttribute('aria-pressed', String(id === o.slot.id));
     renderPrompt();
-    uncover(buttons.get(o.slot.id));
     notify();
   }
 
@@ -215,7 +198,7 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
       const b = buttons.get(o.slot.id);
       if (!b) continue;
       const p = vp.worldToScreen(o.slot);
-      b.hidden = !(p.x >= 8 && p.y >= 8 && p.x <= vp.cssW - 8 && p.y <= vp.cssH - 8);
+      b.hidden = !(p.x >= SEEN && p.y >= SEEN && p.x <= vp.cssW - SEEN && p.y <= vp.cssH - SEEN);
       b.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)`;
     }
   }
@@ -225,9 +208,7 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
     raf = null;
     if (!open) return;
     if (ctx.deps.viewport() !== lastViewport) {
-      const { cssW, cssH } = lastViewport as Viewport;
       position();
-      if (`${cssW}x${cssH}` !== seated) seat();
       notify();
     }
     raf = requestAnimationFrame(watch);
@@ -249,36 +230,18 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
 
   const onPhone = (): boolean => ctx.deps.root.dataset.layout === 'phone';
 
-  /** the bar's side in this window; whether a spot lies outside the whole view */
-  function seat(): boolean {
-    const base = ctx.deps.camera?.camera.base() ?? ctx.deps.viewport();
-    seated = `${base.cssW}x${base.cssH}`;
-    const fit = spotFrame(base, options.map((o) => o.slot), { w: bar.offsetWidth, h: bar.offsetHeight, margin: 24 });
-    bar.dataset.at = onPhone() ? 'bottom' : fit.side;
-    return fit.closer;
-  }
-
-  /** the bar grows with its words: off the spot just chosen, to the other side */
-  function uncover(spot: HTMLElement | undefined): void {
-    if (!spot || onPhone()) return;
-    const a = bar.getBoundingClientRect();
-    const b = spot.getBoundingClientRect();
-    if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top) bar.dataset.at = bar.dataset.at === 'top' ? 'bottom' : 'top';
-  }
-
-  /** every spot can be reached: a phone shows them all; else the bar covers none if it can, and a drag pans to the rest */
+  /** every spot can be reached: a phone shows them all; elsewhere a drag pans to the rest */
   function frame(): void {
-    const outside = seat();
     const phone = onPhone();
     const camera = ctx.deps.camera?.camera;
-    if (!camera || options.length === 0 || !(phone || outside)) return;
+    if (!camera || options.length === 0) return;
     const base = camera.base();
     const spots = options.map((o) => o.slot);
+    if (!phone && !anyOutside(base, spots)) return;
     closer = true;
-    // the sheet lies over the painting's lower edge: what is under it can be pulled up
-    const covered = phone ? bar.offsetHeight : 0;
-    if (covered) camera.setInset({ bottom: covered });
-    if (phone) return camera.glideTo(spotsPose(base, spots, covered), { reason: 'placement' });
+    // a spot at the painting's foot stands clear of its edge: the painting runs on a little past the world
+    if (phone) camera.setInset(SPOT_ROOM);
+    if (phone) return camera.glideTo(spotsPose(base, spots), { reason: 'placement' });
     const free = options.filter((o) => !o.occupiedBy).map((o) => o.slot);
     const mid = { x: base.visible.x + base.visible.w / 2, y: base.visible.y + base.visible.h / 2 };
     const far = (s: Pt): number => Math.hypot(s.x - mid.x, s.y - mid.y);

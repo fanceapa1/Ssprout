@@ -1,22 +1,13 @@
 /* A visit to a friend's garden (docs/systems/ui.md › Visits, ADR 0419). */
-:root {
-  --visit-bar-h: 52px;
-}
 .visit-bar {
   position: fixed;
-  z-index: 4; /* over the notes and the scrollbar; dialogs are in the top layer */
-  top: 0;
-  left: 0;
-  right: 0;
-  box-sizing: border-box;
-  height: var(--visit-bar-h);
-  padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
+  z-index: 4;
+  right: calc(var(--mount-x) + 2px);
+  bottom: calc(74px + var(--safe-b));
   display: flex;
   align-items: center;
   gap: 12px;
-  background: var(--washi), var(--surface);
   color: var(--ink);
-  box-shadow: 0 1px 0 var(--line);
   animation: visit-bar-in var(--m-fade);
 }
 @keyframes visit-bar-in {
@@ -63,8 +54,24 @@
 #ui[data-visiting] :is(.shell-name, .shell-nav, .timer:not([data-state='focus'], [data-state='break'], [data-state='paused'], [data-state='still'], [data-state='ending'])) {
   display: none;
 }
-#ui[data-visiting] :is(.shell-top, .shell-end) {
-  --bar-top: calc(var(--visit-bar-h) + 12px);
+#ui[data-layout='phone'] .visit-bar {
+  top: calc(var(--mount-y) - 51px);
+  right: 12px;
+  bottom: auto;
+  left: 14px;
+  height: 48px;
+}
+/* the account's button is under the painting then: the bar has the row above it */
+#ui[data-layout='phone'][data-visiting] .shell-end {
+  top: auto;
+  bottom: calc(6px + var(--safe-b));
+}
+#ui[data-layout='rail'] .visit-bar {
+  top: var(--mount-y);
+  right: calc(60px + var(--safe-r));
+  bottom: auto;
+  left: var(--col-x);
+  flex-wrap: wrap;
 }
 #ui[data-visiting] .timer :is([data-act='go'], [data-act='another']) {
   display: none;

@@ -7,8 +7,8 @@ import { placeMessage } from './tip-place';
 import { standing } from './tips';
 
 /**
- * A message on the garden: one sentence at a time for 6 s, during focus too, clear of the bars, the
- * timer and the growing plant (docs/systems/ui.md › Messages). It never brings faded controls back.
+ * A message on the garden: one sentence at a time for 6 s, during focus too, on the painting, clear of
+ * the growing plant (docs/systems/ui.md › Messages). It never brings faded controls back.
  * - `say`: said next, before any queued arrival.
  * - Fauna arrivals (SPEC §4): the fauna system emits `fauna:arrived` the first time a newly
  *   unlocked creature is actually in view (ADR 0120); the line is queued, shown when the garden
@@ -62,11 +62,11 @@ export function createQuietLine(ctx: UIContext): QuietLine {
   // lines are about your own garden: they wait for the end of a visit (ADR 0419)
   const calm = () => ctx.mode() === 'garden' && ctx.openDialogs().length === 0 && !ctx.guest && !root.classList.contains('has-plant-story') && !root.querySelector('.stage-opening:not([hidden])') && !(ctx.layout.mode() === 'phone' && ctx.panels.current());
 
+  /** on the painting, clear of the growing plant and of a card */
   function place(): void {
-    const name = root.querySelector('[data-ui="garden-name"]')?.getBoundingClientRect() ?? { top: 16, bottom: 64 };
-    const timer = root.querySelector('[data-ui="timer"]')?.getBoundingClientRect();
-    const size = { w: el.offsetWidth, h: el.offsetHeight };
-    const at = placeMessage(size, { w: window.innerWidth, h: window.innerHeight }, name, timer?.top ?? window.innerHeight, standing(ctx), root.querySelector('.timer:not([hidden]) .timer-wash')?.getBoundingClientRect().top);
+    const mount = el.parentElement?.getBoundingClientRect() ?? new DOMRect(0, 0, window.innerWidth, window.innerHeight);
+    const here = standing(ctx).map((b) => ({ left: b.left - mount.left, right: b.right - mount.left, top: b.top - mount.top, bottom: b.bottom - mount.top }));
+    const at = placeMessage({ w: el.offsetWidth, h: el.offsetHeight }, { w: mount.width, h: mount.height }, here);
     el.style.translate = `${Math.round(at.left)}px ${Math.round(at.top)}px`;
   }
 

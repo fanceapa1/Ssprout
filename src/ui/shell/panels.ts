@@ -90,8 +90,8 @@ export function coverOf(def: Pick<PanelDef, 'size' | 'phone'>, mode: LayoutMode,
 export function tornOf(def: Pick<PanelDef, 'side' | 'phone'>, mode: LayoutMode, cover: PanelCover): 'side' | 'end' | 'up' | 'none' | 'page' {
   if (cover === 'full' || cover === 'page') return 'page';
   if (mode === 'phone') return 'up';
-  if (def.side === 'timer') return mode === 'desk' ? 'none' : 'side';
-  return def.side === 'garden' && mode === 'desk' ? 'end' : 'side';
+  if (mode === 'rail') return 'end';
+  return def.side === 'timer' ? 'none' : 'side';
 }
 
 interface Entry {

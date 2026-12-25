@@ -19,9 +19,7 @@ import { coverScale, phoneTop, uprightPhone, viewportFrom, WORLD_H, WORLD_W, typ
 
 /** The closest view, and the closeness every framing is measured in: times the cover view's scale. */
 export const MAX_ZOOM = 3;
-/** On a phone the view may pass the world's lower edge by the px under the settled timer and these world units (ADR 0432). */
-export const BELOW = { hidden: 146, seen: 60 };
-/** ...and either edge by these world units, which the painting runs on over. */
+/** An upright mount may show these world units of sky above the world at any closeness. */
 export const PAST = 150;
 /** Seconds a glide takes, at least / at most (scaled by the path length). */
 export const GLIDE_MIN_S = 0.75;
@@ -75,8 +73,7 @@ export function reachRect(base: Viewport, zoom: number): Rect {
     const scale = base.scale * zoom;
     const placed = -phoneTop(base.cssH, scale) / scale;
     const top = Math.min(placed, -PAST);
-    const past = Math.max(PAST, BELOW.seen + BELOW.hidden / scale);
-    return { x: 0, y: top, w: WORLD_W, h: Math.max(placed + base.cssH / scale, WORLD_H + past) - top };
+    return { x: 0, y: top, w: WORLD_W, h: Math.max(placed + base.cssH / scale, WORLD_H) - top };
   }
   const x0 = Math.min(v.x, 0);
   const y0 = Math.min(v.y, 0);
@@ -96,7 +93,6 @@ export function reachRect(base: Viewport, zoom: number): Rect {
  */
 export function centreRange(base: Viewport, zoom: number, slack: Inset = {}): { x0: number; x1: number; y0: number; y1: number } {
   const o = base.visible;
-  const under = uprightPhone(base.cssW, base.cssH) ? BELOW.hidden : 0;
   const v = reachRect(base, zoom);
   const k = 1 / (base.scale * zoom);
   const hw = o.w / zoom / 2;
@@ -104,9 +100,9 @@ export function centreRange(base: Viewport, zoom: number, slack: Inset = {}): { 
   const l = v.x - (slack.left ?? 0) * k;
   const r = v.x + v.w + (slack.right ?? 0) * k;
   const t = v.y - (slack.top ?? 0) * k;
-  const b = v.y + v.h + Math.max(0, (slack.bottom ?? 0) - under) * k;
+  const b = v.y + v.h + (slack.bottom ?? 0) * k;
   // pinched out past the whole garden: it shrinks about its middle
-  if (r - l < 2 * hw && under > 0) return { x0: (l + r) / 2, x1: (l + r) / 2, y0: t + hh, y1: Math.max(t + hh, b - hh) };
+  if (r - l < 2 * hw && uprightPhone(base.cssW, base.cssH)) return { x0: (l + r) / 2, x1: (l + r) / 2, y0: t + hh, y1: Math.max(t + hh, b - hh) };
   return { x0: l + hw, x1: Math.max(l + hw, r - hw), y0: t + hh, y1: Math.max(t + hh, b - hh) };
 }
 
