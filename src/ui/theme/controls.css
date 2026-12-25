@@ -11,6 +11,8 @@
   font: 400 1rem / 1.375 var(--font-display);
   text-decoration: none;
   cursor: pointer;
+  /* two quick taps on plus are two taps, not Safari's zoom */
+  touch-action: manipulation;
 }
 .ui :where(.btn, .seg > *, .shortcut, .choice, .toggle, .slider):is(:disabled, [aria-disabled='true']) {
   cursor: default;
