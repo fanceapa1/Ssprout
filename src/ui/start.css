@@ -13,11 +13,8 @@
   display: flex;
   flex: 1 0 auto;
   flex-direction: column;
-  gap: 26px;
-}
-/* phone: the questions spread a little on a tall page */
-[data-layout='phone'] .start-what {
-  gap: clamp(26px, 4.6vh, 42px);
+  /* the questions spread a little on a tall page */
+  gap: clamp(24px, 4.6vh, 42px);
 }
 /* phone: two pages, the plants are on the second */
 [data-layout='phone'] .start > .start-plants {
