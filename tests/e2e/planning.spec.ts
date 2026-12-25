@@ -55,6 +55,28 @@ test.describe('planning', () => {
     await expect(again.getByLabel('What will you study?')).toHaveValue('Statistics ch. 5');
   });
 
+  test('what is chosen has one ring in every row of the form, and the questions are lighter than their answers', async ({ page }) => {
+    await open(page);
+    const sheet = await planForm(page);
+    await sheet.locator('[data-length="50"]').click();
+    const look = await sheet.evaluate((el) => {
+      const mark = (n: Element) => getComputedStyle(n, '::after');
+      const answers = [...el.querySelectorAll('.sched-form :is([role="radio"], .sched-days button)')];
+      const on = (n: Element) => n.matches('[aria-checked="true"], [aria-pressed="true"]');
+      return {
+        rows: answers.filter(on).length,
+        marks: [...new Set(answers.map((n) => `${on(n)} ${mark(n).opacity} ${mark(n).maskImage.includes('ring')}`))].sort(),
+        inks: [...new Set([el.querySelector('.field-label')!, answers.find(on)!].map((n) => getComputedStyle(n).color))].length,
+      };
+    });
+    expect(look).toEqual({ rows: 4, marks: ['false 0 true', 'true 1 true'], inks: 2 });
+    // a length of one's own takes the ring from the others
+    await sheet.getByLabel('Another length, in minutes').fill('70');
+    await sheet.getByLabel('Another length, in minutes').press('Enter');
+    await expect(sheet.locator('[data-length][aria-checked="true"]')).toHaveCount(0);
+    await expect.poll(() => sheet.locator('.sched-other').evaluate((n) => getComputedStyle(n, '::after').opacity)).toBe('1');
+  });
+
   test('a passed plan starts now, or moves to tomorrow at its hour', async ({ page }) => {
     await open(page);
     await page.evaluate((date) => window.sprout!.schedule.add({ name: 'Past papers', date, time: '10:00', lengthMinutes: 50 }), await day(page));

@@ -366,10 +366,6 @@
 }
 .calendar[data-lists='true'] .cal-views {
   flex: 1 0 100%;
-  gap: 0;
-}
-.calendar[data-lists='true'] .cal-tab {
-  flex: 1;
 }
 .calendar[data-lists='true'] .cal-title {
   flex: 1 1 8rem;
@@ -782,12 +778,11 @@ td[aria-selected='true'] > .pick-day::after {
 .sched-choices[role='radiogroup'] {
   margin-left: -0.75rem;
 }
-/* round two words the brush goes wider */
-.ui .sched-choices > .shortcut:first-child::after {
-  inset: -2px -0.25em;
+/* round words the brush goes wider than round a number */
+.ui .sched-choices > .shortcut:is([data-plan-id], :first-child)::after {
+  inset: -2px -0.3em;
 }
 .ui .sched-minutes {
-  flex: 0 1 4.25rem;
   padding-inline: 2px;
   text-align: center;
   appearance: textfield;
@@ -795,15 +790,32 @@ td[aria-selected='true'] > .pick-day::after {
 .sched-minutes::-webkit-inner-spin-button {
   display: none;
 }
-.ui .sched-minutes[data-chosen='true'] {
-  background-size: 100% 6px;
+.ui .sched-minutes[data-chosen='true']:not(:focus-visible) {
+  background-size: 100% 0;
 }
-/* large text takes a second row */
+/* four in a row on a small phone; large text takes a second one */
 .sched-body .seg {
-  flex-wrap: wrap;
+  --round: -0.55rem;
+  gap: 0 14px;
 }
-.sched-body .seg > * {
-  padding-inline: 4px;
+/* a length of your own is ringed like the others */
+.sched-other {
+  position: relative;
+  isolation: isolate;
+  flex: 0 1 4.25rem;
+}
+.sched-other::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -2px 0;
+  background: var(--ink);
+  mask: var(--ring) 0 0 / 100% 100% no-repeat;
+  opacity: 0;
+  pointer-events: none;
+}
+.sched-other:has([data-chosen='true'])::after {
+  opacity: 1;
 }
 .sched-again {
   display: flex;

@@ -128,7 +128,8 @@ room, a fine rule or a brushed line. By night the paper is dyed indigo and the i
 - **Sizes** are on `:root`: `--t-*` type, `--space-1` to `--space-7` (4 to 36), `--z-*` layers and `--m-*` motion (time and
   easing together; all 0 under reduced motion). `data-layout="phone|rail"` changes the type sizes. There is no radius token.
 - **Typeface**: `--font-text`, `--font-display`, `--font-digits`, named in `tokens.css` only (see Fonts). Titles, words
-  that act, tabs, field labels, names of plants and tasks are in the display face (weight 400); the rest in the text face.
+  that act, tabs, answers, names of plants and tasks are in the display face (weight 400); the rest in the text face. A question over its
+  answers (`.field-label`, `h3.t-question`) is smaller and in the lighter ink, so the two are told apart before they are read.
 - **`.ui`** is on the page's root, so everything inside has the controls. Disabled is `aria-disabled="true"` or `disabled`.
 - **Type classes**: `.t-digits`, `.t-word`, `.t-total`, `.t-title-big`, `.t-title`, `.t-state`, `.t-body`, `.t-label`, `.t-small`,
   `.t-micro` set size, weight and line height together. `.icon` is 20 px, `.icon-state` 22 px with stroke 2.
@@ -144,11 +145,11 @@ room, a fine rule or a brushed line. By night the paper is dyed indigo and the i
 | Inside a sentence, or one of a few names | `button.btn.btn-text`: the text's own face, underlined |
 | Tooltip | `data-tooltip="Pause"` on a button with the same `aria-label`; `data-tooltip-side="top"` or `"start"`. After 500 ms, mouse only |
 | Field | `label.field` > `.field-label`, `input.field-input` (`aria-invalid`), `.field-hint` or `.field-error` |
-| Tabs | `.seg` > `button` with `aria-selected`, `aria-checked` or `aria-pressed` |
+| Tabs, one of a few words | `.seg` > `button` with `aria-selected`, `aria-checked` or `aria-pressed`: the brush ring, `--round` past the word |
 | Number or short word to choose | `button.shortcut` with `aria-pressed` or `aria-checked`: a brush ring round the chosen one |
-| One line of a list to choose | `button.choice` (`aria-pressed` or `aria-checked`): a square, stamped red |
+| One line of a list to choose | `button.choice` (`aria-pressed` or `aria-checked`): the ring goes round its first child, the name |
 | One picture of many | `button.choice.choice-ring` > `.picture`, name: the brush ring goes round the picture |
-| Tick box, radio | a plain `input[type=checkbox\|radio]` in a `label`: a small square, stamped |
+| Tick box · radio | a plain `input[type=checkbox\|radio]` in a `label`: a small square, stamped · a ring of ink |
 | Switch | `button.toggle[role=switch][aria-checked]` > `span.toggle-track`, word |
 | Slider | `input[type=range].slider`; set `--fill` (0 to 1) with the value |
 | List | `ul.list` > `li` > `.list-row` (a `button` if it can be pressed) with `.list-text` and a `.list-line` inside it |
@@ -161,7 +162,10 @@ room, a fine rule or a brushed line. By night the paper is dyed indigo and the i
 | Fine rule · brushed line | `border-top: 1px solid var(--line)` · `background: var(--rule) 0 100% / 100% 3px no-repeat` |
 | A mark in the shape of the seal · ring | `background: var(--seal); mask: var(--seal-cut) 0 0 / 100% 100%` · `var(--ring)` |
 
-Pointed at, a line gets thicker and an empty mark darker; pressed, a word sinks by 1 px. Focus is a 2 px ink outline (a
+**Chosen is drawn one way**: a brush ring round one of a few, whatever they are (words, numbers, a line, a picture, a day). The red square is
+for on and off (a switch, a tick box) and for where you are (the open page, the garden on view, today).
+
+Pointed at, a line gets thicker, a word's ring shows very pale and an empty mark darker; pressed, a word sinks by 1 px. Focus is a 2 px ink outline (a
 field's line gets thicker instead). Plants and pictures stand on the paper itself, without a tile or a frame.
 
 ### Paper (`src/ui/paper.ts`)

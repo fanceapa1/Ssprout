@@ -23,21 +23,19 @@
   font-size: var(--t-small);
   line-height: 1.333;
 }
-/* tabs on the page's margin, as in Progress and the Calendar */
-#ui[data-layout='desk'] .sound-view .seg {
-  gap: 24px;
-}
-#ui[data-layout='desk'] .sound-view .seg > * {
-  flex: none;
-  padding-inline: 2px;
-}
+/* the words stand on the page's margin, the ring goes round them outside it */
 .sound-presets {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.25rem), 1fr));
-  gap: 0 18px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 4px;
+  margin-left: -0.75rem;
 }
-.ui .sound-presets .choice {
-  border-top: 0;
+.ui .sound-presets .shortcut {
+  padding-inline: 0.75rem;
+  font-size: 1rem;
+}
+.ui .sound-presets .shortcut::after {
+  inset: -2px -0.4rem;
 }
 .sound-view > .sound-layer {
   margin-bottom: -12px;

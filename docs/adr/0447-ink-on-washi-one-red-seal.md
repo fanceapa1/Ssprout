@@ -13,7 +13,8 @@ action, a brush ring and ink rules, no containers; by night, paper dyed indigo.
 ## Decision
 - One theme, in `tokens.css`, `base.css` and `controls.css`. The old look's `--ui-*` names, `hover.css`, slips and
   the second set of button classes are gone; the account UI uses the same controls as the rest.
-- Red means the main action or what is chosen. Growth is ink, breaks are blue-green, paused is grey.
+- Red means the main action, on or off, and where you are. *(Amended 2026-12-25: what is chosen of a few is ringed in ink, everywhere; it was a ring,
+  a line or a red square.)* Growth is ink, breaks are blue-green, paused is grey.
 - Things are parted by room, fine rules and brushed lines. Only what lies *over* something is a sheet with a
   shadow, and only the edge of it that lies on the page is torn.
 - The textures and shapes are files written by a script from seeded shapes, not drawn in the page. The paper is a

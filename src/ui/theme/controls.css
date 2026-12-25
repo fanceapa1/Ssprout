@@ -175,8 +175,10 @@
   display: grid;
   gap: 2px;
 }
-.ui .field-label {
-  font: 400 1rem / 1.4 var(--font-display);
+/* a question over its answers: smaller and lighter than they are */
+.ui :is(.field-label, .t-question) {
+  color: var(--ink-2);
+  font: 500 var(--t-label) / 1.4 var(--font-text);
 }
 .ui .field-input {
   appearance: none;
@@ -251,23 +253,21 @@
 
 /* ── segments: words in a row, the chosen one underlined; tabs or a radio group ── */
 .ui .seg {
+  --round: -0.85rem;
   box-sizing: border-box;
   display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
   min-height: 44px;
 }
 .ui .seg > * {
-  flex: 1;
+  isolation: isolate;
+  flex: none;
   min-height: 44px;
-  padding: 4px 8px;
-  background: var(--rule) 50% 100% / 100% 0 no-repeat;
-  color: var(--ink-2);
-}
-.ui .seg > :is([aria-selected='true'], [aria-checked='true'], [aria-pressed='true']) {
-  background-size: 100% 4px;
-  color: var(--ink);
+  padding: 4px 2px;
 }
 
-/* ── shortcuts: 25, 50, 90; the brush goes once round the chosen one ── */
+/* ── one of a few words: the brush goes once round the chosen one, wherever it is ── */
 .ui .shortcut {
   isolation: isolate;
   min-width: 48px;
@@ -276,6 +276,8 @@
   font-size: 1.125rem;
 }
 .ui .shortcut::after,
+.ui .seg > *::after,
+.ui .choice:not(.choice-ring) > :first-child::after,
 .ui .choice-ring .picture::before {
   content: '';
   position: absolute;
@@ -286,7 +288,12 @@
   opacity: 0;
   pointer-events: none;
 }
+.ui .seg > *::after {
+  inset: 2px var(--round);
+}
 .ui .shortcut:is([aria-pressed='true'], [aria-checked='true'])::after,
+.ui .seg > :is([aria-selected='true'], [aria-checked='true'], [aria-pressed='true'])::after,
+.ui .choice:not(.choice-ring):is([aria-pressed='true'], [aria-checked='true']) > :first-child::after,
 .ui .choice-ring:is([aria-pressed='true'], [aria-checked='true']) .picture::before {
   opacity: 1;
 }
@@ -336,33 +343,21 @@
   }
 }
 
-/* ── one of a list: a line of a timetable, the chosen one stamped ── */
+/* ── one of a list: a line of a timetable, its first word ringed when chosen ── */
 .ui .choice {
-  --stamp: 17px;
   min-height: 44px;
-  padding: 11px 0 11px 30px;
+  padding: 11px 0;
   border-top: 1px solid var(--line);
   font: 500 var(--t-body) / 1.333 var(--font-text);
   text-align: start;
 }
-.ui .choice:not(.choice-ring)::after,
-.ui :is(input[type='checkbox'], input[type='radio']) {
-  box-sizing: border-box;
-  width: var(--stamp);
-  height: var(--stamp);
-  border: 1.5px solid var(--edge);
+.ui .choice:not(.choice-ring) > :first-child {
+  position: relative;
+  isolation: isolate;
+  justify-self: start;
 }
-.ui .choice:not(.choice-ring)::after {
-  content: '';
-  position: absolute;
-  top: 12px;
-  left: 1px;
-}
-.ui .choice:not(.choice-ring):is([aria-pressed='true'], [aria-checked='true'])::after,
-.ui :is(input[type='checkbox'], input[type='radio']):checked {
-  border: 0;
-  background: var(--seal);
-  mask: var(--seal-cut) 0 0 / 100% 100%;
+.ui .choice:not(.choice-ring) > :first-child::after {
+  inset: -7px -0.8rem;
 }
 .ui .choice[aria-disabled='true'] {
   color: var(--ink-2);
@@ -389,15 +384,30 @@
   flex: none;
 }
 
-/* ── tick boxes and radios: a small square to stamp ── */
+/* ── tick boxes, on or off: a small square to stamp; radios, one of a few: a ring of ink ── */
 .ui :is(input[type='checkbox'], input[type='radio']) {
-  --stamp: 18px;
   appearance: none;
+  box-sizing: border-box;
   flex: none;
+  width: 18px;
+  height: 18px;
   margin: 0;
+  border: 1.5px solid var(--edge);
   border-radius: 0;
   background: none;
   cursor: pointer;
+}
+.ui input[type='checkbox']:checked {
+  border: 0;
+  background: var(--seal);
+  mask: var(--seal-cut) 0 0 / 100% 100%;
+}
+.ui input[type='radio'] {
+  border-radius: 50%;
+}
+.ui input[type='radio']:checked {
+  border: 2px solid var(--ink);
+  background: radial-gradient(circle, var(--ink) 3.5px, transparent 4px);
 }
 
 /* ── a switch: button.toggle[role=switch] > span.toggle-track, then its word ── */
@@ -480,14 +490,11 @@
 
 /* pointed at: the ink of the mark to come, very pale; pressed: a shade of ink on the paper */
 @media (hover: hover) {
-  .ui .seg > :hover:not(:disabled, [aria-disabled='true']) {
-    color: var(--ink);
-  }
-  .ui :is(.shortcut, .choice-ring):not([aria-pressed='true'], [aria-checked='true'], [aria-disabled='true'], :disabled):hover:is(.shortcut)::after,
+  .ui :is(.shortcut, .seg > *):not([aria-selected='true'], [aria-pressed='true'], [aria-checked='true'], [aria-disabled='true'], :disabled):hover::after,
+  .ui .choice:not(.choice-ring, [aria-pressed='true'], [aria-checked='true'], [aria-disabled='true']):hover > :first-child::after,
   .ui .choice-ring:not([aria-pressed='true'], [aria-checked='true'], [aria-disabled='true']):hover .picture::before {
     opacity: 0.28;
   }
-  .ui .choice:not(.choice-ring, [aria-pressed='true'], [aria-checked='true'], [aria-disabled='true']):hover::after,
   .ui .toggle:hover .toggle-track::after {
     border-color: var(--ink);
   }

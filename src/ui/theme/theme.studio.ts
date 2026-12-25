@@ -105,7 +105,7 @@ const choosing = (): Node[] => [
   ),
 ];
 const plan = (state: string, attrs: Record<string, unknown>): HTMLElement =>
-  h(`button.choice${state}`, { role: 'radio', style: { width: '136px' }, ...attrs }, 'Pomodoro', h('span.list-line', {}, '35, break 5, 35'));
+  h(`button.choice${state}`, { role: 'radio', style: { width: '136px' }, ...attrs }, h('span', {}, 'Pomodoro'), h('span.list-line', {}, '35, break 5, 35'));
 
 const plant = (state: string, attrs: Record<string, unknown>): HTMLElement =>
   h(`button.choice.choice-ring${state}`, { role: 'radio', style: { width: '96px' }, ...attrs }, h('span.picture', { style: { height: '76px', marginBottom: '6px' } }), 'Azalea');

@@ -267,13 +267,6 @@ button.progress-col {
 
 /* ── wide enough for an open book: the days on the left, what was studied on the right ── */
 @container progress (min-width: 560px) {
-  .progress .seg {
-    gap: 28px;
-  }
-  .progress .seg > * {
-    flex: none;
-    padding-inline: 2px;
-  }
   .progress-head > :first-child {
     display: flex;
     flex-wrap: wrap;
