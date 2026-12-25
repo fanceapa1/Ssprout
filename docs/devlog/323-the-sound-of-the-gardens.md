@@ -26,7 +26,17 @@ the flow: a block ended beside an open PDF without telling anyone.
 - Fire, café and lo-fi rebuilt: crackles in clusters, twelve talkers without words, sixteen bars.
 
 **Measured** (offline, 44.1 kHz, the app's own graph; LUFS after ITU-R BS.1770):
-@@TABLE@@
+| | pond | waterfall | oasis | coast |
+|---|---|---|---|---|
+| beds by day, LUFS | −38.1 → −37.8 | −37.6 → −38.2 | −39.1 → −38.6 | −37.7 → −37.8 |
+| the same over 450 Hz (a phone's speaker) | −44.3 → −38.9 | −40.9 → −39.8 | −39.6 → −39.7 | −39.7 → −39.5 |
+| in rain | −34.0 → −35.5 | −33.5 → −35.2 | −33.9 → −35.4 | −33.3 → −34.7 |
+| focus against idle | +2.6 → −1.3 LU | +2.2 → −1.2 | +1.2 → −1.3 | +1.7 → −1.2 |
+| best match with itself in 5 min (1 = a loop) | 0.95 → 0.01 | 0.84 → 0.01 | 0.65 → 0.01 | 0.92 → 0.01 |
+| left and right alike (1 = mono) | 1.00 → 0.48 | 0.93 → 0.40 | 0.27 → 0.41 | 0.16 → 0.40 |
+| the end's cue over the bed | +15 → +10 LU | +14 → +11 | +16 → +11 | +14 → +10 |
+
+Cost and the rest: docs/systems/audio.md › Levels.
 
 **Tests.** New: textures, drift, beds, spaces, loudness, texture-source; the bell in garden-audio,
 sound-mixer, tips, begin, persistence and merge. E2E: sound-mixer (levels between gardens, cues over
