@@ -64,6 +64,12 @@
   overflow-wrap: anywhere;
   font-weight: inherit;
 }
+.timer-until {
+  color: var(--ink-2);
+  font-family: var(--font-text);
+  font-weight: 500;
+  white-space: nowrap;
+}
 .timer-detail,
 .timer .timer-task {
   min-width: 0;

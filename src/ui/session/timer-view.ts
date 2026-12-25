@@ -56,6 +56,8 @@ export interface TimerView {
   /** '' when the block opens with its total */
   label: string;
   detail: string | null;
+  /** "until 21:01": the clock time the whole session ends */
+  until: string | null;
   digits: string | null;
   /** stands in place of the digits */
   total: string | null;
@@ -158,6 +160,8 @@ const RESUME: TimerButton = { id: 'resume', label: 'Resume', icon: 'play', prima
 const END: TimerButton = { id: 'end', label: 'End' };
 const END_SESSION: TimerButton = { id: 'end-session', label: 'End session' };
 
+const timeOf = (i: TimerInput) => i.time ?? ((at: number): string => clockTime.format(at));
+
 /** The rows of a running session; `timerView` adds what its state changes. */
 function sessionRows(i: TimerInput, v: SessionView, state: TimerState): TimerView {
   const plant = inSentence(v.plantName);
@@ -165,12 +169,14 @@ function sessionRows(i: TimerInput, v: SessionView, state: TimerState): TimerVie
   const base = {
     state,
     detail: null,
+    until: null,
     digits: formatTimer(v.blockRemainingMs),
     total: null,
     segments: planSegments(v.blocks, v.totalMinutes - v.totalRemainingMs / MINUTE_MS),
     planLabel: planLabel(v),
     note: v.away ? `Growing ${inGarden(v.away.name)}` : null,
   };
+  const until = v.block.kind === 'focus' ? `until ${timeOf(i)(i.now + v.totalRemainingMs)}` : null;
   const go: TimerButton[] = v.away ? [{ id: 'go', label: 'Go there' }] : [];
   switch (state) {
     case 'still':
@@ -190,13 +196,13 @@ function sessionRows(i: TimerInput, v: SessionView, state: TimerState): TimerVie
         actions: [{ id: 'keep', label: 'Keep studying', primary: true }, END_SESSION],
       };
     case 'paused':
-      return { ...base, icon: 'pause', label: 'Paused', detail: v.block.kind === 'break' ? 'Break' : v.taskName, actions: [RESUME, END, ...others, ...go] };
+      return { ...base, icon: 'pause', label: 'Paused', detail: v.block.kind === 'break' ? 'Break' : v.taskName, until, actions: [RESUME, END, ...others, ...go] };
     case 'break':
       return {
         ...base,
         icon: 'drops',
         label: 'Break',
-        detail: i.watering ? `Your ${plant} is being watered` : `Focus resumes at ${(i.time ?? ((at) => clockTime.format(at)))(i.now + v.blockRemainingMs)}`,
+        detail: i.watering ? `Your ${plant} is being watered` : `Focus resumes at ${timeOf(i)(i.now + v.blockRemainingMs)}`,
         actions: [
           { id: 'skip', label: 'Skip break' },
           { id: 'pause', label: 'Pause', icon: 'pause', iconOnly: EVERYWHERE },
@@ -211,6 +217,7 @@ function sessionRows(i: TimerInput, v: SessionView, state: TimerState): TimerVie
         icon: 'sprout',
         label: 'Focus',
         detail: v.taskName,
+        until,
         actions: [
           { id: 'pause', label: 'Pause', icon: 'pause', iconOnly: ['rail'] },
           END,
@@ -226,13 +233,13 @@ export function timerView(i: TimerInput): TimerView {
   const state = timerState(i);
   if (i.session) return sessionRows(i, i.session, state);
 
-  const quiet = { state, icon: null, label: '', detail: null, digits: null, segments: null, planLabel: null };
+  const quiet = { state, icon: null, label: '', detail: null, until: null, digits: null, segments: null, planLabel: null };
   const start: TimerButton = { id: 'start', label: 'Start studying', primary: true };
   const next = i.waiting[0];
 
   if (state === 'done' && i.done) {
     const d = i.done;
-    const time = i.time ?? ((at: number) => clockTime.format(at));
+    const time = timeOf(i);
     const grown = d.placed ? `Your ${d.plantName} has bloomed.` : `Your ${d.plantName} was pressed and kept.`;
     // a plan whose time has come is offered here, so it does not pass unseen behind Done
     const due = i.waiting.length < MAX_SESSIONS ? i.due : null;
@@ -265,7 +272,7 @@ export function timerView(i: TimerInput): TimerView {
     return {
       ...quiet,
       icon: 'calendar',
-      label: `Planned for ${(i.time ?? ((at) => clockTime.format(at)))(o.at)}`,
+      label: `Planned for ${timeOf(i)(o.at)}`,
       total: o.name,
       note: full ? 'Three plants are growing. Finish one to start this.' : length,
       actions: full

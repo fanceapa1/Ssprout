@@ -131,6 +131,14 @@ describe('focus', () => {
     ]);
   });
 
+  it('says until when, for the whole session; a pause moves it, a break has its own line', () => {
+    expect(view({ session: viewAt(10) }).until).toBe('until 15:40');
+    const session = viewAt(10, { paused: true });
+    expect(view({ session }).until).toBe('until 15:40');
+    expect(view({ session, now: NOW + 20 * MINUTE_MS }).until).toBe('until 16:00');
+    for (const v of [view({ session: viewAt(36) }), view({ session: viewAt(36, { paused: true }) }), view({ session: viewAt(10), confirming: true }), view()]) expect(v.until).toBeNull();
+  });
+
   it('the buttons of each layout; no button is the primary', () => {
     const v = view({ session: viewAt(10) });
     expect(inMode(v, 'desk')).toEqual(['Pause', 'End', '(floating)', 'Plant another']);

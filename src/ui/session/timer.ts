@@ -110,7 +110,8 @@ export function createTimer(ctx: UIContext, deps: TimerDeps): Timer {
   const label = h('strong.timer-label');
   const detail = h('span.timer-detail');
   const task = h('button.timer-task', { type: 'button', 'data-act': 'rename', onclick: () => edit() });
-  const who = h('p.timer-who.t-state', {}, icon, label, detail, task);
+  const until = h('span.timer-until');
+  const who = h('p.timer-who.t-state', {}, icon, label, detail, task, until);
   const rename = createRenameForm({
     save(name) {
       if (editing) controller.rename(editing, name);
@@ -380,6 +381,8 @@ export function createTimer(ctx: UIContext, deps: TimerDeps): Timer {
       setText(task, session!.taskName);
       task.setAttribute('aria-label', `Rename ${session!.taskName}`);
     }
+    show(until, v.until !== null);
+    setText(until, v.until ?? '');
     show(digits, v.digits !== null);
     if (v.digits !== null) {
       setText(digits, v.digits);

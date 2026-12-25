@@ -142,6 +142,25 @@ describe('the states', () => {
   });
 });
 
+describe('until', () => {
+  const until = (): string | null => page!.timer.el.querySelector('.timer-until:not([hidden])')?.textContent ?? null;
+  const clockAt = (minutes: number): string => `until ${new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(NOW + minutes * MINUTE_MS)}`;
+
+  it('stands still while you study and moves while paused', () => {
+    const p = open();
+    p.begin();
+    expect(until()).toBe(clockAt(75));
+    p.advance(10);
+    expect(until()).toBe(clockAt(75));
+    button('pause').click();
+    p.advance(5);
+    expect(until()).toBe(clockAt(80));
+    button('resume').click();
+    p.advance(25.1);
+    expect([p.timer.state(), until()]).toEqual(['break', null]);
+  });
+});
+
 describe('done after a reload', () => {
   const log = (p: SessionPage) => ({ state: p.store.get() });
 
