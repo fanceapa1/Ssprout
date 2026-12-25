@@ -151,7 +151,7 @@ export const TIPS: readonly TipDef[] = [
   {
     id: 'sound',
     anchor: 'sound',
-    copy: 'Quiet garden sounds. They start off.',
+    copy: 'Garden sounds are off at first.',
     relevant: () => true,
   },
   {

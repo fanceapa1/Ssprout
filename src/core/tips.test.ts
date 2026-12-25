@@ -49,6 +49,8 @@ describe('tip registry', () => {
     }
     expect(getTip('duration')!.copy).toBe('Longer sessions can grow more kinds of plants.');
     expect(getTip('plan')!.copy).toBe('Breaks start and end by themselves. Your plant is watered for you.');
+    // “they start off” can also be read as “they begin”
+    expect(getTip('sound')!.copy).toBe('Garden sounds are off at first.');
     expect(getTip('nope')).toBeUndefined();
   });
 });
