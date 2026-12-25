@@ -1,6 +1,7 @@
 import { planMinutes, findPlan } from '../../core/plans';
 import type { OccurrenceView } from '../../core/schedule';
 import { MINUTE_MS } from '../../core/session';
+import { dayKey } from '../../core/session-log';
 import { MAX_SESSIONS } from '../../core/state';
 import { formatTimer, inGarden, inSentence, spokenMinutes } from '../format';
 import type { IconName } from '../icons';
@@ -62,6 +63,8 @@ export interface TimerView {
   /** the segments in words */
   planLabel: string | null;
   note: string | null;
+  /** at rest: the next plan, when it is within a day */
+  next: string | null;
   actions: TimerButton[];
 }
 
@@ -76,6 +79,8 @@ export interface TimerInput {
   waiting: readonly { taskName: string; totalRemainingMs: number }[];
   /** the planned session whose time has come */
   due: Pick<OccurrenceView, 'name' | 'at' | 'lengthMinutes' | 'planId'> | null;
+  /** the next planned session, within a day (default: none) */
+  next?: Pick<OccurrenceView, 'name' | 'at'> | null;
   /** the session that finished and has not been closed */
   done: { taskName: string; blocks: readonly PlanBlockLike[]; plantName: string; placed: boolean; replaced: string | null } | null;
   /** no session was ever started */
@@ -144,6 +149,7 @@ function sessionRows(i: TimerInput, v: SessionView, state: TimerState): TimerVie
     segments: planSegments(v.blocks, v.totalMinutes - v.totalRemainingMs / MINUTE_MS),
     planLabel: planLabel(v),
     note: v.away ? `Growing ${inGarden(v.away.name)}` : null,
+    next: null,
   };
   const go: TimerButton[] = v.away ? [{ id: 'go', label: 'Go there' }] : [];
   switch (state) {
@@ -196,11 +202,19 @@ function sessionRows(i: TimerInput, v: SessionView, state: TimerState): TimerVie
   }
 }
 
+/** "Next: Past papers, 20:00", "Next: Statistics ch. 5, tomorrow 9:00" */
+export function nextLine(i: Pick<TimerInput, 'next' | 'now' | 'time'>): string | null {
+  if (!i.next) return null;
+  const at = (i.time ?? ((t: number) => clockTime.format(t)))(i.next.at);
+  return `Next: ${i.next.name}, ${dayKey(i.next.at) === dayKey(i.now) ? '' : 'tomorrow '}${at}`;
+}
+
 export function timerView(i: TimerInput): TimerView {
   const state = timerState(i);
   if (i.session) return sessionRows(i, i.session, state);
 
-  const quiet = { state, icon: null, label: '', detail: null, digits: null, segments: null, planLabel: null };
+  const quiet = { state, icon: null, label: '', detail: null, digits: null, segments: null, planLabel: null, next: null };
+  const resting = { ...quiet, next: nextLine(i) };
   const start: TimerButton = { id: 'start', label: 'Start studying', primary: true };
   const next = i.waiting[0];
 
@@ -260,13 +274,13 @@ export function timerView(i: TimerInput): TimerView {
   }
 
   if (state === 'first') {
-    return { ...quiet, total: 'Study Sprout', note: 'Start a session and put this aside. A plant grows here while you study.', actions: [start] };
+    return { ...resting, total: 'Study Sprout', note: 'Start a session and put this aside. A plant grows here while you study.', actions: [start] };
   }
   if (Math.round(i.today.minutes) > 0) {
     const grown = i.today.plants > 0 ? `, ${plantCount(i.today.plants)} grown` : '';
-    return { ...quiet, total: durationText(i.today.minutes), note: `studied today${grown}`, actions: [start] };
+    return { ...resting, total: durationText(i.today.minutes), note: `studied today${grown}`, actions: [start] };
   }
-  if (i.plants > 0) return { ...quiet, total: plantCount(i.plants), note: 'grown in this garden', actions: [start] };
+  if (i.plants > 0) return { ...resting, total: plantCount(i.plants), note: 'grown in this garden', actions: [start] };
   // nothing today and nothing here: a zero would read as a reproach
-  return { ...quiet, total: 'Study Sprout', note: 'A plant grows here while you study.', actions: [start] };
+  return { ...resting, total: 'Study Sprout', note: 'A plant grows here while you study.', actions: [start] };
 }

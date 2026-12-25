@@ -1,4 +1,4 @@
-import type { OccurrenceView } from '../../core/schedule';
+import type { Occurrence, OccurrenceView } from '../../core/schedule';
 import { MINUTE_MS } from '../../core/session';
 import { dayRange } from '../../core/session-log';
 import { plantsIn, type GardenState } from '../../core/state';
@@ -13,7 +13,7 @@ import { createSessionAnnouncer, SPOKEN } from './announce';
 import { createPlanBar } from './plan-bar';
 import { createQuiet, type Quiet } from './quiet';
 import { createRenameForm } from './rename-form';
-import { timerView, type TimerAction, type TimerButton, type TimerInput, type TimerState, type TimerView } from './timer-view';
+import { nextLine, timerView, type TimerAction, type TimerButton, type TimerInput, type TimerState, type TimerView } from './timer-view';
 
 /**
  * The one timer block on the garden, for every state (docs/systems/ui.md › The timer block).
@@ -125,7 +125,8 @@ export function createTimer(ctx: UIContext, deps: TimerDeps): Timer {
   const noteText = h('span');
   const go = button('go');
   const note = h('p.timer-note', {}, noteText, go);
-  const block = h('div.timer-block', {}, who, rename.el, digits, total, plan.el, note);
+  const nextPlan = h('p.timer-next');
+  const block = h('div.timer-block', {}, who, rename.el, digits, total, plan.el, note, nextPlan);
   const acts = h('div.timer-acts');
   const el = h('section.ui.timer', { 'data-ui': 'timer', role: 'group', 'aria-label': 'Timer' }, block, acts);
   const veil = h('div.stage-veil', { 'aria-hidden': 'true' });
@@ -304,6 +305,8 @@ export function createTimer(ctx: UIContext, deps: TimerDeps): Timer {
     return v.block.kind === 'break' && since < WATERING_MS && `${v.id}:${v.blockIndex}` !== seenWatered;
   }
 
+  const plannedNext = (): Occurrence | null => schedules?.next(1) ?? null;
+
   function finished(state: GardenState): TimerInput['done'] {
     const e = done && state.log.find((x) => x.id === done!.id);
     if (!e) return null;
@@ -340,6 +343,7 @@ export function createTimer(ctx: UIContext, deps: TimerDeps): Timer {
       watering: session ? watering(session) : false,
       waiting: waitingSessions().map((x) => ({ taskName: x.session.taskName, totalRemainingMs: x.timeline.totalRemainingMs })),
       due,
+      next: session ? null : plannedNext(),
       done: finished(state),
       firstVisit: controller.status().sessions.length === 0 && state.log.length === 0 && state.plants.length === 0 && state.pressed.length === 0,
       today: studiedToday(state.log, now),
@@ -387,6 +391,8 @@ export function createTimer(ctx: UIContext, deps: TimerDeps): Timer {
     if (v.segments) plan.set(v.segments, v.planLabel);
     show(note, v.note !== null);
     setText(noteText, v.note ?? '');
+    show(nextPlan, v.next !== null);
+    setText(nextPlan, v.next ?? '');
     const away = v.actions.find((a) => a.id === 'go');
     show(go, !!away);
     setText(go, away?.label ?? '');
@@ -431,6 +437,11 @@ export function createTimer(ctx: UIContext, deps: TimerDeps): Timer {
       done = { id: sessionId, replaced: swapped?.plant === sessionId ? swapped.removed : null };
       const name = getSpecies((plant ?? pressed)?.speciesId ?? '')?.name ?? 'plant';
       if (!ctx.guest) ctx.announce(SPOKEN.done(name, plant !== null));
+    }),
+    // time passes at rest, too: a plan comes within a day, and tomorrow becomes today
+    schedules?.onTick(() => {
+      const resting = view?.state === 'idle' || view?.state === 'first';
+      if (resting && view?.next !== nextLine({ next: plannedNext(), now: clock.now() })) render();
     }),
     layout.onChange(render),
     panels.onChange(() => {
