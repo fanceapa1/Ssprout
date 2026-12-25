@@ -95,7 +95,7 @@ function* body(p: Painter, rng: Rng, area: { x: number; y: number; w: number; h:
       m.push({ poly: [...l, ...r.reverse()], pigment: c, alpha: a });
     }
   };
-  thread(0, 1.02, (s) => 0.17 + 0.035 * Math.sin(s * 6 + 1), (s) => 0.44 + 0.08 * Math.sin(s * 5 + 1), 0.24, DEEPS.deep);
+  thread(0, 1.02, (s) => 0.17 + 0.035 * Math.sin(s * 6 + 1), (s) => 0.44 + 0.08 * Math.sin(s * 5 + 1), 0.21, DEEPS.deep);
   thread(0.38, 1.02, (s) => 0.81 + 0.035 * Math.sin(s * 7), () => 0.24, 0.2, DEEPS.green);
   thread(0, 0.44, (s) => 0.5 + 0.05 * Math.sin(s * 11), () => 0.26, 0.17, DEEPS.green);
   // little channels leaving one thread for the next
@@ -166,8 +166,8 @@ function bars(rng: Rng, dark: Mark[], lit: Mark[]): void {
     for (let k = 0; k < 12; k++) lit.push({ poly: scaled(0.88 - k * 0.05, 2.6 + k * 0.5), pigment: mix(STONE.sand, LAND.sandLight, k / 12), alpha: 0.2 });
     for (let k = 0; k < 16; k++) {
       const t = r.range(0, Math.PI * 2);
-      const d = r.range(0.2, 0.82);
-      lit.push(...patch(c.x + Math.cos(t) * d * b.w * 0.46, c.y + Math.sin(t) * d * b.h * 0.46, b.w * r.range(0.08, 0.2), b.h * r.range(0.03, 0.07), r.pick([STONE.sandWet, LAND.sandLight, LAND.sandShade]), 0.8, r));
+      const d = r.range(0.45, 0.88);
+      lit.push(...patch(c.x + Math.cos(t) * d * b.w * 0.46, c.y + Math.sin(t) * d * b.h * 0.46, b.w * r.range(0.08, 0.2), b.h * r.range(0.03, 0.07), r.pick([STONE.sandWet, LAND.sandLight, LAND.sandShade]), 0.5, r));
     }
     // ribs left by the last high water, and a wet line round the edge
     for (const seg of broken(scaled(1, 1.4), 2, 7, 2, r)) dark.push({ poly: strip(seg, () => r.range(0.7, 1.7), r), pigment: WET_EARTH, alpha: r.range(0.25, 0.6) });

@@ -5,11 +5,12 @@
  * in world units, in parts (ADR 0226, 0238). docs/systems/scenery.md › Oasis › Vegetation.
  */
 import { createRng, type Rng } from '../../core/rng';
-import { PAPER_WHITE, WetLayer, blob, rgba, bounds, lighten, mix, padRect, ribbon, shade, type DryOptions, type FoliagePigments, type Painter, type Pigment } from '../../paint';
-import { along, paintDates, paintLeafBases, pinnaOutline, rachisPath, type DateMark, type LeafBase, type RachisMark } from '../../scene/palm-paint';
+import { WetLayer, blob, bounds, lighten, mix, padRect, ribbon, type DryOptions, type Painter, type Pigment } from '../../paint';
+import { along, paintDates, pinnaOutline, rachisPath, type DateMark, type RachisMark } from '../../scene/palm-paint';
 import type { Pt, Rect } from '../../render/viewport';
 import type { Strokes } from '../../scene/paint-land';
 import { BIG_PALMS, GROVE_FROM } from './layout';
+import { BARK, paintDapple, paintOffshoot, paintOrchard, paintSkirt, paintTrunk } from './paint-trunk';
 import { BIG_PALM_SHAPES, GROVE_PALMS, type PalmFrond, type PalmShape } from './shapes';
 
 const UP = -Math.PI / 2;
@@ -33,19 +34,12 @@ export const PALM = {
   haze: '#d6c7b6',
 } satisfies Record<string, Pigment>;
 
-/** The fruit trees under the palms: fig, pomegranate and olive (docs/research/oasis-biome.md §1). */
-const FIG: FoliagePigments = { light: '#b4bd6e', mid: '#7f9450', shadow: '#566a48', dark: '#3f4f3c' };
-const POMEGRANATE: FoliagePigments = { light: '#9fae62', mid: '#66804a', shadow: '#4a6046', dark: '#34453a' };
-const OLIVE: FoliagePigments = { light: '#bcc2a0', mid: '#8f9a7c', shadow: '#68746a', dark: '#4e5852' };
 const CROPS: readonly Pigment[] = ['#a9b862', '#8fa456', '#c2c47a'];
 
 /** Toward the warm haze by `k` (0 near … 1 lost). */
 export function haze(p: Pigment, k: number): Pigment {
   return k <= 0 ? p : lighten(mix(p, PALM.haze, k * 0.6), k * 0.25);
 }
-
-// light from the upper right, as the rock's (ADR 0300)
-const LIGHT = -0.8;
 
 /** The fruit-tree storey: rounded masses along the grove's floor, behind its wall. */
 export const GROVE_TREES: readonly { at: Pt; r: number; kind: 'fig' | 'pomegranate' | 'olive' }[] = (() => {
@@ -71,17 +65,6 @@ export const GROVE_OUTLINE: readonly Pt[] = (() => {
 
 /** The shapes daylight (O5) shades: each big palm's trunk, crown and width, and the grove. */
 export const VEG_SHAPES = { bigPalms: BIG_PALM_SHAPES, grovePalms: GROVE_PALMS, groveTrees: GROVE_TREES, grove: GROVE_OUTLINE } as const;
-
-/** Paper over `shape`, so nothing painted earlier shows through it. */
-function reserve(p: Painter, shape: readonly Pt[]): void {
-  p.ctx.save();
-  p.ctx.beginPath();
-  shape.forEach((q, i) => (i ? p.ctx.lineTo(q.x, q.y) : p.ctx.moveTo(q.x, q.y)));
-  p.ctx.closePath();
-  p.ctx.fillStyle = rgba(PAPER_WHITE);
-  p.ctx.fill();
-  p.ctx.restore();
-}
 
 function layerOver(p: Painter, area: Rect, rng: Rng, res?: number): WetLayer {
   return new WetLayer(p.ctx, area, { ...p.env, rng }, res);
@@ -139,6 +122,35 @@ function trunkMarks(L: WetLayer, s: PalmShape, k: number): void {
   L.fill(ribbon(s.trunk, (t) => hw(t) * 0.2, (t) => -hw(t) * 0.78), dark, 0.35 * k);
 }
 
+/** A far trunk's leaf bases: short dark ticks across it, uneven, and a broken line of sun down its right. */
+function trunkRings(L: WetLayer, s: PalmShape, rng: Rng): void {
+  const n = Math.round((s.base.y - s.top.y) / (s.width * 0.55));
+  for (let i = 1; i < n; i++) {
+    const { at } = along(s.trunk, (i + rng.range(-0.3, 0.3)) / n);
+    const w = s.width * 0.46;
+    const u = rng.range(-0.9, 0.1);
+    L.fill([{ x: at.x + u * w, y: at.y - 0.6 }, { x: at.x + u * w + w * rng.range(0.6, 1.1), y: at.y + rng.range(-1, 0.8) }, { x: at.x + u * w + w * 0.3, y: at.y + s.width * 0.16 }], haze(BARK.deep, s.far), rng.range(0.25, 0.6));
+    if (rng.chance(0.5)) L.lift([{ x: at.x + w * 0.45, y: at.y - 1 }, { x: at.x + w * 0.95, y: at.y - 0.5 }, { x: at.x + w * 0.9, y: at.y + s.width * 0.3 }, { x: at.x + w * 0.5, y: at.y + s.width * 0.2 }], rng.range(0.25, 0.55));
+  }
+}
+
+/** Palms of different age: some keep a skirt of dead fronds, some have been cleaned. */
+function oldFronds(s: PalmShape, rng: Rng, out: FrondMarks): void {
+  const count = rng.chance(0.4) ? 0 : rng.int(3, 8);
+  for (let i = 0; i < count; i++) {
+    const side = i % 2 ? 1 : -1;
+    const len = s.fronds[0]!.len * rng.range(0.42, 0.8);
+    const path = rachisPath({ from: { x: s.top.x + side * s.width * 0.3, y: s.top.y + 3 }, heading: Math.PI / 2 - side * rng.range(0.25, 1), length: len, bend: 0.5, side }, 7);
+    const pig = haze(mix(PALM.dryMid, PALM.trunk, rng.range(0.1, 0.7)), s.far);
+    for (let j = 1; j < path.length; j++) for (const k of [-1, 1]) {
+      const q = path[j]!;
+      const l = len * rng.range(0.16, 0.28);
+      out.back.push({ poly: [q, { x: q.x + k * l * 0.4 + 0.8, y: q.y + l * 0.9 }, { x: q.x + k * l * 0.3 - 0.8, y: q.y + l }], pig, a: 0.7 });
+    }
+    out.back.push({ poly: ribbon(path, () => 0.8), pig: haze(PALM.trunkShade, s.far), a: 0.6 });
+  }
+}
+
 const WASH_DRY: DryOptions = { opacity: 0.72, edge: 0.05, edgeWidth: 3, sharpness: 0.12, centreLift: 0.1, granulation: 0.25, flow: 0.6, flowScale: 16 };
 const FROND_DRY: DryOptions = { opacity: 0.88, edge: 0.4, edgeWidth: 0.6, sharpness: 0.8, centreLift: 0.15, granulation: 0.15, flow: 0.3, flowScale: 10, darken: 0.2 };
 const TRUNK_DRY: DryOptions = { opacity: 0.88, edge: 0.35, edgeWidth: 1.2, sharpness: 0.65, centreLift: 0.12, granulation: 0.45, flow: 0.5, flowScale: 9, darken: 0.2 };
@@ -153,30 +165,6 @@ function* fillAndDry(p: Painter, marks: readonly { poly: Pt[]; pig: Pigment; a: 
   for (const m of live) L.fill(m.poly, m.pig, m.a);
   yield;
   yield* L.dryParts(dry);
-}
-
-/** The diamond lattice of old leaf bases up a trunk (the species' helper), finer with distance. */
-function leafBases(s: PalmShape, rowScale: number): LeafBase[] {
-  const out: LeafBase[] = [];
-  const cum = [0];
-  for (let i = 1; i < s.trunk.length; i++) cum.push(cum[i - 1]! + Math.hypot(s.trunk[i]!.x - s.trunk[i - 1]!.x, s.trunk[i]!.y - s.trunk[i - 1]!.y));
-  const total = cum.at(-1)!;
-  const row = 8.6 * rowScale;
-  const hw = (t: number) => (s.width / 2) * (1.15 - 0.25 * t);
-  for (let i = 0; i * row < total - row; i++) {
-    const u = i * row + row * 0.5;
-    const { at, heading } = along(s.trunk, u / total);
-    const half = hw(u / total);
-    for (let c = -3; c <= 3; c++) {
-      const th = (c + (i % 2) * 0.5) * (Math.PI / 3.4);
-      if (Math.abs(th) > 1.38) continue;
-      const off = Math.sin(th) * half;
-      const ux = Math.cos(heading + Math.PI / 2);
-      const uy = Math.sin(heading + Math.PI / 2);
-      out.push({ at: { x: at.x - ux * off, y: at.y - uy * off }, heading, hw: half * 0.5 * (0.35 + 0.65 * Math.cos(th)), hh: row * 0.95, flank: Math.sin(th), k: 1, id: i * 16 + c + 4 });
-    }
-  }
-  return out;
 }
 
 // ── the grove ─────────────────────────────────────────────────────────────────────────────
@@ -195,6 +183,7 @@ export function* paintGrove(p: Painter, rng: Rng): Strokes {
     const L = layerOver(p, padRect(bounds(row.flatMap((s) => s.trunk)), 10), rng.fork(`trunks-${r}`));
     if (!L.empty) {
       for (const s of row) trunkMarks(L, s, 1);
+      for (const s of row) trunkRings(L, s, rng.fork(`rings-${Math.round(s.top.x)}`));
       yield;
       yield* L.dryParts(TRUNK_DRY);
     }
@@ -202,19 +191,15 @@ export function* paintGrove(p: Painter, rng: Rng): Strokes {
     // a crown's marks are plain sums (no canvas call): a pause after each palm keeps a row's from one long part
     for (const s of row) {
       crownMarks(s, rng.fork(`crown-${r}-${Math.round(s.top.x)}`), far > 0.5 ? 0.45 : 0.6, marks);
+      oldFronds(s, rng.fork(`old-${r}-${Math.round(s.top.x)}`), marks);
       yield;
     }
     yield* fillAndDry(p, marks.wash, rng.fork(`wash-${r}`), WASH_DRY, softRes(p));
     yield* fillAndDry(p, [...marks.back, ...marks.front], rng.fork(`fronds-${r}`), { ...FROND_DRY, edge: 0.3 });
   }
-  // the fruit trees: olive silver-grey, fig bright, pomegranate dark and glossy
-  const kinds = { fig: FIG, pomegranate: POMEGRANATE, olive: OLIVE };
-  for (const t of GROVE_TREES) {
-    const pig = kinds[t.kind];
-    const k = (t.at.y - 430) / 16;
-    const warm: FoliagePigments = { light: haze(pig.light, 0.25 - k * 0.15), mid: haze(pig.mid, 0.2 - k * 0.15), shadow: haze(pig.shadow, 0.15), dark: pig.dark };
-    yield* p.parts.foliageClump(t.at, t.r, warm, { rng: rng.fork(`tree-${Math.round(t.at.x)}`), light: LIGHT, flatness: 0.62, shadow: 0.7, opacity: 0.78, gaps: 0.25, dabSize: 0.24 });
-  }
+  // light through the crowns, and the fruit trees standing in it
+  yield* paintDapple(p, GROVE_FROM - 6, 1640, 456, 476, rng.fork('dapple'));
+  yield* paintOrchard(p, GROVE_TREES, rng.fork('orchard'), haze);
   // the understorey crops: soft green bands, barley and alfalfa, on the floor before the wall
   for (let i = 0; i < 3; i++) {
     const y = 452 + i * 8;
@@ -231,7 +216,10 @@ export function* paintGrove(p: Painter, rng: Rng): Strokes {
 
 // ── the big palms ─────────────────────────────────────────────────────────────────────────
 
-/** The big date palms on the right, cut by the top edge: trunks with their lattice, wet crowns, dates on the near ones. */
+/** How long a skirt of dead fronds each big palm keeps, of its own fronds' length (0: cleaned). */
+const SKIRTS = [0.42, 0, 0.36, 0.5];
+
+/** The big date palms on the right, cut by the top edge: trunks of old leaf bases, wet crowns, dates on the near ones. */
 export function* paintBigPalms(p: Painter, rng: Rng): Strokes {
   // back to front: the small notch palm, then the tallest
   const order = BIG_PALM_SHAPES.map((s, i) => ({ s, i, size: BIG_PALMS[i]!.size })).sort((a, b) => a.s.base.y - b.s.base.y);
@@ -243,20 +231,9 @@ export function* paintBigPalms(p: Painter, rng: Rng): Strokes {
     crownMarks(s, r.fork('crown'), 1, marks);
     yield* fillAndDry(p, marks.wash, r.fork('wash'), WASH_DRY, softRes(p));
     yield* fillAndDry(p, marks.back, r.fork('back'), FROND_DRY);
-    const T = layerOver(p, padRect(bounds(s.trunk), s.width + 10), r.fork('trunk'));
-    if (!T.empty) {
-      // paper under the trunk first, so the grove behind it does not show through
-      reserve(p, ribbon(s.trunk, (t) => (s.width / 2) * (1.05 - 0.25 * t)));
-      yield* p.parts.glaze(blob(s.base.x, s.base.y - 2, s.width * 1.1, s.width * 0.28, r, { irregularity: 0.3 }), mix(PALM.trunkShade, '#9e7183', 0.3), { rng: r, opacity: 0.45, deform: 0.2, spread: 0.3, edge: 0.05 });
-      trunkMarks(T, s, 1);
-      yield;
-      yield* T.dryParts(TRUNK_DRY);
-      paintLeafBases(p, leafBases(s, s.width / 18), r.fork('bases'), { dark: shade(PALM.trunkShade, 0.15), pale: PALM.trunkPale });
-      yield;
-      // the sun on its right flank
-      const lit = ribbon(s.trunk, (t) => s.width * 0.14 * (1 - 0.3 * t), (t) => s.width * 0.34 * (1 - 0.25 * t));
-      yield* p.parts.glaze(lit, PALM.trunkPale, { rng: r, opacity: 0.4, deform: 0.05, spread: 0.1, edge: 0.1, blend: 'source-over' });
-    }
+    if (i === 1 || i === 3) yield* paintOffshoot(p, { x: s.base.x + s.width * (i === 1 ? 0.78 : 0.95), y: s.base.y + 2 }, i === 1 ? 46 : 24, r.fork('offshoot'));
+    yield* paintTrunk(p, s, r.fork('trunk'));
+    if (SKIRTS[i]) yield* paintSkirt(p, s, 66 * size * SKIRTS[i]!, 9, r.fork('skirt'));
     // the crown's heart: sheathing frond bases where the fronds meet the trunk
     const heart: { poly: Pt[]; pig: Pigment; a: number }[] = [];
     for (let h = 0; h < 7; h++) {
