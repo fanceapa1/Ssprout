@@ -880,7 +880,8 @@ session is active, so do not await it with one running.
 
 Sceneries (`src/dev/scenery-debug.ts`, ADR 0243): `scenery()` → `{ viewed, available, fade }`,
 `showScenery(id)` (dispatches `scenery/view`; resolves once the garden is ready, rejects an
-unavailable id). All four gardens are offered without a flag.
+unavailable id). All four gardens are offered without a flag. `drawGarden(canvas)` draws the garden on view as its card
+shows it, before the torn edge (`npm run stills`, ADR 0446); false while it cannot be drawn.
 `visit.enter(state, label?)`, `visit.view(id)`, `visit.leave()` (each resolves once ready) and `visit.current()`:
 someone else's garden in memory (ADR 0418); `state()` stays yours.
 
