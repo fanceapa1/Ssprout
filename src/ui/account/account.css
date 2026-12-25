@@ -240,7 +240,11 @@
   font: 400 1rem / 1.4 var(--font-display);
 }
 .settings-value {
+  padding-bottom: 8px;
   overflow-wrap: anywhere;
+}
+.settings-row:not(:has(.settings-action)) .settings-value {
+  padding-bottom: 0;
 }
 .settings-action {
   grid-column: 3;
@@ -312,23 +316,28 @@
 }
 
 @media (max-width: 600px) {
+  /* the name over its state, what can be done beside both */
   .settings-row {
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding-block: 12px;
   }
-  .settings-label {
-    grid-column: 1 / -1;
+  .settings-row:has(.settings-value:empty) {
+    padding-block: 4px;
   }
+  .settings-label,
   .settings-value {
     grid-column: 1;
+    padding-bottom: 0;
   }
   .settings-value:empty {
     display: none;
   }
   .settings-action {
-    grid-column: 2;
+    grid-area: 1 / 2 / span 2;
   }
-  .settings-row:has(.settings-value:empty) .settings-label {
-    grid-column: 1;
+  .settings-row:has(.settings-value:empty) .settings-action {
+    grid-row: 1;
   }
   .kit-dialog p.account-code {
     grid-template-columns: repeat(2, 1fr);
