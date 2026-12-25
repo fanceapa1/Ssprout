@@ -105,9 +105,10 @@ export function centreRange(base: Viewport, zoom: number, slack: Inset = {}): { 
   const r = v.x + v.w + (slack.right ?? 0) * k;
   const t = v.y - (slack.top ?? 0) * k;
   const b = v.y + v.h + Math.max(0, (slack.bottom ?? 0) - under) * k;
-  // pinched out past the whole garden: it shrinks about its middle
-  if (r - l < 2 * hw && under > 0) return { x0: (l + r) / 2, x1: (l + r) / 2, y0: t + hh, y1: Math.max(t + hh, b - hh) };
-  return { x0: l + hw, x1: Math.max(l + hw, r - hw), y0: t + hh, y1: Math.max(t + hh, b - hh) };
+  // pinched out past the limit, the painting shrinks about its middle
+  const [x0, x1] = r - l < 2 * hw ? [(l + r) / 2, (l + r) / 2] : [l + hw, r - hw];
+  const [y0, y1] = b - t < 2 * hh ? [(t + b) / 2, (t + b) / 2] : [t + hh, b - hh];
+  return { x0, x1, y0, y1 };
 }
 
 /** Keep a pose inside the limits: its zoom, and its centre in `centreRange`. */
@@ -500,15 +501,21 @@ export function createCamera(opts: CameraOptions): Camera {
     isOverview: () => isOverview(base, pose),
     setBase(next) {
       if (next === base) return;
-      const wasOverview = isOverview(base, pose);
-      // keep the same world point centred at the same zoom (clamped to the new frame)
+      const was = base;
       base = next;
       maxZoom = maxZoomOf(base, opts.maxZoom);
+      // the same world point centred, as close as before (zoom 1 differs between an upright phone and one on its side)
+      const k = coverZoom(next) / coverZoom(was);
+      const carry = (p: CameraPose): CameraPose => (isOverview(was, p) ? overviewPose(base) : clampP({ ...p, zoom: p.zoom * k }));
       pull = null;
-      glide = glide ? { ...glide, path: glidePath(base, glide.from, glide.to) } : null;
-      pose = wasOverview ? overviewPose(base) : clampP(pose);
+      if (glide) {
+        const [from, to] = [carry(glide.from), carry(glide.to)];
+        glide = { ...glide, from, to, path: glidePath(base, from, to) };
+      }
+      if (follow) follow = { ...follow, zoom: clamp(follow.zoom * k, minZoomOf(base), maxZoom) };
+      pose = carry(pose);
       view = composeView(base, pose);
-      if (wasOverview) detail = { ...pose };
+      detail = carry(detail);
       detailVersion++;
       detailViewCache = null;
       notify();
@@ -614,7 +621,9 @@ export function createCamera(opts: CameraOptions): Camera {
     },
     setInset(next) {
       inset = next ? { ...next } : {};
-      if (next) return;
+      pull?.reach(inset);
+      // a view that runs on springs back by itself
+      if (next || coasting()) return;
       const inside = clampP(pose);
       const goal = glide ? clampP(glide.to) : null;
       if (goal && !samePose(goal, glide!.to, 1e-6)) startGlide(goal, { reason });
