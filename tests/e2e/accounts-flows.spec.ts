@@ -64,6 +64,8 @@ test.describe('first-run flows', () => {
     await a.dialog('recovery-code').getByRole('checkbox').check();
     await a.dialog('recovery-code').getByRole('button', { name: 'Continue' }).click();
     await a.study();
+    // the message about the new account speaks first; once it has gone the next tip does
+    await a.toast().getByRole('button', { name: 'Dismiss' }).click();
     await expect(a.page.locator('.tips p.tip[data-tip-id]').first()).toBeVisible();
     await expect(tip).toHaveCount(0); // never twice
   });

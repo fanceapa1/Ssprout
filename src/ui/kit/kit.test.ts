@@ -257,6 +257,16 @@ describe('createToaster', () => {
     expect(words(host.root)).toBeNull();
   });
 
+  it('tells the page when it comes and when it has left, so a tip can take its place', () => {
+    vi.useFakeTimers();
+    const host = fakeHost();
+    const seen: (string | null)[] = [];
+    host.ctx.changed = () => void seen.push(words(host.root));
+    createToaster(host)({ text: 'Saved.' });
+    vi.advanceTimersByTime(TOAST_MS);
+    expect(seen).toEqual(['Saved.', null]);
+  });
+
   it('holds while it is focused', async () => {
     vi.useFakeTimers();
     const host = fakeHost();
