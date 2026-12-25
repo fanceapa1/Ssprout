@@ -29,6 +29,8 @@
   min-height: 20rem;
 }
 .cal-bar {
+  /* a week is scrolled to its day by the bar's place: with reduced motion's 1 ms on everything it would still be on its way */
+  transition-property: none;
   display: flex;
   flex: none;
   flex-wrap: wrap;
