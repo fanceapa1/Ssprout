@@ -46,7 +46,7 @@ describe('scene repaint rule', () => {
   });
 });
 
-describe('a painting that goes on above the world (ADR 0448)', () => {
+describe('a painting that goes on above the world (ADR 0434)', () => {
   const above = 180;
   const inside = createViewport(1440, 900, 1);
   const over = createViewport(390, 844, 1);

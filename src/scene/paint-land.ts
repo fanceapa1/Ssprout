@@ -141,19 +141,26 @@ export function* paintStones(p: Painter, rng: Rng, stones: readonly Stone[]): St
  * lift grows smoothly toward each edge (deepest at the bottom corners, lightest along the pale
  * sky), and its front wanders with world-anchored noise, so it reads as a soft ragged dissolve at
  * any zoom and the overview and a detail painting compute the same value for the same place.
- * With `above`, the painting goes on that far over the world and its top is not lifted.
+ * A picture that shows the world from over its top (`above`, ADR 0434) goes on that far and keeps its top.
  */
 export function* paintMargins(p: Painter, rng: Rng, above = 0): Strokes {
-  const L = p.layer({ x: -10, y: -10 - above, w: WORLD_W + 20, h: WORLD_H + 20 + above });
+  const sheet = { x: -10, y: -10, w: WORLD_W + 20, h: WORLD_H + 20 };
+  let L = p.layer(sheet);
   if (L.empty) {
     yield* L.dryParts(MARGIN_DRY);
     return;
   }
-  const field = marginField(createSimplex2D(rng.fork('margin')), above === 0);
+  let inv = L.ctx.getTransform().inverse();
+  const over = above > 0 && inv.f < -0.5;
+  if (over) {
+    yield* L.dryParts(MARGIN_DRY);
+    L = p.layer({ ...sheet, y: sheet.y - above, h: sheet.h + above }, sheet);
+    inv = L.ctx.getTransform().inverse();
+  }
+  const field = marginField(createSimplex2D(rng.fork('margin')), !over);
   const c = L.ctx;
   const W = c.canvas.width;
   const H = c.canvas.height;
-  const inv = c.getTransform().inverse();
   // the field is smooth at the scale of a few buffer pixels: sample it every STEP px and
   // interpolate (a sixteenth of the noise evaluations)
   const STEP = 4;

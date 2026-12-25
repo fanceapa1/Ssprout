@@ -245,6 +245,9 @@ export function paintViewFor(vp: Viewport, maxScale: number, margin: number, abo
   return { rect: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, scale };
 }
 
+/** How deep the paper margin's lift can reach from the world's top (`MARGIN.top` and its wander). */
+const TOP_LIFT = 120;
+
 /** The whole world, from `top` (0, or less for a painting that goes on above it). */
 const worldFrom = (top: number): Rect => ({ x: 0, y: Math.min(0, top), w: WORLD_W, h: WORLD_H - Math.min(0, top) });
 
@@ -627,6 +630,9 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
     const v = cam.detailView();
     const want = paintViewFor(v, maxDetail, 40, art.above);
     if (!current || want.scale <= current.view.scale * 1.15) return null;
+    // under a painting that goes on above the world, a view near its top keeps that top too (ADR 0434)
+    const { y } = want.rect;
+    if (current.view.rect.y < -0.5 && y > -1 && y < TOP_LIFT) want.rect = { ...want.rect, y: -1, h: want.rect.h + y + 1 };
     return want;
   };
 

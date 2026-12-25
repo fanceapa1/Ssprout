@@ -4,9 +4,9 @@
 there: the oasis's tall palms were cut at the world's top and ended in dark blots (seam 9), and the coast's sky stood as a
 box that stopped 60 to 100 units short of the painting's sides (seam 7).
 
-**Palms** (ADR 0448). The crowns are painted to their end, to about 160 units above the world: same trees, places and spots.
-`SceneArt.above` lets a garden's painting go on there, for the views that show it. The paper margin no longer fades the
-oasis's top 77 units, on any screen: at 16:10 the crowns are now solid up to the window's edge.
+**Palms** (ADR 0434). The crowns are painted to their end, to about 160 units above the world: same trees, places and spots.
+`SceneArt.above` lets a garden's painting go on there, for the views that show it. In those views the paper
+margin does not fade the top 77 units; a view inside the world is painted mark for mark as before.
 
 **Sky.** The coast's sky plates took the land's side margins over their whole height. The lift now lets go over 60 units above the
 ground line (`landShare`), so the open sky reaches the sides at every light and the land still dissolves.

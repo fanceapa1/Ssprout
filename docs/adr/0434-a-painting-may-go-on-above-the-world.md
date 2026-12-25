@@ -1,4 +1,4 @@
-# ADR 0448: A painting may go on above the world
+# ADR 0434: A painting may go on above the world
 
 - Status: accepted
 - Date: 2026-12-25
@@ -16,7 +16,10 @@ then smeared into dark blots by the run-on. The Japanese garden's tallest tree (
   Such a painting covers the views inside the world too, so it is kept from then on. The rect is part
   of the paint cache's key, so the two are never mistaken for each other.
 - Nothing runs on above a painting that goes on there itself.
-- `paintMargins(p, rng, above)` does not lift the top of such a garden; the sides are lifted all the way up.
+- `paintMargins(p, rng, above)` does not lift the top of a picture that shows the world from over its top; its sides are lifted all
+  the way up, with the same field and flow. A picture inside the world is painted mark for mark as before.
+- Under a painting that goes on above the world, a close view near the world's top starts one unit above it, so it keeps
+  the crowns as solid as the overview shows them.
 
 ### Rejected
 - **A composition in which the crowns end inside.** The trees would be up to 170 units shorter, on every screen.
@@ -27,5 +30,5 @@ then smeared into dark blots by the run-on. The Japanese garden's tallest tree (
 ## Consequences
 - A phone's wide oasis (390 × 844) has 18 % more pixels, nearly all of them bare: 1.89 instead of 1.83 MB stored, about 1 % more
   paint time.
-- A window that shows the world's top (16:10) sees the crowns solid up to its edge, no longer faded.
+- A desktop window sees what it saw: there the crowns still fade toward the world's top.
 - What goes on above the world must end within `above` (the oasis's test holds the crowns to it).

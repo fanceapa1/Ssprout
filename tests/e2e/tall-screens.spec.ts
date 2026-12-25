@@ -68,7 +68,7 @@ test.describe('tall phones: no line where the painting ends (ADR 0432)', () => {
     });
   }
 
-  test('oasis: the tall palms stand whole above the world, and one painting serves every view (ADR 0448)', async ({ page }) => {
+  test('oasis: the tall palms stand whole above the world, and one painting serves every view (ADR 0434)', async ({ page }) => {
     test.slow();
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await openDev(page);

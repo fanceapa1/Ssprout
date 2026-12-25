@@ -264,7 +264,7 @@ ADR 0227; docs/systems/paint.md › Persistence):
 - A view past the world’s top or bottom (tall phones) gets a strip made once from the finished painting’s last rows
   (`run-on.ts`, ADR 0432), in the cached background layer. Studio `close-view/run-on`.
 - A garden with `art.above` (the oasis) is painted that far over the world's top when a view shows something there
-  (ADR 0448). That painting serves the views inside the world too, so moving up and down repaints nothing.
+  (ADR 0434). That painting serves the views inside the world too, so moving up and down repaints nothing.
 - The **first** paint blocks `init` (so `sprout.ready()` means painted). Meanwhile the paper layer
   already shows (no blank flash). Later repaints run in the background with the old painting on
   screen, then cross-fade in (1.2 s). A frame with `dt = 0` (freeze/renderOnce) or reduced motion

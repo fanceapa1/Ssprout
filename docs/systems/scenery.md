@@ -780,7 +780,7 @@ V-set leaflets, a wet crown wash, a few gold old fronds, the diamond leaf-base l
   reserved paper (flared foot, lattice, sun on the right flank), the crown's heart, front fronds,
   date bunches on the three near ones, and a shadow cast left.
   Two crowns pass the world's top (to about 80 and 160 units over it): `OASIS_ABOVE` paints them to their end for
-  the views that show it, and the paper margin leaves the oasis's top alone (ADR 0448).
+  the views that show it, without the paper margin's lift at the top (ADR 0434). Views inside the world are as before.
 - **Seams for O5**: `VEG_SHAPES` (`bigPalms` with trunk, width and crown outline, `grovePalms`,
   `groveTrees`, `grove`), `PALM` and `haze()`.
 

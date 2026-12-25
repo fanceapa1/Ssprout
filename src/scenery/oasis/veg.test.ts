@@ -97,7 +97,7 @@ describe('oasis vegetation painting (O4)', () => {
     }
   });
 
-  it('paints the crowns above the world to their end (ADR 0448)', () => {
+  it('paints the crowns above the world to their end (ADR 0434)', () => {
     expect(OASIS_ART.above).toBe(OASIS_ABOVE);
     const top = Math.min(...BIG_PALM_SHAPES.flatMap((s) => s.fronds.flatMap((f) => f.path.map((q) => q.y))));
     expect(top).toBeLessThan(-100);
