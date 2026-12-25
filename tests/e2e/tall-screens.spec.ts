@@ -216,17 +216,14 @@ test.describe('an upright phone: the painting and the light run on like paint (d
     }
   });
 
-  test('no pale line along the world’s bottom in close views', async ({ page }) => {
-    const lines: number[] = [];
-    for (const [zoom, x, y] of [[3.1, 560, 905], [3.73, 671, 927], [4.36, 782, 949]] as const) {
-      const px = await blocks(page, { light: 'noon', pose: { zoom, x, y } }, { x: x - 90, y: 990, w: 180, h: 20, cols: 1, rows: 40 });
-      const v = px.map((r) => r[0]![2]!);
-      // how much paler a row or two are than the rows on both sides of them
-      const paler = v.slice(3, -3).map((_, i) => Math.max(v[i + 3]! - Math.max(v[i + 1]!, v[i + 5]!), 0));
-      lines.push(Math.max(...paler));
-    }
-    console.log(`lines ${lines.map((l) => l.toFixed(2)).join(' ')}`);
-    expect(Math.max(...lines)).toBeLessThan(1.5);
+  test('no pale line along the world’s bottom', async ({ page }) => {
+    // px row by px row over 40 units, left of the stepping stones; mounted, a closer view stops at the world's bottom
+    const px = await blocks(page, { light: 'noon', pose: WHOLE }, { x: 100, y: 980, w: 500, h: 40, cols: 1, rows: 18 });
+    const v = px.map((r) => r[0]![2]!);
+    // how much paler a row or two are than the rows on both sides of them
+    const line = Math.max(...v.slice(2, -2).map((_, i) => v[i + 2]! - Math.max(v[i]!, v[i + 4]!)));
+    console.log(`line ${line.toFixed(2)}`);
+    expect(line).toBeLessThan(1.5);
   });
 });
 

@@ -28,4 +28,5 @@ on empty rows). A step is the median over 40 parts of the line, so a stone that 
 
 **Left.**
 - The e2e browser draws in software, where the pale line of seam 11 does not show; its case guards only against coarser faults.
+  Mounted, a close view stops at the world's bottom, so the line could show only pinched out or while a finger pulls.
 - The waterfall's dipper (seam 8) flies downstream until it is off the view, on a pinched-out phone over bare paper.
