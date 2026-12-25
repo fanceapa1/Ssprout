@@ -117,7 +117,7 @@ room, a fine rule or a brushed line. By night the paper is dyed indigo and the i
 | `--well` | a deeper tone of it, for a chosen row or a filled block |
 | `--line`, `--edge` | fine rules (decoration) · empty squares, thin tracks (3 : 1) |
 | `--ink`, `--ink-2` | text, marks, bars, growth · secondary text |
-| `--seal`, `--on-seal` | the main action, what is stamped, the page you are on. Nothing else is red |
+| `--seal`, `--on-seal` | the main action, what is stamped, the page you are on, today and now. Nothing else is red |
 | `--water` | breaks: words, icon and the line of a plan |
 | `--break`, `--on-break` | a break as a ground (the strip, the floating timer) |
 | `--stone`, `--danger` | paused · errors and deleting |
@@ -156,6 +156,8 @@ room, a fine rule or a brushed line. By night the paper is dyed indigo and the i
 | Whole page or section of paper | add `.paper` |
 | Panel, sheet | `ui.panels.add` only: the panel is one sheet and tears its own edge (`data-torn`, `tornOf` in `panels.ts`) |
 | Dialog | `createSheet` or the kit's `createDialog` |
+| A name and its number, dots between | `span.leader[aria-hidden]` between them in a flex row with `align-items: last baseline` |
+| Today, over a day's name | a 7 px mark in the shape of the seal (next row), as the navigation has for its page |
 | Fine rule · brushed line | `border-top: 1px solid var(--line)` · `background: var(--rule) 0 100% / 100% 3px no-repeat` |
 | A mark in the shape of the seal · ring | `background: var(--seal); mask: var(--seal-cut) 0 0 / 100% 100%` · `var(--ring)` |
 

@@ -130,15 +130,15 @@ describe('the calendar’s views', () => {
     expect(all('.cal-empty').map((e) => e.textContent)).toEqual(['Nothing on this day.']);
   });
 
-  it('the month has a dot for each plant, a number past three, and a ring for a plan', () => {
+  it('the month has each day’s plant, a number past one on a phone, and an empty square for a plan', () => {
     const { $, press } = setup('phone');
     press('.cal-tab[data-view="month"]');
-    const signs = (d: string) => [...$(`.cal-day[data-date="${d}"] .cal-signs`).children].map((c) => c.className.replace('cal-', '') + (c.textContent ?? ''));
+    const signs = (d: string) => [...$(`.cal-day[data-date="${d}"] .cal-signs`).children].map((c) => c.className.replace('picture ', '').replace('cal-', '') + (c.textContent ?? ''));
     expect(signs('2026-12-01')).toEqual([]);
-    expect(signs('2026-12-08')).toEqual(['dot', 'dot']);
-    expect(signs('2026-12-15')).toEqual(['dot', 'count5']);
-    expect(signs('2026-12-22')).toEqual(['dot']); // a plan that passed leaves no mark
-    expect(signs('2026-12-24')).toEqual(['dot', 'dot', 'dot is-growing', 'ring']);
+    expect(signs('2026-12-08')).toEqual(['plant', 'count2']);
+    expect(signs('2026-12-15')).toEqual(['plant', 'count5']);
+    expect(signs('2026-12-22')).toEqual(['plant']); // a plan that passed leaves no mark
+    expect(signs('2026-12-24')).toEqual(['plant', 'count2', 'growing', 'planned']);
     expect($('.cal-day[data-date="2026-12-15"]').getAttribute('aria-label')).toContain('5 plants grown');
     press('.cal-day[data-date="2026-12-08"]');
     expect($('.cal-chip[aria-pressed="true"]').dataset.date).toBe('2026-12-08');

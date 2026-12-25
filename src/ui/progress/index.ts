@@ -43,7 +43,7 @@ export function progressPanel(ctx: ProgressContext, opts: ProgressOptions = {}):
   return {
     id: 'progress',
     title: 'Progress',
-    size: 'narrow',
+    size: 'wide',
     onOpen: (view) => onOpen?.(view),
     onClose: () => onClose?.(),
     mount(body, panel) {
@@ -76,7 +76,7 @@ export function progressPanel(ctx: ProgressContext, opts: ProgressOptions = {}):
         );
       const arrows = [arrow(-1), arrow(1)] as const;
       const steps = h('div.progress-steps', {}, ...arrows);
-      const rest = h('div');
+      const rest = h('div.progress-rest');
       const history = h(
         'div',
         {},
@@ -107,9 +107,8 @@ export function progressPanel(ctx: ProgressContext, opts: ProgressOptions = {}):
         segments.find((s) => s.dataset.range === into)?.focus({ preventScroll: true });
       }
 
-      function plantsUnder(bar: ProgressBar): HTMLElement | null {
+      function plantsUnder(bar: ProgressBar): HTMLElement {
         if (range !== 'week') return h('span.progress-count', {}, ...(bar.plants ? [fragment(LINE_ICONS.sprout), String(bar.plants)] : []));
-        if (!bar.plants) return null;
         const grown = bar.entries.filter((e) => e.outcome === 'completed');
         const shown = grown.length > DAY_PLANTS ? grown.slice(0, DAY_PLANTS - 1) : grown;
         return h('span.progress-day-plants', {}, ...shown.map(picture), grown.length > shown.length ? h('span.progress-count', {}, `+${grown.length - shown.length}`) : null);
@@ -148,7 +147,7 @@ export function progressPanel(ctx: ProgressContext, opts: ProgressOptions = {}):
           .filter((b) => b.entries.length)
           .map((b) => h('tr', {}, cell('row', b.name.split(', ')[0]!), h('td', {}, b.minutes > 0 ? durationText(b.minutes) : ''), h('td', {}, b.plants > 0 ? String(b.plants) : '')));
         return [
-          h('div.progress-chart', { role: 'group', 'aria-label': caption, 'data-range': m.range }, ...m.bars.map((b) => column(b, max))),
+          h('div.progress-chart', { role: 'group', 'aria-label': caption, 'data-range': m.range, style: { '--rows': String(Math.min(DAY_PLANTS, Math.max(...m.bars.map((b) => b.plants)))) } }, ...m.bars.map((b) => column(b, max))),
           h(
             'div.visually-hidden',
             {},
@@ -164,7 +163,7 @@ export function progressPanel(ctx: ProgressContext, opts: ProgressOptions = {}):
       }
 
       const dayList = (bar: ProgressBar): HTMLElement =>
-        h('section.progress-day', { 'data-day': bar.key }, h('h3.t-label', {}, dayTitle(bar.from, clock.now())), h('ul.list', { role: 'list' }, ...bar.entries.map(session)));
+        h('section.progress-day', { 'data-day': bar.key }, h('h3.t-state', {}, dayTitle(bar.from, clock.now())), h('ul.list', { role: 'list' }, ...bar.entries.map(session)));
 
       // ── what and which ───────────────────────────────────────────────────────────────────
       function tasks(m: ProgressModel): HTMLElement | null {
@@ -177,17 +176,18 @@ export function progressPanel(ctx: ProgressContext, opts: ProgressOptions = {}):
             'li.progress-task',
             {},
             h('span.progress-task-name', {}, t.name),
-            h('span.progress-track', { 'aria-hidden': 'true' }, h('span', { style: { '--v': (t.minutes / top.minutes).toFixed(4) } })),
-            h('span.progress-task-time.t-small', {}, durationText(t.minutes)),
+            h('span.leader', { 'aria-hidden': 'true' }),
+            h('span.progress-task-time', {}, durationText(t.minutes)),
+            h('span.progress-share', { 'aria-hidden': 'true', style: { '--v': (t.minutes / top.minutes).toFixed(4) } }),
           );
         const toggle = (): void => {
           allTasks = !allTasks;
           render();
         };
         return h(
-          'section',
+          'section.progress-tasks',
           {},
-          h('h3.t-label', {}, 'What you studied'),
+          h('h3.t-state', {}, 'What you studied'),
           h('ul.list', { role: 'list' }, ...shown.map(row)),
           more ? h('button.btn.progress-more', { type: 'button', 'data-key': 'tasks', 'aria-expanded': String(allTasks), onclick: toggle }, allTasks ? 'Show fewer' : 'Show all') : null,
         );
@@ -214,10 +214,9 @@ export function progressPanel(ctx: ProgressContext, opts: ProgressOptions = {}):
         };
         const newest = [...state.plants].sort((a, b) => b.completedAt - a.completedAt);
         return h(
-          'section',
+          'section.progress-garden',
           {},
-          h('h3.t-label', {}, 'Plants'),
-          lines.grown ? caption : null,
+          h('div.progress-heading', {}, h('h3.t-state', {}, 'Plants'), lines.grown ? caption : null),
           newest.length ? h('ul.progress-plants', { role: 'list' }, ...newest.map(tile)) : null,
           lines.pressed
             ? h(

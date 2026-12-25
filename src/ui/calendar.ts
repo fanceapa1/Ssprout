@@ -104,7 +104,10 @@ const MIN = 60_000;
 const HOUR_PX = { day: 56, week: 44 } as const;
 /** keys that scroll the hours */
 const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
-const PICTURE = 44;
+/** the Progress panel's size, so a plant is painted once for both */
+const PICTURE = 60;
+/** plants in a month's day before the rest become a number */
+const DAY_PLANTS = 3;
 
 const defaultStorage = (): Pick<Storage, 'getItem' | 'setItem'> | null => {
   try {
@@ -264,6 +267,8 @@ export function createCalendar(ctx: UIContext, deps: CalendarDeps): Calendar {
     return s ? completionTime(s) : null;
   }
 
+  const grownNow = (i: CalendarItem) => i.kind === 'session' && i.status === 'completed' && i.speciesId !== null;
+
   /** A list row's second line. */
   function lineOf(i: CalendarItem): string {
     if (i.status === 'growing') {
@@ -316,8 +321,11 @@ export function createCalendar(ctx: UIContext, deps: CalendarDeps): Calendar {
     const content = [
       h('span.cal-block-time', { 'aria-hidden': 'true' }, week || cols > 1 ? shortTime(i.start, F.time) : time(i.start)),
       h('span.cal-block-title', { 'aria-hidden': 'true' }, i.title),
+      week || cols > 1 ? null : h('span.leader', { 'aria-hidden': 'true' }),
       word ? h('span.cal-block-word', { 'aria-hidden': 'true' }, word) : null,
       h('span.cal-block-meta', { 'aria-hidden': 'true' }, meta),
+      // room for the plant it grew
+      !week && cols === 1 && lines > 1 && grownNow(i) ? picture(i) : null,
     ];
     if (i.kind !== 'scheduled') return h('div.cal-block', { ...attrs, role: 'img', tabindex: week || cols > 1 ? 0 : undefined }, ...content);
     const b = h('button.cal-block', { ...attrs, type: 'button' }, ...content);
@@ -401,10 +409,11 @@ export function createCalendar(ctx: UIContext, deps: CalendarDeps): Calendar {
 
   // ── the lists (phone, rail) ────────────────────────────────────────────────────────────
   function picture(i: CalendarItem): HTMLElement {
-    if (!i.speciesId) return h('span.cal-row-plan', { 'aria-hidden': 'true' }, fragment(LINE_ICONS.calendar));
-    const canvas = h('canvas.picture.cal-row-picture', { 'aria-hidden': 'true', 'data-species-id': i.speciesId });
-    const id = i.speciesId;
-    const opts = { w: PICTURE, h: PICTURE, dpr: typeof devicePixelRatio === 'number' ? devicePixelRatio : 1, seed: i.seed ?? 0 };
+    return i.speciesId ? plantPicture(i.speciesId, i.seed ?? 0) : h('span.cal-row-plan', { 'aria-hidden': 'true' });
+  }
+  function plantPicture(id: string, seed: number): HTMLElement {
+    const canvas = h('canvas.picture.cal-plant', { 'aria-hidden': 'true', 'data-species-id': id });
+    const opts = { w: PICTURE, h: PICTURE, dpr: typeof devicePixelRatio === 'number' ? devicePixelRatio : 1, seed };
     // painted once and then left alone: kept out of the GPU's memory (ADR 0431)
     canvas.getContext('2d', PAINTED_ON);
     const paint = () => ctx.previews.paintReady(canvas, id, opts);
@@ -468,7 +477,13 @@ export function createCalendar(ctx: UIContext, deps: CalendarDeps): Calendar {
     if (items.length === 0) return [nothing('Nothing this week.')];
     return days.map((d) => {
       const own = items.filter((i) => dayKey(Math.max(i.start, noonOf(days[0]!) - 12 * 60 * MIN)) === d);
-      const name = h('button.cal-daytitle', { type: 'button', 'data-date': d, 'aria-current': d === dayKey(now) ? 'date' : undefined, onclick: () => openDay(d) }, F.dayTitle.format(noonOf(d)));
+      const t = noonOf(d);
+      const name = h(
+        'button.cal-daytitle',
+        { type: 'button', 'data-date': d, 'aria-current': d === dayKey(now) ? 'date' : undefined, 'aria-label': F.dayTitle.format(t), onclick: () => openDay(d) },
+        h('span.cal-date-name', {}, F.weekday.format(t)),
+        h('span.cal-date-num', {}, F.dayNum.format(t)),
+      );
       return h('section.cal-weekday', { 'data-date': d, 'data-empty': String(own.length === 0) }, h('h4', {}, name), own.length ? list(own) : null);
     });
   }
@@ -484,10 +499,11 @@ export function createCalendar(ctx: UIContext, deps: CalendarDeps): Calendar {
       const marks = dayMarks(items, d);
       const grown = marks.blooms.length;
       const signs = h('span.cal-signs', { 'aria-hidden': 'true' });
-      for (let i = 0; i < (grown > 3 ? 1 : grown); i++) signs.append(h('span.cal-dot'));
-      if (grown > 3) signs.append(h('span.cal-count', {}, String(grown)));
-      if (marks.growing) signs.append(h('span.cal-dot.is-growing'));
-      if (marks.planned) signs.append(h('span.cal-ring'));
+      const pictures = lists() ? 1 : DAY_PLANTS;
+      for (const b of marks.blooms.slice(0, grown > pictures ? 1 : grown)) signs.append(plantPicture(b.speciesId, b.seed));
+      if (grown > pictures) signs.append(h('span.cal-count', {}, String(grown)));
+      if (marks.growing) signs.append(h('span.cal-growing', {}, fragment(LINE_ICONS.sprout)));
+      if (marks.planned) signs.append(h('span.cal-planned'));
       const spoken = [
         F.full.format(t),
         grown ? `${grown} ${grown === 1 ? 'plant' : 'plants'} grown` : '',

@@ -24,7 +24,7 @@ export function pressedView(ctx: BookContext, o: { eager?: boolean } = {}): Pane
     return h(
       'li.pressed-flower',
       { 'data-species-id': p.speciesId, 'data-scenery-id': p.sceneryId },
-      h('span.picture', {}, pictures.add(p.speciesId, { ...SPECIMEN, seed: p.seed, pressed: true })),
+      h('span.picture.pressed-sheet', {}, pictures.add(p.speciesId, { ...SPECIMEN, seed: p.seed, pressed: true })),
       h('span.pressed-name', {}, def?.name ?? 'A plant'),
       words?.nativeName ? h('span.t-micro', { lang: words.nativeLang }, words.nativeName) : null,
       p.taskName ? h('span.t-small.pressed-task', {}, p.taskName) : null,

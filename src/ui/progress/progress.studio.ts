@@ -54,7 +54,7 @@ const SCENES: Scene[] = [
   { id: 'phone-pressed', label: 'phone: the pressed flowers', mode: 'phone', state: () => garden(WEEK, { pressed: BOOK }), act: press('[data-act="pressed"]') },
   { id: 'rail', label: 'phone on its side', mode: 'rail', state: () => garden(WEEK) },
 ];
-const SIZES: Record<LayoutMode, [number, number]> = { desk: [460, 880], phone: [390, 844], rail: [560, 390] };
+const SIZES: Record<LayoutMode, [number, number]> = { desk: [860, 820], phone: [390, 844], rail: [560, 390] };
 
 async function markup(s: Scene): Promise<string> {
   const state = s.state();
@@ -77,7 +77,7 @@ async function markup(s: Scene): Promise<string> {
   panels.open('progress');
   s.act?.(root, panels);
   for (let i = 0; i < 300 && root.querySelector('[data-picture="waiting"]'); i++) await new Promise((r) => setTimeout(r, 100));
-  for (const c of root.querySelectorAll('canvas')) c.replaceWith(h('img', { src: c.toDataURL(), style: { display: 'block', width: '100%', height: '100%' } }));
+  for (const c of root.querySelectorAll('canvas')) c.replaceWith(h('img', { src: c.toDataURL() }));
   const html = new XMLSerializer().serializeToString(h('div', {}, h('style', {}, CSS), root));
   panels.dispose();
   return html;

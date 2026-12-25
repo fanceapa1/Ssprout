@@ -42,7 +42,7 @@ function freeze(root: HTMLElement, s: Scene): void {
   }
   for (const input of root.querySelectorAll('input')) input.setAttribute('value', input.value);
   for (const c of root.querySelectorAll('canvas')) {
-    const img = h('img', { class: c.className, src: c.toDataURL(), style: { width: '44px', height: '44px' } });
+    const img = h('img', { class: c.className, src: c.toDataURL() });
     c.replaceWith(img);
   }
 }
@@ -78,9 +78,8 @@ function draw(canvas: HTMLCanvasElement, s: Scene): void {
   };
   paint();
   // the plants' pictures come from a worker: once they are there, the list is drawn again
-  if (s.mode === 'desk') return;
   const seen = ['cosmos', 'white-clover', 'japanese-iris', 'violet', 'hydrangea'];
-  void Promise.all(seen.map((id) => previews.whenReady(id, { w: 44, h: 44, dpr: devicePixelRatio, seed: 0 }))).then(() => setTimeout(paint, 400));
+  void Promise.all(seen.map((id) => previews.whenReady(id, { w: 60, h: 60, dpr: devicePixelRatio, seed: 0 }))).then(() => setTimeout(paint, 400));
 }
 
 const DESK = [1440, 900] as [number, number];
@@ -102,7 +101,7 @@ const scenes: Scene[] = [
   { id: 'desk-week', label: 'desk: the week, as it opens; grown, growing now, planned, passed, ended early', mode: 'desk', size: DESK },
   { id: 'desk-week-night', label: 'desk, night', mode: 'desk', size: DESK, night: true },
   { id: 'desk-day', label: 'desk: a day', mode: 'desk', size: DESK, view: 'day' },
-  { id: 'desk-month', label: 'desk: the month: a dot per plant, a number past three, a ring for a plan', mode: 'desk', size: DESK, view: 'month' },
+  { id: 'desk-month', label: 'desk: the month: the plants of each day, a number past three, an empty square for a plan', mode: 'desk', size: DESK, view: 'month' },
   { id: 'desk-plan', label: 'desk: Plan a session', mode: 'desk', size: DESK, then: plan },
   { id: 'desk-edit', label: 'desk: a repeating plan, about to be removed', mode: 'desk', size: DESK, then: editThen('[data-act="remove"]') },
   { id: 'tab-week', label: 'upright tablet: the week', mode: 'desk', size: TAB },
