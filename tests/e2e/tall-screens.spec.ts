@@ -68,3 +68,57 @@ test.describe('tall phones: no line where the painting ends (ADR 0432)', () => {
     });
   }
 });
+
+test.describe('a phone pinched out to the whole garden', () => {
+  test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+
+  test('the light and the rain cover all it shows, not only the resting view', async ({ page }) => {
+    test.slow();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openDev(page);
+    for (const [light, weather] of [['night', 'sun'], ['sunset', 'sun'], ['noon', 'rain']] as const) {
+      const got = await page.evaluate(
+        async ([light, weather]) => {
+          const s = window.sprout!;
+          s.unfreeze();
+          s.camera.autoFocus(false);
+          s.setWeather(weather);
+          s.setTime(light);
+          s.camera.overview({ animate: false });
+          await s.camera.settle();
+          const rest = s.camera.state().view.visible;
+          s.camera.zoomTo(0.01, undefined, { animate: false });
+          await s.camera.settle();
+          s.settleAmbience();
+          await s.scenePainted();
+          await s.lightReady();
+          await s.freeze();
+          const c = document.querySelector<HTMLCanvasElement>('#garden')!;
+          const { visible } = s.camera.state().view;
+          const k = c.height / visible.h;
+          const ctx = c.getContext('2d')!;
+          const mean = (x: number, y: number, w: number, h: number) => {
+            const { data } = ctx.getImageData(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+            let sum = 0;
+            for (let i = 0; i < data.length; i += 4) sum += (data[i]! + data[i + 1]! + data[i + 2]!) / 3;
+            return sum / (data.length / 4);
+          };
+          // across the edges of the resting view: its top and bottom, and its left side on the paper below
+          const [top, bottom, left] = [(rest.y - visible.y) * k, (rest.y + rest.h - visible.y) * k, (rest.x - visible.x) * k];
+          const low = (1300 - visible.y) * k;
+          return {
+            rest: rest.w,
+            wide: visible.w,
+            top: Math.abs(mean(0, top - 12, c.width, 8) - mean(0, top + 4, c.width, 8)),
+            bottom: Math.abs(mean(0, bottom - 12, c.width, 8) - mean(0, bottom + 4, c.width, 8)),
+            left: Math.abs(mean(left - 12, low, 8, 200) - mean(left + 4, low, 8, 200)),
+          };
+        },
+        [light, weather] as const,
+      );
+      console.log(`${light} ${weather}: ${JSON.stringify(got)}`);
+      expect(got.wide).toBeGreaterThan(got.rest + 300);
+      for (const at of ['top', 'bottom', 'left'] as const) expect.soft(got[at], `${light}, ${weather}: ${at}`).toBeLessThan(3);
+    }
+  });
+});
