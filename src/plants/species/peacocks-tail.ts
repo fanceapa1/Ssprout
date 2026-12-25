@@ -1,5 +1,6 @@
 import type { Rng } from '../../core/rng';
 import { PIGMENTS, mix, type Painter, type Pigment, type Pt } from '../../paint';
+import { cutTo } from '../../paint/cut';
 import { ribbon } from '../lib/baikamo-paint';
 import { clamp01, ease, lerp, smooth, visible } from '../lib/small-growth';
 import { plantFrame } from '../lib/small-paint';
@@ -359,12 +360,8 @@ function rgba(hex: string, a: number): string {
 function drawFan(p: Painter, f: FanPose, near: number, behind: readonly FanPose[]) {
   const area = pad(f.bounds, 5);
   const S = p.layer(pad(f.bounds, 8));
-  S.ctx.save();
-  S.ctx.beginPath();
-  for (const o of behind) o.body.forEach((q, i) => (i ? S.ctx.lineTo(q.x, q.y) : S.ctx.moveTo(q.x, q.y)));
-  S.ctx.clip();
   S.fill(f.body.map((q) => ({ x: q.x + 2.2, y: q.y + 2.6 })), SHADE, 0.22 * f.k * lerp(0.5, 1, near));
-  S.ctx.restore();
+  cutTo(S, ...behind.map((o) => o.body));
   S.lift(f.body, 1);
   S.dry({ opacity: 0.8, edge: 0, edgeWidth: 3, sharpness: 0.05, centreLift: 0, granulation: 0.1, flow: 0.4, flowScale: 6, darken: 0 });
 
@@ -449,11 +446,6 @@ function drawSurface(p: Painter, plan: PeacocksTailPlan, pose: PeacocksTailPose,
   const k = pose.fans.length ? Math.max(...pose.fans.map((f) => f.k)) : 0;
   if (k < 0.3) return;
   const L = p.layer(area);
-  const c = L.ctx;
-  c.save();
-  c.beginPath();
-  for (const f of pose.fans) f.body.forEach((q, i) => (i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)));
-  c.clip();
   for (const gl of plan.glints) {
     const pts = Array.from({ length: 9 }, (_, i) => {
       const x = lerp(gl.x0, gl.x1, i / 8);
@@ -462,7 +454,7 @@ function drawSurface(p: Painter, plan: PeacocksTailPlan, pose: PeacocksTailPose,
     const poly = ribbon(pts, (t) => 0.6 * Math.sin(Math.PI * t) ** 0.7 * (0.4 + 0.6 * Math.sin(t * 17 + gl.phase) ** 2));
     if (poly) L.fill(poly, GLINT, 0.6 * smooth((k - 0.3) / 0.4));
   }
-  c.restore();
+  cutTo(L, ...pose.fans.map((f) => f.body));
   L.dry({ opacity: 0.8, edge: 0.05, edgeWidth: 0.3, sharpness: 0.3, centreLift: 0, granulation: 0.1, flow: 0.3, flowScale: 4, blend: 'source-over' });
 }
 

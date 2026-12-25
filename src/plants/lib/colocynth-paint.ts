@@ -5,6 +5,7 @@
  */
 import type { Rng } from '../../core/rng';
 import { PIGMENTS, mix, type Painter, type Pigment, type Pt } from '../../paint';
+import { holdTo } from '../../paint/cut';
 import { clamp01, lerp, smooth, visible } from './small-growth';
 import { shadowSide } from './small-paint';
 import { petalPose, type FlowerView } from './small-structure';
@@ -193,8 +194,7 @@ export function gourd(p: Painter, rng: Rng, g: GourdNow, c: GourdColours): void 
     });
     L.fill(ring, base, 0.32);
   }
-  L.ctx.save();
-  L.clip(circle(g.c, g.r * 0.97));
+  const lay = holdTo(L.ctx, [circle(g.c, g.r * 0.97)]);
   const stripe = mix(c.green, c.goldDeep, ripe);
   const sa = lerp(0.85, 0.18, ripe ** 1.6);
   for (const s of g.stripes) {
@@ -221,7 +221,7 @@ export function gourd(p: Painter, rng: Rng, g: GourdNow, c: GourdColours): void 
   const shade = mix(mix(c.goldDeep, c.green, (1 - ripe) * 0.6), PIGMENTS.shadow, 0.35);
   for (let k = 0; k < 3; k++) L.fill(circle({ x: g.c.x + g.r * (0.5 + k * 0.18), y: g.c.y + g.r * (0.45 + k * 0.16) }, g.r * 0.95), shade, 0.2);
   L.fill(circle({ x: g.c.x - g.r * 0.36, y: g.c.y - g.r * 0.4 }, g.r * 0.3, g.r * 0.22, 14), mix(PIGMENTS.petalWhite, c.pale, 0.25), 0.5);
-  L.ctx.restore();
+  lay();
   L.dry({ opacity: 0.96, edge: 0.45, edgeWidth: 0.4, sharpness: 0.82, centreLift: 0.08, granulation: 0.16, flow: 0.4, flowScale: 2.5, darken: 0.32, blend: 'source-over' });
 }
 
