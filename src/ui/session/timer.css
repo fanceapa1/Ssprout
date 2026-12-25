@@ -363,6 +363,9 @@
     margin-block: 2px 8px;
     font-size: 2.25rem;
   }
+  .timer[data-state='done']:has([data-act='start-due']) .plan-bar {
+    display: none;
+  }
 }
 [data-layout='phone'] .timer[data-kind='home'] .btn-square {
   width: 104px;
