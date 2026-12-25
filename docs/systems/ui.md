@@ -459,8 +459,8 @@ bloom / End ──▶ nothing active: rows offer Resume (the one left last as a 
   `controller.updateSettings({ notifications })`.
 - Plant previews use the shared PlantView (src/plants/view.ts, same renderer as the widget), which frames
   what is painted (ADR 0445); species it doesn't know fall back to `renderPlantPreview`.
-- Three cards stand beside each other, fewer where 6.3 rem do not fit (320 px, large text). A name's type
-  shrinks until its longest word (`--word` letters) fits its card.
+- Three cards stand beside each other, fewer where 6.3 rem do not fit (6.6 on a phone: two up to 372 px; large text). The type of
+  both names shrinks until the longest word (`--word` letters) fits its card with at least 6 % to spare: Linux rounds every letter to whole px.
 - **Large text.** Type and line heights are in `rem`, never a line height in `px`. Rows with buttons wrap; the
   navigation's names stop growing where the longest one would touch its neighbour.
 - **The sheet opens at once (ADR 0222).** Opening it paints no species: each card calls

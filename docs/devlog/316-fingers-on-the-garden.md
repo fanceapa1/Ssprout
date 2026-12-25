@@ -21,6 +21,15 @@
 
 Pinch and flick: 17 ms a frame, 95 % under 21 ms, no frame over 33 ms.
 
+**After the review.**
+- Off its resting view a phone drew every frame, also with everything calm; now every other one, as at rest (ADR 0427 amended).
+- Tablets and phones on their side: pinched out past the limit the painting slid to the upper left; it shrinks about its middle.
+- A card that closed during a fling made the view jump by up to 254 px. A lost `pointerup` made the next drag a pinch.
+- A phone turned in a session keeps its closeness and frames the plant again.
+
+**This release changes the paint version** (`viewport.ts`, `thumbnail.ts` and the four sceneries' `index.ts` are hashed): every
+visitor's gardens are painted once more on the first visit after it.
+
 **Left.**
 - The painting past its edges (above, below, beside) needs the painting session: the ground's straight end, the mirrored sky's cut-outs, streaks at night, the coast's sky at the sides. With the
   cut-outs gone `SKY_ABOVE` can grow and the whole garden sit lower.
