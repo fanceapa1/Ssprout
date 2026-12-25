@@ -20,7 +20,7 @@
   min-width: 0;
 }
 .calendar[data-view='week'] {
-  --cal-hour: 2.75rem;
+  --cal-hour: 3rem;
 }
 .calendar[data-lists='false'] {
   display: flex;
@@ -42,6 +42,11 @@
   flex: none;
   min-width: 44px;
   padding-inline: 2px;
+}
+@media (pointer: fine) {
+  .ui .cal-tab {
+    min-width: 0;
+  }
 }
 .cal-nav {
   display: flex;
@@ -190,7 +195,7 @@
   overflow: hidden;
   border: 0;
   container: cal-block / inline-size;
-  background: var(--surface);
+  background: var(--washi), var(--surface);
   color: var(--ink);
   font: 500 var(--t-micro) / 0.9375rem var(--font-text);
   text-align: start;
@@ -673,7 +678,7 @@ td[aria-selected='true'] > .pick-day::after {
 .cal-planned {
   position: absolute;
   top: calc(6.5px + 0.6875rem);
-  right: max(0px, calc(50% - 0.585em - 12px));
+  right: max(0px, calc(50% - 0.585em - 15px));
   width: 9px;
   height: 9px;
 }

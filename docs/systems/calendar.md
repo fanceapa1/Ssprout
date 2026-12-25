@@ -109,7 +109,7 @@ calendar.api                       // UI.calendar: state(), setView(), go(); wor
 
 ### Hours (desk)
 - An hour timeline that opens near now (today, waking hours), at the first item, or at 8:00. The bar and the week's names stay while it scrolls.
-  An hour is 3.5 rem in a day and 2.75 rem in a week; `HOUR_PX` in `calendar.ts` must agree with `--cal-hour`.
+  An hour is 3.5 rem in a day and 3 rem in a week; `HOUR_PX` in `calendar.ts` must agree with `--cal-hour`.
 - **The now line is drawn first and lies behind the blocks, which are opaque**, so it never crosses words.
 - **Whole lines only**: a block knows from its height how many lines it holds (`--lines`). A week's block has the name first, then
   *Passed* or *Ended early*, or the time when there is room.

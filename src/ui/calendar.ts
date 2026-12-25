@@ -102,7 +102,7 @@ export const VIEW_KEY = 'studysprout:calendar-view';
 const VIEW_WORDS: Record<CalendarView, string> = { day: 'Day', week: 'Week', month: 'Month' };
 const MIN = 60_000;
 /** height of an hour, in px at the usual text size (calendar.css has the same in rem) */
-const HOUR_PX = { day: 56, week: 44 } as const;
+const HOUR_PX = { day: 56, week: 48 } as const;
 /** keys that scroll the hours */
 const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
 /** the Progress panel's size, so a plant is painted once for both */
@@ -294,7 +294,8 @@ export function createCalendar(ctx: UIContext, deps: CalendarDeps): Calendar {
     const px = f.height * 24 * HOUR_PX[week ? 'week' : 'day'];
     const lines = Math.max(1, Math.floor((px - 5) / 15));
     const word = wordOf(i);
-    const second = !week ? null : word && lines > 1 ? 'word' : !word && lines > 2 ? 'time' : null;
+    // a longer name needs both lines for itself
+    const second = !week ? null : word && lines > (i.title.length > 12 ? 2 : 1) ? 'word' : !word && lines > 2 ? 'time' : null;
     const attrs = {
       style: {
         '--t': `${(f.top * 100).toFixed(4)}%`,
