@@ -145,14 +145,24 @@ function paintPalmShadows(p: Painter, rng: Rng, sh: CastShadow, pig: string, low
  */
 function* sunOnWater(p: Painter, rng: Rng, sunX: number, sunset: boolean, warm: Rgb): PaintParts {
   const rose = sunset ? '#ef9a72' : '#efb6a0';
-  const soft = { rng, deform: 0.3, spread: 0.5, edge: 0, edgeWidth: 0 };
+  const soft = { rng, edge: 0, edgeWidth: 0 };
   const box = WATER_BOXES.basin;
   // the warm grade would grey the green: lift it a little first
   aroundWater(p, false, () => dab(p, box.x + box.w / 2, BASIN_MID, 320, 48, sunset ? 0.3 : 0.3, [255, 246, 232]));
-  yield* p.parts.glaze(blob(sunX - 90, BASIN_MID + 8, 210, 20, rng, { irregularity: 0.25 }), rose, { ...soft, opacity: sunset ? 0.72 : 0.5 });
-  // on the oued the open water: all of it above the big bar, then the deep thread along the outer bank
-  const across = (u: (s: number) => number) => Array.from({ length: 21 }, (_, i) => ouedAt(i / 20, u(i / 20)));
-  yield* p.parts.glaze([...across(() => 0.06), ...across((t) => 0.27 + 0.4 * Math.max(0, 1 - t / 0.4) ** 1.5).reverse()], rose, { ...soft, deform: 0.12, spread: 0.45, layers: 14, opacity: sunset ? 0.32 : 0.22 });
+  // soft pools of the sky's colour, multiplied, so none has an edge
+  const pools = (at: readonly (readonly [number, number, number, number])[], a: number) => {
+    p.ctx.save();
+    p.ctx.globalCompositeOperation = 'multiply';
+    for (const [x, y, rx, ry] of at) dab(p, x, y, rx, ry, sunset ? a : a * 0.7, sunset ? [239, 154, 114] : [239, 182, 160]);
+    p.ctx.restore();
+  };
+  aroundWater(p, false, () => pools([[sunX - 60, BASIN_MID + 8, 190, 24], [sunX - 210, BASIN_MID + 6, 150, 18], [sunX + 40, BASIN_MID + 2, 110, 18]], 0.5));
+  // on the oued the open water: across it above the big bar, then down the deep thread by the outer bank
+  pools(Array.from({ length: 12 }, (_, i) => {
+    const q = ouedAt(i / 11, i < 4 ? 0.4 - i * 0.06 : 0.17);
+    return [q.x, q.y, 62 - i, 34 + i * 2] as const;
+  }), 0.26);
+  yield;
   yield* p.parts.glaze(WATER_SHAPES.seguia[2]!, rose, { ...soft, deform: 0.05, spread: 0.1, opacity: sunset ? 0.32 : 0.22 });
   aroundWater(p, false, () => {
     for (let i = 0; i < 26; i++) {

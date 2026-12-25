@@ -130,6 +130,12 @@ function* paintChannel(p: Painter, rng: Rng, c: Channel): Strokes {
     const u = -0.72 + 1.1 * rng.next() ** 1.4;
     if (seg.length > 2) lit.push({ poly: along(seg, () => c.far * u * c.half(j / last), rng.range(0.35, 1.1) * (0.6 + w * 0.05)), pigment: mix(DEEPS.light, DEEPS.sky, rng.next() * 0.7), alpha: rng.range(0.25, 0.75) });
   }
+  // stones banked round the place it wells up
+  if (c.head) for (let i = 0; i < 9; i++) {
+    const a = Math.PI * (0.62 + 0.86 * (i / 8));
+    const q = c.hold({ x: c.head.x + Math.cos(a) * w * 1.3, y: c.head.y + Math.sin(a) * w * 0.62 });
+    if (c.head.y < 600) pebble(q, w * rng.range(0.2, 0.42), rng, dark, lit, 0.5);
+  }
   const inside = padRect(bounds([...farTop, ...lip]), 6);
   for (const r of SEGUIA_RUSHES) if (r.x > inside.x - 14 && r.x < inside.x + inside.w + 14 && r.y > inside.y - 8 && r.y < inside.y + inside.h + 14 && c.line.some((q) => Math.hypot(q.x - r.x, q.y - r.y) < w * 2.8 + 6)) rushes(r, rng.fork(`rush-${r.x}`), dark, lit);
   yield* layMarks(p, area, dark, { ...DRY.dark, dry: 0.06, sharpness: 0.5 });
@@ -159,9 +165,13 @@ export function* paintSeguia(p: Painter, rng: Rng): Strokes {
     const hold = fw
       ? (q: Pt) => ({ x: q.x, y: Math.min(q.y, (copingAt(fw.wall, q.x) ?? fw.wall.edge.at(-1)!.y) + fw.dy + 0.5) })
       : (q: Pt) => ({ x: q.x, y: Math.max(q.y, 665.5) });
-    const line = i === 2 ? [{ x: 562, y: 664 }, ...run.slice(1)] : run;
-    const run2 = channel(line, i === 2 ? 11 : 6.4, i === 2 ? 0.55 : 0, i === 2 ? 1 : 0.6, hold);
-    yield* paintChannel(p, rng.fork(`run-${i}`), i === 2 ? { ...run2, half: (t) => run2.half(t) * (0.55 + 0.45 * smooth(0, 0.07, t)), head: { x: 560, y: 669 } } : run2);
+    // a run that spills over goes on past the lip, so its banks close round the fall (`hold` keeps them on the wall's top)
+    const end = run.at(-1)!;
+    const line = i === 2 ? [{ x: 562, y: 664 }, ...run.slice(1)] : [...run, { x: end.x + 2, y: end.y + 14 }];
+    const bed = channel(line, i === 2 ? 11 : 6.4, i === 2 ? 0.55 : 0, i === 2 ? 1 : 0.6, hold);
+    // the first run wells up at the bluff's foot, the last at the tank's
+    const head = i === 0 ? { x: 305, y: 448 } : i === 2 ? { x: 560, y: 669 } : undefined;
+    yield* paintChannel(p, rng.fork(`run-${i}`), head ? { ...bed, half: (t) => bed.half(t) * (0.55 + 0.45 * smooth(0, 0.07, t)), head } : bed);
   }
   const [g0, g1] = SLUICE_GATE.foam;
   yield* paintChannel(p, rng.fork('sluice'), channel([{ x: 1105, y: 630 }, ...SLUICE.slice(1), { x: 1350, y: 679 }], 6.4, 0.12, 0.8, (q) => ({ x: Math.max(q.x, outerX(q.y, 'right') - 1.5), y: q.y })));
