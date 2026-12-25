@@ -161,7 +161,7 @@
   font-size: var(--t-small);
   line-height: 1.4;
   overflow-wrap: anywhere;
-  text-wrap: pretty;
+  text-wrap: balance;
 }
 
 /* ── the plan line ── */
@@ -199,16 +199,11 @@
 .timer .timer-acts > .btn-icon:first-child {
   margin-left: -13px;
 }
+/* a word on a button is never cut: a plan's long name takes a second line */
 .timer-act-text {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* a seal has room for two lines */
-.btn-square .timer-act-text {
-  overflow: visible;
-  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 /* as high with words as with a seal, so pausing moves nothing */
 .timer[data-kind='session'] .timer-acts {
@@ -271,7 +266,8 @@
   flex-direction: column;
   align-items: stretch;
   justify-content: center;
-  gap: 14px;
+  --gap: 14px;
+  gap: var(--gap);
   max-width: none;
 }
 
@@ -284,7 +280,8 @@
   flex-direction: column;
   align-items: stretch;
   justify-content: center;
-  gap: clamp(12px, 2.2vh, 22px);
+  --gap: clamp(12px, 2.2vh, 22px);
+  gap: var(--gap);
   max-width: none;
 }
 :is([data-layout='phone'], [data-layout='rail']) .timer[data-kind='home'] {
@@ -302,9 +299,18 @@
 :is([data-layout='phone'], [data-layout='rail']) .timer-who {
   max-width: 100%;
 }
-/* its buttons stand where they will with a note over them, so asking and pausing move nothing */
-:is([data-layout='phone'], [data-layout='rail']) .timer[data-kind='session']:has(.timer-note[hidden]) .timer-acts {
-  margin-bottom: calc(var(--t-body) * 1.467 + 10px);
+/* room is kept under the buttons for the two lines of a note, as far as there is any: asking and pausing move nothing */
+:is([data-layout='phone'], [data-layout='rail']) .timer[data-kind='session']:has(.timer-note[hidden])::after {
+  content: '';
+  flex: 0 1 calc(var(--t-body) * 2.934 + 10px);
+  margin-top: calc(-1 * var(--gap));
+}
+:is([data-layout='phone'], [data-layout='rail']) .timer[data-kind='session'] .timer-acts {
+  flex: none;
+}
+[data-layout='phone'] .timer[data-kind='session'] {
+  box-sizing: border-box;
+  padding-top: 8px;
 }
 /* nothing runs: the few words and the seal are a size larger, so the page is not a hole round them */
 [data-layout='phone'] .timer[data-kind='home'] .timer-total.t-total {
@@ -316,6 +322,40 @@
 }
 .timer[data-state='due'] .timer-note {
   margin-top: 4px;
+}
+[data-layout='rail'] .timer[data-state='due'] .timer-icon {
+  display: none;
+}
+/* a long name has a line of its own, under the state and the time it ends */
+:is([data-layout='phone'], [data-layout='rail']) .timer-who[data-long] .timer-task {
+  order: 1;
+}
+/* a plan's name in the seal breaks before *Close* has to go to a row of its own */
+:is([data-layout='phone'], [data-layout='rail']) .timer[data-state='done'] .timer-acts {
+  flex-wrap: nowrap;
+}
+.timer[data-state='done'] .timer-acts > .btn:not(.btn-main) {
+  flex: none;
+}
+@media (max-width: 345px) {
+  .timer[data-state='due'] .timer-icon {
+    display: none;
+  }
+  .timer .timer-acts {
+    column-gap: 10px;
+  }
+}
+/* a low window, a browser's own bars on it */
+@media (max-height: 700px) and (max-width: 719.98px) {
+  .timer[data-kind='session'] .timer-note {
+    margin-top: 7px;
+    font-size: var(--t-small);
+    line-height: 1.4;
+  }
+  .timer[data-state='done'] .timer-total {
+    margin-block: 2px 8px;
+    font-size: 2.25rem;
+  }
 }
 [data-layout='phone'] .timer[data-kind='home'] .btn-square {
   width: 104px;

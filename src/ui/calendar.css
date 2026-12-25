@@ -593,6 +593,15 @@ td[aria-selected='true'] > .pick-day::after {
   bottom: -20px;
   margin-bottom: -20px;
 }
+/* the list thins out over it, as it does at the ends of a page */
+#ui[data-layout='phone'] .calendar > .cal-add::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 100%;
+  height: 10px;
+  background: linear-gradient(transparent, var(--surface));
+  pointer-events: none;
+}
 
 /* ── the month ── */
 .cal-month {

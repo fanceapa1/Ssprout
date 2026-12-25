@@ -367,7 +367,7 @@ button.progress-col {
   margin-top: 6px;
 }
 .pressed-flower > .t-small {
-  text-wrap: balance;
+  text-wrap: pretty;
 }
 
 @media (hover: hover) {
