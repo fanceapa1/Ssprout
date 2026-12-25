@@ -1,10 +1,9 @@
 /**
- * World ↔ screen mapping. The world is a fixed 1600×1000 logical canvas; the screen shows it
+ * World ↔ screen mapping. The world is a fixed 1600×1000 logical canvas; the painting's mount shows it
  * with "cover" scaling (fills the canvas, crops overflow) centred on a focus point, clamped so
- * we never show outside the world's width. Exception (ADR 0123): a tall portrait screen shows at
- * least `MIN_VISIBLE_W` of the world's width, so phones see the pond's banks and the plants on
- * them. An upright phone rests at `REST_W` of the width (ADR 0444), the painting above the timer,
- * sky running on over it and paper under it. Screen coordinates are CSS pixels.
+ * we never show outside the world's width. An upright mount (a phone's, ADR 0448) rests at `REST_W` of the
+ * width (ADR 0444), the world's foot at its own, with a little more sky above. Screen coordinates are the
+ * canvas's CSS pixels.
  */
 import { GARDEN_VIEW } from '../scenery/japanese-garden/view';
 import type { Pt, Rect } from './points';
@@ -20,8 +19,6 @@ export const DEFAULT_FOCUS: Pt = GARDEN_VIEW.focus;
 export const MIN_VISIBLE_W = 600;
 /** How much of the world's width an upright phone shows at rest: 600 to `WORLD_W` (all of it). */
 export const REST_W = 1100;
-/** CSS px of an upright phone under its top bar, and under the timer and the navigation. */
-export const PHONE_BARS = { top: 60, bottom: 226 };
 /** World units of sky a phone may show above the world: beyond, the mirrored sky has cut-outs in it. */
 export const SKY_ABOVE = 600;
 
@@ -58,17 +55,17 @@ function axisOffset(screen: number, scaled: number, focus: number, scale: number
   return clamp(screen / 2 - focus * scale, screen - scaled, 0);
 }
 
-/** An upright phone's window (the UI's phone layout, held upright). */
-export const uprightPhone = (cssW: number, cssH: number): boolean => cssW < 720 && cssH > cssW;
+/** An upright mount: a phone held upright, a small tablet. A phone on its side has a wide one. */
+export const uprightPhone = (cssW: number, cssH: number): boolean => cssW < 720 && cssH > cssW * 0.8;
 
 /** CSS px per world unit of the cover view: what closeness is measured from, on every window. */
 export function coverScale(cssW: number, cssH: number): number {
-  return Math.min(Math.max(cssW / WORLD_W, cssH / WORLD_H), Math.max(cssW / MIN_VISIBLE_W, cssW / WORLD_W));
+  if (uprightPhone(cssW, cssH)) return cssW / MIN_VISIBLE_W;
+  return Math.min(Math.max(cssW / WORLD_W, cssH / WORLD_H), cssW / MIN_VISIBLE_W);
 }
 
-/** Where the world's top stands on an upright phone: its middle halfway between the bars, if the sky reaches. */
-export const phoneTop = (cssH: number, scale: number): number =>
-  Math.min((PHONE_BARS.top + cssH - PHONE_BARS.bottom - WORLD_H * scale) / 2, SKY_ABOVE * scale);
+/** Where the world's top stands in an upright mount: its foot at the mount's, as far as the sky reaches. */
+export const phoneTop = (cssH: number, scale: number): number => Math.min(cssH - WORLD_H * scale, SKY_ABOVE * scale);
 
 export function createViewport(
   cssW: number,

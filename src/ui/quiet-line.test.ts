@@ -58,15 +58,16 @@ describe('quiet line: fauna arrivals per garden', () => {
     line.dispose();
   });
 
-  it('moves clear of a timer that grew under it', () => {
+  it('moves clear of a card that opened under it', () => {
     const { bus, line } = setup([]);
     document.body.append(line.el);
+    vi.spyOn(document.body, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1024, 700));
     bus.emit('fauna:arrived', { id: 'dragonfly', sceneryId: 'waterfall' });
     const was = line.el.style.translate;
     vi.spyOn(line.el, 'getBoundingClientRect').mockReturnValue(new DOMRect(500, 40, 20, 10));
     const timer = document.createElement('div');
     timer.dataset.ui = 'timer';
-    vi.spyOn(timer, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 30, 1024, 30));
+    vi.spyOn(timer, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1024, 60));
     document.body.append(timer);
     line.check();
     expect(line.el.style.translate).not.toBe(was);

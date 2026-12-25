@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BELOW,
   clampPose,
   composeView,
   createCamera,
@@ -17,7 +16,6 @@ import {
   minZoomOf,
   overviewPose,
   panBy,
-  PAST,
   reachRect,
   REST_S,
   zoomAbout,
@@ -25,7 +23,7 @@ import {
 import { createViewport, MIN_VISIBLE_W, REST_W, WORLD_H, WORLD_W } from './viewport';
 
 const desk = createViewport(1440, 880, 2);
-const phone = createViewport(390, 742, 3);
+const phone = createViewport(366, 399, 3);
 const tablet = createViewport(820, 1180, 2);
 
 
@@ -117,12 +115,11 @@ describe('clampPose', () => {
     expect(clampPose(phone, { ...o, y: 5000 }).y).toBeCloseTo(o.y);
   });
 
-  it('a phone never shows more below the world than lies under the timer, and what the painting runs on', () => {
-    for (const zoom of [2, 3, 4, 5.5]) {
+  it('a phone never shows anything below the world, nor more than a little sky once it is closer', () => {
+    for (const zoom of [1, 2, 3, 4, 5.5]) {
       const v = composeView(phone, clampPose(phone, { zoom, x: 800, y: 9000 }));
-      const below = v.visible.y + v.visible.h - WORLD_H;
-      expect(below).toBeLessThanOrEqual(Math.max(PAST, BELOW.seen + BELOW.hidden / v.scale) + 1e-6);
-      expect(composeView(phone, clampPose(phone, { zoom, x: 800, y: -9000 })).visible.y).toBeGreaterThanOrEqual(-PAST - 1e-6);
+      expect(v.visible.y + v.visible.h).toBeLessThanOrEqual(WORLD_H + 1e-6);
+      expect(composeView(phone, clampPose(phone, { zoom, x: 800, y: -9000 })).visible.y).toBeGreaterThanOrEqual(-200);
     }
   });
 
@@ -142,8 +139,7 @@ describe('inset slack (a card covers part of the stage)', () => {
     const z = 2;
     const plain = clampPose(phone, { zoom: z, x: 800, y: 5000 });
     const slack = clampPose(phone, { zoom: z, x: 800, y: 5000 }, maxZoomOf(phone), { bottom: 300 });
-    // a phone's own reach already goes that far under the timer
-    expect(slack.y - plain.y).toBeCloseTo((300 - BELOW.hidden) / (phone.scale * z));
+    expect(slack.y - plain.y).toBeCloseTo(300 / (phone.scale * z));
     const wide = clampPose(desk, { zoom: z, x: 5000, y: 500 }, MAX_ZOOM, { right: 300 });
     expect(wide.x - clampPose(desk, { zoom: z, x: 5000, y: 500 }).x).toBeCloseTo(300 / (desk.scale * z));
   });
@@ -151,15 +147,15 @@ describe('inset slack (a card covers part of the stage)', () => {
   it('frames a plant near the bottom above a docked card; closing the card glides back inside', () => {
     const cam = createCamera({ base: phone });
     const plant = { x: 760, y: WORLD_H - 90, w: 70, h: 80 };
-    cam.setInset({ bottom: 340 });
-    cam.focusRect(plant, { inset: { bottom: 340 }, animate: false });
+    cam.setInset({ bottom: 180 });
+    cam.focusRect(plant, { inset: { bottom: 180 }, animate: false });
     const y = cam.view().worldToScreen({ x: 795, y: plant.y + 40 }).y;
-    expect(y).toBeLessThan(742 - 340);
+    expect(y).toBeLessThan(399 - 180);
     cam.setInset(null);
     expect(cam.state().gliding).toBe(true);
     cam.settle();
     const v = cam.view();
-    expect(v.visible.y + v.visible.h).toBeLessThanOrEqual(WORLD_H + Math.max(PAST, BELOW.seen + BELOW.hidden / v.scale) + 1e-6);
+    expect(v.visible.y + v.visible.h).toBeLessThanOrEqual(WORLD_H + 1e-6);
   });
 });
 
