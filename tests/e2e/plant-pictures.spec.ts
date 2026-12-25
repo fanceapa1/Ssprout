@@ -11,7 +11,7 @@ const GARDENS = ['japanese-garden', 'waterfall', 'oasis', 'coast'] as const;
 
 const PICTURES: Array<{ name: string; o: Omit<PictureFitOptions, 'speciesId' | 'seed'> & { seed: number | null }; grown: boolean }> = [
   { name: 'choice card and placement', o: { width: 264, height: 232, seed: null }, grown: true },
-  { name: 'the chosen plant on the start panel', o: { width: 256, height: 216, seed: null }, grown: true },
+  { name: 'the chosen plant on the start panel', o: { width: 256, height: 288, seed: null }, grown: true },
   { name: 'progress and calendar', o: { width: 88, height: 88, seed: 23 }, grown: true },
   { name: 'floating timer', o: { width: 184, height: 300, seed: 5, growth: 0.52 }, grown: false },
   { name: 'sessions, just planted', o: { width: 88, height: 88, seed: 5, growth: 0.12, framing: 'growth' }, grown: false },

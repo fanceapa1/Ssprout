@@ -344,7 +344,7 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
   }
 
   function renderStand(): void {
-    if (layout.mode() !== 'phone') return stand.portrait(draft.speciesId);
+    if (layout.mode() !== 'phone') return stand.portrait(asked ?? draft.speciesId);
     const painted = [...plants.querySelectorAll<HTMLElement>('.start-plant[data-locked="false"][data-full="false"]')].flatMap((b) => {
       const id = b.dataset.speciesId!;
       const c = cards.get(id)!;
