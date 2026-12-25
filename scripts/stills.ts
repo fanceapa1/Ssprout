@@ -25,8 +25,11 @@ const ids = SCENERY_IDS.filter((id) => positionals.length === 0 || positionals.i
 
 const server = values.url ? null : await startDevServer();
 const browser = await chromium.launch();
+const taken = new Map<string, Buffer>();
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, serviceWorkers: 'block' });
+  // a cold dev server on a busy machine is slow to serve the first page
+  page.setDefaultTimeout(180_000);
   await openForCards(page, `${values.url ?? server!.url}?dev`);
   await page.evaluate(() => window.sprout!.ui.openPanel('gardens'));
   for (const id of ids) {
@@ -48,12 +51,15 @@ try {
       old,
     );
     const file = values.out ? resolve(root, values.out, `${id}.webp`) : shipped;
-    await mkdir(resolve(file, '..'), { recursive: true });
-    const bytes = Buffer.from(webp, 'base64');
-    await writeFile(file, bytes);
-    console.log(`saved ${file} (${Math.round(bytes.length / 1024)} kB)`);
+    taken.set(file, Buffer.from(webp, 'base64'));
   }
 } finally {
   await browser.close();
   await server?.close();
+}
+// written last: a dev server reloads the page when a file of the app changes
+for (const [file, bytes] of taken) {
+  await mkdir(resolve(file, '..'), { recursive: true });
+  await writeFile(file, bytes);
+  console.log(`saved ${file} (${Math.round(bytes.length / 1024)} kB)`);
 }
