@@ -13,13 +13,31 @@
   /* desk: the painting above, a strip of paper under it for the timer and the menu */
   --nav-h: 0px;
   --mount-y: calc(20px + var(--safe-t));
-  --mount-h: min(var(--win-h) - var(--mount-y) - 148px - var(--safe-b), 100vw - 44px);
+  --foot-h: 148px;
+  --mount-h: min(var(--win-h) - var(--mount-y) - var(--foot-h) - var(--safe-b), 100vw - 44px);
   --mount-w: min(100vw - 44px - var(--safe-l) - var(--safe-r), var(--mount-h) * 2.05);
   --mount-x: calc((100vw - var(--mount-w)) / 2);
+  /* that strip is in line with the painting, but never narrower than what stands on it */
+  --foot-x: calc(max(28px, min(var(--mount-x) + 6px, (100vw - 1000px) / 2)) + max(var(--safe-l), var(--safe-r)));
+  --foot-w: calc(100vw - 2 * var(--foot-x));
+  --menu-w: 500px;
 }
 @supports (height: 1svh) {
   :root {
     --win-h: 100svh;
+  }
+}
+/* less wide: the zoom goes up beside the garden's name */
+@media (min-width: 720px) and (max-width: 1359.98px) {
+  :root {
+    --menu-w: 372px;
+  }
+}
+/* upright, or narrow: the timer has a row of its own above the menu */
+@media (min-width: 720px) and (min-height: 500px) and (max-width: 899.98px), (min-width: 720px) and (min-height: 500px) and (max-aspect-ratio: 1/1) {
+  :root {
+    --foot-h: 212px;
+    --menu-w: 0px;
   }
 }
 /* phone: the name above, then the painting, the timer and the menu. A tall window gives them more air */

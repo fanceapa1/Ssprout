@@ -182,7 +182,7 @@
   min-width: 0;
   min-height: 44px;
   margin: 0;
-  padding: 4px 2px;
+  padding: 4px 0;
   border: 0;
   border-radius: 0;
   outline: 2px solid transparent;
@@ -223,6 +223,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0 18px;
+  margin-left: -2px;
   font: 500 var(--t-small) / 1.333 var(--font-text);
 }
 .ui .recent-names[hidden] {
@@ -237,6 +238,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+@media (pointer: fine) {
+  .ui .recent-names > .btn {
+    min-height: 32px;
+  }
 }
 
 /* ── segments: words in a row, the chosen one underlined; tabs or a radio group ── */

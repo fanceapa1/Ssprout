@@ -66,15 +66,39 @@
 #ui[data-layout='desk'] .shell-top {
   position: fixed;
   z-index: 3;
-  right: calc(var(--mount-x) + 6px);
+  right: var(--foot-x);
   bottom: calc(26px + var(--safe-b));
   display: flex;
   align-items: center;
   gap: 8px;
 }
 #ui[data-layout='desk'] .shell-name {
-  right: calc(var(--mount-x) + 6px);
+  right: var(--foot-x);
   bottom: calc(74px + var(--safe-b));
+}
+@media (max-width: 1359.98px) {
+  #ui[data-layout='desk'] .shell-top > .zoom {
+    position: absolute;
+    bottom: 48px;
+    left: 0;
+  }
+  #ui[data-layout='desk'] .shell-name {
+    max-width: 186px;
+  }
+}
+@media (max-width: 899.98px), (max-aspect-ratio: 1/1) {
+  #ui[data-layout='desk'] .shell-top {
+    bottom: calc(12px + var(--safe-b));
+  }
+  #ui[data-layout='desk'] .shell-top > .zoom {
+    position: static;
+  }
+  #ui[data-layout='desk'] .shell-name {
+    right: auto;
+    bottom: calc(12px + var(--safe-b));
+    left: var(--foot-x);
+    max-width: calc(var(--foot-w) - 500px);
+  }
 }
 #ui[data-layout='phone'] .shell-name {
   top: calc(var(--mount-y) - 48px);
@@ -282,7 +306,8 @@
   padding: 8px calc(8px + var(--safe-r)) 0 8px;
 }
 /* a long list goes on under the page's foot */
-#ui[data-layout='desk'] .shell-panel[data-torn='side']:not([data-size='start']) {
+#ui[data-layout='desk'] .shell-panel[data-torn='side']:not([data-size='start'])::before {
+  box-sizing: border-box;
   border-bottom: 1px solid var(--line);
 }
 #ui[data-layout='desk'] .shell-panel[data-size='wide'] {
@@ -292,6 +317,28 @@
 #ui[data-layout='desk'] .shell-panel[data-size='start'] {
   --panel-w: 800px;
   bottom: 0;
+}
+/* no sliver of garden beside a wide one: it covers the page, its torn edge out of sight */
+@media (max-width: 899.98px) {
+  #ui[data-layout='desk'] .shell-panel:is([data-size='wide'], [data-size='start']):not([data-view]) {
+    --panel-w: calc(100vw + 20px);
+    max-width: none;
+    padding-left: 28px;
+  }
+}
+/* what stands under the start panel: whole beside it, or not at all */
+#ui[data-layout='desk']:has(.shell-panel[data-size='start']:not([hidden])) .timer {
+  --timer-max: calc(100vw - 800px - var(--foot-x) - 24px);
+}
+@media (max-width: 1439.98px) {
+  #ui[data-layout='desk']:has(.shell-panel[data-size='start']:not([hidden])) .timer-acts {
+    visibility: hidden;
+  }
+}
+@media (max-width: 1199.98px) {
+  #ui[data-layout='desk']:has(.shell-panel[data-size='start']:not([hidden])) .timer {
+    visibility: hidden;
+  }
 }
 /* a slip on the painting, over the timer it is about */
 #ui[data-layout='desk'] .shell-panel[data-side='timer'] {
