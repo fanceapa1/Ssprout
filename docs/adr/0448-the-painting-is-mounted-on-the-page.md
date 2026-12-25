@@ -14,6 +14,7 @@ keep the growing plant out of it, and a phone rested with a lot of sky and paper
 - The canvas has the size of the painting. `src/ui/shell/mount.css` computes it in CSS alone from the window: it is there
   before the first script, and no panel, fade or address bar (`svh`) changes it.
   - desk: above a strip of 148 px, at most 2.05 times as wide as high, on a tall window at most square;
+    an upright window or one under 900 px has a strip of 212 px, with a row for the timer and one for the menu under it;
   - phone: 8 px from the sides, 1.13 times as high as wide, less where the timer needs the room;
   - rail: the whole height at the left, 1.45 times as wide as high, a column of at least 290 px beside it.
 - An upright mount rests on 1100 units with the world's foot at its own, and about 240 units of sky above at most.

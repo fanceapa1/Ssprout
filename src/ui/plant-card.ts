@@ -4,7 +4,7 @@ import { speciesNote } from '../plants/notes';
 import { speciesWords, type SpeciesDef } from '../plants/types';
 import { viewedState, type UIContext } from './context';
 import { fragment, h, setText, show } from './dom';
-import { formatDay, inSentence } from './format';
+import { formatDay, inSentence, lineOfPlant } from './format';
 import { ICONS } from './icons';
 import { durationText } from './session/timer-view';
 
@@ -56,7 +56,7 @@ export function plantStory(state: GardenState, id: string, now: number, getSpeci
       name: def?.name ?? 'A plant',
       nativeName: words?.nativeName ?? null,
       nativeLang: words?.nativeLang ?? 'ja-Latn',
-      line: words?.description ?? '',
+      line: lineOfPlant(words?.description ?? ''),
       note: speciesNote(plant.speciesId, plant.sceneryId),
       task: plant.taskName?.trim() || 'Study session',
       plantedAt: plant.plantedAt,
@@ -80,7 +80,7 @@ export function plantStory(state: GardenState, id: string, now: number, getSpeci
     name: def?.name ?? 'A plant',
     nativeName: words?.nativeName ?? null,
     nativeLang: words?.nativeLang ?? 'ja-Latn',
-    line: words?.description ?? '',
+    line: lineOfPlant(words?.description ?? ''),
     note: speciesNote(session.speciesId, session.sceneryId),
     task: session.taskName?.trim() || 'Study session',
     plantedAt: session.startedAt,

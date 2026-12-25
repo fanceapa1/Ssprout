@@ -332,6 +332,9 @@
 #ui[data-layout='desk']:has(.shell-panel[data-size='start']:not([hidden])) .timer {
   --timer-max: calc(100vw - 800px - var(--foot-x) - 24px);
 }
+#ui[data-layout='desk']:has(.shell-panel[data-size='start']:not([hidden])) :is(.shell-top, .shell-name) {
+  visibility: hidden;
+}
 @media (max-width: 1439.98px) {
   #ui[data-layout='desk']:has(.shell-panel[data-size='start']:not([hidden])) .timer-acts {
     visibility: hidden;

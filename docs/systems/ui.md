@@ -324,6 +324,11 @@ plant in every garden, in eight sizes. In a spec, choose a spot with `pickSpot(p
 - **Nothing scrolls** (`src/style.css`). The painting is mounted on the page (ADR 0448): `shell/mount.css` gives its place and size
   as `--mount-x`, `--mount-y`, `--mount-w`, `--mount-h` on `:root`, with `--nav-h`, `--safe-t/r/b/l` and on a rail `--col-x`, the left of the
   column beside it. They follow the window and the layout only. Its media queries repeat `layoutModeFor`: change both.
+- **The desk's foot** has its own measures: `--foot-x` (its margin: in line with the painting, but the strip is never narrower than about
+  1000 px where the window has them), `--foot-w` and `--menu-w` (what the menu needs; the account's corner adds `--account-w`). The timer gets the rest,
+  `--timer-max`. Three steps: from 1360 px one row holds the zoom and the menu; below, the zoom stands beside the garden's name;
+  upright or under 900 px the timer has a row above the name, the zoom and the menu. *Begin* stands where *Choose a spot* was.
+- **Beside the start panel** the timer is whole or not there: under 1440 px without its buttons, under 1200 px gone. Under 900 px a wide panel covers the page.
 - **Round the painting**: desk has the timer at the lower left, the garden's name over the menu at the lower right; a phone the
   name and the sound above, the timer and the menu below; a rail all of it in the column. Place new things by the
   mount's properties. What lies *on* the painting is a `.slip` in `stage.layer`, in stage pixels.
@@ -344,6 +349,7 @@ plant in every garden, in eight sizes. In a spec, choose a spot with `pickSpot(p
   startPrefill(o))`; Begin links the new session to the occurrence. A normal start clears a leftover link.
 
 ## The timer block (`src/ui/session/timer.ts`, ADR 0440)
+On desk the first row may run on over the buttons and the note stands under them, so neither moves the digits.
 Design: docs/research/ui-revamp.md §6, §7, §9.1.
 
 - **`createTimer(ctx, { layout, panels, start, sessions })`** gives three elements. `el` (`[data-ui="timer"][data-state]`) and
