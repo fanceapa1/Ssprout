@@ -10,7 +10,7 @@ import { sharpenShare } from '../paint/frame-budget';
 import { bounds, type Rect } from '../paint/geometry';
 import { WORLD_H, WORLD_W } from '../render/viewport';
 import type { SceneGeometry } from '../scene/geometry';
-import { onPixelRows, pastWorld, RUN_ON } from '../scene/run-on';
+import { drawSpread, onPixelRows, pastWorld, RUN_ON, spreadOf, type Side } from '../scene/run-on';
 import { createEnvelope, settleEnvelope, stepEnvelope, targetsFor, type Channel, type EnvelopeState, type Levels } from './envelope';
 import { createCastLight, type CastLight, type LightArt } from './cast';
 import { createDevicePlate } from './device-plate';
@@ -553,18 +553,22 @@ export function createAmbience(opts: AmbienceOptions): Ambience {
       const detail = inWorld ? cast().detail() : null;
       const d = detail && inWorld && contains(detail.rect, inWorld) ? detail : null;
       // at rest the plate is resampled once and laid 1:1 (ADR 0207): same pixels, a third of the fill
-      const key = `${cast().version()}|${d ? `${d.rect.x},${d.rect.y},${d.rect.w},${d.rect.h}` : 'world'}|${shown.y},${shown.h}`;
+      const key = `${cast().version()}|${d ? `${d.rect.x},${d.rect.y},${d.rect.w},${d.rect.h}` : 'world'}`;
       plate.draw(ctx, key, (c) => {
         const world: Rect = { x: 0, y: 0, w: WORLD_W, h: WORLD_H };
         const past = pastWorld(shown);
         const on = (r: Rect) => (past.above || past.below ? onPixelRows(c, r) : r);
         const r = on(d ? d.rect : world);
         c.drawImage((d ?? cast()).canvas as CanvasImageSource, r.x, r.y, r.w, r.h);
-        // paper shown beyond the world's top/bottom (tall phones) takes the light of the nearest edge
+        // paper beyond the world's top/bottom (tall phones) takes the light of the nearest edge, spreading (ADR 0432)
         const lc = cast().canvas as CanvasImageSource & { width: number; height: number };
         const { y: top, h } = on(world);
-        if (past.above) c.drawImage(lc, 0, 0, lc.width, 1, 0, shown.y, WORLD_W, top - shown.y);
-        if (past.below) c.drawImage(lc, 0, lc.height - 1, lc.width, 1, 0, top + h, WORLD_W, shown.y + shown.h - top - h);
+        const lit = (side: Side, row: number, y: number) => {
+          const s = spreadOf(lc, cast().version(), side, lc.width, (x) => x.drawImage(lc, 0, row, lc.width, 1, 0, 0, lc.width, 1));
+          if (s) drawSpread(c, s, side, 0, y, WORLD_W);
+        };
+        if (past.above) lit('above', 0, top);
+        if (past.below) lit('below', lc.height - 1, top + h);
       });
       // in dark light the wash stops short of the stage's dissolve with a watercolour edge (ADR 0184)
       ctx.globalAlpha = 1;

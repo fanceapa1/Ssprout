@@ -4,6 +4,7 @@
  */
 import { createRng } from '../core/rng';
 import { createSimplex2D, makeCanvas, PAINTED_ON, type PaintImage } from '../paint';
+import { gpuEpoch } from '../paint/gpu-loss';
 import type { Noise2D } from '../paint/noise';
 import { sealed, type Picture } from '../paint/seal';
 import { WORLD_H, type Rect } from '../render/viewport';
@@ -151,6 +152,59 @@ export function drawRunOn(ctx: Ctx, painting: Shown, visible: Rect, alpha: numbe
     if (strip) ctx.drawImage(strip as CanvasImageSource, x, side === 'above' ? at.view.rect.y - RUN_ON.above : lastRow(at).y, w, RUN_ON[side]);
   }
   ctx.restore();
+}
+
+/** How far a spread edge reaches (world units): past any view. */
+export const SPREAD = 2100;
+/** Its rows, this far apart; each has been halved in width so many times, the last one for all that follow. */
+const SPREAD_STEP = 20;
+const SPREAD_ROWS = [2, 3, 4, 5, 5, 6] as const;
+const SPREAD_H = SPREAD / SPREAD_STEP + 1;
+
+/**
+ * An edge row of a picture, spread into itself further and further out, for what has no end of its own
+ * (a sky, the light): its few rows are stretched over `SPREAD` units, so each blends into the next.
+ * `edge` paints the picture with that row on row 0, on a GPU canvas: nothing is read back.
+ */
+function spreadEdge(w: number, side: Side, halved: readonly number[], edge: (ctx: Ctx) => void): Picture | null {
+  const most = Math.max(...halved);
+  const canvas = makeCanvas(w, SPREAD_H + most + 1);
+  const ctx = canvas.getContext('2d') as Ctx | null;
+  if (!ctx) return null;
+  edge(ctx);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 1, w, canvas.height);
+  ctx.imageSmoothingEnabled = true;
+  const wide = (k: number) => Math.max(2, Math.round(w / 2 ** k));
+  const copy = (sx: number, sy: number, sw: number, dy: number, dw: number) => ctx.drawImage(canvas as CanvasImageSource, sx, sy, sw, 1, 0, dy, dw, 1);
+  copy(0, 0, w, SPREAD_H, w);
+  for (let k = 1; k <= most; k++) copy(0, SPREAD_H + k - 1, wide(k - 1), SPREAD_H + k, wide(k));
+  ctx.clearRect(0, 0, w, SPREAD_H);
+  for (let i = 0; i < SPREAD_H; i++) {
+    const k = halved[Math.min(i, halved.length - 1)]!;
+    copy(0.5, SPREAD_H + k, wide(k) - 1, side === 'above' ? SPREAD_H - 1 - i : i, w);
+  }
+  return sealed(canvas);
+}
+
+/** Lay a spread edge from `y` outward over `x … x + w`, in the context's compositing. */
+export function drawSpread(ctx: Ctx, spread: Picture, side: Side, x: number, y: number, w: number): void {
+  ctx.drawImage(spread as CanvasImageSource, 0, 0.5, spread.width, SPREAD_H - 1, x, side === 'above' ? y - SPREAD : y, w, SPREAD);
+}
+
+/** Pictures made from another one, made again when its `version` (or the GPU, ADR 0431) has moved on. */
+const made = new WeakMap<object, Record<string, { version: string; picture: Picture | null }>>();
+function madeOf(of: object, name: string, version: string | number, make: () => Picture | null): Picture | null {
+  let held = made.get(of);
+  if (!held) made.set(of, (held = {}));
+  const v = `${version}|${gpuEpoch()}`;
+  if (held[name]?.version !== v) held[name] = { version: v, picture: make() };
+  return held[name]!.picture;
+}
+
+/** The spread edge of `of`, a picture that is `w` px wide. */
+export function spreadOf(of: object, version: string | number, side: Side, w: number, edge: (ctx: Ctx) => void): Picture | null {
+  return madeOf(of, side, version, () => spreadEdge(w, side, SPREAD_ROWS, edge));
 }
 
 /**
