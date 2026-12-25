@@ -4,6 +4,7 @@ import { compatibleSlots } from '../core/placement';
 import type { PlantInstance } from '../core/state';
 import { floraOf } from '../plants/flora';
 import { allSpecies, getSpecies } from '../plants/registry';
+import { whenPlantViewsReady } from '../plants/view';
 import { createViewport } from '../render/viewport';
 import { JAPANESE_GARDEN } from '../scenery/japanese-garden';
 import type { StudioEntry, StudioSection } from '../studio/types';
@@ -93,7 +94,9 @@ async function markup(s: Scene): Promise<string> {
     root.style.setProperty('--safe-t', '46px');
     root.style.setProperty('--safe-b', '22px');
   }
-  const holder = h('div', { style: { position: 'fixed', inset: '0', visibility: 'hidden' } }, root);
+  const css = [tokensCss, baseCss, controlsCss, shellCss, startCss, placementCss, '*{transition:none!important;animation:none!important;content-visibility:visible!important}'].join('\n');
+  // laid out at its size with its own styles: what stands on the footer's line depends on the room
+  const holder = h('div', { style: { position: 'fixed', top: '0', left: '0', width: `${s.size[0]}px`, height: `${s.size[1]}px`, transform: 'translate(0)', visibility: 'hidden' } }, h('style', {}, css), root);
   document.body.append(holder);
   try {
     if (s.spot) demo.place();
@@ -101,10 +104,11 @@ async function markup(s: Scene): Promise<string> {
     if (s.press) root.querySelector<HTMLElement>(`.start-plant[data-species-id="${s.press}"]`)?.click();
     await start.previewsReady();
     await Promise.all([draft.speciesId, s.press].map(async (id) => id && previews.whenReady(id, cardPreview(id))));
-    await Promise.resolve();
-    for (const c of [...root.querySelectorAll('canvas')]) c.replaceWith(h('img', { class: c.className, src: c.toDataURL(), alt: '' }));
+    // the chosen plant's larger picture is painted once it is asked for
+    await whenPlantViewsReady();
+    await new Promise((r) => setTimeout(r, 50));
+    for (const c of [...root.querySelectorAll('canvas')]) c.replaceWith(h('img', { class: c.className, src: c.toDataURL(), alt: '', style: c.style.cssText }));
     for (const i of [...root.querySelectorAll('input')]) i.setAttribute('value', i.value);
-    const css = [tokensCss, baseCss, controlsCss, shellCss, startCss, placementCss, '*{transition:none!important;animation:none!important;content-visibility:visible!important}'].join('\n');
     return new XMLSerializer().serializeToString(h('div', {}, h('style', {}, css), root));
   } finally {
     (document.activeElement as HTMLElement | null)?.blur();

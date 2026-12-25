@@ -43,6 +43,7 @@ function spyPreviews(drawnAtOnce: ReadonlySet<string> = new Set()) {
           }),
         ),
     ),
+    frame: vi.fn(() => null),
     size: 0,
     clear: vi.fn(),
   };
@@ -203,7 +204,7 @@ describe('the start panel’s previews', () => {
     sheet.prewarm();
     expect(cache.prewarm.mock.calls.map((c) => c[0])).toEqual(['violet', 'clover', 'iris', 'camellia', 'peony']);
     // the options key the prewarm: the card's pixel size and seed
-    expect(cache.prewarm.mock.calls[0]![1]).toMatchObject({ w: 96, h: 84, seed: 'preview:violet' });
+    expect(cache.prewarm.mock.calls[0]![1]).toMatchObject({ w: 132, h: 116, seed: 'preview:violet' });
     expect(cache.paint).not.toHaveBeenCalled();
   });
 });
