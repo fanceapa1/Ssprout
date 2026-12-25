@@ -79,6 +79,8 @@ export interface System {
   draw?(layer: LayerId, ctx: CanvasRenderingContext2D, f: FrameInfo): void;
   /** contribute depth-sorted drawables to the `entities` layer */
   entities?(f: FrameInfo): Drawable[];
+  /** a garden switch is over and the garden on view is shown: what was kept to go back to the last one can go */
+  arrived?(): void;
   dispose?(): void;
   /** dev: resolves when nothing the last frame lacked is still on its way (a still frame is drawn again after it) */
   settled?(): Promise<void>;

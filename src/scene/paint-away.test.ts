@@ -120,6 +120,72 @@ describe('a first visit with paint workers', () => {
   });
 });
 
+describe('going back to the garden before (ADR 0429)', () => {
+  const coast = getScenery('coast');
+  const offline = () => Promise.reject(new Error('offline'));
+
+  async function onView() {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const w = heldWorkers();
+    const scene = createSceneSystem({ art: garden.art, cache: cacheOf().cache, workers: w.workers, draft: false, yieldTo: async () => {}, extendDelayMs: -1 });
+    const init = scene.init!(context());
+    await vi.waitFor(() => expect(w.scenes()).toHaveLength(1));
+    for (const j of w.jobs) await j.land();
+    await init;
+    // from here on nothing can be downloaded
+    for (const s of [garden, coast]) {
+      vi.spyOn(s.art.painters, 'get').mockReturnValue(null);
+      vi.spyOn(s.art.painters, 'load').mockImplementation(offline);
+    }
+    const open = async (s: typeof garden) => {
+      const before = w.scenes().length;
+      const done = Promise.resolve(scene.init!({ ...context(), scene: s.geometry, scenery: s } as SystemContext)).then(() => 'ok', () => 'failed');
+      return { done, job: () => vi.waitFor(() => (expect(w.scenes().length).toBeGreaterThan(before), w.scenes().at(-1)!)) };
+    };
+    return { w, scene, open };
+  }
+  afterEach(() => void vi.restoreAllMocks());
+
+  it('takes the painting it left from memory: no cache, no worker, no download', async () => {
+    const { w, scene, open } = await onView();
+    const away = await open(coast);
+    await (await away.job()).fail();
+    expect(await away.done).toBe('failed');
+    const asked = w.scenes().length;
+    expect(await (await open(garden)).done).toBe('ok');
+    expect(w.scenes()).toHaveLength(asked);
+    scene.update!({ t: 0, dt: 0, now: 0 });
+    expect(scene.calm!()).toBe(true);
+  });
+
+  it('through a second choice too, and lets it go once a garden has arrived', async () => {
+    const { w, scene, open } = await onView();
+    void open(getScenery('oasis'));
+    const away = await open(coast);
+    await (await away.job()).land();
+    expect(await away.done).toBe('ok');
+    expect(await (await open(garden)).done).toBe('ok');
+    const again = await open(coast);
+    await (await again.job()).land();
+    await again.done;
+    scene.arrived!();
+    const back = await open(garden);
+    await (await back.job()).fail();
+    expect(await back.done).toBe('failed');
+    expect(w.scenes().at(-1)!.job).toMatchObject({ scenery: 'japanese-garden' });
+  });
+
+  it('does not take the workers for broken when nobody could fetch the painters', async () => {
+    const { open } = await onView();
+    const away = await open(coast);
+    await (await away.job()).fail();
+    await away.done;
+    const again = await open(getScenery('waterfall'));
+    await (await again.job()).land();
+    expect(await again.done).toBe('ok');
+  });
+});
+
 describe('daylight plates with paint workers', () => {
   const noon = pinnedState(only('midday'));
 

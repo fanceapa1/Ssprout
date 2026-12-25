@@ -307,6 +307,8 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
   let motionReady = false;
   let motionJob: Promise<void> | null = null;
   let motionToken = 0;
+  /** the garden a switch left, until the next one is there: going back to it needs no cache, worker or network */
+  let left: { art: SceneArt; current: Painting; sky: SkyLight | null; water: WaterSurface | null; motion: SceneryMotion | null } | null = null;
   let reducedMotion = false;
   const daylight = opts.daylight ?? pinnedSource('midday');
   let sky: SkyLight | null = null;
@@ -477,7 +479,8 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
       return painting;
     } catch (err) {
       if (err instanceof PaintJobCancelled) throw new PaintCancelled();
-      // painted here instead: painters that cannot be fetched fail here too, and `init` rejects (ADR 0429)
+      // painted here instead; painters that cannot be fetched fail here too, and are no fault of the workers (ADR 0429)
+      if (!of.painters.get()) await of.painters.load();
       workersWrong = true;
       noteFault(`${of.scenery} in a worker: ${String(err)}`);
       console.warn('[scene] paint worker failed; painting on the main thread', err);
@@ -718,8 +721,11 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
     drawPainting(ctx, b, e, 'lighter', visible);
   };
 
-  /** another scenery: drop every painting, job and the sky; the next init paints it from scratch */
+  /** another scenery: drop every job and put the painting aside; the next init paints it from scratch, or finds it put aside */
   const switchTo = (s: Scenery) => {
+    const back = left?.art === s.art ? left : null;
+    if (back) left = null;
+    else if (current) left ??= { art, current, sky, water, motion: motionReady ? motion : null };
     art = s.art;
     skySpec = s.sky;
     if (extendTimer !== null) clearTimeout(extendTimer);
@@ -738,7 +744,13 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
     motionReady = false;
     motionJob = null;
     motionToken++;
-    switchedIn = true;
+    switchedIn = !back;
+    if (!back) return;
+    ({ current, sky, water, motion } = back);
+    fade = 1;
+    skyVersion = -1;
+    motionReady = motion !== null;
+    if (motion) motionJob = Promise.resolve();
   };
 
   /** paint the motion's sprites between frames, like a painting; a switch away drops them */
@@ -826,7 +838,7 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
       if (first) {
         await Promise.all([p, motionJob]);
         extendSoon();
-      }
+      } else void p.catch((err: unknown) => console.warn('[scene] repaint failed; the painting on view stays', err));
     },
     update(f) {
       if (awayJobs.size) dropCancelled();
@@ -928,7 +940,11 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
         },
       }));
     },
+    arrived() {
+      left = null;
+    },
     dispose() {
+      left = null;
       if (extendTimer !== null) clearTimeout(extendTimer);
       extendTimer = null;
       jobId++;

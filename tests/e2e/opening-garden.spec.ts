@@ -1,5 +1,5 @@
 import type { Page, Route } from '@playwright/test';
-import { expect, openDev, test } from './fixtures';
+import { expect, openDev, test, waitFrames } from './fixtures';
 
 /**
  * Opening another garden (ADR 0429): the card and a message say so while it is painted, a second
@@ -89,6 +89,41 @@ test.describe('gardens · opening one (ADR 0429)', () => {
     await card(page, 'coast').click();
     await expect(mark(page, 'coast')).toHaveText('Open now', { timeout: 60_000 });
     await expect(panel(page)).toBeHidden();
+    errors.length = 0;
+  });
+
+  test('offline, the way back ends though nothing of the garden left was stored or can be loaded; so does a visit’s', async ({ page, context, errors }) => {
+    test.setTimeout(120_000);
+    // no paint cache, and the page itself never loaded the painters: a worker painted the garden
+    await openDev(page, 'nopaintcache');
+    await context.setOffline(true);
+    const back = async () => {
+      await expect(label(page)).toHaveAttribute('data-phase', 'offline', { timeout: 30_000 });
+      await settled(page);
+      expect(await viewed(page)).toBe('japanese-garden');
+      await expect.poll(() => page.evaluate(() => window.sprout!.scenery().fade), { timeout: 15_000 }).toBe(0);
+      // live, with its landscape: false while it is covered or its painting is missing
+      expect(await page.evaluate(() => window.sprout!.drawGarden(document.createElement('canvas')))).toBe(true);
+      expect((await page.evaluate(() => window.sprout!.sceneStats())).paints).toBe(1);
+      await waitFrames(page, 3);
+    };
+    await openGardens(page);
+    await card(page, 'coast').click();
+    await back();
+
+    await page.evaluate(() => {
+      const s = window.sprout!;
+      return s.visit.enter({ ...structuredClone(s.state()), session: null, waiting: [], scenery: 'coast' }, 'Mika');
+    });
+    await back();
+    expect(await page.evaluate(() => window.sprout!.visit.current())).toBeNull();
+    errors.length = 0;
+
+    await context.setOffline(false);
+    await card(page, 'coast').click();
+    await expect(mark(page, 'coast')).toHaveText('Open now', { timeout: 60_000 });
+    await expect.poll(() => page.evaluate(() => window.sprout!.scenery().fade), { timeout: 15_000 }).toBe(0);
+    expect((await page.evaluate(() => window.sprout!.paintWorkers()))!.painted).toBeGreaterThan(1);
     errors.length = 0;
   });
 
