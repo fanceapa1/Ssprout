@@ -510,10 +510,10 @@ plan sessions ahead. A planned session never starts on its own: at its time it w
 | Views | **Daily / Weekly / Monthly**, **Daily by default**; the last choice is remembered on this device. Previous / next and **Today**. |
 | Daily | A 24-hour timeline of the day by the wall clock in a scrolling window, opened an hour and a half before now (today, from 6:00), else half an hour before the first entry, else at 8:00. On a daylight-saving day the hours stay where the clock says: the skipped spring hour is absent and the repeated autumn hour folds onto one band (ADR 0210). Today's window keeps up with now while the tab stays open (a gentle glide), unless the gardener scrolled it; past midnight it turns to the new day (ADR 0191). |
 | Weekly | Seven columns starting on the locale's first day, on purpose (Sunday in en-US, Monday in en-GB; Monday when unknown); tapping a day's head opens it. Blocks that look concurrent share the column; each keeps its short time ("4:10") and the start of its title, and a hovered or focused block grows to be read whole (ADR 0183). |
-| Monthly | A month grid with quiet marks per day: a painted dab in the plant's colour for each bloom, the minutes studied, a small ink ring for each planned session (faint when it passed). Tapping a day opens its daily view. |
-| Past sessions | From the session log: completed ones show the task, the plant, the minutes and the time, as a soft wash in the plant's colours; ended early ones appear very faintly. |
+| Monthly | A month grid with quiet marks per day: a small picture of each plant grown (then one and a number), the minutes studied on a desk, a sprout for what grows now, an empty square for plans to come. Tapping a day opens its daily view. |
+| Past sessions | From the session log: completed ones show the task, the plant, the minutes and the time, beside an ink stroke as long as the session; the stroke of one that ended early is grey. |
 | In progress | Sessions growing (or waiting) appear in their place, the active one marked. |
-| Planned | Scheduled sessions appear as unpainted outlines; one started from a plan shows as its session, "as planned". |
+| Planned | Scheduled sessions appear as an empty stroke, or an empty square in a list; one started from a plan shows as its session, "as planned". |
 | Now | A gentle now line on today, starting with a firm brush stroke at the rail (no round head, ADR 0194). |
 | Look | Paper, ink, brush underlines, soft washes; type and contrast as the rest of the dock (base 21 px, text ≥ 4.5:1). |
 
