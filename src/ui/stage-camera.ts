@@ -20,8 +20,7 @@ import type { CameraIntegration, PlacementHighlight, PlantHitInfo } from './type
  * closer, and when the garden looks closer by itself.
  * - The wheel and the trackpad pinch zoom about the pointer. Double-click zooms in (at the closest
  *   view: back to the whole garden). The mouse drags while zoomed in.
- * - Fingers (ADR 0444): one drags, two pinch and drag at once, both with momentum (render/hand.ts);
- *   a double tap zooms in at the point or back out, and held it zooms with one thumb.
+ * - Fingers: docs/systems/camera.md › Fingers (render/hand.ts, ADR 0444).
  * - − / + (with a mouse) and "Whole garden" (while zoomed in), and +, −, 0 and the arrow keys when
  *   the garden (the canvas, a tab stop) has focus; Enter opens the card of the plant nearest the
  *   middle of the view.

@@ -1,8 +1,4 @@
-/**
- * Fingers on the painting (docs/systems/camera.md › Fingers, ADR 0444): the view follows them 1:1,
- * gives way less and less past the limits, runs on when they lift and springs back. Pure maths in
- * the camera's poses; time enters only as `step(dt)`.
- */
+/** Fingers on the painting (docs/systems/camera.md › Fingers, ADR 0444). Pure; time enters only as `step(dt)`. */
 import { centreRange, type CameraPose, type Inset } from './camera';
 import type { Pt, Viewport } from './viewport';
 

@@ -67,8 +67,7 @@ export type Inset = Partial<Record<'top' | 'right' | 'bottom' | 'left', number>>
  * view), widening to the overview's rect ∪ the world by `FULL_REACH_ZOOM` — a phone's overview
  * crops the garden's sides, a wide stage its top and bottom, and a closer look may go there. On
  * tall phones the overview's rect includes the lit paper rows beyond the world. An upright phone
- * reaches both sides at every zoom; up and down it stays where `phoneTop` puts the painting until
- * that is larger than the screen, and may then go on past the world by `PAST` or `BELOW`.
+ * has its own reach (docs/systems/camera.md › Model).
  */
 export function reachRect(base: Viewport, zoom: number): Rect {
   const v = base.visible;

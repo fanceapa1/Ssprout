@@ -9,7 +9,17 @@
 - A phone paints the whole width at once (`margin` in `main.ts`). No strip, no edge at x = 1100.
 - Two tests outside the camera changed with the wider view: the strip's width in `scene/system.test.ts`, a phone's crop in `plants/system.test.ts`.
 
-**Measured.** MEASURED
+**Measured.** Installed Chrome, 390 × 844 at DPR 3, CPU slowed 4 ×, 50 plants, the Japanese garden, 3 runs each, live build → this one (medians):
+| | first visit | repeat visit |
+|---|---|---|
+| painted | 1926 → 1718 ms | 842 → 829 ms |
+| longest task | 189 → 189 ms | 195 → 191 ms |
+| peak memory while opening, renderer + GPU process | 1300 → 1151 MB | 1040 → 937 MB |
+| the same with a pinch and three flicks | 1617 → 1489 MB | 1314 → 1287 MB |
+| stored in the browser | 15.9 → 10.1 MB | 23.4 → 14.9 MB |
+| sharp after a pinch to the closest view | 916 → 1130 ms | 292 → 308 ms |
+
+Pinch and flick: 17 ms a frame, 95 % under 21 ms, no frame over 33 ms.
 
 **Left.**
 - The painting past its edges (above, below, beside) needs the painting session: the ground's straight end, the mirrored sky's cut-outs, streaks at night, the coast's sky at the sides. With the

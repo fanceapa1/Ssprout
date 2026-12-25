@@ -254,8 +254,8 @@ Esc and *Back* go one step back. While `#ui[data-mode="placement"]`, the bars an
 
 **Every spot can be pressed.** The foreground spots of three gardens lie where a bar at the bottom stands, and an upright window crops
 the painting's sides. So `spotFrame(base, spots, bar)` (pure) puts the bar at the top when it covers fewer spots there, and asks for a closer view when a spot is cropped or still covered.
-A phone always comes closer: `SPOT_ZOOM` 1.3 on the free spot nearest the middle, or on the chosen one, from where a drag reaches the whole painting.
-The sheet's height is the camera's inset, so the painting's lower edge can be pulled above it. Closing returns to the whole garden unless a session has
+A phone shows all of the plant's spots at once (`spotsPose`), as close as that allows, with smaller circles far out (`--spot`). Where targets overlap a tap
+means the nearest circle (`nearestSpot`), and only two presses on the same one begin (ADR 0444). The sheet's height is the camera's inset, so the painting's lower edge can be pulled above it. Closing returns to the whole garden unless a session has
 taken the view to its plant. `placement.test.ts` checks every slot of every garden in ten window sizes.
 
 ## Page layout
