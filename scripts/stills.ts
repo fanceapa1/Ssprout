@@ -16,7 +16,7 @@ import { parseArgs } from 'node:util';
 import { chromium } from '@playwright/test';
 import { SCENERY_IDS, isSceneryId } from '../src/core/sceneries';
 import { root, startDevServer } from './dev-server';
-import { openForPictures, showGarden } from './garden-picture';
+import { PICTURE_WINDOW, openForPictures, showGarden } from './garden-picture';
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { url: { type: 'string' }, out: { type: 'string' } } });
 const wrong = positionals.filter((id) => !isSceneryId(id));
@@ -27,7 +27,7 @@ const server = values.url ? null : await startDevServer();
 const browser = await chromium.launch();
 const taken = new Map<string, Buffer>();
 try {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, serviceWorkers: 'block' });
+  const page = await browser.newPage({ ...PICTURE_WINDOW, serviceWorkers: 'block' });
   // a cold dev server on a busy machine is slow to serve the first page
   page.setDefaultTimeout(180_000);
   await openForPictures(page, `${values.url ?? server!.url}?dev`);
