@@ -161,6 +161,24 @@ describe('done after a reload', () => {
     p.dispose();
   });
 
+  it('says when it ended, and what the day adds up to', () => {
+    const p = open();
+    p.begin('Kanji', 25);
+    p.advance(25);
+    expect(words()).toContain('Your Japanese Iris has bloomed.');
+    expect(words()).not.toMatch(/Ended|today/);
+    p.begin('Reading', 25, 'japanese-iris', 'b');
+    p.advance(25);
+    expect(words()).toContain('Your Japanese Iris has bloomed.\n50 min today.');
+    expect(p.said.at(-1)).toBe('Done. Your Japanese Iris has bloomed. 50 minutes today.');
+    // out of view, or asleep
+    p.begin('Reading', 25, 'japanese-iris', 'c');
+    p.advance(60);
+    expect(words()).toMatch(/bloomed\.\nEnded at .*50.*\. 1 h 15 min today\.$/);
+    localStorage.setItem('studysprout:running', p.store.get().log.at(-1)!.id);
+    expect(words(open(log(p)))).toMatch(/Ended/);
+  });
+
   it('is not told again after it was seen live', () => {
     const p = open();
     p.begin('Reading', 25);

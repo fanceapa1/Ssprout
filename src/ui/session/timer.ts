@@ -96,7 +96,7 @@ export function createTimer(ctx: UIContext, deps: TimerDeps): Timer {
   let view: TimerView | null = null;
   let session: SessionView | null = null;
   let due: OccurrenceView | null = null;
-  let done: { id: string; replaced: string | null } | null = null;
+  let done: { id: string; replaced: string | null; away: boolean } | null = null;
   let running: string | null = null;
   /** the session whose end is being asked about */
   let asking: string | null = null;
@@ -304,6 +304,12 @@ export function createTimer(ctx: UIContext, deps: TimerDeps): Timer {
     return v.block.kind === 'break' && since < WATERING_MS && `${v.id}:${v.blockIndex}` !== seenWatered;
   }
 
+  /** what today adds up to, once there is more to it than this session */
+  function todayWith(id: string, log: GardenState['log']): number | null {
+    const now = clock.now();
+    return studiedToday(log.filter((e) => e.id !== id), now).minutes > 0 ? studiedToday(log, now).minutes : null;
+  }
+
   function finished(state: GardenState): TimerInput['done'] {
     const e = done && state.log.find((x) => x.id === done!.id);
     if (!e) return null;
@@ -313,6 +319,8 @@ export function createTimer(ctx: UIContext, deps: TimerDeps): Timer {
       plantName: getSpecies(e.speciesId)?.name ?? 'plant',
       placed: state.plants.some((p) => p.id === e.id),
       replaced: done!.replaced,
+      endedAt: done!.away ? e.endedAt : null,
+      today: todayWith(e.id, state.log),
     };
   }
 
@@ -428,9 +436,12 @@ export function createTimer(ctx: UIContext, deps: TimerDeps): Timer {
       swapped = { plant: plant.id, removed: getSpecies(removed.speciesId)?.name ?? 'The old plant' };
     }),
     bus.on('session:complete', ({ sessionId, plant, pressed }) => {
-      done = { id: sessionId, replaced: swapped?.plant === sessionId ? swapped.removed : null };
+      const { log } = store.get();
+      // the page was out of view, or the machine slept past the end
+      const late = clock.now() - (log.find((e) => e.id === sessionId)?.endedAt ?? clock.now()) > MINUTE_MS;
+      done = { id: sessionId, replaced: swapped?.plant === sessionId ? swapped.removed : null, away: late || document.visibilityState === 'hidden' };
       const name = getSpecies((plant ?? pressed)?.speciesId ?? '')?.name ?? 'plant';
-      if (!ctx.guest) ctx.announce(SPOKEN.done(name, plant !== null));
+      if (!ctx.guest) ctx.announce(SPOKEN.done(name, plant !== null, todayWith(sessionId, log)));
     }),
     layout.onChange(render),
     panels.onChange(() => {
@@ -444,7 +455,7 @@ export function createTimer(ctx: UIContext, deps: TimerDeps): Timer {
   document.addEventListener('visibilitychange', onVisible);
 
   const last = remembered.get();
-  if (last && store.get().log.some((e) => e.id === last && e.outcome === 'completed')) done = { id: last, replaced: null };
+  if (last && store.get().log.some((e) => e.id === last && e.outcome === 'completed')) done = { id: last, replaced: null, away: true };
   if (!opened) remembered.set(null);
   render();
 

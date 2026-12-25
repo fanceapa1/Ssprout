@@ -130,6 +130,9 @@
   line-height: 1.467;
   text-wrap: pretty;
 }
+.timer-note > span {
+  white-space: pre-line;
+}
 .timer[data-kind='session'] .timer-note {
   margin-top: 10px;
 }

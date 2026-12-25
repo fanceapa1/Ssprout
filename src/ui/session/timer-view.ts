@@ -1,6 +1,7 @@
 import { planMinutes, findPlan } from '../../core/plans';
 import type { OccurrenceView } from '../../core/schedule';
 import { MINUTE_MS } from '../../core/session';
+import { dayRange } from '../../core/session-log';
 import { MAX_SESSIONS } from '../../core/state';
 import { formatTimer, inGarden, inSentence, spokenMinutes } from '../format';
 import type { IconName } from '../icons';
@@ -77,7 +78,17 @@ export interface TimerInput {
   /** the planned session whose time has come */
   due: Pick<OccurrenceView, 'name' | 'at' | 'lengthMinutes' | 'planId'> | null;
   /** the session that finished and has not been closed */
-  done: { taskName: string; blocks: readonly PlanBlockLike[]; plantName: string; placed: boolean; replaced: string | null } | null;
+  done: {
+    taskName: string;
+    blocks: readonly PlanBlockLike[];
+    plantName: string;
+    placed: boolean;
+    replaced: string | null;
+    /** when it ended, if nobody was looking */
+    endedAt: number | null;
+    /** minutes studied today, if there was more than this session */
+    today: number | null;
+  } | null;
   /** no session was ever started */
   firstVisit: boolean;
   today: { minutes: number; plants: number };
@@ -98,6 +109,21 @@ export function durationText(minutes: number): string {
   const m = Math.max(0, Math.round(minutes));
   const parts = [m >= 60 ? `${Math.floor(m / 60)} h` : '', m % 60 || m < 60 ? `${m % 60} min` : ''];
   return parts.filter(Boolean).join(' ');
+}
+
+/** The end question's note: the minutes stay in the log, only the plant is lost. */
+export function endingLine(minutes: number, plantName: string): string {
+  const plant = inSentence(plantName);
+  if (minutes < 1) return `Your ${plant} won’t bloom this time.`;
+  return `Your ${durationText(minutes)} still ${minutes === 1 || minutes === 60 ? 'counts' : 'count'}. The ${plant} won’t bloom this time.`;
+}
+
+/** "Ended at 21:54.", "Ended yesterday at 21:54.", "Ended on 21 December at 21:54." */
+export function endedLine(at: number, now: number, time: (at: number) => string): string {
+  const today = dayRange(now).from;
+  if (at >= today) return `Ended at ${time(at)}.`;
+  if (at >= dayRange(today - 1).from) return `Ended yesterday at ${time(at)}.`;
+  return `Ended on ${new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })} at ${time(at)}.`;
 }
 
 export const plantCount = (n: number): string => `${n} plant${n === 1 ? '' : 's'}`;
@@ -160,7 +186,7 @@ function sessionRows(i: TimerInput, v: SessionView, state: TimerState): TimerVie
         ...base,
         icon: v.paused ? 'pause' : v.block.kind === 'break' ? 'drops' : 'sprout',
         label: 'End this session?',
-        note: `Your ${plant} won’t bloom this time.`,
+        note: endingLine(v.focusedMinutes, v.plantName),
         actions: [{ id: 'keep', label: 'Keep studying', primary: true }, END_SESSION],
       };
     case 'paused':
@@ -206,10 +232,14 @@ export function timerView(i: TimerInput): TimerView {
 
   if (state === 'done' && i.done) {
     const d = i.done;
-    const note = d.placed ? `Your ${d.plantName} has bloomed.` : `Your ${d.plantName} was pressed and kept.`;
+    const time = i.time ?? ((at: number) => clockTime.format(at));
+    const grown = d.placed ? `Your ${d.plantName} has bloomed.` : `Your ${d.plantName} was pressed and kept.`;
     // a plan whose time has come is offered here, so it does not pass unseen behind Done
     const due = i.waiting.length < MAX_SESSIONS ? i.due : null;
-    const planned = due ? `${due.name} was planned for ${(i.time ?? ((at) => clockTime.format(at)))(due.at)}.` : null;
+    const planned = due ? `${due.name} was planned for ${time(due.at)}.` : null;
+    const ended = d.endedAt !== null ? endedLine(d.endedAt, i.now, time) : null;
+    const today = d.today !== null ? `${durationText(d.today)} today.` : null;
+    const lines = [[grown, d.replaced ? `${d.replaced} was pressed and kept.` : null], [ended, today, planned]];
     const first: TimerButton = due
       ? { id: 'start-due', label: `Start ${due.name}`, primary: true }
       : next
@@ -222,7 +252,7 @@ export function timerView(i: TimerInput): TimerView {
       detail: durationText(planMinutes({ blocks: [...d.blocks] })),
       total: 'Done',
       segments: d.blocks.map((b) => ({ ...b, filled: 1 })),
-      note: [note, d.replaced ? `${d.replaced} was pressed and kept.` : null, planned].filter(Boolean).join(' '),
+      note: lines.map((l) => l.filter(Boolean).join(' ')).filter(Boolean).join('\n'),
       actions: [first, { id: 'close', label: 'Close' }],
     };
   }

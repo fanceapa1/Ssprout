@@ -64,7 +64,7 @@ describe('the Sessions panel', () => {
     expect([page.store.get().waiting[0]?.taskName, text(row)]).toEqual(['Biology ch. 5', 'Biology ch. 5 | Waiting, 41 min left | Switch']);
     press(row, 'More for Biology ch. 5');
     press(row, 'End session');
-    expect(row.textContent).toContain('Your Japanese iris won’t bloom this time.');
+    expect(row.textContent).toContain('Your 9 min still count. The Japanese iris won’t bloom this time.');
     press(row, 'Cancel');
     expect(page.store.get().waiting).toHaveLength(1);
     press(row, 'More for Biology ch. 5');

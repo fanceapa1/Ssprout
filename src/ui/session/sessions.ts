@@ -4,12 +4,11 @@ import { PAINTED_ON } from '../../paint';
 import { drawPlantView } from '../../plants/view';
 import type { UIContext } from '../context';
 import { fragment, h, setText, show } from '../dom';
-import { inSentence } from '../format';
 import { iconSet } from '../icons';
 import type { PanelDef, PanelHost } from '../shell/panels';
 import { SPOKEN } from './announce';
 import { createRenameForm, type RenameForm } from './rename-form';
-import { durationText } from './timer-view';
+import { durationText, endingLine } from './timer-view';
 
 /** The Sessions panel: every session in progress, one press from the timer (ui-revamp.md §6.7). */
 export interface SessionRowState {
@@ -188,7 +187,7 @@ export function createSessions(ctx: UIContext, deps: { panels: PanelHost; start(
       // the active one has these in the timer
       show(r.more, action !== null);
       r.more.setAttribute('aria-label', `More for ${taskName}`);
-      setText(r.endingText, `Your ${inSentence(getSpecies(speciesId)?.name ?? 'plant')} won’t bloom this time.`);
+      setText(r.endingText, endingLine(Math.round(x.timeline.focusDoneMs / MINUTE_MS), getSpecies(speciesId)?.name ?? 'plant'));
       r.el.dataset.active = String(x.active);
       paint(r, x);
     });
