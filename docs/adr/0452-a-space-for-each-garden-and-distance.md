@@ -10,8 +10,8 @@ changed. Birds came as single chirps at random moments, which is not how birds s
 notices each of them. The Japanese garden, the falls and the coast shared one cricket.
 
 ## Decision
-- **Each garden has its own space** (`spaces.ts`): the pond's hedges and wall (1.3 s), the gorge's
-  rock (2.1 s), the ksar's earthen court (0.9 s, close early reflections), the open cove (1.1 s, the
+- **Each garden has its own space** (`spaces.ts`): the pond's hedges and wall (1.1 s), the gorge's
+  rock (1.5 s), the ksar's earthen court (0.8 s, close early reflections), the open cove (1 s, the
   cliff's late answer). The reverbs are shorter than the old one and built when first needed. A
   change of garden cross-fades from one to the other.
 - **The planner puts each voice at a distance** (`DISTANCE`): farther is quieter (up to 9 dB),

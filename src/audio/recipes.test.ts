@@ -178,16 +178,17 @@ describe('sound recipes', () => {
       expect(rings.length).toBeGreaterThanOrEqual(5);
       expect(rings.length).toBeLessThanOrEqual(9);
       for (let i = 1; i < rings.length; i++) expect(rings[i]![0] - rings[i - 1]![0]).toBeGreaterThan(0.7);
-      const strokes = v.env.filter(([, x], i) => i > 0 && i < v.env.length - 1 && x > v.env[i - 1]![1] && x > v.env[i + 1]![1]);
-      const first = strokes.filter(([t]) => t < rings[1]![0]);
-      expect((first.length - 1) / (first[first.length - 1]![0] - first[0]![0])).toBeGreaterThan(26);
-      expect(first[first.length - 1]![1]).toBeGreaterThan(first[0]![1] * 2);
+      expect(v.am!.hz).toBeGreaterThan(26);
+      expect(v.am!.hz).toBeLessThan(34);
+      const ring = v.env.filter(([t]) => t < rings[1]![0]).map(([, x]) => x);
+      expect(Math.max(...ring)).toBe(ring[ring.length - 2]);
     }
   });
 
   it('the tree cricket trills low and soft, about once a second', () => {
     for (let seed = 1; seed <= 30; seed++) {
       const v = only(RECIPES.treecricket(createRng(seed))), trills = notes(v.env);
+      expect(v.am!.hz).toBeGreaterThan(40);
       expect(v.freq[0]![1]).toBeGreaterThan(2300);
       expect(v.freq[0]![1]).toBeLessThan(2750);
       const every = (trills[trills.length - 1]![0] - trills[0]![0]) / (trills.length - 1);
