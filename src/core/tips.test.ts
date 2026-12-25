@@ -89,6 +89,7 @@ describe('activeTips', () => {
 
   it('the bell is offered in the first session only, while it is off (ADR 0453)', () => {
     expect(ids(idle())).not.toContain('bell');
+    expect(getTip('bell')!.action).toBe('Turn it on');
     expect(ids(run(inSession(), { type: 'settings/update', patch: { bell: true } }))).not.toContain('bell');
     const ended = { id: 'a', outcome: 'cancelled', taskName: 't', speciesId: 'violet', sceneryId: 'japanese-garden', slotId: 'meadow-1', seed: 1, plan: null, goalMinutes: 25, focusedMinutes: 5, startedAt: T0, endedAt: T0 + 5 * MIN } as const;
     expect(ids({ ...inSession(), log: [ended] })).not.toContain('bell');

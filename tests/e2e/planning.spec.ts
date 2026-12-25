@@ -78,7 +78,7 @@ test.describe('starting', () => {
     await open(page);
     await page.evaluate((date) => window.sprout!.schedule.add({ name: 'Past papers', date, time: '15:00', lengthMinutes: 50 }), await day(page));
     const status = () => page.evaluate(() => window.sprout!.schedule.occurrences().map((o) => o.status));
-    await plantSession(page, { task: 'past papers', minutes: 80 });
+    await plantSession(page, { task: 'past papers', minutes: 80, species: 'fx-violet' });
     expect(await status()).toEqual(['started']);
     await page.evaluate(() => window.sprout!.advance(80 * 60_000 + 1000));
     await expect(timer(page)).toHaveAttribute('data-state', 'done');

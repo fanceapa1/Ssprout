@@ -332,6 +332,8 @@ watercolour, never neon.
 - The tip about breaks shows only while the chosen plan has some (ADR 0450).
 - Each tip shows until the user first uses that mechanism, then is retired. The small ⓘ lists
   every tip, the retired ones marked as learned.
+- A tip about something that is one tap away has that tap in the note itself, in its own words
+  (the bell's *Turn it on*).
 - Every tip can be dismissed with a small hand-inked × on its note (the tool icons' ink, not an
   icon font or a red circle), or with Esc while focus is in the note. It is a real button named
   "Dismiss tip: …", reached from the tip's control with Tab, with a touch-sized target (32 px) and
@@ -350,7 +352,8 @@ session that is due a small bell.
 
 **A bell at breaks and at the end** (ADR 0453) has its own switch, at the top of Sound, and rings even
 when the garden's sounds are off: two notes down for a break, two up for back to focus, four up for
-done; short, soft and always the same. Off at first, offered once as a tip in the first session. Phones
+done; short, soft and always the same. Off at first, offered once as a tip in the first session, whose
+*Turn it on* does it in one tap. Phones
 with a motor vibrate too. **Muted by default**, speaker
 toggle in the garden's corner and in the dock's Garden tools (one shared state); setting
 remembered.

@@ -61,6 +61,8 @@ export interface TipDef {
   /** the control this tip sits next to (for the UI to anchor it) */
   anchor: string;
   copy: string;
+  /** the one thing the note itself can do, in its own words (the UI does it) */
+  action?: string;
   relevant(state: GardenState, ctx: ResolvedContext): boolean;
   /** only some builds have it (default: always) */
   exists?(ctx: ResolvedContext): boolean;
@@ -126,7 +128,8 @@ export const TIPS: readonly TipDef[] = [
     // offered once: in the first session, while the bell is off
     id: 'bell',
     anchor: 'bell',
-    copy: 'A soft bell can ring at breaks and at the end. Turn it on in Sound.',
+    copy: 'A soft bell can ring at breaks and at the end.',
+    action: 'Turn it on',
     relevant: (s) => s.session !== null && s.log.length === 0 && s.waiting.length === 0 && !s.settings.bell,
   },
   {

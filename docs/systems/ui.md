@@ -621,7 +621,11 @@ other notes, because the browser asks at Begin. Without notifications (`canNotif
 
 **The breaks tip** needs `TipContext.breaks`: the draft's plan has some.
 
-**Dismissing** (ADR 0211): a note is `p.tip > span.tip-copy + button.tip-x`; only the ×, 44 px, takes the pointer. It, or
+**A tip that can do what it says** has `action` in the registry (the bell: *Turn it on*): one button, an ink word on its line, under the
+words. `createTips({ act })` does it, in `index.ts`. It answers the first tap, also while the controls are faded (`quiet.ts`), and Tab goes control →
+action → ×.
+
+**Dismissing** (ADR 0211): a note is `p.tip > span.tip-copy (+ button.tip-do) + button.tip-x`; only the buttons, 44 px, take the pointer. The ×, or
 Esc in the note (stopped there), calls `controller.retireTip(id, 'dismissed')`, and focus goes back to the control. No
 new note shows until the old one has faded. Notes stand in their own layer, so Tab is threaded by hand: control → × →
 what follows the control, and the same way back; the × of a floating note has `tabindex="-1"`, or it would come once more
@@ -689,7 +693,7 @@ selected collection and place. The optional audio integration adds `getScenery()
 `createGardenAudio` is created in `main.ts` and passed as `audio`. The sound button toggles
 `settings.muted` via `controller.updateSettings` (audio follows `settings:changed`) and calls
 `audio.unlock()` inside the click; a persisted "sound on" unlocks on the first pointer/key gesture; Begin unlocks for the bell too. The `bell` tip
-(first session only) points at Sound in the bar, or at More on a phone.
+(first session only) stands by Sound in the bar, or by More on a phone, and turns the bell on itself (`toggleBell`, which rings once).
 
 ## More (`more.ts`, ADR 0440)
 `createMore(ctx, parts)` gives the panel `more`, set like a table of contents: a row per thing that is needed rarely, its name

@@ -245,6 +245,18 @@ describe('what brings them back', () => {
     expect(tap(canvas)).toEqual([false, false]);
   });
 
+  it('but a note’s own button answers the first tap: the note is there to be read in focus', () => {
+    const { q, root } = faded();
+    root.insertAdjacentHTML('beforeend', '<p class="tip"><button>Turn it on</button></p>');
+    const button = root.querySelector('.tip button')!;
+    const pressed = vi.fn();
+    button.addEventListener('click', pressed);
+    expect(pointer(button, 'pointerdown', { pointerType: 'touch' }).defaultPrevented).toBe(false);
+    pointer(button, 'pointerup', { pointerType: 'touch' });
+    button.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect([pressed.mock.calls.length, q.state()]).toEqual([1, 'shown']);
+  });
+
   it('a finger that wakes and then drags does not cost the next key press', () => {
     const { canvas, pause } = faded();
     const pressed = vi.fn();

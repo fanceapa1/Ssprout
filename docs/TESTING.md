@@ -545,6 +545,7 @@ Legend: unit tests as `folder/file › test`, under `src/` (`.test.ts` omitted).
 | 7.7 | Touch: a tap on the × dismisses the tip on a phone; the next tip still waits while a message shows (ADR 0124, 0211) | — | tips-dismiss › a tap on the × dismisses the tip (390 × 844, touch); › the next tip still waits while the quiet line speaks | ✔ |
 | 7.8 | Tips and creature messages show during focus, clear of the timer and the growing plant, and bring no faded control back but the tip's own | ui/tip-place › where a message stands (all); ui/quiet-line › waits while a page covers the garden… | tips-dismiss › tips and messages during focus (both) | ✔ |
 | 7.9 | The note about notifications waits until a time is chosen; without notifications it says to keep the page open (ADR 0455) | core/tips › a browser without notifications…; ui/start-panel › the time is settled…; ui/notifications-row › where there are none… | session-words › the note about notifications (both) | ✔ |
+| 7.10 | The bell's note turns the bell on with one tap, also while the controls are faded; by keyboard control → action → × and back | ui/tips › a tip that can do what it says (all); ui/session/quiet › but a note’s own button answers the first tap… | tips-dismiss › one tap turns the bell on… | ✔ |
 
 ### §8 Sound
 

@@ -176,6 +176,29 @@ test.describe('tips · dismiss on a phone', () => {
   });
 });
 
+test.describe('the bell’s note on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('one tap turns the bell on, also while the controls are faded, and the note goes', async ({ page }) => {
+    await openUi(page);
+    await page.evaluate(async () => {
+      const s = window.sprout!;
+      s.advanceTo('10:00');
+      s.start(25);
+      s.ui.refresh();
+      await s.camera.settle();
+      s.ui.quiet('faded');
+    });
+    await expect.poll(() => shownTips(page)).toEqual(['bell']);
+    const button = page.locator('.tip[data-tip-id="bell"]').getByRole('button', { name: 'Turn it on' });
+    expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await button.tap();
+    await expect(page.locator('.tip[data-tip-id="bell"]')).toBeHidden();
+    expect(await page.evaluate(() => window.sprout!.state().settings.bell)).toBe(true);
+    expect(await page.evaluate(() => window.sprout!.state().settings.muted)).toBe(true);
+  });
+});
+
 test.describe('tips and messages during focus', () => {
   /** in focus with the controls faded, a tree growing: the tightest case */
   async function studying(page: Page): Promise<void> {

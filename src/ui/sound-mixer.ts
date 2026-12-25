@@ -45,7 +45,7 @@ export function toggleSound({ deps }: Pick<UIContext, 'deps'>): void {
 }
 
 /** The session bell on or off, inside the click that lets it sound; turned on, it rings once to say what it is. */
-function toggleBell({ deps }: Pick<UIContext, 'deps'>): void {
+export function toggleBell({ deps }: Pick<UIContext, 'deps'>): void {
   const bell = !deps.store.get().settings.bell;
   deps.controller.updateSettings({ bell });
   if (!bell) return;
