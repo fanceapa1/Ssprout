@@ -214,6 +214,11 @@
 .timer-note button {
   transition: opacity var(--m-fade);
 }
+/* back from under a panel at once: with less motion every property eases for 1 ms, and a hidden button takes no focus */
+.timer,
+.timer-acts .btn {
+  transition-property: none;
+}
 [data-quiet='faded'] :is(.timer-acts, .timer-note button) {
   opacity: 0;
 }

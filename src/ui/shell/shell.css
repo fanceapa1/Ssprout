@@ -335,10 +335,9 @@
 #ui[data-layout='desk']:has(.shell-panel[data-size='start']:not([hidden])) :is(.shell-top, .shell-name) {
   visibility: hidden;
 }
-@media (max-width: 1439.98px) {
-  #ui[data-layout='desk']:has(.shell-panel[data-size='start']:not([hidden])) .timer-acts {
-    visibility: hidden;
-  }
+/* and never a second seal beside the panel's own */
+#ui[data-layout='desk']:has(.shell-panel[data-size='start']:not([hidden])) .timer-acts {
+  visibility: hidden;
 }
 @media (max-width: 1199.98px) {
   #ui[data-layout='desk']:has(.shell-panel[data-size='start']:not([hidden])) .timer {

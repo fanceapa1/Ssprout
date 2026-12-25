@@ -328,7 +328,7 @@ plant in every garden, in eight sizes. In a spec, choose a spot with `pickSpot(p
   1000 px where the window has them), `--foot-w` and `--menu-w` (what the menu needs; the account's corner adds `--account-w`). The timer gets the rest,
   `--timer-max`. Three steps: from 1360 px one row holds the zoom and the menu; below, the zoom stands beside the garden's name;
   upright or under 900 px the timer has a row above the name, the zoom and the menu. *Begin* stands where *Choose a spot* was.
-- **Beside the start panel** the timer is whole or not there: under 1440 px without its buttons, under 1200 px gone. Under 900 px a wide panel covers the page.
+- **Beside the start panel** the timer is whole or not there: always without its buttons, under 1200 px gone. Under 900 px a wide panel covers the page.
 - **Round the painting**: desk has the timer at the lower left, the garden's name over the menu at the lower right; a phone the
   name and the sound above, the timer and the menu below; a rail all of it in the column. Place new things by the
   mount's properties. What lies *on* the painting is a `.slip` in `stage.layer`, in stage pixels.
@@ -394,8 +394,8 @@ the views without touching it. Contracts: `docs/research/ui-revamp.md` §13.
   one left last first. `durationText` is the interface's *1 h 40 min*.
 - **`createQuiet(deps)`**: the fade, as `#ui[data-quiet="shown|faded"]`. The caller says which block runs through
   `session()` (null: the controls stay) and calls `wake()` whenever that changes. 4 s after the last input in focus, 6 s after
-  Begin, 8 s in a break. It holds by itself for a pointer resting on a control, a pressed pointer and visible keyboard focus
-  in a control; `hold(reason)` is for what the page opened. A mouse must travel 8 px within 300 ms, lone modifiers do
+  Begin, 8 s in a break. It holds by itself for a pointer resting on a control (moved there: not one the page puts under a
+  mouse that lies still, as Begin does with *Another subject*), a pressed pointer and visible keyboard focus in a control; `hold(reason)` is for what the page opened. A mouse must travel 8 px within 300 ms, lone modifiers do
   not count. A touch that wakes swallows its click, and its `pointerdown` arrives with `defaultPrevented`: the stage
   must not treat that touch as a tap (it may still pan). `toggle` is Space with nothing focused.
   Hints and garden messages show during focus too (the owner's decision, over the design's §7). `quiet` knows nothing of them:

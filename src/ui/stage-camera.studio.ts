@@ -70,7 +70,7 @@ function tip(side: string, copy: string, x: number, y: number, px: string, py: s
 const words = (): HTMLElement[] => [
   at(h('p.ui.quiet-line.is-in', {}, 'A second koi joins the first.'), 24, 16),
   at(h('p.ui.plant-label.is-in', {}, 'Kanji · 25 min · 21 October 2026'), 24, 76),
-  h('div.ui.tips', {}, tip('above', 'Keep the timer on top of your other windows.', 24, 128, '40px', '100%'), tip('left', 'Quiet garden sounds. They start off.', 24, 226, '100%', '50%')),
+  h('div.ui.tips', {}, tip('above', 'Keep the timer on top of your other windows.', 24, 128, '40px', '100%'), tip('left', 'Garden sounds are off at first.', 24, 226, '100%', '50%')),
 ];
 
 const DESK = [760, 620] as [number, number];

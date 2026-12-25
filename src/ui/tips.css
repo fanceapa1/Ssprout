@@ -127,6 +127,11 @@
   pointer-events: none;
 }
 
+/* the note says what a tooltip would, and lies over it */
+#ui [data-tipped][data-tooltip]::after {
+  display: none;
+}
+
 /* during focus the control a note is about stays while the others fade; on a phone the timer's own go */
 #ui[data-quiet='faded'] :is(.shell-bar, .timer-acts, .timer .actions):has([data-tipped]) {
   opacity: 1;
