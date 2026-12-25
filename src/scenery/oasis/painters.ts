@@ -6,7 +6,7 @@ import { createRng } from '../../core/rng';
 import type { PaintStep, SceneArt } from '../../scene/background';
 import { paintMargins } from '../../scene/paint-land';
 import type { GardenPainters } from '../types';
-import { OASIS_ELEMENTS } from './index';
+import { OASIS_ABOVE, OASIS_ELEMENTS } from './index';
 import { OASIS_LIGHT } from './light';
 import { paintDunes, paintFootpath, paintForeground, paintGround, paintRanges } from './paint-land';
 import { paintPlots, paintTerraces } from './paint-plots';
@@ -38,7 +38,7 @@ export function oasisSteps(art: SceneArt, only?: readonly string[]): PaintStep[]
     oued: (p) => paintOued(p, r('water-oued')),
     'big-palms': (p) => paintBigPalms(p, r('veg-big-palms')),
     foreground: (p) => paintForeground(p, r('land-foreground')),
-    margins: (p) => paintMargins(p, r('margins')),
+    margins: (p) => paintMargins(p, r('margins'), OASIS_ABOVE),
   };
   const steps: PaintStep[] = [];
   for (const el of Object.keys(OASIS_ELEMENTS) as Element[]) {

@@ -32,12 +32,12 @@ describe('createViewport', () => {
   });
 
   it("an upright mount shows REST_W of the world, its foot at the mount's and a little sky above", () => {
-    for (const [w, h] of [[366, 399], [336, 366], [406, 442], [366, 346], [296, 250]] as const) {
+    for (const [w, h] of [[374, 422], [344, 389], [414, 468], [374, 346], [304, 250]] as const) {
       const v = createViewport(w, h, 3);
       expect(v.visible.w).toBeCloseTo(REST_W);
       expect(v.worldToScreen(DEFAULT_FOCUS).x).toBeCloseTo(w / 2);
       expect(v.visible.y + v.visible.h).toBeCloseTo(WORLD_H);
-      expect(-v.visible.y).toBeLessThanOrEqual(200);
+      expect(-v.visible.y).toBeLessThanOrEqual(250);
     }
     // a window as tall as a phone: no more sky than there is
     expect(-createViewport(390, 844, 3).visible.y).toBeLessThanOrEqual(SKY_ABOVE);

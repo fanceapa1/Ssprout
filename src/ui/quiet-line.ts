@@ -78,6 +78,10 @@ export function createQuietLine(ctx: UIContext): QuietLine {
   }
   window.addEventListener('resize', keepClear);
   const offPanels = ctx.panels.onChange(keepClear);
+  // the view came to rest: the plant stands elsewhere, and a button may have come up at the painting's edge
+  const offCamera = ctx.deps.camera?.camera.onChange((s) => {
+    if (current && !s.moving) queueMicrotask(keepClear);
+  });
 
   const record = (sceneryId: SceneryId, id: string) => {
     if (faunaSeenIn(store.get(), sceneryId, id)) return;
@@ -148,6 +152,7 @@ export function createQuietLine(ctx: UIContext): QuietLine {
       offBus();
       window.removeEventListener('resize', keepClear);
       offPanels();
+      offCamera?.();
       for (const t of timers) clearTimeout(t);
     },
   };

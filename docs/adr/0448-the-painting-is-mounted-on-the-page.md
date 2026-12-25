@@ -14,9 +14,9 @@ keep the growing plant out of it, and a phone rested with a lot of sky and paper
 - The canvas has the size of the painting. `src/ui/shell/mount.css` computes it in CSS alone from the window: it is there
   before the first script, and no panel, fade or address bar (`svh`) changes it.
   - desk: above a strip of 148 px, at most 2.05 times as wide as high, on a tall window at most square;
-  - phone: 12 px from the sides, 1.09 times as high as wide, less where the timer needs the room;
+  - phone: 8 px from the sides, 1.13 times as high as wide, less where the timer needs the room;
   - rail: the whole height at the left, 1.45 times as wide as high, a column of at least 290 px beside it.
-- An upright mount rests on 1100 units with the world's foot at its own, and at most 200 units of sky above.
+- An upright mount rests on 1100 units with the world's foot at its own, and about 240 units of sky above at most.
 - The painting's torn edge is a still strip of the page's paper over the canvas, not a mask on the canvas: the canvas
   is redrawn many times a second, and a mask on it would be applied each time.
 - The timer, the menu, the zoom, the bar for choosing a spot, and on a phone the plant's card stand on the paper.
@@ -24,7 +24,7 @@ keep the growing plant out of it, and a phone rested with a lot of sky and paper
 - The camera frames the growing plant in the middle of the painting. `wash.ts` and the search for a free part are gone.
 
 ## Consequences
-- Fewer pixels to draw: 73 % of the window at 1440 × 900, 44 % at 390 × 844.
+- Fewer pixels to draw: 73 % of the window at 1440 × 900, 48 % at 390 × 844.
 - `viewport.cssW/H` and all stage pixels are the mount's, not the window's. Code that mixes them with
   `getBoundingClientRect` adds the stage's own position (`growingBox`, the quiet line).
 - On a wide window the painting is cropped more above and below; choosing a spot comes closer where one lies outside.

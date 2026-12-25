@@ -50,8 +50,8 @@ Back → front: `background`, `underwater`, `waterSurface`, `entities`, `air`, `
   advance while frozen), `dt` is clamped to `maxDt` (0.1 s) so a background tab doesn't jump,
   `now` comes from the injected `Clock` (accelerated in `?dev&speed=N`).
 - Each frame: `update(f)` for every ready system, then compositing.
-- **Calm frames** (ADR 0427): when every ready system says it is `calm()`, the camera rests at the
-  overview (a closer view magnifies every step) and no switch is under way, a frame closer than `CALM_FRAME_MS` (24 ms) to the last drawn one is skipped,
+- **Calm frames** (ADR 0427): when every ready system says it is `calm()`, the camera rests no closer than the
+  overview (a closer view magnifies every step; a phone dragged aside or pinched out does not) and no switch is under way, a frame closer than `CALM_FRAME_MS` (24 ms) to the last drawn one is skipped,
   so a 60 Hz display gets every other frame and a sway or a slow swell costs half. The next frame's
   `dt` covers both. The question is asked at every display frame, so a glide, a gesture, rain, a
   bird taking off or a plant fading in is back at full rate at once. A system without `calm` never is.
@@ -60,7 +60,7 @@ Back → front: `background`, `underwater`, `waterSurface`, `entities`, `air`, `
   change something and wait one browser frame keep working.
 - **A frame in part** (ADR 0427): when the only systems that are not calm have a `patch()`, the frame between
   two whole ones updates just those and redraws just the rects they return, each round one fast creature,
-  where it was drawn and where it is now. Every layer is composited again inside the clip, so the paper, the
+  where it was drawn and where it is now. Only at the overview itself, whose px the rects are measured in. Every layer is composited again inside the clip, so the paper, the
   light and the plants in front come out right. The other systems are drawn with the last whole frame's
   `FrameInfo` and get the time they missed as `dt` at the next one. `patchBoxes` joins rects that lie close
   together; more than four, or a quarter of the stage, and the whole stage is drawn. `FrameInfo.area` is

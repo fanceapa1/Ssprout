@@ -478,15 +478,16 @@ The garden can be looked at closely, like leaning into a painting.
 - **Fingers.** One finger moves the garden with it wherever something is off the screen, and it runs on when the finger
   lifts; two fingers zoom and move it at once; a double tap goes closer at the point or back; a double tap held zooms with one
   thumb. At the edges it gives way a little and comes back. A touch stops it at once. A plant can be tapped within 20 px,
-  however small it is drawn. On a phone **"Usual view"** goes back to the resting view.
+  however small it is drawn. On a phone **"Usual view"** goes back to the resting view,
+  and from there **"Growing plant"** goes to the plant of the session.
 - **Motion.** The view glides (a slow eased move that pulls back a little on long moves, never
   linear) and any touch of the wheel, a drag or a pinch takes over at once. With
   `prefers-reduced-motion` the view cuts instead of gliding.
 - **Focus on the plant being grown.** When a session starts or is switched to, the view glides to its plant, in the middle
   of what the timer leaves free and never under it, and every other plant turns pale. A break shows the whole garden in full
   colour, and the view returns when focus resumes. If the person has moved the view, it stays where they put it until the
-  next start or switch. With nothing running it shows the whole garden. Choosing a spot shows the whole garden too; a
-  phone shows all of the plant's spots at once, as close as that allows.
+  next start or switch. With nothing running it shows the whole garden. Choosing a spot shows the whole garden too; on a
+  phone it comes as close as it takes to tell the spots apart. Spots still too close share a circle that opens, and marks on the edge show where more lie.
 - **Close views stay a painting.** Once the view rests, the painting, the sky (moon, stars, sun)
   and the light (shadows, crown lights) are painted again for that view, and the plants in view
   get sharper sprites; the change fades in within a few seconds. Fauna, weather, labels, markers,
@@ -516,10 +517,10 @@ plan sessions ahead. A planned session never starts on its own: at its time it w
 | Views | **Daily / Weekly / Monthly**, **Daily by default**; the last choice is remembered on this device. Previous / next and **Today**. |
 | Daily | A 24-hour timeline of the day by the wall clock in a scrolling window, opened an hour and a half before now (today, from 6:00), else half an hour before the first entry, else at 8:00. On a daylight-saving day the hours stay where the clock says: the skipped spring hour is absent and the repeated autumn hour folds onto one band (ADR 0210). Today's window keeps up with now while the tab stays open (a gentle glide), unless the gardener scrolled it; past midnight it turns to the new day (ADR 0191). |
 | Weekly | Seven columns starting on the locale's first day, on purpose (Sunday in en-US, Monday in en-GB; Monday when unknown); tapping a day's head opens it. Blocks that look concurrent share the column; each keeps its short time ("4:10") and the start of its title, and a hovered or focused block grows to be read whole (ADR 0183). |
-| Monthly | A month grid with quiet marks per day: a painted dab in the plant's colour for each bloom, the minutes studied, a small ink ring for each planned session (faint when it passed). Tapping a day opens its daily view. |
-| Past sessions | From the session log: completed ones show the task, the plant, the minutes and the time, as a soft wash in the plant's colours; ended early ones appear very faintly. |
+| Monthly | A month grid with quiet marks per day: a small picture of each plant grown (then one and a number), the minutes studied on a desk, a sprout for what grows now, an empty square for plans to come. Tapping a day opens its daily view. |
+| Past sessions | From the session log: completed ones show the task, the plant, the minutes and the time, beside an ink stroke as long as the session; the stroke of one that ended early is grey. |
 | In progress | Sessions growing (or waiting) appear in their place, the active one marked. |
-| Planned | Scheduled sessions appear as unpainted outlines; one started from a plan shows as its session, "as planned". |
+| Planned | Scheduled sessions appear as an empty stroke, or an empty square in a list; one started from a plan shows as its session, "as planned". |
 | Now | A gentle now line on today, starting with a firm brush stroke at the rail (no round head, ADR 0194). |
 | Look | Paper, ink, brush underlines, soft washes; type and contrast as the rest of the dock (base 21 px, text ≥ 4.5:1). |
 

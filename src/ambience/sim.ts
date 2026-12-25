@@ -6,7 +6,7 @@
  */
 import type { Rng } from '../core/rng';
 import { bounds, pointInPolygon, type Rect } from '../paint/geometry';
-import type { Pt } from '../render/viewport';
+import { WORLD_W, type Pt } from '../render/viewport';
 import type { Levels } from './envelope';
 import { MOTE, moteRate, pickEmitter, type Emitter } from './motes';
 import type { WindFn } from './wind';
@@ -215,9 +215,30 @@ function randomPondPoint(sim: Sim, topBias = 0): Pt | null {
   return null;
 }
 
+/** Steps the weather's area grows by (world units), so that it stays put while a view pans. */
+const AREA_STEP = 200;
+
+/**
+ * Where weather falls for a camera that shows `visible`: the overview's `base`, or past it that and the
+ * view, in whole steps and never past the world's sides (a phone's camera goes past its overview).
+ */
+export function weatherArea(base: Rect, visible: Rect): Rect {
+  const past = (from: number, to: number) => Math.max(0, Math.ceil((to - from - 0.5) / AREA_STEP)) * AREA_STEP;
+  const right = base.x + base.w;
+  const bottom = base.y + base.h;
+  const x0 = Math.max(Math.min(0, base.x), base.x - past(visible.x, base.x));
+  const x1 = Math.min(Math.max(WORLD_W, right), right + past(right, visible.x + visible.w));
+  const y0 = base.y - past(visible.y, base.y);
+  const y1 = bottom + past(bottom, visible.y + visible.h);
+  return x0 === base.x && y0 === base.y && x1 === right && y1 === bottom ? base : { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
+/** The most strokes an area gets, in whole worlds: a phone pinched out to the whole garden shows five and a half. */
+const RAIN_WORLDS = 3;
+
 /** Strokes of one layer alive at full level for the current spawn area. */
 export function rainTarget(layer: RainLayer, area: Rect): number {
-  return layer.count * Math.max(0.2, (area.w * area.h) / WORLD_AREA);
+  return layer.count * Math.min(RAIN_WORLDS, Math.max(0.2, (area.w * area.h) / WORLD_AREA));
 }
 
 /** Advance by `dt` real seconds; the envelope's `motion` scales time for every particle. */

@@ -46,8 +46,8 @@ describe('waterfall water painting (S7)', () => {
     runs.detail = record(DETAIL);
   }, 120_000);
 
-  it('paints the pool, the stream and then the falls', () => {
-    expect(waterfallSteps(WATERFALL_ART, WATER).map((s) => s.name)).toEqual(['pool', 'stream', 'falls']);
+  it('paints the pool, the stream, their banks and then the falls', () => {
+    expect(waterfallSteps(WATERFALL_ART, WATER).map((s) => s.name)).toEqual(['pool', 'stream', 'shore', 'stream-shore', 'falls']);
   });
 
   it('maps the sheet between its edges, widening as it drops', () => {
@@ -60,7 +60,7 @@ describe('waterfall water painting (S7)', () => {
 
   // quantised (paint-record's default rounding), so the pins hold on every platform (docs/TESTING.md)
   it('paints the same marks (recording hash pins)', () => {
-    expect({ overview: runs.overview!.hash, detail: runs.detail!.hash }).toEqual({ overview: '93d5e910', detail: 'd57b168f' });
+    expect({ overview: runs.overview!.hash, detail: runs.detail!.hash }).toEqual({ overview: 'd2c4d28a', detail: 'f4e8b099' });
   });
 
   it.each(['overview', 'detail'])('no part of a step does more than one big mark’s work (%s)', (view) => {
@@ -72,6 +72,6 @@ describe('waterfall water painting (S7)', () => {
 
   it('pauses inside the water steps: each comes in many parts', () => {
     const parts = (name: string) => runs.overview!.chunks.filter((c) => c.name === name).length;
-    for (const step of ['pool', 'stream', 'falls']) expect(parts(step), step).toBeGreaterThan(10);
+    for (const step of ['pool', 'stream', 'shore', 'stream-shore', 'falls']) expect(parts(step), step).toBeGreaterThan(10);
   });
 });

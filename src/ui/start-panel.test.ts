@@ -263,6 +263,15 @@ describe('the start panel: the garden’s flora (ADR 0250)', () => {
     expect(read('oasis')).toEqual(['Dalia', 'ary-Latn', 'vine line Grows in the meadow.']);
   });
 
+  it('tells the type of both names how long their longest word is', () => {
+    const sheet = makePanel(spyPreviews().cache, { species: [offer('moss-phlox', ['meadow'], { name: 'Shiba-zakura no hana' })] });
+    sheet.open();
+    const word = (part: string) => card(sheet.el, 'moss-phlox').querySelector<HTMLElement>(`.start-plant-${part}`)!.style.getPropertyValue('--word');
+    const shown = card(sheet.el, 'moss-phlox').querySelector('.start-plant-name')!.textContent!;
+    expect(word('name')).toBe(String(Math.max(...shown.split(/[\s-]+/).map((w) => w.length))));
+    expect(word('native')).toBe('6');
+  });
+
   it('marks the native name with the species’ language (default romanised Japanese)', () => {
     const sheet = makePanel(spyPreviews().cache, {
       species: [offer('fern', ['meadow'], { name: 'Kujakushida' }), offer('heather', ['meadow'], { name: 'Fraoch', lang: 'gd' })],

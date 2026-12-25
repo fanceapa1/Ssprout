@@ -102,6 +102,17 @@ export async function askToEnd(page: Page): Promise<void> {
   await expect(timer(page)).toHaveAttribute('data-state', 'ending');
 }
 
+/** Choose a spot as a person does: on a phone a circle of several is opened first, one beyond the edge brought in. */
+export async function pickSpot(page: Page, slotId: string): Promise<void> {
+  const marker = page.locator(`button.marker[data-slot-id="${slotId}"]`);
+  for (let i = 0; i < 5 && (await marker.getAttribute('aria-pressed')) !== 'true'; i++) {
+    await page.evaluate(() => window.sprout!.camera.settle());
+    const group = page.locator(`button.marker-group[data-spots~="${slotId}"]`);
+    await ((await group.count()) > 0 ? group : marker).click();
+  }
+  await expect(marker).toHaveAttribute('aria-pressed', 'true');
+}
+
 export interface PlantOptions {
   task?: string;
   minutes?: number;
@@ -134,8 +145,7 @@ export async function plantSession(page: Page, o: PlantOptions): Promise<void> {
   await sheet.locator(`[data-species-id="${o.species}"]`).click();
   await sheet.getByRole('button', { name: 'Choose a spot' }).click();
   await expect(sheet).toBeHidden();
-  const markers = page.locator('button.marker[data-slot-id]');
-  await expect(markers.first()).toBeVisible();
+  await expect(page.locator('button.marker').filter({ visible: true }).first()).toBeVisible();
   const slot = o.slot ?? 'free';
   const marker =
     slot === 'free'
@@ -143,7 +153,7 @@ export async function plantSession(page: Page, o: PlantOptions): Promise<void> {
       : slot === 'occupied'
         ? page.locator('button.marker[data-occupied="true"]').first()
         : page.locator(`button.marker[data-slot-id="${slot}"]`);
-  await marker.click();
+  await pickSpot(page, (await marker.getAttribute('data-slot-id'))!);
   if (o.begin !== false) {
     await page.locator('[data-ui="placement"] .begin').click();
     await expect(timer(page)).toHaveAttribute('data-state', 'focus');

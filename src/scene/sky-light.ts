@@ -37,9 +37,10 @@ export interface SkyLight {
   update(state: DaylightState, force?: boolean): boolean;
   /**
    * Multiply the sky over the landscape (world-unit context). With the visible world rect of a
-   * zoomed view that the detail covers, the sharp detail composite is drawn instead.
+   * zoomed view that the detail covers, the sharp detail composite is drawn instead. `top` leaves out
+   * what is above it (`drawSkyOn`, ADR 0432).
    */
-  drawSky(ctx: Ctx, visible?: Rect): void;
+  drawSky(ctx: Ctx, visible?: Rect, top?: number): void;
   /**
    * Keep a sharp composite for a zoomed view (its visible world rect and device px per unit), or
    * none (null). Composed lazily: the plates' part under the view upscaled, then the sun, moon
@@ -466,16 +467,21 @@ export function createSkyLight(opts: SkyLightOptions): SkyLight {
       const clipped = intersect(r, skyRect)!;
       detailWant = { rect: clipped, scale: Math.round(scale * 100) / 100 };
     },
-    drawSky(ctx, visible) {
+    drawSky(ctx, visible, top) {
       if (!key) return;
       flush();
+      const lay = (c: AnyCanvas, r: Rect) => {
+        if (top === undefined || top <= r.y) return ctx.drawImage(c as CanvasImageSource, r.x, r.y, r.w, r.h);
+        const cut = ((top - r.y) / r.h) * c.height;
+        ctx.drawImage(c as CanvasImageSource, 0, cut, c.width, c.height - cut, r.x, top, r.w, r.y + r.h - top);
+      };
       ctx.save();
       ctx.globalCompositeOperation = 'multiply';
       ctx.imageSmoothingEnabled = true;
       const inSky = visible ? intersect(visible, skyRect) : null;
       const d = visible && detailWant && (!inSky || covers(detailWant.rect, inSky)) ? composeDetail() : null;
-      if (d && inSky) ctx.drawImage(d.canvas as CanvasImageSource, d.rect.x, d.rect.y, d.rect.w, d.rect.h);
-      else if (!visible || inSky) ctx.drawImage(composite as CanvasImageSource, skyRect.x, skyRect.y, skyRect.w, skyRect.h);
+      if (d && inSky) lay(d.canvas, d.rect);
+      else if (!visible || inSky) lay(composite, skyRect);
       ctx.restore();
     },
     drawWater(ctx) {

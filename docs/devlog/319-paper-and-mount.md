@@ -9,7 +9,7 @@ and a garden mounted on the page (ADRs 0447, 0448).
 - The paper's textures and shapes are small files written by `scripts/paper.ts`; the page draws nothing for its look.
 - The painting has its own size (`shell/mount.css`), the timer, the menu and the controls stand beside it. The wash behind
   the timer and everything that kept the plant out of it went.
-- An upright mount rests with the world's foot at its own and at most 200 units of sky.
+- An upright mount rests with the world's foot at its own and at most 240 units of sky.
 
 ## Left open
 - No measurement of frame time or of the first paint on the new page (`scripts/perf/ui.ts`).

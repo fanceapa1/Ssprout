@@ -32,9 +32,11 @@ focus), `src/ui/flick.ts` (a finger's speed), `src/ui/plant-card.ts` (the plant 
 |---|---|
 | Inside the limits | 1:1; a pinch keeps the world point between the fingers there while it moves and zooms |
 | Past an edge | `give`: 0.55 of the pull at first, at most `EDGE_GIVE` (15 % of the stage); a pinch at most `ZOOM_GIVE` |
-| An axis with nothing off the screen | stays put |
+| An axis with nothing off the screen | stays put; pinched out past the limit, the painting shrinks about its middle on every window |
 | After the lift | the speed falls by `FLING_TAU` (0.5 s, iOS's 0.998 per ms); at an edge and past it a critically damped spring (`SPRING` 14 rad/s) |
 | A new touch | stops it where it is, without a jump, and does not press the plant there |
+| A card closes while the view runs on | the limits change at once (`Pull.reach`), the spring brings the view back inside |
+| A lift that was never told (a lost `pointerup`) | the next first finger (`isPrimary`) clears the ones left over |
 | Reduced motion | firm edges, no running on |
 
 `flick.ts` takes the speed from the last 90 ms; a finger that rests 60 ms before it lifts does not flick. `settle()` ends a fling where it would have ended.
@@ -46,6 +48,7 @@ While the view runs on, `moving()` is true, so the sharp repaint waits for the r
   are clamped every frame.
 - `zoomBy(factor, about)`: gesture follow — the target zoom accumulates, the pose approaches it
   with τ = 75 ms; `{ instant: true }` (touch pinch) applies it at once. `panBy` is immediate.
+- A new window size (`setBase`) keeps the point in the middle and the closeness (× `coverZoom`), also of a glide under way.
 - Input interrupts (`interrupt()`); `settle()` finishes a glide or follow now.
 - Reduced motion: every glide and follow is a cut.
 - `update(dt)` is called by the renderer at the top of every frame with the frame's `dt`.
@@ -90,8 +93,9 @@ as solid paint at every zoom (ADR 0187). Back at the overview the scene's detail
 
 - `session:start` and `session:switch` always go to the plant. Otherwise a view **the person has moved** (wheel,
   drag, pinch, keys, *Whole garden*) stays until the next start or switch. Opening a plant's card does not count.
-- Choosing a spot shows the whole garden. A phone then frames all of the plant's spots (`placement.ts › spotsPose`), and a tap
-  means the nearest circle (`nearestSpot`). An upright tablet whose view holds none of them goes to the nearest at `FULL_REACH_ZOOM` (`showSpot`). Given up, it returns to the plant.
+- Choosing a spot shows the whole garden. With a finger it then comes as close as keeps the plant's spots
+  apart (`placement-view.ts › spotsPose`, docs/systems/ui.md › Choosing a spot). An upright tablet whose view holds none of them goes to the nearest at `FULL_REACH_ZOOM` (`showSpot`). Given up, it returns to the plant.
+- A window that changes size (a phone turned on its side) frames the plant again, unless the person has moved the view.
 - A page opened in the middle of a session goes to its plant once the garden is painted. A visit moves nothing.
 - **Framing** is `focus-frame.ts › focusFrame(mount, box)`, pure, on the plant's full-grown box, so the view rests while it grows:
   in the middle of the painting, about 46 % of its height, at least 1.6 × the cover view unless the plant would not fit. Nothing lies
@@ -106,7 +110,7 @@ double-click ×2 (at 3×: the whole garden); the mouse drags where there is more
 the point, or back to the resting view when it is closer than 1.3 ×; held and moved, it zooms about the point (130 px for a factor of e).
 A finger's target is at least 40 px round every plant (`plantUnder`); a tap that only hits that, not the paint, opens the card after the double-tap time. A tap whose `pointerdown` is `defaultPrevented` presses nothing: it only brought the faded controls back
 (`session/quiet.ts`). A drag that starts so pans at once. − / + show on desk only; "Whole garden" shows away from the resting view, as an icon on touch
-layouts; on a phone its name is "Usual view". `.zoom` in `plant-card.css` stands on the paper, before the menu on desk. + / = / − / _ / 0 / arrows / Enter on the focused canvas.
+layouts; on a phone its name is "Usual view". At the resting view during a session its place is taken by "Growing plant", which frames the plant again and lets the view follow the session as before. `.zoom` in `plant-card.css` stands on the paper, before the menu on desk. + / = / − / _ / 0 / arrows / Enter on the focused canvas.
 Cursor: a hand over plants, `grab` when zoomed.
 
 ## Plant card (ADRs 0166, 0167)

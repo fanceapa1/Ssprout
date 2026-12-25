@@ -282,9 +282,19 @@ export function paintCoastSky(p: Painter, rng: Rng, phase: DayPhase): void {
   paintPhaseSky(p, rng, phase);
   ctx.restore();
   paintDistance(p, rng, phase);
-  // the paper margins the landscape has, so the sides dissolve alike in every light (GA1)
+  // the paper margins the landscape has, so its sides dissolve alike in every light (GA1); the sky runs on to them
   const lift = coastPlateLift(COAST_ART.seed);
-  liftToPaper(p, (x, y) => lift(x, Math.max(y, 140)), SIDE_COLUMNS);
+  liftToPaper(p, (x, y) => lift(x, y) * landShare(x, y), SIDE_COLUMNS);
+}
+
+/** Over how many units above the land the margins' lift lets go of the sky. */
+const SKY_KEEPS = 60;
+
+/** How much of the margins' lift the plate takes at a point: all of it on the land, none in the open sky. */
+export function landShare(x: number, y: number): number {
+  if (y < 200) return 0;
+  const t = Math.min(1, Math.max(0, 1 - (groundAt(x) - y) / SKY_KEEPS));
+  return t * t * (3 - 2 * t);
 }
 
 function paintPhaseSky(p: Painter, rng: Rng, phase: DayPhase): void {
