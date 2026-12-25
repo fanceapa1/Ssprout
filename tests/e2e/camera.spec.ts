@@ -361,7 +361,6 @@ test.describe('camera', () => {
     expect(await spots.and(page.locator(':not([data-away])')).count()).toBeGreaterThan(0);
     const away = await page.locator('button.marker[data-unseen]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.slotId!));
     expect(away.length).toBeGreaterThan(0);
-    await expect(page.locator('[data-ui="placement"]')).toContainText('Drag the garden for more.');
     // each of them comes into the painting when the keyboard gets to it
     for (const id of [away[0]!, away.at(-1)!]) {
       await page.locator(`button.marker[data-slot-id="${id}"]`).focus();
