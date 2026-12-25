@@ -5,6 +5,7 @@
  */
 import type { Rng } from '../../core/rng';
 import { PAPER_WHITE, PIGMENTS, blob, bounds, createSimplex2D, lighten, mix, padRect, type DryOptions, type Painter, type Pigment, type WetLayer } from '../../paint';
+import { cutTo, holdTo } from '../../paint/cut';
 import type { Pt } from '../../render/viewport';
 import type { Strokes } from '../../scene/paint-land';
 import { mirrorInto, rockOutline, sliver, spanAt } from '../../scene/paint-pond';
@@ -83,8 +84,6 @@ function* poolBody(p: Painter, rng: Rng): Strokes {
   const b = bounds(POOL);
   const wander = createSimplex2D(rng.fork('wander'));
   const L = p.layer(padRect(b, 6));
-  L.ctx.save();
-  L.clip(POOL_EDGE);
   L.fill(box(b.x - 9, b.y - 9, b.x + b.w + 9, b.y + b.h + 9), DEEPS.pale, 0.55);
   const xs = Array.from({ length: Math.ceil((b.w + 40) / 14) + 1 }, (_, i) => b.x - 20 + i * 14);
   for (let k = 0; k < 13; k++) {
@@ -108,7 +107,7 @@ function* poolBody(p: Painter, rng: Rng): Strokes {
     L.fill([...xs.map((x) => ({ x, y: poolFront(x) - d * (1 + 0.5 * wander(x / 60, 9 + k * 0.6)) })), ...xs.slice().reverse().map((x) => ({ x, y: poolFront(x) + 12 }))], DEEPS.bed, 0.06);
     yield;
   }
-  L.ctx.restore();
+  cutTo(L, POOL_EDGE);
   L.flush();
   yield;
   yield* L.dryParts({ opacity: 0.96, edge: 0.14, edgeWidth: 3, sharpness: 0.18, centreLift: 0.03, granulation: 0.38, granules: 0.06, flow: 0.34, flowScale: 90 });
@@ -118,8 +117,6 @@ function* poolBody(p: Painter, rng: Rng): Strokes {
 /** What stands behind and in the water, hung from its foot, and the cobbles of the bed. */
 function* poolReflections(p: Painter, rng: Rng): Strokes {
   const L = p.layer(padRect(bounds(POOL), 6));
-  L.ctx.save();
-  L.clip(POOL_EDGE);
   // the cliff's joints and blocks: uneven upright passages, none under the falls
   for (let x = 462; x < 940; ) {
     const w = rng.range(9, 38);
@@ -148,7 +145,7 @@ function* poolReflections(p: Painter, rng: Rng): Strokes {
     const [pig, a] = [rng.pick([DEEPS.bedDark, DEEPS.bedDark, PIGMENTS.stoneDark, WET_ROCK, mix(PIGMENTS.stoneWarm, PIGMENTS.wood, 0.4)]), rng.range(0.24, 0.56) * (1 - 0.85 * out)];
     if (y > poolBack(x) + 30) L.fill(blob(x, y, r * 1.45, r * 0.52, rng, { points: 12, irregularity: 0.16 }), pig, a);
   }
-  L.ctx.restore();
+  cutTo(L, POOL_EDGE);
   L.flush();
   yield;
   yield* L.dryParts({ opacity: 0.82, edge: 0.2, edgeWidth: 1.2, sharpness: 0.35, centreLift: 0.04, granulation: 0.3, flow: 0.45, flowScale: 30 });
@@ -159,8 +156,6 @@ function* poolReflections(p: Painter, rng: Rng): Strokes {
 function* poolLight(p: Painter, rng: Rng): Strokes {
   const L = p.layer(padRect(bounds(POOL), 6));
   const { foot } = FALLS;
-  L.ctx.save();
-  L.clip(POOL_EDGE);
   for (let i = 0; i < 84; i++) {
     const t = rng.next() ** 1.3;
     const w = (8 + 50 * rng.next() ** 1.6) * (1 - 0.5 * t);
@@ -193,7 +188,7 @@ function* poolLight(p: Painter, rng: Rng): Strokes {
     const r = (0.4 + 1.7 * rng.next() ** 3) * (1 - 0.4 * t);
     L.fill(blob(x, y, r * 2.2, r * 0.75, rng, { points: 8, irregularity: 0.3 }), PAPER_WHITE, rng.range(0.4, 0.85) * (1 - 0.5 * t));
   }
-  L.ctx.restore();
+  cutTo(L, POOL_EDGE);
   L.flush();
   yield;
   yield* L.dryParts({ ...LIFT, opacity: 0.74 });
@@ -345,15 +340,14 @@ export function stoneInto(body: WetLayer, lit: WetLayer, s: ShoreStone, rng: Rng
   const { x, y, w, h } = s;
   const lip = (u: number) => y - h * (0.62 + 0.14 * Math.sin(u * 3 + x) - 0.1 * u);
   const us = [-0.7, -0.45, -0.2, 0.05, 0.3, 0.55, 0.75];
-  body.ctx.save();
-  body.clip(s.outline);
+  const lay = holdTo(body.ctx, [s.outline]);
   body.fill(s.outline, mix(rng.pick(STONES), WET_ROCK, 0.4 * s.wet), 0.6);
   // the face under the lip, then its darker left part
   body.fill([...us.map((u) => ({ x: x + u * w, y: lip(u) })), { x: x + w, y: y + h }, { x: x - w, y: y + h }], SHORE.wet, 0.34);
   body.fill([{ x: x - w, y: y - h * 1.2 }, { x: x - w * rng.range(0.16, 0.3), y: y - h * 1.2 }, { x: x - w * rng.range(0, 0.16), y: y + h }, { x: x - w, y: y + h }], WET_ROCK, 0.4);
   if (w > 26) body.fill([{ x: x + w * 0.12, y: y - h }, { x: x + w * 0.15, y: y - h }, { x: x + w * 0.2, y }, { x: x + w * 0.16, y }], SHORE.earth, 0.6);
   for (let q = 1; q <= 3; q++) body.fill(box(x - w, y - h * (0.13 + 0.09 * q * s.wet), x + w, y + h), WET_ROCK, 0.24 + 0.1 * s.wet);
-  body.ctx.restore();
+  lay();
   const moss = s.wet < 0.75 ? w * 0.9 : w * 0.2;
   for (let q = 0; q < moss; q++) {
     const u = rng.gaussian(-0.1, 0.24);

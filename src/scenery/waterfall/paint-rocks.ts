@@ -5,9 +5,10 @@
  */
 import type { Rng } from '../../core/rng';
 import { PIGMENTS, blob, bounds, lighten, mix, ribbon, shade, type Painter, type Pigment } from '../../paint';
+import { holdTo } from '../../paint/cut';
 import type { Pt } from '../../render/viewport';
 import type { Strokes } from '../../scene/paint-land';
-import { band, box, clipTo, fillUnder, liftBatch, mixBatch, rough, settle, streak, type Mark, type Wash } from './rock-marks';
+import { band, box, fillUnder, liftBatch, mixBatch, rough, settle, streak, type Mark, type Wash } from './rock-marks';
 import {
   BUTTRESS_FACE, LEFT_FACE, ROCK_NOISE, buttressShape, cliffBody, depthAt, facet, footAt, jointAt, ledgeLine, noise01, rimAt, wetAt,
   type Column, type Face, type Joint,
@@ -57,7 +58,7 @@ export function* paintGorge(p: Painter, rng: Rng): Strokes {
   yield* settle(p);
   const haze = lighten(mix(CLIFF_SHADOW, PIGMENTS.bellflower, 0.4), 0.1);
   // kept under the notch's skyline: above it the sky plate darkened the haze into a hard blue band
-  clipTo(p, [{ x: 528, y: 306 }, ...SKYLINE.filter((q) => q.x >= 530 && q.x <= 700), { x: 702, y: 306 }]);
+  const lay = holdTo(p.ctx, [[{ x: 528, y: 306 }, ...SKYLINE.filter((q) => q.x >= 530 && q.x <= 700), { x: 702, y: 306 }]]);
   const far: Pt[] = [{ x: 532, y: 248 }, { x: 700, y: 240 }, { x: 684, y: 302 }, { x: 548, y: 302 }];
   yield* p.parts.wash(far, haze, { rng, deform: 0.05, opacity: 0.3, edge: 0.1, granules: 0.2, fade: { angle: Math.PI / 2, start: 0.4, amount: 0.7 } });
   yield;
@@ -69,9 +70,9 @@ export function* paintGorge(p: Painter, rng: Rng): Strokes {
   ];
   for (const [shape, pig, opacity] of spurs) {
     const cut = rough(shape, 0.8);
-    clipTo(p, cut);
+    const laySpur = holdTo(p.ctx, [cut]);
     yield* p.parts.wash(around(bounds(cut), 8), pig, { rng, deform: 0.06, spread: 0.08, opacity, edge: 0.5, edgeWidth: 2, sharpness: 0.65, granules: 0.45, fade: { angle: Math.PI / 2, start: 0.3, amount: 0.8, ragged: 0.7 } });
-    p.ctx.restore();
+    laySpur();
     // its found top edge, a little darker where the wash pools
     p.stroke(shape.slice(0, -2), { rng, pigment: pig, width: 2, taper: [0.2, 0.2], wetness: 0.5, wobble: 0.1, opacity: opacity * 0.6 });
     yield;
@@ -101,7 +102,7 @@ export function* paintGorge(p: Painter, rng: Rng): Strokes {
     yield* p.parts.foliageClump({ x: x + rng.range(-3, 3), y }, rng.range(5, 8), palette, { rng, light: ROCK_LIGHT, flatness: 0.8, density: 0.7, dabSize: 0.35, gaps: 0.3, shadow: 0.4, opacity: 0.5 });
     yield;
   }
-  p.ctx.restore();
+  lay();
 }
 
 /** The strip along a joint from y0 to y1, `d0` to `d1` units off it (− left), its outer edge uneven by `rag`. */
@@ -335,7 +336,7 @@ export function* paintCliff(p: Painter, rng: Rng): Strokes {
   yield* settle(p);
   const body = rough(cliffBody(), 1.5);
   fillUnder(p, body, STONE.under);
-  clipTo(p, body);
+  const lay = holdTo(p.ctx, [body]);
   yield* settle(p);
   yield* p.parts.wetInWet(box(-90, 190, 712, 660), mix(STONE.dry, STONE.body, 0.35), mix(STONE.cool, STONE.body, 0.3), {
     rng, layers: 8, angle: 0.35, split: 0.45, softness: 0.8, deform: 0.03, spread: 0.03, opacity: 0.34, edge: 0, granulation: 0.55, granules: 0.18, flow: 0.6, flowScale: 90,
@@ -347,7 +348,7 @@ export function* paintCliff(p: Painter, rng: Rng): Strokes {
   yield* paintFoot(p, rng.fork('foot'), -80, 700);
   // paler under the sheet: through its thin edges the dark rock read as a grey frame round the water
   yield* liftBatch(p, [{ poly: FALLS.outline, alpha: 0.62 }], STONE.under, { edge: 0, sharpness: 0.3 });
-  p.ctx.restore();
+  lay();
   yield* paintTalus(p, rng.fork('talus'), TALUS_LEFT);
 }
 
@@ -364,7 +365,7 @@ function* paintFoot(p: Painter, rng: Rng, x0: number, x1: number): Strokes {
 /** The buttress: the tallest rock beside the falls, wet and dark at the water, dry and sunlit down its stepped flank. */
 export function* paintButtress(p: Painter, rng: Rng): Strokes {
   const shape = rough(buttressShape(), 1.5);
-  clipTo(p, shape);
+  const lay = holdTo(p.ctx, [shape]);
   yield* p.parts.wetInWet(around(bounds(shape)), mix(STONE.cool, STONE.wet, 0.35), mix(STONE.dry, STONE.body, 0.25), {
     rng, layers: 8, angle: -0.15, split: 0.42, softness: 0.8, deform: 0.03, spread: 0.03, opacity: 0.42, edge: 0, granulation: 0.55, granules: 0.22, flow: 0.55, flowScale: 80,
   });
@@ -387,7 +388,7 @@ export function* paintButtress(p: Painter, rng: Rng): Strokes {
     x = e + rng.range(1, 6);
   }
   yield* liftBatch(p, treads, STONE.lit, { edge: 0.05, sharpness: 0.6 });
-  p.ctx.restore();
+  lay();
   yield* paintFlankFoot(p, rng.fork('ground'));
   yield* paintTalus(p, rng.fork('talus'), TALUS_RIGHT);
 }

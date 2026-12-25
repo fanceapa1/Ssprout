@@ -30,15 +30,6 @@ export function fillUnder(p: Painter, shape: readonly Pt[], pigment: Pigment): v
   p.ctx.restore();
 }
 
-/** Clip to `shape`; the caller restores. */
-export function clipTo(p: Painter, shape: readonly Pt[]): void {
-  p.ctx.save();
-  p.ctx.beginPath();
-  shape.forEach((q, i) => (i ? p.ctx.lineTo(q.x, q.y) : p.ctx.moveTo(q.x, q.y)));
-  p.ctx.closePath();
-  p.ctx.clip();
-}
-
 /** A hand-cut outline: resampled and nudged by noise, so no edge is ruled. */
 export function rough(poly: readonly Pt[], amp = 1.2, spacing = 4): Pt[] {
   return closedResample(poly, spacing).map((q) => ({ x: q.x + ROCK_NOISE(q.x / 12, q.y / 12) * amp, y: q.y + ROCK_NOISE(q.y / 12 + 40, q.x / 12) * amp }));

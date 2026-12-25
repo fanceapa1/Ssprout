@@ -5,6 +5,7 @@
  */
 import type { Rng } from '../../core/rng';
 import { PIGMENTS, blob, createSimplex2D, mix, type DryOptions, type Painter, type Pigment, type WetLayer } from '../../paint';
+import { cutTo } from '../../paint/cut';
 import type { Pt } from '../../render/viewport';
 import { atmos, type Strokes } from '../../scene/paint-land';
 import { THICKETS } from './land-forms';
@@ -74,8 +75,6 @@ export function* paintDistance(p: Painter, rng: Rng): Strokes {
   const noise = createSimplex2D(rng.fork('ridge'));
   const L = p.layer(area);
   // the far ridge, along the skyline: spurs run down from its crest, one side of each in shade
-  L.ctx.save();
-  L.clip([{ x: 1010, y: 330 }, { x: 1680, y: 330 }, { x: 1680, y: 500 }, { x: 1040, y: 500 }, ...BUTTRESS_END.slice().reverse(), { x: 1010, y: 358 }]);
   // the skyline with its corners worn round
   const far = (x: number) => [-24, -12, 0, 12, 24].reduce((a, d) => a + skylineAt(Math.max(1012, x + d)), 0) / 5 - 0.6 + 0.9 * noise(x / 17, 12);
   slope(L, far, 64, FAR, 0.62);
@@ -101,7 +100,7 @@ export function* paintDistance(p: Painter, rng: Rng): Strokes {
     const [y, h] = [mid(x) + 3 + t * 24, rng.range(3, 7)];
     if (noise(x / 30, y / 12) > 0.1) L.fill([{ x, y: y - h }, { x: x + h * 0.32, y: y + 1 }, { x: x - h * 0.32, y: y + 1 }], MID_SHADE, 0.34 * (1 - t));
   }
-  L.ctx.restore();
+  cutTo(L, [{ x: 1010, y: 330 }, { x: 1680, y: 330 }, { x: 1680, y: 500 }, { x: 1040, y: 500 }, ...BUTTRESS_END.slice().reverse(), { x: 1010, y: 358 }]);
   L.flush();
   yield;
   yield* L.dryParts(SOFT);
