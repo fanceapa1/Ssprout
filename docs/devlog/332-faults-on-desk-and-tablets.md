@@ -15,6 +15,10 @@ Every screen and state walked at thirteen window sizes, by day, dusk and night, 
 - A plant's line repeated its name with a dash right under the name (`lineOfPlant`).
 - The open garden's card could show stones on white: under a phone's page no frame runs, so a painting stood half faded in. A still frame ends the fade first.
 
+- Gardens at 1280 × 720 ended after three with nothing to say so: the paintings are smaller in a low window and all four are seen, or the last is cut.
+- Progress opened with dots for plants on a slow machine: the newest fourteen are painted ahead, after the start panel's.
+
 ## Left
+- A garden left within a second, before it settled: its card tells its plants over a picture without them.
 - After a tablet is turned, or a window widened a lot, the open garden's card can have pale sides: the painting was extended from a narrow one.
 - Right after a window grows, the painting is coarse until its detail is painted.

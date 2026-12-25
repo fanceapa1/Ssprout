@@ -38,7 +38,7 @@
 /* a low window: smaller paintings, so all four are seen, or the last is cut and says there is more */
 #ui[data-layout='desk'] .gardens {
   --garden-gap: clamp(16px, (100vh - 620px) * 0.2, 56px);
-  --garden-h: max(96px, (var(--mount-y) + var(--mount-h) - 94px - 3 * var(--garden-gap)) / 4);
+  --garden-h: max(104px, (var(--mount-y) + var(--mount-h) - 94px - 3 * var(--garden-gap)) / 4);
   gap: var(--garden-gap);
 }
 @container (min-width: 21rem) {
