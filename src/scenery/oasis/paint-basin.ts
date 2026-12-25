@@ -105,9 +105,10 @@ function* tank(p: Painter, rng: Rng, f: Form, dark: Mark[], lit: Mark[]): Stroke
       if (f.lime(mid) < y(mid) + COURSE) {
         const tone = rng.next();
         body.push({ poly: rough([{ x: x + 0.5, y: y(x) + 0.5 }, { x: x + w - 0.5, y: y(x + w) + 0.4 }, { x: x + w - 0.6, y: y(x + w) + COURSE - 0.5 }, { x: x + 0.6, y: y(x) + COURSE - 0.4 }], rng, 0.5, 2.5), pigment: jitter(tone < 0.55 ? BRICK.body : tone < 0.85 ? BRICK.lit : BRICK.deep, rng, 0.04), alpha: rng.range(0.4, 0.8) });
-        if (rng.chance(0.85)) dark.push({ poly: strip([{ x, y: y(x) + COURSE }, { x: mid, y: y(mid) + COURSE + rng.range(-0.3, 0.3) }, { x: x + w, y: y(x + w) + COURSE }], () => 1, rng), pigment: BRICK.joint, alpha: rng.range(0.3, 0.7) });
-        if (rng.chance(0.8)) dark.push({ poly: strip([{ x, y: y(x) + 0.6 }, { x: x + rng.range(-0.3, 0.3), y: y(x) + COURSE - 0.2 }], () => 0.9, rng), pigment: BRICK.joint, alpha: rng.range(0.3, 0.65) });
-        if (rng.chance(0.5)) lit.push({ poly: strip([{ x: x + 1.5, y: y(x) + 1 }, { x: x + w - 1.5, y: y(x + w) + 1 }], () => 0.7, rng), pigment: BRICK.lit, alpha: rng.range(0.3, 0.7) });
+        const inside = x > NL.x + 2 && x + w < NR.x - 3;
+        if (rng.chance(0.85) && inside) dark.push({ poly: strip([{ x, y: y(x) + COURSE }, { x: mid, y: y(mid) + COURSE + rng.range(-0.3, 0.3) }, { x: x + w, y: y(x + w) + COURSE }], () => 1, rng), pigment: BRICK.joint, alpha: rng.range(0.3, 0.7) });
+        if (rng.chance(0.8) && inside) dark.push({ poly: strip([{ x, y: y(x) + 0.6 }, { x: x + rng.range(-0.3, 0.3), y: y(x) + COURSE - 0.2 }], () => 0.9, rng), pigment: BRICK.joint, alpha: rng.range(0.3, 0.65) });
+        if (rng.chance(0.5) && inside) lit.push({ poly: strip([{ x: x + 1.5, y: y(x) + 1 }, { x: x + w - 1.5, y: y(x + w) + 1 }], () => 0.7, rng), pigment: BRICK.lit, alpha: rng.range(0.3, 0.7) });
       }
       x += w;
     }
@@ -158,10 +159,10 @@ function* tank(p: Painter, rng: Rng, f: Form, dark: Mark[], lit: Mark[]): Stroke
 
   // edges: the flaked rim of the lime, the shade under the coping's arris, the wet line inside
   const xs = span(x0 + 2, x1 - 2, 3);
-  for (const seg of broken(xs.filter((x) => f.lime(x) < f.foot(x) - 1.5).map((x) => ({ x, y: f.lime(x) + 0.8 })), 2, 9, 2, rng)) if (seg.at(-1)!.x - seg[0]!.x < 40) dark.push({ poly: strip(seg, () => rng.range(0.5, 1), rng), pigment: BRICK.joint, alpha: rng.range(0.15, 0.5) });
+  for (const seg of broken(xs.filter((x) => f.lime(x) < f.foot(x) - 1.5 && x < NR.x - 4).map((x) => ({ x, y: f.lime(x) + 0.8 })), 2, 9, 2, rng)) if (seg.at(-1)!.x - seg[0]!.x < 40) dark.push({ poly: strip(seg, () => rng.range(0.5, 1), rng), pigment: BRICK.joint, alpha: rng.range(0.15, 0.5) });
   for (const seg of broken(xs.map((x) => ({ x, y: f.arris(x) + 1.7 })), 2, 24, 7, rng)) dark.push({ poly: strip(seg, () => rng.range(0.4, 1.9), rng), pigment: LIME.stain, alpha: rng.range(0.2, 0.55) });
   for (const seg of broken(xs.map((x) => ({ x, y: f.arris(x) - 0.4 })), 3, 14, 2, rng)) lit.push({ poly: strip(seg, () => rng.range(1.4, 2.6), rng), pigment: LIME.lit, alpha: rng.range(0.6, 0.95) });
-  for (const seg of broken(xs.map((x) => ({ x, y: f.foot(x) + 0.4 })), 3, 9, 1, rng)) dark.push({ poly: strip(seg, () => rng.range(1.4, 2.6), rng), pigment: WET_EARTH, alpha: 0.6 });
+  for (const seg of broken(xs.filter((x) => x > NL.x + 3 && x < NR.x - 4).map((x) => ({ x, y: f.foot(x) + 0.4 })), 3, 9, 1, rng)) dark.push({ poly: strip(seg, () => rng.range(1.4, 2.6), rng), pigment: WET_EARTH, alpha: 0.6 });
   // cracks: across the coping, and wandering down the coat
   for (let x = NL.x + rng.range(12, 40); x < NR.x - 8; x += rng.range(26, 74)) {
     const y = f.arris(x);
@@ -237,7 +238,10 @@ function* water(p: Painter, rng: Rng, f: Form): Strokes {
     const lean = (y: number) => (tower ? (k.w * 0.09 * (y - y0)) / (y1 - y0) : 0);
     // the horns at a tower's corners: its end parts in two
     const at: Chord = (y) => [k.x + lean(y), k.x + k.w + k.side * 0.6 - lean(y)];
-    mirrorInto(body, rng, y0, tower ? under(k.base - k.h) : y1, at, mix(mix(EARTH.body, EARTH.gold, tower ? 0.4 : 0.2), DEEPS.green, tower ? 0.06 : 0.2), tower ? 1.15 : 0.7, tower ? 2 : 4);
+const wall = mix(mix(EARTH.body, EARTH.gold, tower ? 0.4 : 0.2), DEEPS.green, tower ? 0.06 : 0.2);
+    // laid in passes that begin at different heights, so no wall starts on a line
+    if (tower) for (const [d, a] of [[-5, 0.3], [1, 0.38], [7, 0.5]] as const) mirrorInto(body, rng, y0 + d, under(k.base - k.h), at, wall, a, 5);
+    else mirrorInto(body, rng, y0, y1, at, wall, 0.7, 4);
     if (!tower) continue;
     for (const c of [0.5, 0.36, 0.2]) mirrorInto(body, rng, y0 + 14 * c, y1 - 3, (y) => [k.x + lean(y), k.x + k.w * c], mix(EARTH.deep, EARTH.body, 0.35), 0.4, 9);
     for (const [a, c] of [[0, 0.26], [0.74, 1]] as const) mirrorInto(body, rng, under(k.base - k.h) - 1, y1, (y) => [k.x + lean(y) + k.w * a, k.x + k.w * c - lean(y) * c], mix(EARTH.body, DEEPS.green, 0.1), 0.6, 9);
