@@ -1,7 +1,7 @@
 import { writeFile } from 'node:fs/promises';
 import { expect, test } from './fixtures';
 import type { Page } from '@playwright/test';
-import { openUi, plantSession, reloadUi } from './ui-helpers';
+import { openUi, plantSession, reloadUi, studiedBefore } from './ui-helpers';
 
 const panel = (page: Page, id: string) => page.locator(`section[data-panel-id="${id}"]`);
 async function openPanel(page: Page, id: string): Promise<void> {
@@ -12,8 +12,11 @@ async function openPanel(page: Page, id: string): Promise<void> {
 test.describe('ui · menu, tips and data', () => {
   test('tips show near their control, retire when used, and stay listed in More › Tips', async ({ page }) => {
     await openUi(page);
-    // fresh garden: the one for sound; the browser's question waits until a time is chosen
+    // the first visit is about starting: no note at all, and none about sound until one session is done
     const soundTip = page.locator('.tip[data-tip-id="sound"]');
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    expect((await page.evaluate(() => window.sprout!.ui.state())).tips).toEqual([]);
+    await studiedBefore(page);
     await expect(soundTip).toBeVisible();
     expect((await page.evaluate(() => window.sprout!.ui.state())).tips).toEqual(['sound']);
     // tips never block clicks

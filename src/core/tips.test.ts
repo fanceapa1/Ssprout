@@ -9,6 +9,8 @@ const run = (s: GardenState, ...a: Action[]) => a.reduce(reducer, s);
 
 const idle = () => createDefaultState(T0);
 const POMODORO = plan([25, -5, 25]);
+/** one session done before */
+const studied = (s: GardenState): GardenState => ({ ...s, stats: { ...s.stats, completed: 1 } });
 const inSession = (over = {}) => ({ ...idle(), session: makeSession({ plan: POMODORO, ...over }) });
 const startAction = (over: Partial<Extract<Action, { type: 'session/start' }>> = {}): Action => ({
   type: 'session/start',
@@ -56,8 +58,9 @@ describe('tip registry', () => {
 });
 
 describe('activeTips', () => {
-  it('idle: the start-flow tips, notifications and sound', () => {
-    expect(ids(idle())).toEqual(['task', 'duration', 'plan', 'placement', 'notifications', 'sound']);
+  it('idle: the start-flow tips and notifications; sound only once a session is done', () => {
+    expect(ids(idle())).toEqual(['task', 'duration', 'plan', 'placement', 'notifications']);
+    expect(ids(studied(idle()))).toEqual(['task', 'duration', 'plan', 'placement', 'notifications', 'sound']);
   });
 
   it('the breaks tip needs a chosen plan that has breaks', () => {
@@ -82,9 +85,9 @@ describe('activeTips', () => {
     expect(ids(idle())).not.toContain('keep-open');
   });
 
-  it('during focus: widget (when supported), the bell and sound', () => {
-    expect(ids(inSession())).toEqual(['widget', 'bell', 'sound']);
-    expect(ids(inSession(), { widgetSupported: false })).toEqual(['bell', 'sound']);
+  it('during focus: widget (when supported) and the bell', () => {
+    expect(ids(inSession())).toEqual(['widget', 'bell']);
+    expect(ids(inSession(), { widgetSupported: false })).toEqual(['bell']);
   });
 
   it('the bell is offered in the first session only, while it is off (ADR 0453)', () => {
@@ -204,7 +207,7 @@ describe('dismissing a tip (ADR 0211)', () => {
   const dismiss = (id: string): Action => ({ type: 'tip/retire', id, reason: 'dismissed' });
 
   it('retires the tip exactly like using it: never active again, listed as retired', () => {
-    const s = run(idle(), dismiss('notifications'));
+    const s = run(studied(idle()), dismiss('notifications'));
     expect(s.tips).toEqual({ notifications: 'seen' });
     expect(isRetired(s, 'notifications')).toBe(true);
     expect(ids(s)).not.toContain('notifications');

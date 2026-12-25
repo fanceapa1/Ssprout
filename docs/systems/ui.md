@@ -619,7 +619,8 @@ goes and comes with the buttons.
 picked, a plant is chosen or a plan brought one, and on the plants of a phone's second page. It goes before the panel's
 other notes, because the browser asks at Begin. Without notifications (`canNotify`) `keep-open` stands in its place.
 
-**The breaks tip** needs `TipContext.breaks`: the draft's plan has some.
+**The breaks tip** needs `TipContext.breaks`: the draft's plan has some. **The sound tip** waits for the first finished session
+(`stats.completed`).
 
 **A tip that can do what it says** has `action` in the registry (the bell: *Turn it on*): one button, an ink word on its line, under the
 words. `createTips({ act })` does it, in `index.ts`. It answers the first tap, also while the controls are faded (`quiet.ts`), and Tab goes control →

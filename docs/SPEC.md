@@ -329,7 +329,8 @@ watercolour, never neon.
   is open (ADR 0124).
 - A tip stays on its control while the page scrolls, shows only when that control is on screen and
   the note has room (never over other controls), and a faded tip leaves nothing behind (ADR 0181).
-- The tip about breaks shows only while the chosen plan has some (ADR 0450).
+- The tip about breaks shows only while the chosen plan has some (ADR 0450). The tip about sound waits until one session is done:
+  the first visit is about starting.
 - Each tip shows until the user first uses that mechanism, then is retired. The small ⓘ lists
   every tip, the retired ones marked as learned.
 - A tip about something that is one tap away has that tap in the note itself, in its own words

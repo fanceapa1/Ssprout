@@ -155,7 +155,8 @@ export const TIPS: readonly TipDef[] = [
     id: 'sound',
     anchor: 'sound',
     copy: 'Garden sounds are off at first.',
-    relevant: () => true,
+    // the first visit is about starting: nothing about sound until one session is done
+    relevant: (s) => s.stats.completed > 0,
   },
   {
     // accounts only (ADR 0400): never during a session, retired once it has had its moment

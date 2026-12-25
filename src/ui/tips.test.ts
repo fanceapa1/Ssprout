@@ -10,7 +10,7 @@ let tips: Tips | null = null;
 function setup(html: string, state: Partial<GardenState> = {}, act = vi.fn()) {
   document.body.innerHTML = `<div id="ui"><div data-ui="panels"><section class="shell-panel" data-panel-id="p"><div class="shell-body">${html}</div></section></div></div>`;
   const root = document.querySelector<HTMLElement>('#ui')!;
-  const store = createStore({ ...createDefaultState(0), ...state }, reducer);
+  const store = createStore({ ...createDefaultState(0), stats: { totalMinutes: 25, completed: 1, cancelled: 0 }, ...state }, reducer);
   const ctx = {
     deps: { root, store, reducedMotion: true, controller: { retireTip: vi.fn() } },
     guest: null,

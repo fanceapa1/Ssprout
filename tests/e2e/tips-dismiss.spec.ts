@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { act, openNav, openUi, panel, reloadUi } from './ui-helpers';
+import { act, openNav, openUi, panel, reloadUi, studiedBefore } from './ui-helpers';
 
 /**
  * Dismissing a tip with its small × (SPEC §7, ADR 0211): by mouse, by keyboard (Tab to the ×
@@ -13,9 +13,10 @@ const shownTips = (page: Page) => page.evaluate(() => window.sprout!.ui.state().
 const retired = (page: Page, id: string) => page.evaluate((i) => window.sprout!.state().tips[i] ?? null, id);
 const dismissX = (page: Page, id: string) => page.locator(`.tip[data-tip-id="${id}"] .tip-x`);
 
-/** A fresh garden at a pinned hour: only the note about sound has something to speak about. */
+/** One session done, at a pinned hour: only the note about sound has something to speak about. */
 async function openFresh(page: Page): Promise<void> {
   await openUi(page);
+  await studiedBefore(page);
   await page.evaluate(() => window.sprout!.advanceTo('10:00'));
   await expect.poll(() => shownTips(page)).toEqual(['sound']);
 }
@@ -23,6 +24,7 @@ async function openFresh(page: Page): Promise<void> {
 /** A session runs, the bell is known: the floating timer's note speaks first, the one about sound waits. */
 async function openRunning(page: Page): Promise<void> {
   await openUi(page, 'widget=fake');
+  await studiedBefore(page);
   await page.evaluate(() => {
     window.sprout!.advanceTo('10:00');
     window.sprout!.setState({ tips: { bell: 'seen' } });
@@ -203,6 +205,7 @@ test.describe('tips and messages during focus', () => {
   /** in focus with the controls faded, a tree growing: the tightest case */
   async function studying(page: Page): Promise<void> {
     await openUi(page, 'widget=fake');
+    await studiedBefore(page);
     await page.evaluate(async () => {
       const s = window.sprout!;
       const spot = s.placementOptions('weeping-cherry')[0]!.id;
