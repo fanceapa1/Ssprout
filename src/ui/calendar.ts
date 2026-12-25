@@ -1,4 +1,3 @@
-import './calendar.css';
 import { PAINTED_ON } from '../paint/canvas';
 import { completionTime } from '../core/session';
 import { nextHalfHour, timeOfDay, usualTime, type OccurrenceView } from '../core/schedule';
