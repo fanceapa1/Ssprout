@@ -1,7 +1,11 @@
 import type { SpeedClock } from '../core/clock';
 import type { Pt, Viewport } from '../render/viewport';
+import { loadPainters, getSpecies } from '../plants/registry';
+import { contentBounds } from '../plants/sprites';
+import { drawPlantView, type PlantViewOptions } from '../plants/view';
 import type { Slot } from '../scene/geometry';
 import type { UI, UIState, WidgetIntegration } from '../ui';
+import { createPreviewCache, type PreviewCache } from '../ui/previews';
 import { extendDebug } from './debug';
 import { msUntilLocalTime } from './local-time';
 
@@ -52,6 +56,8 @@ declare module './debug' {
        * sheet opens at once and its previews fill in as they land. Await it before reading them.
        */
       previewsReady(): Promise<void>;
+      /** Paint a plant's picture as the UI does and measure how it sits in its frame (ADR 0445). */
+      pictureFit(o: PictureFitOptions): Promise<PictureFit | null>;
       /** the stage's zoom hook (wheel, pinch over the garden), for the camera and tests */
       onZoomGesture(fn: (e: WheelEvent) => void): () => void;
       /** the fake widget (only with `?widget=fake`) */
@@ -65,6 +71,44 @@ declare module './debug' {
      */
     advanceTo(hhmm: string): number;
   }
+}
+
+export interface PictureFitOptions {
+  speciesId: string;
+  seed: number | string;
+  /** canvas pixels */
+  width: number;
+  height: number;
+  growth?: number;
+  framing?: PlantViewOptions['framing'];
+  pressed?: boolean;
+}
+
+/** The bare share of the frame on each side of what is painted, and the picture itself. */
+export interface PictureFit {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  canvas: HTMLCanvasElement;
+}
+
+let pictures: PreviewCache | null = null;
+
+async function pictureFit(o: PictureFitOptions): Promise<PictureFit | null> {
+  const canvas = Object.assign(document.createElement('canvas'), { width: o.width, height: o.height });
+  if (typeof o.seed === 'string' || o.pressed) {
+    pictures ??= createPreviewCache(getSpecies);
+    const opts = { w: o.width, h: o.height, seed: o.seed, growth: o.growth, pressed: o.pressed };
+    await loadPainters([o.speciesId]);
+    if (!(await pictures.whenReady(o.speciesId, opts)) || !pictures.paintReady(canvas, o.speciesId, opts)) return null;
+  } else {
+    const view = { speciesId: o.speciesId, seed: o.seed, growth: o.growth ?? 1, framing: o.framing, watering: null };
+    for (let r = drawPlantView(canvas, view); r.state !== 'drawn'; r = drawPlantView(canvas, view)) if (r.state === 'unknown' || !(await r.ready)) return null;
+  }
+  const { data } = canvas.getContext('2d')!.getImageData(0, 0, o.width, o.height);
+  const b = contentBounds(data, o.width, o.height);
+  return b && { left: b.left, top: b.top, right: 1 - b.right, bottom: 1 - b.bottom, canvas };
 }
 
 export interface FakeWidget extends WidgetIntegration {
@@ -156,6 +200,7 @@ export function installUiDebug({ ui, clock, widget, viewport, slots }: UiDebugDe
       },
       layout: () => ui.layout.mode(),
       previewsReady: () => ui.previewsReady(),
+      pictureFit,
       onZoomGesture: (fn: (e: WheelEvent) => void) => ui.stage.onZoomGesture(fn),
       widget: widget
         ? {

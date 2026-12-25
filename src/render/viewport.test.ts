@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createViewport, DEFAULT_FOCUS, MIN_VISIBLE_W, WORLD_H, WORLD_W } from './viewport';
+import { createViewport, DEFAULT_FOCUS, PHONE_BARS, REST_W, SKY_ABOVE, WORLD_H, WORLD_W } from './viewport';
 
 describe('createViewport', () => {
   it('maps the whole world exactly when the aspect matches', () => {
@@ -31,15 +31,21 @@ describe('createViewport', () => {
     expect(t.visible.w).toBeLessThan(WORLD_W);
   });
 
-  it('shows tall phones at least MIN_VISIBLE_W of the world, with paper above and below', () => {
-    const v = createViewport(390, 844, 3);
-    expect(v.visible.w).toBeCloseTo(MIN_VISIBLE_W);
-    expect(v.scale).toBeCloseTo(390 / MIN_VISIBLE_W);
-    expect(v.worldToScreen(DEFAULT_FOCUS).x).toBeCloseTo(195);
-    // the painting sits in the middle: equal paper above and below
-    expect(v.offsetY).toBeGreaterThan(0);
-    expect(v.visible.y).toBeLessThan(0);
-    expect(v.visible.y + v.visible.h - WORLD_H).toBeCloseTo(-v.visible.y);
+  it('an upright phone shows REST_W of the world, halfway between its top bar and its timer', () => {
+    for (const [w, h] of [[390, 844], [360, 740], [430, 932], [375, 553]] as const) {
+      const v = createViewport(w, h, 3);
+      expect(v.visible.w).toBeCloseTo(REST_W);
+      expect(v.worldToScreen(DEFAULT_FOCUS).x).toBeCloseTo(w / 2);
+      const above = v.offsetY - PHONE_BARS.top;
+      const below = h - PHONE_BARS.bottom - (v.offsetY + WORLD_H * v.scale);
+      expect(above).toBeCloseTo(below);
+      expect(-v.visible.y).toBeLessThanOrEqual(SKY_ABOVE);
+    }
+  });
+
+  it('a phone on its side and a desk window are cover views, as before', () => {
+    expect(createViewport(844, 390, 3).visible.w).toBeCloseTo(WORLD_W);
+    expect(createViewport(719, 700, 1).visible.h).toBeCloseTo(WORLD_H);
   });
 
   it('clamps the focus so the world edge is never passed', () => {

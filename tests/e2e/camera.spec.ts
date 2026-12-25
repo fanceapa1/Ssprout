@@ -40,17 +40,18 @@ function paintedPoint(page: Page, id: string) {
 const toClient = (page: Page, world: Pt) => page.evaluate((w) => window.sprout!.camera.toClient(w), world);
 
 /** A finished real species (the card's note is about real species) in a slot on screen. */
-async function finishedClover(page: Page, task = 'Kanji'): Promise<string> {
-  return page.evaluate(async (taskName) => {
+async function finishedClover(page: Page, task = 'Kanji', middle = false): Promise<string> {
+  return page.evaluate(async ({ taskName, middle }) => {
     const s = window.sprout!;
     s.camera.autoFocus(false);
-    const slot = s.placementOptions('white-clover').map((o) => o.id)[0]!;
+    const spots = s.placementOptions('white-clover');
+    const slot = (middle ? spots.find((o) => Math.hypot(s.ui.slotScreen(o.id)!.x - innerWidth / 2, s.ui.slotScreen(o.id)!.y - innerHeight / 2) < 150) : spots[0])!.id;
     s.start(25, { speciesId: 'white-clover', slotId: slot, taskName });
     const plant = s.completeSession()!;
     s.camera.autoFocus(true);
     await s.plants.settle();
     return plant.id;
-  }, task);
+  }, { taskName: task, middle });
 }
 
 /** CSS px between a world box and the soft edge behind the timer, beside it or above it */
@@ -481,8 +482,140 @@ test.describe('camera · reduced motion', () => {
   });
 });
 
+/** Real touches through the browser's input, 16 ms apart by their own clock however slowly they are sent. */
+async function fingers(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  let at = Date.now() / 1000;
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', pts: Pt[]) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, id) => ({ x: p.x, y: p.y, id })), timestamp: (at += 0.016) });
+  return {
+    down: (...pts: Pt[]) => send('touchStart', pts),
+    up: () => send('touchEnd', []),
+    async move(from: Pt[], to: Pt[], steps = 8) {
+      for (let i = 1; i <= steps; i++) await send('touchMove', from.map((p, k) => ({ x: p.x + ((to[k]!.x - p.x) * i) / steps, y: p.y + ((to[k]!.y - p.y) * i) / steps })));
+    },
+    /** the finger rests before it lifts: no flick */
+    rest: () => {
+      at += 0.3;
+    },
+  };
+}
+
 test.describe('camera · phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  const whole = (page: Page) => page.locator('[data-zoom="whole"]');
+  const worldAt = (page: Page, p: Pt) =>
+    page.evaluate((q) => {
+      const { scale, visible } = window.sprout!.camera.state().view;
+      return { x: visible.x + q.x / scale, y: visible.y + q.y / scale };
+    }, p);
+  const settle = (page: Page) => page.evaluate(() => window.sprout!.camera.settle());
+
+  test('one finger moves the garden with it from the resting view, and a flick runs on', async ({ page }) => {
+    await openUi(page);
+    const f = await fingers(page);
+    const [a, b] = [{ x: 300, y: 330 }, { x: 220, y: 330 }];
+    const under = await worldAt(page, a);
+    await f.down(a);
+    await f.move([a], [b]);
+    const held = await toClient(page, under);
+    // 1:1, but for the first few px that tell a drag from a tap
+    expect(Math.abs(held.x - b.x)).toBeLessThanOrEqual(10.5);
+    f.rest();
+    await f.up();
+    await settle(page);
+    const rested = await toClient(page, under);
+    expect(rested.x).toBeCloseTo(held.x, 0);
+    // a flick: the view goes on by itself after the finger has left
+    await page.evaluate(() => window.sprout!.camera.glideTo({ zoom: 3, x: 700, y: 560 }, { animate: false }));
+    await f.down(b);
+    await f.move([b], [{ x: 160, y: 330 }], 5);
+    const { pose } = await camera(page);
+    await f.up();
+    await settle(page);
+    expect((await camera(page)).pose.x).toBeGreaterThan(pose.x + 20);
+    // the page itself neither scrolled nor zoomed, and a tap works right after
+    expect(await page.evaluate(() => [window.scrollX, window.scrollY, window.visualViewport!.scale])).toEqual([0, 0, 1]);
+    await whole(page).tap();
+    await settle(page);
+    expect((await camera(page)).overview).toBe(true);
+    await expect(whole(page)).toBeHidden();
+  });
+
+  test('two fingers zoom about their middle and move it along, out to the whole garden and in to the closest view', async ({ page }) => {
+    await openUi(page);
+    const f = await fingers(page);
+    const mid = { x: 195, y: 330 };
+    const pair = (c: Pt, half: number): Pt[] => [{ x: c.x - half, y: c.y }, { x: c.x + half, y: c.y }];
+    await page.evaluate(() => window.sprout!.camera.glideTo({ zoom: 2.5, x: 800, y: 560 }, { animate: false }));
+    const under = await worldAt(page, mid);
+    const to = { x: 225, y: 300 };
+    await f.down(...pair(mid, 60));
+    await f.move(pair(mid, 60), pair(to, 90), 10);
+    const now = await toClient(page, under);
+    expect(Math.hypot(now.x - to.x, now.y - to.y)).toBeLessThan(2);
+    expect((await camera(page)).pose.zoom).toBeCloseTo(2.5 * 1.5, 1);
+    f.rest();
+    await f.up();
+    // out, further than there is to see: it ends at the whole width of the world
+    await f.down(...pair(mid, 170));
+    await f.move(pair(mid, 170), pair(mid, 12), 12);
+    await f.up();
+    await settle(page);
+    const out = await camera(page);
+    expect(out.pose.zoom).toBeCloseTo(out.minZoom, 5);
+    expect(out.view.visible.x).toBeCloseTo(0, 3);
+    expect(out.view.visible.w).toBeCloseTo(1600, 3);
+    // in, further than allowed: 3 × the cover view
+    for (let i = 0; i < 2; i++) {
+      await f.down(...pair(mid, 15));
+      await f.move(pair(mid, 15), pair(mid, 170), 12);
+      await f.up();
+      await settle(page);
+    }
+    expect((await camera(page)).view.visible.w).toBeCloseTo(200, 1);
+    expect(await page.evaluate(() => window.visualViewport!.scale)).toBe(1);
+  });
+
+  test('a double tap goes closer at the point and back; a small plant takes a finger beside it', async ({ page }) => {
+    await openUi(page);
+    const sky = { x: 195, y: 190 };
+    const under = await worldAt(page, sky);
+    for (let i = 0; i < 2; i++) await page.touchscreen.tap(sky.x, sky.y);
+    await settle(page);
+    expect((await camera(page)).pose.zoom).toBeGreaterThan(2);
+    expect(Math.abs((await toClient(page, under)).x - sky.x)).toBeLessThan(12);
+    for (let i = 0; i < 2; i++) await page.touchscreen.tap(sky.x, sky.y);
+    await settle(page);
+    expect((await camera(page)).overview).toBe(true);
+
+    const id = await finishedClover(page, 'Small', true);
+    await page.evaluate(() => window.sprout!.camera.overview({ animate: false }));
+    await settle(page);
+    const box = (await page.evaluate((pid) => window.sprout!.plants.bounds(pid), id))!;
+    const c = await toClient(page, { x: box.x + box.w / 2, y: box.y + box.h * 0.6 });
+    await page.touchscreen.tap(c.x + 18, c.y);
+    await expect(page.locator('[data-ui="plant-card"]')).toBeVisible();
+  });
+
+  test('a view the person has moved stays through a break and the next block', async ({ page }) => {
+    await openUi(page);
+    await page.evaluate(() => window.sprout!.start(50, { speciesId: 'fx-violet', slotId: 'meadow-6' }));
+    await settle(page);
+    const f = await fingers(page);
+    const a = { x: 200, y: 330 };
+    await f.down(a);
+    await f.move([a], [{ x: 120, y: 300 }]);
+    f.rest();
+    await f.up();
+    await settle(page);
+    const { pose } = await camera(page);
+    await page.evaluate(() => window.sprout!.advance(26 * 60_000));
+    await page.evaluate(() => window.sprout!.ui.refresh());
+    await settle(page);
+    expect((await camera(page)).pose).toEqual(pose);
+  });
 
   test('the card docks at the bottom of the stage and the plant is framed above it', async ({ page }) => {
     await openUi(page);

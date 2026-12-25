@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BELOW,
   clampPose,
   composeView,
   createCamera,
+  coverZoom,
   easeGlide,
   framePose,
   glidePath,
@@ -11,16 +13,20 @@ import {
   GLIDE_MIN_S,
   isOverview,
   MAX_ZOOM,
+  maxZoomOf,
+  minZoomOf,
   overviewPose,
   panBy,
+  PAST,
   reachRect,
   REST_S,
   zoomAbout,
 } from './camera';
-import { createViewport, WORLD_W } from './viewport';
+import { createViewport, MIN_VISIBLE_W, REST_W, WORLD_H, WORLD_W } from './viewport';
 
 const desk = createViewport(1440, 880, 2);
 const phone = createViewport(390, 742, 3);
+const tablet = createViewport(820, 1180, 2);
 
 
 describe('composeView', () => {
@@ -66,7 +72,7 @@ describe('clampPose', () => {
   });
 
   it('never lets the view leave the painting: the overview frame and the world', () => {
-    for (const base of [desk, phone]) {
+    for (const base of [desk, tablet]) {
       const o = base.visible;
       const bx0 = Math.min(o.x, 0);
       const by0 = Math.min(o.y, 0);
@@ -90,19 +96,44 @@ describe('clampPose', () => {
     }
   });
 
-  it("zoomed in, a phone can look at the garden's sides its overview crops", () => {
-    expect(phone.visible.x).toBeGreaterThan(100);
-    const v = composeView(phone, clampPose(phone, { zoom: 2, x: 0, y: 600 })).visible;
-    expect(v.x).toBeCloseTo(0);
-    expect(reachRect(phone, 1).x).toBeCloseTo(phone.visible.x);
-    expect(reachRect(phone, 1.25).x).toBeCloseTo(0);
+  it("zoomed in, an upright tablet can look at the garden's sides its overview crops", () => {
+    expect(tablet.visible.x).toBeGreaterThan(100);
+    expect(reachRect(tablet, 1).x).toBeCloseTo(tablet.visible.x);
+    expect(reachRect(tablet, 1.25).x).toBeCloseTo(0);
   });
 
-  it('on a tall phone the zoomed view may reach the paper rows beyond the world (they are lit)', () => {
-    expect(phone.visible.y).toBeLessThan(0);
-    const top = composeView(phone, clampPose(phone, { zoom: 1.2, x: 300, y: -1000 })).visible;
-    expect(top.y).toBeLessThan(0);
-    expect(top.y).toBeCloseTo(phone.visible.y);
+  it('a phone zooms out to the whole garden, and in as close as before it rested further out', () => {
+    expect(composeView(phone, clampPose(phone, { zoom: 0, x: 0, y: 0 })).visible).toMatchObject({ x: expect.closeTo(0, 6), w: expect.closeTo(WORLD_W, 6) });
+    expect(coverZoom(phone)).toBeCloseTo(REST_W / MIN_VISIBLE_W);
+    expect(composeView(phone, clampPose(phone, { zoom: 99, x: 800, y: 500 })).visible.w).toBeCloseTo(MIN_VISIBLE_W / MAX_ZOOM);
+    for (const base of [desk, tablet]) expect([minZoomOf(base), maxZoomOf(base)]).toEqual([1, MAX_ZOOM]);
+  });
+
+  it('a phone at rest already reaches both sides, and stays where it was up and down', () => {
+    expect(isOverview(phone, clampPose(phone, overviewPose(phone)))).toBe(true);
+    const o = overviewPose(phone);
+    expect(composeView(phone, clampPose(phone, { ...o, x: -500 })).visible.x).toBeCloseTo(0);
+    expect(composeView(phone, clampPose(phone, { ...o, x: 5000 })).visible.x).toBeCloseTo(WORLD_W - REST_W);
+    expect(clampPose(phone, { ...o, y: 5000 }).y).toBeCloseTo(o.y);
+  });
+
+  it('a phone never shows more below the world than lies under the timer, and what the painting runs on', () => {
+    for (const zoom of [2, 3, 4, 5.5]) {
+      const v = composeView(phone, clampPose(phone, { zoom, x: 800, y: 9000 }));
+      const below = v.visible.y + v.visible.h - WORLD_H;
+      expect(below).toBeLessThanOrEqual(Math.max(PAST, BELOW.seen + BELOW.hidden / v.scale) + 1e-6);
+      expect(composeView(phone, clampPose(phone, { zoom, x: 800, y: -9000 })).visible.y).toBeGreaterThanOrEqual(-PAST - 1e-6);
+    }
+  });
+
+  it('the range a phone may see changes without a jump on the way from the whole garden to the closest view', () => {
+    for (let z = minZoomOf(phone); z < maxZoomOf(phone); z *= 1.01) {
+      for (const y of [-9000, 9000]) {
+        const p = clampPose(phone, { zoom: z, x: 800, y });
+        const q = clampPose(phone, { zoom: z * 1.01, x: 800, y });
+        expect(Math.abs(p.y - q.y) * phone.scale * z).toBeLessThan(12);
+      }
+    }
   });
 });
 
@@ -110,13 +141,16 @@ describe('inset slack (a card covers part of the stage)', () => {
   it('lets the view reach past the painting by the covered part, no further', () => {
     const z = 2;
     const plain = clampPose(phone, { zoom: z, x: 800, y: 5000 });
-    const slack = clampPose(phone, { zoom: z, x: 800, y: 5000 }, MAX_ZOOM, { bottom: 300 });
-    expect(slack.y - plain.y).toBeCloseTo(300 / (phone.scale * z));
+    const slack = clampPose(phone, { zoom: z, x: 800, y: 5000 }, maxZoomOf(phone), { bottom: 300 });
+    // a phone's own reach already goes that far under the timer
+    expect(slack.y - plain.y).toBeCloseTo((300 - BELOW.hidden) / (phone.scale * z));
+    const wide = clampPose(desk, { zoom: z, x: 5000, y: 500 }, MAX_ZOOM, { right: 300 });
+    expect(wide.x - clampPose(desk, { zoom: z, x: 5000, y: 500 }).x).toBeCloseTo(300 / (desk.scale * z));
   });
 
   it('frames a plant near the bottom above a docked card; closing the card glides back inside', () => {
     const cam = createCamera({ base: phone });
-    const plant = { x: 760, y: phone.visible.y + phone.visible.h - 120, w: 70, h: 80 };
+    const plant = { x: 760, y: WORLD_H - 90, w: 70, h: 80 };
     cam.setInset({ bottom: 340 });
     cam.focusRect(plant, { inset: { bottom: 340 }, animate: false });
     const y = cam.view().worldToScreen({ x: 795, y: plant.y + 40 }).y;
@@ -124,8 +158,8 @@ describe('inset slack (a card covers part of the stage)', () => {
     cam.setInset(null);
     expect(cam.state().gliding).toBe(true);
     cam.settle();
-    const v = cam.view().visible;
-    expect(v.y + v.h).toBeLessThanOrEqual(phone.visible.y + phone.visible.h + 1e-6);
+    const v = cam.view();
+    expect(v.visible.y + v.visible.h).toBeLessThanOrEqual(WORLD_H + Math.max(PAST, BELOW.seen + BELOW.hidden / v.scale) + 1e-6);
   });
 });
 
@@ -362,6 +396,21 @@ describe('createCamera', () => {
     cam.setBase(next);
     expect(cam.pose().x).toBeCloseTo(p.x, 0);
     expect(cam.pose().zoom).toBeCloseTo(2);
+  });
+
+  it('a phone that is turned keeps its closeness and what it looks at', () => {
+    const [up, side] = [createViewport(390, 844, 3), createViewport(844, 390, 3)];
+    const cam = createCamera({ base: up });
+    cam.glideTo({ zoom: 1.6 * coverZoom(up), x: 800, y: 500 }, { animate: false });
+    cam.setBase(side);
+    expect(cam.pose()).toMatchObject({ zoom: expect.closeTo(1.6), x: expect.closeTo(800), y: expect.closeTo(500) });
+    cam.setBase(up);
+    expect(cam.pose().zoom).toBeCloseTo(1.6 * coverZoom(up));
+    // a glide goes on to the same place
+    cam.overview();
+    cam.setBase(side);
+    cam.settle();
+    expect(cam.isOverview()).toBe(true);
   });
 
   it('notifies listeners on every move', () => {

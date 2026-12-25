@@ -11,7 +11,7 @@ import type { UIDeps } from './types';
 const CHOICES = [
   { id: 'japanese-garden' as const, name: 'Japanese garden', blurb: 'A pond and an engawa.' },
   { id: 'waterfall' as const, name: 'Rocky waterfall', blurb: 'A gorge.' },
-  { id: 'coast' as const, name: 'Greek coast', blurb: 'A cove.', still: 'coast.webp' },
+  { id: 'coast' as const, name: 'Greek coast', blurb: 'A cove.', still: 'coast.webp' , prepaint: false},
 ];
 const entry = (sceneryId: SceneryId, focusedMinutes: number) => ({ sceneryId, focusedMinutes }) as GardenState['log'][number];
 
@@ -87,7 +87,7 @@ describe('the pre-paint', () => {
   beforeEach(() => void vi.useFakeTimers());
   afterEach(() => void vi.useRealTimers());
 
-  it('waits until the cards are about to be seen, and leaves out a garden with a still', async () => {
+  it('waits until the cards are about to be seen, and leaves out a garden that is not painted ahead', async () => {
     vi.stubGlobal('fetch', async () => ({ ok: false }));
     const seen: Array<(entries: { isIntersecting: boolean; target: Element }[]) => void> = [];
     const near: Array<{ target: Element; tell(): void }> = [];

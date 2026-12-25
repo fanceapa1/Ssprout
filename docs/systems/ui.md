@@ -254,8 +254,8 @@ Esc and *Back* go one step back. While `#ui[data-mode="placement"]`, the bars an
 
 **Every spot can be pressed.** The foreground spots of three gardens lie where a bar at the bottom stands, and an upright window crops
 the painting's sides. So `spotFrame(base, spots, bar)` (pure) puts the bar at the top when it covers fewer spots there, and asks for a closer view when a spot is cropped or still covered.
-A phone always comes closer: `SPOT_ZOOM` 1.3 on the free spot nearest the middle, or on the chosen one, from where a drag reaches the whole painting.
-The sheet's height is the camera's inset, so the painting's lower edge can be pulled above it. Closing returns to the whole garden unless a session has
+A phone shows all of the plant's spots at once (`spotsPose`), as close as that allows, with smaller circles far out (`--spot`). Where targets overlap a tap
+means the nearest circle (`nearestSpot`), and only two presses on the same one begin (ADR 0444). The sheet's height is the camera's inset, so the painting's lower edge can be pulled above it. Closing returns to the whole garden unless a session has
 taken the view to its plant. `placement.test.ts` checks every slot of every garden in ten window sizes.
 
 ## Page layout
@@ -371,9 +371,9 @@ panel opens, and whichever shows them takes the element.
   - `stored`: the paint cache's `scenery-thumb` entry (every live or painted one is put there),
     so a reload shows each garden as last seen;
   - `painted`: a garden with neither, made from its overview painting (no plants, no sky plate),
-    which the section pre-paints into the paint cache (below). Without a paint cache it is painted
-    small (`paintThumbnail`, `draft`). A garden with a shipped still (`Scenery.still`, the coast)
-    takes that picture instead and is never painted or stored from it (ADR 0399);
+    which the section pre-paints into the paint cache (below). Without a paint cache, or when that painting
+    is a phone's strip, it is painted small (`paintThumbnail`, `draft`). A garden with a shipped still
+    (`Scenery.still`, all four) takes that picture instead, at once (ADR 0446);
   - `waiting`: a pale wash (CSS only: sky, two far hills, ground).
 
   A stored thumbnail and a shipped still need no painting (devlog 273): a card within 400 px of the
@@ -392,7 +392,7 @@ panel opens, and whichever shows them takes the element.
   (250 ms timeout). Cards in the window are filled first. It pauses while a session is active or the tab is hidden, and is skipped on
   `navigator.connection.saveData` or a battery at 20 % or less and unplugged (`prepaintSkip`).
   With `thumb` (the card has no stored thumbnail) the painting comes back and is composed into
-  the card's thumbnail. A garden with a still is left out: opening it is the first time its
+  the card's thumbnail. The coast (`prepaint: false`) is left out: opening it is the first time its
   painters and creatures are asked for. Dev: `sprout.gardens.prepaint()` → `{ state, reason }`,
   `sprout.gardens.prepaintReady()`, `sprout.scenePrepaint()`.
 
@@ -457,8 +457,12 @@ bloom / End ──▶ nothing active: rows offer Resume (the one left last as a 
 - First Begin asks for notification permission: the widget surfaces do it inside `session:start`
   (or the UI, if given a `NotificationIntegration`); the answer is stored with
   `controller.updateSettings({ notifications })`.
-- Plant previews use the shared PlantView (src/plants/view.ts, same renderer as the widget);
-  species it doesn't know fall back to `renderPlantPreview`.
+- Plant previews use the shared PlantView (src/plants/view.ts, same renderer as the widget), which frames
+  what is painted (ADR 0445); species it doesn't know fall back to `renderPlantPreview`.
+- Three cards stand beside each other, fewer where 6.3 rem do not fit (6.6 on a phone: two up to 372 px; large text). The type of
+  both names shrinks until the longest word (`--word` letters) fits its card with at least 6 % to spare: Linux rounds every letter to whole px.
+- **Large text.** Type and line heights are in `rem`, never a line height in `px`. Rows with buttons wrap; the
+  navigation's names stop growing where the longest one would touch its neighbour.
 - **The sheet opens at once (ADR 0222).** Opening it paints no species: each card calls
   `previews.paintReady`, which draws only a preview that needs no main-thread paint (composed
   already, or its prewarm has landed). Otherwise the card shows the **waiting plot**, a small pale

@@ -1,6 +1,6 @@
 # ADR 0123 — Tall phones show at least 600 units of the world's width
 
-- Status: accepted; amended by ADRs 0160, 0432
+- Status: accepted; amended by ADRs 0160, 0432, 0444 (1100 units at rest)
 - Date: 2026-10-22
 - Amends: the viewport contract in docs/ARCHITECTURE.md ("clamped so nothing outside the world is
   ever shown")

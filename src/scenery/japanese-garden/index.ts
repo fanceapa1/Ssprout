@@ -17,6 +17,7 @@ export const JAPANESE_GARDEN: Scenery = {
   name: 'Japanese garden',
   blurb: 'A still pond under the engawa, stepping stones and a paper lantern.',
   order: 0,
+  still: new URL('./thumb.webp', import.meta.url).href,
   available: () => true,
   geometry: gardenScene,
   art: GARDEN_ART,

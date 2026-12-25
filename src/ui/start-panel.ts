@@ -76,6 +76,9 @@ function growsLine(places: string): string {
 
 const FULL = 'All its spots are taken by growing plants.';
 
+/** the letters of a name's longest word, for its type to fit the card (start.css) */
+const longestWord = (name: string) => ({ '--word': String(Math.max(...name.split(/[\s-]+/).map((w) => w.length))) });
+
 interface WaitingPreview {
   art: HTMLElement;
   canvas: HTMLCanvasElement;
@@ -287,8 +290,8 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
       'button.choice.start-plant',
       { type: 'button', 'data-species-id': def.id, 'data-tier': def.tier, 'aria-pressed': 'false', 'aria-describedby': desc.id, onclick: () => choose(def.id) },
       art,
-      h('span.start-plant-name', {}, def.name),
-      words.nativeName ? h('span.start-plant-native', { lang: words.nativeLang }, words.nativeName) : null,
+      h('span.start-plant-name', { style: longestWord(def.name) }, def.name),
+      words.nativeName ? h('span.start-plant-native', { lang: words.nativeLang, style: longestWord(words.nativeName) }, words.nativeName) : null,
     );
     return {
       li: h('li', {}, button, desc),

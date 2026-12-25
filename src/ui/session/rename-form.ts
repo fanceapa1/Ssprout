@@ -28,8 +28,7 @@ export function createRenameForm(on: { save(name: string): void; cancel(): void 
     },
     h('label.visually-hidden', { for: id }, 'Session name'),
     input,
-    h('button.btn', { type: 'submit' }, 'Save'),
-    h('button.btn', { type: 'button', onclick: () => on.cancel() }, 'Cancel'),
+    h('span.rename-acts', {}, h('button.btn', { type: 'submit' }, 'Save'), h('button.btn', { type: 'button', onclick: () => on.cancel() }, 'Cancel')),
     h('span.rename-hint.t-small', { id: `${id}-hint` }, 'Up to 40 letters.'),
   );
   return {

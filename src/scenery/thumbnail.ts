@@ -24,6 +24,9 @@ import type { Scenery } from './types';
 /** The paint-cache kind of a garden's thumbnail; its key is `thumbKey` (ADR 0242: the scenery first). */
 export const THUMB_KIND = 'scenery-thumb';
 
+/** Raised when stored thumbnails must not be used again: before 2, a phone kept strips of a garden (ADR 0446). */
+const THUMB_VERSION = 2;
+
 export type ThumbSource = 'live' | 'stored' | 'painted' | 'waiting';
 
 /** Higher wins: a lookup or a paint that answers late never replaces a live thumbnail. */
@@ -35,7 +38,7 @@ export function replaces(current: ThumbSource, next: ThumbSource): boolean {
 }
 
 export function thumbKey(id: SceneryId, w: number, h: number): string {
-  return `${id}|${w}x${h}`;
+  return `${id}|${w}x${h}|${THUMB_VERSION}`;
 }
 
 export interface ThumbnailsOptions<Img> {
@@ -188,6 +191,8 @@ export async function paintThumbnail(art: SceneArt, w: number, h: number, yieldT
   return composeThumbnail(res, w, h);
 }
 
+const covers = (a: PaintView['rect'], b: PaintView['rect']): boolean => a.x <= b.x + 1 && a.y <= b.y + 1 && a.x + a.w >= b.x + b.w - 1 && a.y + a.h >= b.y + b.h - 1;
+
 /** The scene system's pre-paint, as the thumbnails use it (`SceneSystem.prepaint`, ADR 0339). */
 export interface Prepainter {
   prepaint(scenery: Scenery, opts: { yieldTo: () => Promise<void>; cancelled?: () => boolean; painting?: boolean }): Promise<{ status: string; painting: Painted | null }>;
@@ -200,6 +205,8 @@ export interface Prepainter {
 export async function prepaintThumbnail(scene: Prepainter, scenery: Scenery, w: number, h: number, yieldTo: () => Promise<void>, thumb: boolean, cancelled?: () => boolean): Promise<AnyCanvas | null> {
   const r = await scene.prepaint(scenery, { yieldTo, cancelled, painting: thumb });
   if (!thumb || r.status === 'cancelled' || r.status === 'shown') return null;
+  // a phone's overview is a portrait strip of the world: the card's picture is painted small instead
+  if (r.painting && !covers(r.painting.view.rect, thumbnailView(w, h).rect)) return paintThumbnail(scenery.art, w, h, yieldTo);
   if (!r.painting) return r.status === 'off' ? paintThumbnail(scenery.art, w, h, yieldTo) : null;
   await yieldTo();
   return composeThumbnail(r.painting, w, h);

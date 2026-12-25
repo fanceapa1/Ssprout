@@ -16,6 +16,8 @@ export interface Stage {
   dispose(): void;
 }
 
+const GESTURES = ['gesturestart', 'gesturechange', 'gestureend'];
+
 export function createStage(el: HTMLElement, canvas: HTMLCanvasElement | null): Stage {
   const layer = h('div.stage-ui');
   el.append(layer);
@@ -30,6 +32,9 @@ export function createStage(el: HTMLElement, canvas: HTMLCanvasElement | null): 
     for (const fn of [...zoom]) fn(e);
   };
   el.addEventListener('wheel', onWheel, { passive: false });
+  // Safari on iOS zooms the page by its own gesture events
+  const onGesture = (e: Event) => e.preventDefault();
+  for (const type of GESTURES) el.addEventListener(type, onGesture, { passive: false });
 
   return {
     el,
@@ -43,6 +48,7 @@ export function createStage(el: HTMLElement, canvas: HTMLCanvasElement | null): 
     },
     dispose() {
       el.removeEventListener('wheel', onWheel);
+      for (const type of GESTURES) el.removeEventListener(type, onGesture);
       layer.remove();
     },
   };

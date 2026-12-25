@@ -123,11 +123,16 @@
 }
 .start-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  /* three beside each other, fewer where a name would not fit: a small phone, large text */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 6.3rem), 1fr));
   gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
+}
+/* room for the longest word at a size that reads well: two beside each other up to 372 px */
+[data-layout='phone'] .start-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 6.6rem), 1fr));
 }
 .start-grid > li {
   display: flex;
@@ -142,11 +147,11 @@
   flex-direction: column;
   width: 100%;
   padding: 3px 3px 8px;
-  overflow-wrap: anywhere;
+  container-type: inline-size;
 }
 .ui .start-art {
   display: grid;
-  place-items: end center;
+  place-items: center;
   width: 100%;
   height: 76px;
   margin-bottom: 6px;
@@ -157,25 +162,26 @@
 }
 .start-art .plant-preview {
   display: block;
-  height: 76px;
-  width: auto;
+  max-width: 100%;
+  max-height: 76px;
 }
 [data-layout='phone'] .start-art .plant-preview {
-  height: 84px;
+  max-height: 84px;
 }
 .start-plant-name,
 .start-plant-native {
-  padding: 0 0 0 6px;
-  hyphens: auto;
+  padding: 0 0 0 4px;
+  overflow-wrap: anywhere;
 }
 .start-plant-name {
-  font-size: var(--t-label);
+  /* small enough for its longest word (`--word` letters, 0.55 em each at most) to stay whole, with room to spare */
+  font-size: min(var(--t-label), (100cqi - 5px) / (var(--word) * 0.61));
   font-weight: 600;
   line-height: 1.215;
 }
 .start-plant-native {
   color: var(--ink-2);
-  font-size: var(--t-micro);
+  font-size: min(var(--t-micro), (100cqi - 5px) / (var(--word) * 0.58));
   font-weight: 400;
 }
 /* a preview that landed after the panel opened settles in over its plot (ADR 0222) */
@@ -228,15 +234,15 @@
 }
 .ui .plant-picture {
   display: grid;
-  place-items: end center;
+  place-items: center;
   width: 48px;
   height: 48px;
   overflow: hidden;
 }
 .plant-picture .plant-preview {
   display: block;
-  height: 44px;
-  width: auto;
+  max-width: 100%;
+  max-height: 100%;
 }
 [data-layout='phone'] .start-foot {
   flex-wrap: wrap;
@@ -244,7 +250,4 @@
 [data-layout='phone'] .ui .plant-picture {
   width: 44px;
   height: 44px;
-}
-[data-layout='phone'] .plant-picture .plant-preview {
-  height: 40px;
 }

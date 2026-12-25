@@ -462,20 +462,25 @@ The page is no longer only a canvas. It scrolls as a normal document:
 The garden can be looked at closely, like leaning into a painting.
 
 - **Zoom.** From the whole garden (the stage's usual framing, the farthest view) up to **3×**,
-  where a small flower fills a good part of the stage. A close view can look anywhere on the
+  where a small flower fills a good part of the stage. An upright phone rests on about two thirds of the garden's width,
+  zooms out to all of it, and in as close as the other windows. A close view can look anywhere on the
   painting — on a phone also at the sides the whole-garden view crops — but never past it.
 - **Moving the view.** The wheel and the trackpad pinch zoom about the pointer. Double-click or double-tap zooms in (at
   the closest view: back to the whole garden). Dragging pans while zoomed in; two fingers pinch. With a mouse **− / +**
   stand at the bottom right; **"Whole garden"** shows while zoomed in. With the garden focused, + / − / 0 and the arrow keys
   do the same and Enter opens the card of the plant in the middle.
+- **Fingers.** One finger moves the garden with it wherever something is off the screen, and it runs on when the finger
+  lifts; two fingers zoom and move it at once; a double tap goes closer at the point or back; a double tap held zooms with one
+  thumb. At the edges it gives way a little and comes back. A touch stops it at once. A plant can be tapped within 20 px,
+  however small it is drawn. On a phone **"Usual view"** goes back to the resting view.
 - **Motion.** The view glides (a slow eased move that pulls back a little on long moves, never
   linear) and any touch of the wheel, a drag or a pinch takes over at once. With
   `prefers-reduced-motion` the view cuts instead of gliding.
 - **Focus on the plant being grown.** When a session starts or is switched to, the view glides to its plant, in the middle
   of what the timer leaves free and never under it, and every other plant turns pale. A break shows the whole garden in full
   colour, and the view returns when focus resumes. If the person has moved the view, it stays where they put it until the
-  next start or switch. With nothing running it shows the whole garden. Choosing a spot shows the whole garden too, or,
-  where a phone's view of it holds none of the plant's spots, the nearest one.
+  next start or switch. With nothing running it shows the whole garden. Choosing a spot shows the whole garden too; a
+  phone shows all of the plant's spots at once, as close as that allows.
 - **Close views stay a painting.** Once the view rests, the painting, the sky (moon, stars, sun)
   and the light (shadows, crown lights) are painted again for that view, and the plants in view
   get sharper sprites; the change fades in within a few seconds. Fauna, weather, labels, markers,

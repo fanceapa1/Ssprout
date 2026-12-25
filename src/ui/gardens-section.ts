@@ -166,8 +166,7 @@ export function createGardensSection(ctx: UIContext, choices: readonly GardenCho
     },
     onScreen: (id) => inView.has(id),
     paint: async (id, thumb) => {
-      // a garden with a still is never pre-painted (ADR 0399)
-      if (choices.find((c) => c.id === id)?.still) return null;
+      if (choices.find((c) => c.id === id)?.prepaint === false) return null;
       const paint = ctx.deps.paintOverview;
       if (!paint || (await skipped) !== null) return null;
       pre.state = 'running';

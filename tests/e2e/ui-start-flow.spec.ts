@@ -190,32 +190,23 @@ test('Back and Esc go one step back and keep every choice', async ({ page }) => 
 test.describe('ui · choosing a spot on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test('one finger pans to every free spot', async ({ page }) => {
+  test('every free spot shows at once, above the sheet, and a tap finds each', async ({ page }) => {
     await openUi(page);
     await openStart(page);
     await panel(page).getByRole('button', { name: 'Choose a plant' }).click();
     await plant(page, 'fx-violet').click();
     await panel(page).getByRole('button', { name: 'Choose a spot' }).click();
     await page.evaluate(() => window.sprout!.camera.settle());
-    const cdp = await page.context().newCDPSession(page);
-    const touch = (type: string, x: number, y: number) => cdp.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
     const sheet = (await bar(page).boundingBox())!;
-    const free = (at: { x: number; y: number }): boolean => at.x >= 8 && at.x <= 382 && at.y >= 8 && at.y <= sheet.y - 11;
     const ids = await page.locator('button.marker[data-occupied="false"]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.slotId!));
     expect(ids.length).toBeGreaterThan(5);
     for (const id of ids) {
-      const where = () => page.evaluate((slot) => window.sprout!.ui.slotScreen(slot)!, id);
-      for (let i = 0; i < 6 && !free(await where()); i++) {
-        const at = await where();
-        const clamp = (v: number, m: number): number => Math.max(-m, Math.min(m, v));
-        const [dx, dy] = [clamp(195 - at.x, 170), clamp(340 - at.y, 250)];
-        await touch('touchStart', 195 - dx / 2, 330 - dy / 2);
-        for (let k = 1; k <= 4; k++) await touch('touchMove', 195 - dx / 2 + (dx * k) / 4, 330 - dy / 2 + (dy * k) / 4);
-        await touch('touchEnd', 0, 0);
-      }
-      expect(free(await where()), id).toBe(true);
+      const at = (await page.evaluate((slot) => window.sprout!.ui.slotScreen(slot), id))!;
+      expect(at.x >= 8 && at.x <= 382 && at.y >= 60 && at.y <= sheet.y - 11, `${id} at ${at.x}, ${at.y}`).toBe(true);
+      // where targets overlap, the nearest circle is the one meant
+      await page.touchscreen.tap(at.x, at.y);
+      await expect(page.locator(`button.marker[data-slot-id="${id}"]`)).toHaveAttribute('aria-pressed', 'true');
     }
-    await page.locator(`button.marker[data-slot-id="${ids.at(-1)}"]`).tap();
     await expect(bar(page)).toContainText('Pick another circle to move it.');
   });
 });

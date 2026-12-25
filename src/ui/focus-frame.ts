@@ -1,4 +1,4 @@
-import { composeView, framePose, FULL_REACH_ZOOM, MAX_ZOOM, MIN_ZOOM, type FrameOptions } from '../render/camera';
+import { composeView, coverZoom, framePose, FULL_REACH_ZOOM, maxZoomOf, type FrameOptions } from '../render/camera';
 import { createViewport, WORLD_H, WORLD_W, type Rect } from '../render/viewport';
 import { washAt, washDown, washReach } from './session/wash';
 import type { LayoutMode } from './shell/layout';
@@ -13,11 +13,6 @@ export type FocusFrame = Pick<FrameOptions, 'inset' | 'anchorX' | 'anchorY' | 'm
 export const CLEAR = 0.15;
 /** CSS px that *Done* may need beyond the running timer: a longer first line, and a note (the plant, a planned session) */
 export const DONE_ROOM: Record<LayoutMode, { x: number; y: number }> = { desk: { x: 30, y: 56 }, phone: { x: 0, y: 60 }, rail: { x: 0, y: 62 } };
-/**
- * How far a phone's view may go below the world, where the painting runs on (ADR 0432): CSS px that are under the
- * dense wash even when the block has settled, and world units above them, where the soft edge lies and colour is left.
- */
-export const BELOW = { hidden: 146, seen: 60 };
 /** the navigation at the right of a phone on its side */
 const RAIL = 72;
 /** the plant's share of the free height, and the closest view that is still too far, unless the plant would not fit */
@@ -47,6 +42,9 @@ export function painted(box: Rect): Rect {
 /** `text`: the timer's block and text with its buttons shown, in stage px; `box`: the full-grown plant, in world units. */
 export function focusFrame(stage: { w: number; h: number }, mode: LayoutMode, text: Rect, box: Rect): FocusFrame {
   const base = createViewport(stage.w, stage.h);
+  // closeness is measured from the cover view, however far out a phone rests
+  const near = coverZoom(base);
+  const closest = maxZoomOf(base);
   const room = DONE_ROOM[mode];
   const timer = { x: text.x, y: text.y - room.y, w: text.w + room.x, h: text.h + room.y };
   const reach = washReach(mode);
@@ -66,8 +64,8 @@ export function focusFrame(stage: { w: number; h: number }, mode: LayoutMode, te
   });
   /** the plant in the middle of a part of the stage */
   function within(area: Rect, ax: number, ay: number, least = 0): FocusFrame {
-    const fit = Math.max(FULL_REACH_ZOOM, Math.min(CLOSE, (area.w * 0.96) / w, (area.h * 0.92) / h));
-    const zoom = Math.min(MAX_ZOOM, Math.max(least, fit, Math.min((area.w * FILL * 1.6) / w, (area.h * FILL) / h)));
+    const fit = Math.max(FULL_REACH_ZOOM * near, Math.min(CLOSE * near, (area.w * 0.96) / w, (area.h * 0.92) / h));
+    const zoom = Math.min(closest, Math.max(least, fit, Math.min((area.w * FILL * 1.6) / w, (area.h * FILL) / h)));
     return at(zoom, area.x + area.w * ax, area.y + area.h * ay);
   }
   /** how far a frame is from good: wash over its foot (over its upper half: worst), or part of it outside the window or under the navigation */
@@ -92,7 +90,7 @@ export function focusFrame(stage: { w: number; h: number }, mode: LayoutMode, te
   /** near the painting's edges: every closeness down to the whole garden and every place, the nearest to the usual view first */
   function* anywhere(): Generator<FocusFrame> {
     const usual = within(upright ? above : beside, 0.5, 0.5).minZoom!;
-    const zooms = Array.from({ length: 21 }, (_, i) => MIN_ZOOM + (i * (MAX_ZOOM - MIN_ZOOM)) / 20);
+    const zooms = Array.from({ length: 21 }, (_, i) => near + (i * (closest - near)) / 20);
     zooms.sort((a, b) => Math.abs(Math.log(a / usual)) - Math.abs(Math.log(b / usual)));
     for (const zoom of zooms) {
       // a tablet's timer leaves room beside it, a phone's does not
@@ -104,25 +102,12 @@ export function focusFrame(stage: { w: number; h: number }, mode: LayoutMode, te
       }
     }
   }
-  /** a phone: some way below the world, as little as will do */
-  function* below(): Generator<FocusFrame> {
-    const usual = within(above, 0.5, 0.5).minZoom!;
-    for (const k of [0.4, 0.7, 1]) {
-      for (const zoom of [usual, (usual * 2 + MAX_ZOOM) / 3, (usual + MAX_ZOOM * 2) / 3, MAX_ZOOM, (usual + FULL_REACH_ZOOM) / 2, FULL_REACH_ZOOM]) {
-        const scale = base.scale * zoom;
-        const shown = Math.max(0, base.visible.y + base.visible.h - WORLD_H) * scale;
-        for (const y of [0.5, 0.35]) yield at(zoom, stage.w / 2, top * y, (BELOW.hidden + BELOW.seen * scale) * k - shown);
-        yield at(zoom, stage.w / 2, 8 + (h * zoom) / 2, (BELOW.hidden + BELOW.seen * scale) * k - shown);
-      }
-    }
-  }
   function* ways(): Generator<FocusFrame> {
     if (!upright) yield within(whole, ax, 0.5);
     if (!upright) yield within(beside, 0.5, 0.5);
     yield within(above, ax, upright ? 0.54 : 0.5);
     yield within(above, ax, 0.5, ground);
     yield* anywhere();
-    if (mode === 'phone') yield* below();
   }
   let best: FocusFrame | null = null;
   let least = Infinity;

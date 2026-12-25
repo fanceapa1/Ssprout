@@ -37,7 +37,7 @@
   background: color-mix(in srgb, var(--surface) 95%, transparent);
   box-shadow: var(--shadow);
   color: var(--ink);
-  font: 500 var(--t-label) / 20px var(--font-text);
+  font: 500 var(--t-label) / 1.25rem var(--font-text);
   transition: opacity var(--m-fade), background-color var(--m-state), color var(--m-state);
 }
 #ui[data-quiet='faded'] .shell-bar {
@@ -164,8 +164,12 @@
   flex-direction: column;
   gap: 1px;
   padding: 0;
-  font-size: 0.71875rem;
-  line-height: 15px;
+  /* large text grows as far as the longest name has room beside the others */
+  font-size: min(0.71875rem, 4vw);
+  line-height: 1.304;
+}
+#ui[data-layout='rail'] .shell-nav button {
+  font-size: min(0.71875rem, 14px);
 }
 #ui[data-layout='phone'] .shell-nav {
   left: 0;
@@ -210,7 +214,7 @@
   background: var(--surface);
   box-shadow: var(--shadow);
   color: var(--ink);
-  font: 500 var(--t-body) / 22px var(--font-text);
+  font: 500 var(--t-body) / 1.375rem var(--font-text);
   transition: opacity var(--m-panel), translate var(--m-panel), display var(--m-panel) allow-discrete, background-color var(--m-state);
 }
 .shell-panel[hidden] {
@@ -348,7 +352,7 @@
   min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;
-  font: 400 var(--t-title) / 28px var(--font-display);
+  font: 400 var(--t-title) / 1.75rem var(--font-display);
 }
 .shell-title:focus {
   outline: none;

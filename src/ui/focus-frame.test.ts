@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { composeView, framePose, FULL_REACH_ZOOM, reachRect } from '../render/camera';
+import { BELOW, composeView, framePose, FULL_REACH_ZOOM, reachRect } from '../render/camera';
 import { createViewport, WORLD_H, type Rect } from '../render/viewport';
 import { plantWorldBounds } from '../plants/bounds';
 import { getSpecies } from '../plants/registry';
 import { getScenery } from '../scenery/registry';
 import { SCENERY_IDS } from '../scenery/ids';
-import { BELOW, CLEAR, DONE_ROOM, focusFrame, painted, washedFoot, washOver } from './focus-frame';
+import { CLEAR, DONE_ROOM, focusFrame, painted, washedFoot, washOver } from './focus-frame';
 import { washDown, washReach } from './session/wash';
 import type { LayoutMode } from './shell/layout';
 
@@ -30,7 +30,7 @@ function framed(box: Rect, mode: LayoutMode, w: number, h: number, timer: Rect) 
   const span = (from: number, len: number, to: number) => Math.max(0, Math.min(from + len, to) - Math.max(from, 0)) / len;
   const seen = span(plant.x, plant.w, w) * span(plant.y, plant.h, h);
   // on a tall phone the painting runs on past the world, as far as the overview shows (ADR 0432)
-  const all = reachRect(base, FULL_REACH_ZOOM);
+  const all = reachRect(base, mode === 'phone' ? view.scale / base.scale : FULL_REACH_ZOOM);
   const [a, b] = [view.worldToScreen(all), view.worldToScreen({ x: all.x + all.w, y: all.y + all.h })];
   /** CSS px of bare paper at the side with the most */
   const under = mode === 'phone' ? BELOW.hidden + BELOW.seen * view.scale : 0;
@@ -81,6 +81,6 @@ describe('focusFrame', () => {
       }
     }
     // of 417 each; all of them stand at the painting's edges, or are larger than the free part of a small phone
-    expect(washed).toEqual({ 'desk 1440': 3, 'desk 1280': 8, tablet: 8, phone: 21, 'small phone': 54, rail: 12 });
+    expect(washed).toEqual({ 'desk 1440': 3, 'desk 1280': 8, tablet: 8, phone: 21, 'small phone': 50, rail: 12 });
   });
 });

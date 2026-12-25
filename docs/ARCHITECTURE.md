@@ -90,8 +90,9 @@ docs/                     SPEC, ARCHITECTURE, ART_DIRECTION, ROADMAP, adr/, syst
 - Logical world is **1600 × 1000** units (`WORLD_W`, `WORLD_H` in `src/render/viewport.ts`).
   All scene geometry, slots and creature positions are in world units.
 - Viewport uses **cover** scaling with a focus point (pond centre) so portrait screens crop the
-  sides rather than squash, but never shows less than `MIN_VISIBLE_W` = 600 world units of width:
-  tall phones get paper above and below instead (ADR 0123). `viewport.worldToScreen(p)`,
+  sides rather than squash. An upright phone (`uprightPhone`: narrower than 720 px, taller than wide) shows
+  `REST_W` = 1100 world units of width, sky above and paper below (ADR 0444). `coverScale` is the scale closeness is
+  measured from (at least `MIN_VISIBLE_W` = 600 units wide, ADR 0123). `viewport.worldToScreen(p)`,
   `screenToWorld(p)`, `scale`, `visible` (the world rect on screen).
 - Device pixel ratio capped at 2. Static layers are re-rendered on resize (debounced 200 ms).
 - **The viewport is the stage, not the window** (ADR 0130): the canvas fills `#stage` (~94 % of
@@ -101,16 +102,18 @@ docs/                     SPEC, ARCHITECTURE, ART_DIRECTION, ROADMAP, adr/, syst
   the page's scroll.
 
 ### Camera (`src/render/camera.ts`, ADRs 0160–0168; docs/systems/camera.md)
-The cover viewport is the **overview** (zoom 1). The renderer owns a camera — a pose `{ zoom 1–3,
+The base viewport is the **overview** (zoom 1, the resting view). The renderer owns a camera — a pose `{ zoom,
 x, y }` (the world point at the stage's centre) — and `composeView(base, pose)` is an ordinary
 `Viewport`. **`renderer.viewport` is the camera's view** (DOM overlays and pointer mapping follow
 it); `renderer.baseViewport` the overview; `renderer.camera` the controller (`pose()`, `state()`,
-`base()`, `setBase`, `update(dt)`, `glideTo`, `focusRect`, `overview`, `zoomTo`, `zoomBy`, `panBy`,
+`base()`, `setBase`, `update(dt)`, `glideTo`, `focusRect`, `overview`, `zoomTo`, `zoomBy`, `panBy`, for fingers
+`grab`, `drag(from, to, factor)`, `release(speed)`, `coasting` (`src/render/hand.ts`), `canPan`,
 `settle` (jump to the glide's end), `interrupt`, `setInset`, `onChange`, plus the `CameraView`
 below). The pose maths is pure and exported: `overviewPose`, `reachRect`, `clampPose`,
 `composeView`, `zoomAbout`, `panBy`, `framePose`, `glidePath`, `easeGlide`, `glideSeconds`
-(`MIN_ZOOM` 1, `MAX_ZOOM` 3). Views stay inside `reachRect`: the overview's
-rect at zoom 1, widening to it ∪ the world by 1.25×. Glides follow van Wijk & Nuij's zoom-and-pan
+(`minZoomOf(base)`: 1, on a phone what shows the whole garden; `maxZoomOf(base)`: `MAX_ZOOM` = 3 × the cover view;
+`coverZoom(base)`: the cover view's zoom). Views stay inside `reachRect`: the overview's rect at zoom 1, widening to
+it ∪ the world by 1.25×; a phone reaches both sides at every zoom. Glides follow van Wijk & Nuij's zoom-and-pan
 path with a breathing ease (cuts under reduced motion); gestures follow their target (τ 75 ms).
 ```ts
 interface CameraView { view(): Viewport; detailView(): Viewport /* glide destination, else the view at rest */;
@@ -308,17 +311,17 @@ export function renderPlantView(canvas: HTMLCanvasElement | OffscreenCanvas, opt
 export type PlantViewDraw = { state: 'drawn' } | { state: 'pending'; ready: Promise<boolean> } | { state: 'unknown' };
 export function drawPlantView(canvas: HTMLCanvasElement | OffscreenCanvas, opts: PlantViewOptions): PlantViewDraw;
 export function prewarmPlantView(size: { width: number; height: number }, opts: Pick<PlantViewOptions, 'speciesId' | 'seed' | 'growth' | 'framing'>): Promise<boolean>;
-export function plantViewSprites(size: { width: number; height: number }, opts: PlantViewPrewarmOptions): SpriteSpec[]; // what a first frame looks up
+export function plantViewMeasure(size: { width: number; height: number }, opts: PlantViewPrewarmOptions): SpriteSpec | null; // the sprite the frame is measured on (ADR 0445)
 export function whenPlantViewsReady(): Promise<void>; // no view sprite queued or in flight
 ```
-Clears the canvas, contains the species with its base at the bottom centre (`plantLayout`) over a soft
+Clears the canvas, frames what the full-grown plant paints, whole and in the middle (`frameInk`, ADR 0445), over a soft
 ground wash (`framing: 'growth'` frames what has grown instead, up to 8× larger (`MAX_GROWTH_ZOOM`, devlog 25): small thumbnails,
 ADR 0189), and draws the same cached growth steps as the garden (`GROWTH_STEPS = 24`, morphing
 cross-fade), the painted watering animation (jōro, droplets, damp soil, leaves lift) and the wither
 (ADR 0118). `setPlantViewSpecies(fn)` adds species the registry lacks (main passes its `getSpecies`, so
 `?fixtures` render). Keep the signature. `renderPlantView` always draws now: a missing lower step is
 painted synchronously. The view's cache paints queued sprites in one lazily spawned worker (ADR 0220).
-`prewarmPlantView` queues exactly the sprites a later draw of that size looks up, at `PRIORITY.idle`, which
+`prewarmPlantView` queues the sprites a later draw of that size looks up, the measure first, at `PRIORITY.idle`, which
 waits while the garden's cache has work. `drawPlantView` draws only from cached sprites and otherwise
 returns `pending` with a `ready` promise, leaving the canvas untouched (ADR 0221). The planting sheet
 uses only these two (through `src/ui/previews.ts`, ADR 0222).
@@ -371,7 +374,8 @@ export type SceneryId = (typeof SCENERY_IDS)[number];
 export const DEFAULT_SCENERY: SceneryId = 'japanese-garden';
 export interface Scenery {                    // types.ts
   id: SceneryId; name: string; blurb: string; order: number;
-  still?: string;                               // a shipped card picture; such a garden is not pre-painted (ADR 0399)
+  still?: string;                               // a shipped card picture (ADRs 0399, 0446)
+  prepaint?: boolean;                           // false: never painted ahead (the coast, ADR 0399)
   available(flags: URLSearchParams): boolean;  // all four registered sceneries: always; a scenery in progress hides behind a dev flag
   geometry: SceneGeometry;
   art: SceneArt;                              // seed, painting layout (art.scene = geometry), painters
@@ -950,7 +954,7 @@ notifications?, isKnownSpecies?, reducedMotion?, timeScale?, schedules?, camera?
 calendar, camera, placement: { current(), subscribe(fn) }, state(), refresh(), previewsReady(), setTimeScale(), showPlantLabel(),
 dispose() }`. `slots()` and `habitatWords?()` are getters for the garden on view (main: the viewed
 scenery's `geometry.slots` and habitat words), re-read at each use so a switch needs no rebuild;
-`sceneries?` (id, name, blurb, still?) adds the Gardens panel when it lists two or more (ADR 0244).
+`sceneries?` (id, name, blurb, still?, prepaint?) adds the Gardens panel when it lists two or more (ADR 0244).
 Its thumbnails come from `drawOverview?(target)` (main: `renderer.drawOverview`) for the garden on view,
 the paint cache, or `paintOverview?(id, w, h, yieldTo, thumb)` (main: `prepaintThumbnail` → `sceneSystem.prepaint`), which
 pre-paints a garden not on view into the paint cache and, with `thumb`, makes its thumbnail from that painting (ADRs 0285, 0339).

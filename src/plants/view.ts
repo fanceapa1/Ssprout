@@ -2,9 +2,9 @@ import { createRng } from '../core/rng';
 import { createPainter, makeCanvas, mix, PIGMENTS } from '../paint';
 import { gpuEpoch } from '../paint/gpu-loss';
 import { sealed, type Picture } from '../paint/seal';
-import { crossFade, drawPlant, morphBetween, partCrop, scratch, visiblePart, type PicturePart, type Scratch } from './draw';
+import { crossFade, drawPlant, morphBetween, partCrop, scratch, visiblePart, type Morph, type PicturePart, type Scratch } from './draw';
 import { getSpecies } from './registry';
-import { createSpriteCache, PRIORITY, stagePair, type Sprite, type SpriteCache, type SpriteCacheOptions, type SpriteCacheStats, type SpriteSpec } from './sprites';
+import { createSpriteCache, GROWTH_STEPS, PRIORITY, quantiseGrowth, stagePair, type Sprite, type SpriteCache, type SpriteCacheOptions, type SpriteCacheStats, type SpriteSpec } from './sprites';
 import type { SpeciesDef } from './types';
 import { drawWateringFront, drawWetSoil, fitRigToCanvas, LIFT_SCALE, wateringTimeline, type WateringRig } from './watering';
 import { drawWithering } from './wither';
@@ -28,9 +28,9 @@ export interface PlantViewOptions {
   /** 0..1, the seedling withering away (cancel) */
   wilt?: number;
   /**
-   * How the plant is framed: `species` (default) fits the full-grown species, so a seedling is
-   * small at the bottom (it grows into the frame); `growth` frames what has grown so far — a
-   * seedling fills a small thumbnail, up to `MAX_GROWTH_ZOOM`× the species framing.
+   * How the plant is framed: `species` (default) fits what the full-grown plant paints, so a
+   * seedling is small and grows into the frame; `growth` frames what has grown so far — a
+   * seedling fills a small thumbnail, up to `MAX_GROWTH_ZOOM`× its box laid in the frame.
    */
   framing?: 'species' | 'growth';
 }
@@ -40,6 +40,12 @@ export interface PlantViewOptions {
  * just-planted seed to read in a 64 px thumbnail (it was 4, which left a speck).
  */
 export const MAX_GROWTH_ZOOM = 8;
+/** The most a full-grown plant is enlarged: a low, wide one still reads as smaller than a shrub. */
+export const MAX_SPECIES_ZOOM = 3;
+/** The share of the frame kept bare on every side of the plant. */
+export const FRAME_MARGIN = 0.07;
+/** The long side (px) of the full-grown sprite a `species` frame is measured on: small, so it is quick to paint. */
+const MEASURE_SIDE = 96;
 
 /** Below this growth a `growth`-framed view lays the seed on a mound of soil, fading out by `SEED_BED_END`. */
 export const SEED_BED_START = 0.06;
@@ -54,7 +60,7 @@ export function seedBedAlpha(growth: number): number {
   return 1 - t * t * (3 - 2 * t);
 }
 
-export { GROWTH_STEPS, quantiseGrowth } from './sprites';
+export { GROWTH_STEPS, quantiseGrowth };
 
 type AnyCanvas = HTMLCanvasElement | OffscreenCanvas;
 type Ctx2D = CanvasRenderingContext2D;
@@ -117,6 +123,40 @@ export function plantLayout(def: Pick<SpeciesDef, 'size' | 'anchor'>, W: number,
   return { w, h, x: baseX - def.anchor.x * w, y: baseY - def.anchor.y * h, baseX, baseY, scale };
 }
 
+type Ink = { left: number; top: number; right: number; bottom: number };
+type Layout = ReturnType<typeof plantLayout>;
+
+/**
+ * Where a species' box goes so that its painted part (`ink`, fractions of the box) is whole and in
+ * the middle of a W×H frame, at most `maxZoom`× `plantLayout` (ADR 0445). Pure.
+ */
+export function frameInk(def: Pick<SpeciesDef, 'size' | 'anchor'>, ink: Ink | null | undefined, W: number, H: number, maxZoom: number): Layout {
+  const L = plantLayout(def, W, H);
+  // nothing painted yet (a seed under water): the place where it will stand
+  ink ??= { left: def.anchor.x - 0.05, top: def.anchor.y - 0.05, right: def.anchor.x + 0.05, bottom: def.anchor.y };
+  const room = 1 - 2 * FRAME_MARGIN;
+  const zoom = Math.min(maxZoom, (W * room) / Math.max(1e-6, (ink.right - ink.left) * L.w), (H * room) / Math.max(1e-6, (ink.bottom - ink.top) * L.h));
+  // whole eighths while enlarging, so a growing plant does not ask for a new size at every step
+  const Z = plantLayout(def, W, H, zoom > 1 ? Math.floor(zoom * 8) / 8 : zoom);
+  const x = W / 2 - ((ink.left + ink.right) / 2) * Z.w;
+  const y = H / 2 - ((ink.top + ink.bottom) / 2) * Z.h;
+  return { ...Z, x, y, baseX: x + def.anchor.x * Z.w, baseY: y + def.anchor.y * Z.h };
+}
+
+/** `L` moved, and made smaller if it must be, so that `ink` stays off the frame's edges. Pure. */
+export function keepInside(L: Layout, ink: Ink | null | undefined, W: number, H: number): Layout {
+  if (!ink) return L;
+  const room = 1 - FRAME_MARGIN;
+  const k = Math.min(1, (W * room) / Math.max(1e-6, (ink.right - ink.left) * L.w), (H * room) / Math.max(1e-6, (ink.bottom - ink.top) * L.h));
+  const w = L.w * k;
+  const h = L.h * k;
+  const edge = FRAME_MARGIN / 2;
+  const fit = (at: number, from: number, to: number, size: number) => Math.min(Math.max(at, size * edge - from), size * (1 - edge) - to);
+  const x = fit(L.baseX - ((L.baseX - L.x) / L.w) * w, ink.left * w, ink.right * w, W);
+  const y = fit(L.baseY - ((L.baseY - L.y) / L.h) * h, ink.top * h, ink.bottom * h, H);
+  return { w, h, x, y, baseX: x + ((L.baseX - L.x) / L.w) * w, baseY: y + ((L.baseY - L.y) / L.h) * h, scale: L.scale * k };
+}
+
 const clamp01 = (v: number) => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0);
 
 /**
@@ -145,6 +185,23 @@ function viewImages(cache: SpriteCache, base: Omit<SpriteSpec, 'step'>, growth: 
   if (hi + 1 <= 24) cache.request({ ...base, step: Math.min(24, hi + 1) }, PRIORITY.next);
   return { a, b, weight: a && b ? weight : 0 };
 }
+
+/**
+ * The sprite a view is framed on: for `growth` the present step in the unzoomed box, else the
+ * full-grown plant, small. Its painted part decides the size and place of what is drawn.
+ */
+function measureSpec(def: SpeciesDef, seed: number, opts: Pick<PlantViewOptions, 'growth' | 'framing'>, W: number, H: number): SpriteSpec {
+  const base = { speciesId: def.id, seed };
+  if (opts.framing === 'growth') {
+    const L = plantLayout(def, W, H);
+    return { ...base, step: stagePair(clamp01(opts.growth)).lo, w: L.w, h: L.h };
+  }
+  const k = MEASURE_SIDE / Math.max(def.size.w, def.size.h);
+  return { ...base, step: GROWTH_STEPS, w: Math.max(1, Math.round(def.size.w * k)), h: Math.max(1, Math.round(def.size.h * k)) };
+}
+
+const frameOf = (def: SpeciesDef, measured: Sprite | undefined, framing: PlantViewOptions['framing'], W: number, H: number): Layout =>
+  frameInk(def, measured?.bounds, W, H, framing === 'growth' ? MAX_GROWTH_ZOOM : MAX_SPECIES_ZOOM);
 
 const groundCache = new Map<number, Picture | null>();
 
@@ -182,8 +239,6 @@ function groundWash(px: number): Picture | null {
 const bedCache = new Map<number, Picture | null>();
 /** the seed bed's box (units) and the height of its crest, where the seed sits */
 const BED_BOX = { w: 200, h: 84, crest: 30 };
-/** how far (share of the frame) a seed is raised onto its bed */
-const BED_RAISE = 0.2;
 
 /**
  * A just-planted bed (200 × 84 units), cached per pixel width: a mound of turned soil with a
@@ -213,18 +268,6 @@ function seedBed(px: number): Picture | null {
   }
   bedCache.set(b, out);
   return out;
-}
-
-/**
- * How much to enlarge a plant whose painted content (`bounds`, fractions of its box laid out at
- * zoom 1 in `L`) is small in the frame: so its height reaches ~70 % of the frame and its width
- * ~84 %, never past `MAX_GROWTH_ZOOM`, never below 1. Pure.
- */
-export function growthZoom(bounds: { left: number; top: number; right: number } | null | undefined, anchorY: number, L: { w: number; h: number }, W: number, H: number): number {
-  if (!bounds) return 1;
-  const ch = Math.max(1e-6, (anchorY - bounds.top) * L.h);
-  const cw = Math.max(1e-6, (bounds.right - bounds.left) * L.w);
-  return Math.max(1, Math.min(MAX_GROWTH_ZOOM, (H * 0.7) / ch, (W * 0.84) / cw));
 }
 
 /**
@@ -267,17 +310,12 @@ export interface PlantViewSize {
 export type PlantViewPrewarmOptions = Pick<PlantViewOptions, 'speciesId' | 'seed' | 'growth' | 'framing'>;
 
 /**
- * The sprites a view of `size` needs for its first full frame, exactly as `renderPlantView` /
- * `drawPlantView` will look them up: the lower growth step, and the upper one when the growth
- * falls between steps. With `framing: 'growth'` these are the unzoomed ones; the zoomed size
- * depends on the painted lower step's bounds (`prewarmPlantView` follows up once it lands).
- * Empty for an unknown species. Pure apart from the species lookup.
+ * The first sprite a view of `size` asks for, the one it is framed on; those it draws follow once
+ * that is painted, sized by it. Null for an unknown species. Pure apart from the species lookup.
  */
-export function plantViewSprites(size: PlantViewSize, opts: PlantViewPrewarmOptions): SpriteSpec[] {
+export function plantViewMeasure(size: PlantViewSize, opts: PlantViewPrewarmOptions): SpriteSpec | null {
   const def = resolve(opts.speciesId);
-  if (!def) return [];
-  const L = plantLayout(def, size.width, size.height);
-  return stepSpecs({ speciesId: def.id, seed: opts.seed >>> 0, w: L.w, h: L.h }, clamp01(opts.growth));
+  return def ? measureSpec(def, opts.seed >>> 0, opts, size.width, size.height) : null;
 }
 
 function stepSpecs(base: Omit<SpriteSpec, 'step'>, growth: number): SpriteSpec[] {
@@ -302,15 +340,11 @@ async function warm(size: PlantViewSize, opts: PlantViewPrewarmOptions, priority
   const H = size.height;
   const growth = clamp01(opts.growth);
   const cache = cacheFor();
-  const L = plantLayout(def, W, H);
-  const base = { speciesId: def.id, seed: opts.seed >>> 0, w: L.w, h: L.h };
-  const specs = stepSpecs(base, growth);
-  if (!(await landed(cache, specs, priority))) return false;
-  if (opts.framing !== 'growth') return true;
-  const z = growthZoom(cache.get(specs[0]!)?.bounds, def.anchor.y, L, W, H);
-  if (z <= 1.05) return true;
-  const Z = plantLayout(def, W, H, Math.round(z * 8) / 8);
-  return landed(cache, stepSpecs({ ...base, w: Z.w, h: Z.h }, growth), priority);
+  const seed = opts.seed >>> 0;
+  const measure = measureSpec(def, seed, opts, W, H);
+  if (!(await landed(cache, [measure], priority))) return false;
+  const L = frameOf(def, cache.get(measure), opts.framing, W, H);
+  return landed(cache, stepSpecs({ speciesId: def.id, seed, w: L.w, h: L.h }, growth), priority);
 }
 
 /** queue the sprites (a queued one keeps the more urgent priority) and wait for them */
@@ -338,6 +372,19 @@ function inkOf(...sprites: (Sprite | undefined)[]): { left: number; top: number;
   return out;
 }
 
+/** the box round what a cross-fade paints: both steps, each stretched as `crossFade` does; null when neither is measured */
+function fadedInk(a: Ink | null | undefined, b: Ink | null | undefined, weight: number, m: Morph | null): Ink | null {
+  if (!a || !b) return a ?? b ?? null;
+  if (m) [a, b] = [stretch(a, m, weight), stretch(b, m, weight - 1)];
+  return { left: Math.min(a.left, b.left), top: Math.min(a.top, b.top), right: Math.max(a.right, b.right), bottom: Math.max(a.bottom, b.bottom) };
+}
+
+const stretch = (i: Ink, m: Morph, by: number): Ink => {
+  const x = (v: number) => m.ax + (v - m.ax) * m.sx ** by;
+  const y = (v: number) => m.ay + (v - m.ay) * m.sy ** by;
+  return { left: x(i.left), top: y(i.top), right: x(i.right), bottom: y(i.bottom) };
+};
+
 /** the wilting plant's picture: it does not change while it wilts, so its dried twin is made once */
 let wilting: { key: readonly unknown[]; canvas: AnyCanvas; epoch: number } | null = null;
 
@@ -357,21 +404,22 @@ function paintView(canvas: AnyCanvas, opts: PlantViewOptions, defer: boolean): P
   if (!def || !ctx) return { state: 'unknown' };
   const W = canvas.width;
   const H = canvas.height;
-  let L: ReturnType<typeof plantLayout> = plantLayout(def, W, H);
   const seed = opts.seed >>> 0;
   const water = opts.watering === null || opts.watering === undefined ? null : clamp01(opts.watering);
   const wilt = clamp01(opts.wilt ?? 0);
   const cache = cacheFor();
   cache.beginFrame();
-  let imgs = viewImages(cache, { speciesId: def.id, seed, w: L.w, h: L.h }, clamp01(opts.growth), defer);
-  if (opts.framing === 'growth' && !imgs.missing) {
-    // frame what has grown: the content bounds are fractions of the box, the same at any size
-    const z = growthZoom((imgs.a ?? imgs.b)?.bounds, def.anchor.y, L, W, H);
-    if (z > 1.05) {
-      L = plantLayout(def, W, H, Math.round(z * 8) / 8);
-      imgs = viewImages(cache, { speciesId: def.id, seed, w: L.w, h: L.h }, clamp01(opts.growth), defer);
-    }
+  const measure = measureSpec(def, seed, opts, W, H);
+  let measured = cache.get(measure);
+  if (!measured && !defer) {
+    syncPaints++;
+    measured = cache.ensureSync(measure);
   }
+  if (!measured && (defer || cache.pending(measure))) return { state: 'pending', ready: warm({ width: W, height: H }, opts, PRIORITY.now) };
+  const framed = frameOf(def, measured, opts.framing, W, H);
+  // composed at the sprites' own size, laid where the plant is whole
+  const pic = { w: framed.w, h: framed.h };
+  const imgs = viewImages(cache, { speciesId: def.id, seed, ...pic }, clamp01(opts.growth), defer);
   if (imgs.missing) return { state: 'pending', ready: warm({ width: W, height: H }, opts, PRIORITY.now) };
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -380,14 +428,11 @@ function paintView(canvas: AnyCanvas, opts: PlantViewOptions, defer: boolean): P
   ctx.clearRect(0, 0, W, H);
   const shown = imgs.a ?? imgs.b;
   const bounds = shown?.bounds;
-  // a seed too flat to read in a growth-framed view (a dark dab) is raised onto a mound of soil
+  const morph = morphBetween(imgs.a?.bounds, imgs.b?.bounds, def.anchor);
+  const L = keepInside(framed, fadedInk(imgs.a?.bounds, imgs.b?.bounds, imgs.weight, morph), W, H);
+  // a seed too flat to read in a growth-framed view (a dark dab) lies on a mound of soil
   // sized to the frame; seeds painted with their own mound, and water plants, keep theirs
   const bed = opts.framing === 'growth' && !(def.habitats ?? []).every((x) => x === 'water') && bounds && (def.anchor.y - bounds.top) * L.h < H * 0.1 ? seedBedAlpha(opts.growth) : 0;
-  const groundY = L.baseY;
-  // an enlarged seed's own mound reaches below its base: raise it so the frame does not cut it flat
-  const below = opts.framing === 'growth' && bounds ? Math.max(0, (bounds.bottom - def.anchor.y) * L.h + L.baseY - (H - 2)) : 0;
-  const raise = Math.max(bed * H * BED_RAISE, below);
-  if (raise > 0) L = { ...L, y: L.y - raise, baseY: L.baseY - raise };
   const box = { x: L.x, y: L.y, w: L.w, h: L.h };
   const top = bounds ? L.y + bounds.top * L.h : L.baseY - L.h * Math.max(0.2, opts.growth) * 0.8;
   const half = bounds ? ((bounds.right - bounds.left) / 2) * L.w : L.w * 0.25;
@@ -395,13 +440,15 @@ function paintView(canvas: AnyCanvas, opts: PlantViewOptions, defer: boolean): P
   // a soft ground wash under the plant
   const gw = Math.min(W * 0.92, Math.max(half * 2.6, L.w * 0.55, W * 0.3));
   const ground = groundWash(gw);
-  if (ground) ctx.drawImage(ground, L.baseX - gw / 2, groundY - (gw * 48) / 200 * 0.6, gw, (gw * 48) / 200);
+  // under a plant whose base is off to one side it still ends inside the frame
+  const gx = Math.min(Math.max(L.baseX - gw / 2, W * 0.02), W * 0.98 - gw);
+  if (ground) ctx.drawImage(ground, gx, L.baseY - (gw * 48) / 200 * 0.6, gw, (gw * 48) / 200);
   if (bed > 0) {
     const bw = Math.min(W * 0.66, H);
     const bh = (bw * BED_BOX.h) / BED_BOX.w;
     const img = seedBed(bw);
     if (img) {
-      // its crest under the raised seed
+      // its crest under the seed
       ctx.globalAlpha = bed;
       ctx.drawImage(img, L.baseX - bw / 2, L.baseY - bh * (BED_BOX.crest / BED_BOX.h), bw, bh);
       ctx.globalAlpha = 1;
@@ -424,9 +471,11 @@ function paintView(canvas: AnyCanvas, opts: PlantViewOptions, defer: boolean): P
   if (shown) {
     const fading = imgs.a && imgs.b && imgs.weight > 0;
     // a framed seedling's picture is up to 8× the view: only the part that can show is composed
-    const part = fading || wilt > 0 ? visiblePart(L.w, L.h, inkOf(imgs.a, imgs.b), def.anchor, { x: -L.x - REACH * H, y: -L.y - REACH * H, w: W + 2 * REACH * H, h: H * (1 + 2 * REACH) }) : null;
+    const px = pic.w / L.w;
+    const seen = { x: (-L.x - REACH * H) * px, y: (-L.y - REACH * H) * px, w: (W + 2 * REACH * H) * px, h: H * (1 + 2 * REACH) * px };
+    const part = fading || wilt > 0 ? visiblePart(pic.w, pic.h, inkOf(imgs.a, imgs.b), def.anchor, seen) : null;
     const compose = (buf: Scratch) =>
-      crossFade(buf, imgs.a?.image ?? shown.image, fading ? imgs.b!.image : null, imgs.weight, morphBetween(imgs.a?.bounds, imgs.b?.bounds, def.anchor), part);
+      crossFade(buf, imgs.a?.image ?? shown.image, fading ? imgs.b!.image : null, imgs.weight, morph, part);
     if (wilt > 0 && part) {
       const picture = wiltingPicture([imgs.a?.image, imgs.b?.image, imgs.weight, part.x, part.y, part.w, part.h, L.w, L.h], part, compose);
       if (picture) drawWithering(ctx, picture, part.w, part.h, box, L.baseX, L.baseY, wilt, seed % 2 === 0 ? 1 : -1, true, part);

@@ -369,6 +369,7 @@
   color: var(--ink-2);
   font-size: var(--t-small);
   font-weight: 500;
+  text-wrap: balance;
 }
 
 /* the system's own colours: what is chosen needs an outline there, a fill is not kept */

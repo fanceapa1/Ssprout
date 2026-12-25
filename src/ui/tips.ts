@@ -68,7 +68,7 @@ function restingBox(n: HTMLElement): Box {
 export function standing(ctx: UIContext): Box[] {
   const parts = [...ctx.deps.root.querySelectorAll<HTMLElement>('[data-ui]:not([data-ui="panels"]), .shell-panel')]
     .filter((n) => !n.hidden && !n.classList.contains('quiet-line'))
-    .flatMap((n) => (n.matches('.timer:has(.timer-block)') ? [...n.querySelectorAll<HTMLElement>('.timer-block, .timer-acts')] : [n]))
+    .flatMap((n) => (n.matches('.timer:has(.timer-block)') ? [...n.querySelectorAll<HTMLElement>('.timer-block, .timer-who, .timer-acts')] : [n]))
     .map(restingBox);
   const plant = growingBox(ctx);
   return plant ? [...parts, plant] : parts;

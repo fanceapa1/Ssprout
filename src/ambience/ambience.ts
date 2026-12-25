@@ -22,7 +22,7 @@ import { DEFAULT_SCENERY, type SceneryId } from '../scenery/ids';
 import { GARDEN_AMBIENCE } from '../scenery/japanese-garden/ambience';
 import { GARDEN_PAINTERS } from '../scenery/japanese-garden/art';
 import type { SceneryAmbience } from '../scenery/types';
-import { createSim, lifeAlpha, setSimArea, SPRITE_VARIANTS, stepSim, warmSim, type Eave, type Sim } from './sim';
+import { createSim, lifeAlpha, setSimArea, weatherArea, SPRITE_VARIANTS, stepSim, warmSim, type Eave, type Sim } from './sim';
 import { buildSprites, builtSprites, SUN_ABOVE, type SpriteGroup, type Sprites } from './sprites';
 import { gradeFor, type Grade } from './timeofday';
 import { wind as defaultWind, type WindFn } from './wind';
@@ -79,6 +79,8 @@ export interface AmbienceFrame {
   lightChanged?: boolean;
   /** the clock time `light` is for (epoch ms; null for a pinned light): when the night edge is wanted next */
   at?: number | null;
+  /** the world rect the camera shows: the weather reaches there too when it is past the overview's crop */
+  visible?: Rect;
 }
 
 export interface AmbienceOptions {
@@ -150,7 +152,8 @@ export interface Ambience {
   /** the grade the lighting layer was last painted with, and how many repaints so far */
   light(): { grade: Grade; paints: number };
   drawWater(ctx: Ctx): void;
-  drawAir(ctx: Ctx): void;
+  /** (`visible`: the world rect the camera shows, all of which the weather's washes cover) */
+  drawAir(ctx: Ctx, visible?: Rect): void;
   /**
    * `alpha` fades the whole grade (the app reveals it once the painting is there); `visible` is
    * the world rect this draw shows — a zoomed view the detail plate covers gets the sharp plate.
@@ -305,7 +308,9 @@ export function createAmbience(opts: AmbienceOptions): Ambience {
       if (frame.lightChanged) lightDirty = true;
       const targets = targetsFor(frame.phase, frame.weather, { preview: api.preview, reducedMotion });
       const input = { levels: targets, wind: windFn, emitters: frame.emitters };
-      const key = `${targets.sun}|${targets.rain}|${targets.mist}`;
+      if (frame.visible) setSimArea(sim, weatherArea(view, frame.visible));
+      const { x, y, w, h } = sim.world.area;
+      const key = `${targets.sun}|${targets.rain}|${targets.mist}|${x},${y},${w},${h}`;
       if (pendingSettle) {
         pendingSettle = false;
         env = settleEnvelope(targets);
@@ -376,9 +381,9 @@ export function createAmbience(opts: AmbienceOptions): Ambience {
         }
       }
     },
-    drawAir(ctx) {
+    drawAir(ctx, visible) {
       const lv = env.value;
-      const area = sim.world.area;
+      const area = visible ?? view;
       const fill = (rgb: readonly number[], alpha: number, op: GlobalCompositeOperation) => {
         if (alpha <= 0.002) return;
         ctx.globalCompositeOperation = op;
@@ -392,7 +397,7 @@ export function createAmbience(opts: AmbienceOptions): Ambience {
         ctx.globalCompositeOperation = 'multiply';
         const b = 0.5 * LOOK.sunBreath * Math.sin((sim.t / LOOK.sunBreathS) * Math.PI * 2);
         const a = LOOK.sunGlaze * lv.sun * daylight();
-        const past = pastWorld(view);
+        const past = pastWorld(area);
         for (const [i, share] of [0.5 + b, 0.5 - b].entries()) {
           ctx.globalAlpha = a * share;
           ctx.drawImage(sprites.sun[i]! as CanvasImageSource, 0, 0, WORLD_W, WORLD_H);
@@ -415,17 +420,17 @@ export function createAmbience(opts: AmbienceOptions): Ambience {
           ctx.drawImage(b.canvas as CanvasImageSource, off, y, WORLD_W, b.h);
         }
         const veilTo = look.veilTo;
-        if (!mistVeil || mistVeil.top !== area.y || mistVeil.to !== veilTo) {
-          const gr = ctx.createLinearGradient(0, area.y, 0, veilTo);
+        if (!mistVeil || mistVeil.top !== view.y || mistVeil.to !== veilTo) {
+          const gr = ctx.createLinearGradient(0, view.y, 0, veilTo);
           const [r, g, b] = LOOK.mistVeil.rgb;
           gr.addColorStop(0, `rgba(${r},${g},${b},1)`);
           gr.addColorStop(0.7, `rgba(${r},${g},${b},0.8)`);
           gr.addColorStop(1, `rgba(${r},${g},${b},0)`);
-          mistVeil = { top: area.y, to: veilTo, fill: gr };
+          mistVeil = { top: view.y, to: veilTo, fill: gr };
         }
         ctx.globalAlpha = LOOK.mistVeil.alpha * mist;
         ctx.fillStyle = mistVeil.fill;
-        ctx.fillRect(area.x, area.y, area.w, veilTo - area.y);
+        ctx.fillRect(area.x, area.y, area.w, Math.max(0, veilTo - area.y));
       }
 
       // dawn: mist lying on the pond and the far bank, lifting and thinning as the sun climbs
@@ -543,22 +548,23 @@ export function createAmbience(opts: AmbienceOptions): Ambience {
       ctx.globalCompositeOperation = 'multiply';
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'low';
+      const shown = visible ?? view;
       const inWorld = visible ? clip(visible) : null;
       const detail = inWorld ? cast().detail() : null;
       const d = detail && inWorld && contains(detail.rect, inWorld) ? detail : null;
       // at rest the plate is resampled once and laid 1:1 (ADR 0207): same pixels, a third of the fill
-      const key = `${cast().version()}|${d ? `${d.rect.x},${d.rect.y},${d.rect.w},${d.rect.h}` : 'world'}|${view.y},${view.h}`;
+      const key = `${cast().version()}|${d ? `${d.rect.x},${d.rect.y},${d.rect.w},${d.rect.h}` : 'world'}|${shown.y},${shown.h}`;
       plate.draw(ctx, key, (c) => {
         const world: Rect = { x: 0, y: 0, w: WORLD_W, h: WORLD_H };
-        const past = pastWorld(view);
+        const past = pastWorld(shown);
         const on = (r: Rect) => (past.above || past.below ? onPixelRows(c, r) : r);
         const r = on(d ? d.rect : world);
         c.drawImage((d ?? cast()).canvas as CanvasImageSource, r.x, r.y, r.w, r.h);
         // paper shown beyond the world's top/bottom (tall phones) takes the light of the nearest edge
         const lc = cast().canvas as CanvasImageSource & { width: number; height: number };
         const { y: top, h } = on(world);
-        if (past.above) c.drawImage(lc, 0, 0, lc.width, 1, 0, view.y, WORLD_W, top - view.y);
-        if (past.below) c.drawImage(lc, 0, lc.height - 1, lc.width, 1, 0, top + h, WORLD_W, view.y + view.h - top - h);
+        if (past.above) c.drawImage(lc, 0, 0, lc.width, 1, 0, shown.y, WORLD_W, top - shown.y);
+        if (past.below) c.drawImage(lc, 0, lc.height - 1, lc.width, 1, 0, top + h, WORLD_W, shown.y + shown.h - top - h);
       });
       // in dark light the wash stops short of the stage's dissolve with a watercolour edge (ADR 0184)
       ctx.globalAlpha = 1;

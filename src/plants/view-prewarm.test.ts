@@ -4,7 +4,7 @@ import { getSpecies } from './registry';
 import { createSpriteCache, PRIORITY, renderSpriteSync, spriteKey, type IdleDeadlineLike, type SpriteBounds, type SpriteCache, type SpriteSpec, type WorkerLike, type WorkerReply, type WorkerRequest } from './sprites';
 import { FakeCanvas, installFakeOffscreenCanvas } from './test-canvas';
 import type { SpeciesDef } from './types';
-import { drawPlantView, plantLayout, plantViewSprites, plantViewStats, prewarmPlantView, renderPlantView, setPlantViewCacheOptions, setPlantViewSpecies, whenPlantViewsReady } from './view';
+import { drawPlantView, plantViewMeasure, plantViewStats, prewarmPlantView, renderPlantView, setPlantViewCacheOptions, setPlantViewSpecies, whenPlantViewsReady } from './view';
 
 /**
  * Preview prewarm (ADRs 0220, 0221): the view's sprite cache paints in a worker, a prewarm
@@ -162,20 +162,23 @@ describe('plant view: prewarm and deferred draws', () => {
     const c = target(120, 96);
     const opts = { speciesId: SP, seed: 7, growth: 1 };
     const ready = prewarmPlantView(c, opts);
-    expect(w.posted.map(keyOf)).toEqual(plantViewSprites(c, opts).map(spriteKey));
-    expect(w.posted).toHaveLength(1);
+    // the plant small and full grown first: the frame is measured on it (ADR 0445)
+    expect(w.posted.map(keyOf)).toEqual([spriteKey(plantViewMeasure(c, opts)!)]);
 
     const r = drawPlantView(asCanvas(c), { ...opts, watering: null });
     expect(r.state).toBe('pending');
     expect(c.ctx.calls).toHaveLength(0); // untouched
     expect(w.posted).toHaveLength(1); // no second request
     w.done(w.posted[0]!);
+    await flush();
+    expect(w.posted).toHaveLength(2);
+    w.done(w.posted[1]!);
     expect(await ready).toBe(true);
     expect(r.state === 'pending' && (await r.ready)).toBe(true);
     expect(drawPlantView(asCanvas(c), { ...opts, watering: null }).state).toBe('drawn');
     expect(c.ctx.count('drawImage')).toBeGreaterThanOrEqual(2); // ground + plant
     expect(painted).toHaveLength(0);
-    expect(plantViewStats()).toMatchObject({ syncPaints: 0, workers: 1, entries: 1 });
+    expect(plantViewStats()).toMatchObject({ syncPaints: 0, workers: 1, entries: 2 });
     await whenPlantViewsReady();
   });
 
@@ -190,8 +193,11 @@ describe('plant view: prewarm and deferred draws', () => {
       const opts = { speciesId: SP, seed, growth };
       expect(renderPlantView(asCanvas(c), { ...opts, watering: null })).toBe(true);
       idle.run(4); // the queued upper step (and one ahead) on the main thread
-      const want = plantViewSprites(c, opts).map(spriteKey);
-      expect(painted.slice(0, want.length)).toEqual(want);
+      expect(painted[0]).toBe(spriteKey(plantViewMeasure(c, opts)!));
+      // then the lower step, and the upper one of the same size
+      const drawn = painted.slice(1).map((k) => k.split('|'));
+      expect(Number(drawn[0]![2])).toBe(Math.floor(growth * 24));
+      if (growth * 24 !== Math.floor(growth * 24)) expect(drawn[1]).toEqual([SP, String(seed), String(Math.floor(growth * 24) + 1), drawn[0]![3]]);
     }
   });
 
@@ -202,7 +208,7 @@ describe('plant view: prewarm and deferred draws', () => {
     const c = target();
     void prewarmPlantView(c, { speciesId: SP, seed: 1, growth: 1 });
     expect(renderPlantView(asCanvas(c), { speciesId: SP, seed: 1, growth: 1, watering: null })).toBe(true);
-    expect(plantViewStats().syncPaints).toBe(1);
+    expect(plantViewStats().syncPaints).toBe(2);
     expect(c.ctx.count('drawImage')).toBeGreaterThanOrEqual(2);
   });
 
@@ -241,6 +247,8 @@ describe('plant view: prewarm and deferred draws', () => {
     expect(r.state).toBe('pending');
     expect(w.posted).toHaveLength(1);
     w.done(w.posted[0]!);
+    await flush();
+    w.done(w.posted[1]!);
     expect(r.state === 'pending' && (await r.ready)).toBe(true);
     expect(drawPlantView(asCanvas(c), { speciesId: SP, seed: 2, growth: 1, watering: null }).state).toBe('drawn');
     gardenCache.dispose();
@@ -256,6 +264,8 @@ describe('plant view: prewarm and deferred draws', () => {
     expect(r.state).toBe('pending');
     expect(idle.pending).toBe(1);
     idle.run();
+    await flush();
+    idle.run();
     expect(await ready).toBe(true);
     expect(plantViewStats()).toMatchObject({ syncPaints: 0, workers: 0 });
 
@@ -266,13 +276,16 @@ describe('plant view: prewarm and deferred draws', () => {
     const ready2 = prewarmPlantView(c, { speciesId: SP, seed: 4, growth: 1 });
     w.unknown(w.posted[0]!);
     idle2.run();
+    await flush();
+    if (w.posted[1]) w.unknown(w.posted[1]);
+    idle2.run();
     expect(await ready2).toBe(true);
     expect(plantViewStats().syncPaints).toBe(0);
   });
 
   it('unknown species: the prewarm resolves false and the draw reports it', async () => {
     expect(await prewarmPlantView({ width: 80, height: 80 }, { speciesId: 'nope', seed: 1, growth: 1 })).toBe(false);
-    expect(plantViewSprites({ width: 80, height: 80 }, { speciesId: 'nope', seed: 1, growth: 1 })).toEqual([]);
+    expect(plantViewMeasure({ width: 80, height: 80 }, { speciesId: 'nope', seed: 1, growth: 1 })).toBeNull();
     expect(drawPlantView(asCanvas(target()), { speciesId: 'nope', seed: 1, growth: 1, watering: null }).state).toBe('unknown');
   });
 });
@@ -340,25 +353,27 @@ describe('plant view: the worker paints what the main thread paints', () => {
     } });
     const a = target(96, 96);
     expect(renderPlantView(asCanvas(a), opts)).toBe(true);
-    expect(sprites).toHaveLength(1);
+    expect(sprites).toHaveLength(2);
 
     // the worker, prewarmed
     setPlantViewCacheOptions({ createWorker: w.factory });
     const b = target(96, 96);
     const ready = prewarmPlantView(b, opts);
     w.flush();
+    await flush();
+    w.flush();
     expect(await ready).toBe(true);
     expect(drawPlantView(asCanvas(b), opts).state).toBe('drawn');
     expect(plantViewStats().syncPaints).toBe(0);
     const painted = [...w.canvases.values()];
-    expect(painted).toHaveLength(1);
+    expect(painted).toHaveLength(2);
 
-    const sa = normalised(sprites[0]!);
-    expect(sa.length).toBeGreaterThan(20);
-    expect(normalised(painted[0]!)).toEqual(sa);
+    for (const [i, s] of sprites.entries()) {
+      const strokes = normalised(s);
+      expect(strokes.length).toBeGreaterThan(20);
+      expect(normalised(painted[i]!)).toEqual(strokes);
+    }
     expect(normalised(b)).toEqual(normalised(a));
-    const L = plantLayout(getSpecies(id)!, 96, 96);
-    expect([painted[0]!.width, painted[0]!.height]).toEqual([L.w, L.h]);
     vi.restoreAllMocks();
   });
 });

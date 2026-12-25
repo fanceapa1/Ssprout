@@ -28,7 +28,7 @@
 }
 .sound-layer {
   display: grid;
-  grid-template-columns: minmax(0, 0.62fr) minmax(0, 1fr) 34px;
+  grid-template-columns: minmax(0, 0.62fr) minmax(0, 1fr) 2.125rem;
   align-items: center;
   gap: 12px;
   min-height: 44px;
@@ -45,7 +45,7 @@
   border-radius: var(--r-picture);
   background: none;
   color: var(--ink);
-  font: 400 var(--t-body) / 1.333 var(--font-text);
+  font: 400 var(--t-body) / 1.2 var(--font-text);
   text-align: start;
 }
 button.sound-name {
