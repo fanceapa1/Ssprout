@@ -87,7 +87,7 @@
 }
 .strip-digits {
   font-family: var(--font-digits);
-  font-size: 1.1875rem;
+  font-size: min(1.1875rem, 28px);
   font-weight: 400;
   font-feature-settings: 'tnum';
 }
@@ -97,6 +97,8 @@
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+  /* two lines in 52 px, with large text too */
+  font-size: min(var(--t-body), 17px);
   line-height: 1.25;
   overflow-wrap: anywhere;
   text-wrap: balance;
