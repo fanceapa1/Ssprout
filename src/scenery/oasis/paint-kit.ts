@@ -43,8 +43,8 @@ export interface Mark {
 /** Marks laid between two pauses: a few hundred small fills are a few ms. */
 const MARKS_PER_BATCH = 120;
 
-/** Lay `marks` into one wet layer over `area` and dry them once, at `res` work pixels per device pixel. */
-export function* layMarks(p: Painter, area: Rect, marks: readonly Mark[], dry: DryOptions, res?: number): Strokes {
+/** Lay `marks` into one wet layer over `area` and dry them once, at `res` work pixels per device pixel, trimmed to `keep`. */
+export function* layMarks(p: Painter, area: Rect, marks: readonly Mark[], dry: DryOptions, res?: number, keep?: readonly Pt[]): Strokes {
   const L = new WetLayer(p.ctx, area, p.env, res);
   if (!L.empty) {
     for (const [i, m] of marks.entries()) {
@@ -55,11 +55,20 @@ export function* layMarks(p: Painter, area: Rect, marks: readonly Mark[], dry: D
         yield;
       }
     }
+    if (keep) trimTo(L, keep);
     L.flush();
   }
   yield;
   yield* L.dryParts(dry);
   yield;
+}
+
+/** Take out of the layer all that lies outside `shape`: a smooth edge, which `clip()` does not give on every canvas. */
+function trimTo(L: WetLayer, shape: readonly Pt[]): void {
+  L.ctx.save();
+  L.ctx.globalCompositeOperation = 'destination-in';
+  L.fill(shape, '#000000', 1);
+  L.ctx.restore();
 }
 
 /** The area a run of marks covers. */
