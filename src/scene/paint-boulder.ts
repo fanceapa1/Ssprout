@@ -19,6 +19,7 @@ const STONE = {
   /** blue-green schist: cooler, darker along its beds */
   schist: { paper: '#f0f1e6', body: '#b9bfb0', shade: '#7d8a87', deep: '#48524f', stain: '#a89d74', speck: '#f4f6ea' },
 } satisfies Record<BoulderForm['stone'], Record<string, Pigment>>;
+type StoneTones = (typeof STONE)['granite'];
 const MOSS: readonly Pigment[] = ['#55644a', '#6a7b52', '#84935a', '#9fa866', '#bbbf7d'];
 const LICHEN = { pale: '#dfe4cf', grey: '#b9c4b0', gold: '#cfb878' } satisfies Record<string, Pigment>;
 const WET: Pigment = '#66736c';
@@ -86,7 +87,18 @@ function crack(path: readonly Pt[], w: number, rng: Rng): Pt[] {
   return [...left, ...right.reverse()];
 }
 
+/** Another garden's stones, painted the same way: their form, pigments and seed name. */
+export interface BoulderLook {
+  form: BoulderForm;
+  stone: StoneTones;
+  /** dark to light, as many as `MOSS` */
+  moss: readonly Pigment[];
+  key: string;
+}
+
 interface Work {
+  stone: StoneTones;
+  moss: readonly Pigment[];
   r: Rock;
   form: BoulderForm;
   cut: BoulderCut;
@@ -101,8 +113,7 @@ interface Work {
 }
 
 /** The faces and the top: each its own tone, the shade gathering toward the ground. */
-function bodyMarks({ form, cut, rng, noise, tone, k }: Work): Wash[] {
-  const s = STONE[form.stone];
+function bodyMarks({ stone: s, form, cut, rng, noise, tone, k }: Work): Wash[] {
   const out: Wash[] = [{ poly: cut.shape, pigment: tone(s.body), alpha: 0.42 }];
   const edges = [[-1.05, -1.05] as const, ...form.arris, [1.05, 1.05] as const];
   for (const [i, dark] of form.tones.entries()) {
@@ -147,8 +158,7 @@ function bodyMarks({ form, cut, rng, noise, tone, k }: Work): Wash[] {
 }
 
 /** The dark line work: splits, beds, pits, the undercut of the lip, the wet foot and the recess at the ground. */
-function lineMarks({ r, form, cut, rng, noise, tone, k, wetAt }: Work): Wash[] {
-  const s = STONE[form.stone];
+function lineMarks({ stone: s, r, form, cut, rng, noise, tone, k, wetAt }: Work): Wash[] {
   const deep = tone(s.deep);
   const out: Wash[] = [];
   for (const [u0, u1] of form.splits) {
@@ -212,8 +222,7 @@ function lineMarks({ r, form, cut, rng, noise, tone, k, wetAt }: Work): Wash[] {
 }
 
 /** Light left on the stone: the lip and the crown's sunny rim, chips under the lip, grains, lichen. */
-function litMarks({ r, form, cut, rng, noise, tone, k, wetAt }: Work): Wash[] {
-  const s = STONE[form.stone];
+function litMarks({ stone: s, r, form, cut, rng, noise, tone, k, wetAt }: Work): Wash[] {
   const paper = tone(s.speck);
   const out: Wash[] = [];
   const last = cut.at(form.arris.at(-1)?.[0] ?? 0.4);
@@ -252,13 +261,13 @@ function litMarks({ r, form, cut, rng, noise, tone, k, wetAt }: Work): Wash[] {
 }
 
 /** Moss as short dabs, dark to light: climbing from the foot, gathered on the top, thinning into bare stone. */
-function mossMarks({ r, form, cut, rng, noise, tone, k, wetAt }: Work): Wash[] {
+function mossMarks({ stone, moss, r, form, cut, rng, noise, tone, k, wetAt }: Work): Wash[] {
   const found: (Wash & { light: number })[] = [];
   const put = (x: number, y: number, light: number) => {
     const q = rng.range(0.45, 1.05) * Math.max(0.8, k);
     const lit = light + rng.range(-0.16, 0.16) + noise(x / 9, y / 6) * 0.2;
-    const i = Math.max(0, Math.min(MOSS.length - 1, Math.floor(lit * MOSS.length)));
-    found.push({ poly: dab(x, y, q * 1.25, q * 0.72, rng.range(-0.5, 0.5)), pigment: tone(MOSS[i]!), alpha: 0.8, light: lit });
+    const i = Math.max(0, Math.min(moss.length - 1, Math.floor(lit * moss.length)));
+    found.push({ poly: dab(x, y, q * 1.25, q * 0.72, rng.range(-0.5, 0.5)), pigment: tone(moss[i]!), alpha: 0.8, light: lit });
   };
   const [w0, w1] = [cut.x0 - r.w * 0.02, cut.x1 + r.w * 0.02];
   const n = Math.round(r.w * 15);
@@ -295,11 +304,11 @@ function mossMarks({ r, form, cut, rng, noise, tone, k, wetAt }: Work): Wash[] {
   // a soft cushion under the dabs, so that they hold together
   const under = found.filter((_, i) => i % 5 === 0).map((m) => {
     const c = bounds(m.poly);
-    return { poly: dab(c.x + c.w / 2, c.y + c.h / 2, 2.3 * k, 1.2 * k, 0, 9), pigment: tone(MOSS[1]!), alpha: 0.24 };
+    return { poly: dab(c.x + c.w / 2, c.y + c.h / 2, 2.3 * k, 1.2 * k, 0, 9), pigment: tone(moss[1]!), alpha: 0.24 };
   });
   // the line where stone meets ground or water, over the clipped edge of the washes
   const seam = strip(cut.x0 + 1, cut.x1 - 1, (x) => cut.ground(x) - 0.9 * k, (x) => cut.ground(x) + (0.5 + 0.5 * noise(x / 6, 71)) * k);
-  return [{ poly: seam, pigment: tone(mix(STONE[form.stone].deep, MOSS[0]!, 0.4)), alpha: 0.7 }, ...under, ...found.sort((a, b) => a.light - b.light)];
+  return [{ poly: seam, pigment: tone(mix(stone.deep, moss[0]!, 0.4)), alpha: 0.7 }, ...under, ...found.sort((a, b) => a.light - b.light)];
 }
 
 /** The stone's weight on the ground: a shade under its foot, longer on the side away from the sun. */
@@ -321,20 +330,22 @@ function groundMarks({ r, cut, noise }: Work): Wash[] {
  * One boulder on its own transparent canvas (its box, depth and `rockOutline` are the scene's). A
  * generator that pauses after each batch of marks and inside each drying pass (ADR 0226).
  */
-export function* paintBoulder(r: Rock, seed: number, scale: number, quality: Quality = 'normal'): Generator<void, Sprite, undefined> {
+export function* paintBoulder(r: Rock, seed: number, scale: number, quality: Quality = 'normal', look?: BoulderLook): Generator<void, Sprite, undefined> {
   const box = rockBox(r);
-  const key = `${seed}:${r.id}:boulder`;
+  const key = `${seed}:${r.id}:${look?.key ?? 'boulder'}`;
   const canvas = makeCanvas(box.w * scale, box.h * scale);
   const p = createPainter(canvas, { seed: key, quality });
   p.ctx.setTransform(scale, 0, 0, scale, -box.x * scale, -box.y * scale);
   const rng = createRng(key);
-  const form = boulderForm(r);
+  const form = look?.form ?? boulderForm(r);
   const cut = cutBoulder(r, seed, form);
   const far = clamp01((620 - r.y) / 200) * 0.42;
   const across = (x: number) => ((x - cut.x0) / (cut.x1 - cut.x0)) * 2 - 1;
   // a wet foot that reaches the stone's end is wet past it too
   const [w0, w1] = (form.wet ?? [9, 9]).map((u) => (Math.abs(u) === 1 ? u * 2 : u)) as [number, number];
   const work: Work = {
+    stone: look?.stone ?? STONE[form.stone],
+    moss: look?.moss ?? MOSS,
     r,
     form,
     cut,
@@ -345,7 +356,7 @@ export function* paintBoulder(r: Rock, seed: number, scale: number, quality: Qua
     wetAt: (x) => smooth(w0 - 0.12, w0 + 0.1, across(x)) * smooth(w1 + 0.12, w1 - 0.1, across(x)),
   };
   yield* wet(p, groundMarks({ ...work, rng: rng.fork('ground') }), GROUND_DRY);
-  fillUnder(p, cut.shape, work.tone(STONE[form.stone].paper));
+  fillUnder(p, cut.shape, work.tone(work.stone.paper));
   yield;
   yield* wet(p, bodyMarks({ ...work, rng: rng.fork('body') }), BODY_DRY, cut.shape);
   yield* wet(p, lineMarks({ ...work, rng: rng.fork('lines') }), LINE_DRY, cut.shape);

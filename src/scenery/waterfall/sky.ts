@@ -73,7 +73,7 @@ function lifts(p: Painter, rng: Rng, cx: number, cy: number, w: number, h: numbe
 
 /** The far ridge and its plain, glazed in the phase's distance colour (fades out by y 470). */
 function ridge(p: Painter, rng: Rng, pigment: Pigment, opacity: number): void {
-  p.glaze(FAR_RIDGE as Pt[], pigment, { rng, opacity, fade: { angle: Math.PI / 2, start: 0.3, amount: 1 } });
+  p.glaze(FAR_RIDGE as Pt[], pigment, { rng, opacity, deform: 0.008, spread: 0.02, fade: { angle: Math.PI / 2, start: 0.3, amount: 1 } });
 }
 
 /**
@@ -81,7 +81,7 @@ function ridge(p: Painter, rng: Rng, pigment: Pigment, opacity: number): void {
  * it read see-through), a deeper one over the far ridge, where the distance takes the sky.
  */
 export function plateSky(): Pt[] {
-  const line = [...SKYLINE.filter((q) => q.x <= 1010).map((q) => ({ x: q.x, y: q.y + 4 })), ...BUTTRESS_END.filter((q) => q.y < 440), ...SKYLINE.filter((q) => q.x > 1010).map((q) => ({ x: q.x, y: q.y + 40 }))];
+  const line = [...SKYLINE.filter((q) => q.x <= 1010).map((q) => ({ x: q.x, y: q.y + 7 })), ...BUTTRESS_END.filter((q) => q.y < 440), ...SKYLINE.filter((q) => q.x > 1010).map((q) => ({ x: q.x, y: q.y + 40 }))];
   return [{ x: -80, y: SKY_TOP - 40 }, { x: 1680, y: SKY_TOP - 40 }, ...line.reverse()];
 }
 
@@ -97,9 +97,27 @@ export function paintWaterfallSky(p: Painter, rng: Rng, phase: DayPhase): void {
   ctx.closePath();
   ctx.clip();
   paintPhaseSky(p, rng, phase);
+  softenEdge(ctx);
   ctx.restore();
   // the far ridge takes the phase's distance colour unclipped, fading out by its plain
   ridge(p, rng, ...RIDGE[phase]);
+}
+
+/**
+ * The sky's lower edge, taken off once in a soft ramp after every wash: long down the far ridge, a few
+ * units on the rock. Cut by the clip alone, the plate's large pixels showed as a staircase.
+ */
+function softenEdge(ctx: Painter['ctx']): void {
+  ctx.globalCompositeOperation = 'destination-out';
+  for (let x = -80; x < WORLD_W + 80; x += 2) {
+    const y = skylineAt(x + 1);
+    const [from, to] = x < 1010 ? [-0.5, 4.5] : [2, 38];
+    const g = ctx.createLinearGradient(0, y + from, 0, y + to);
+    g.addColorStop(0, 'rgba(0,0,0,0)');
+    g.addColorStop(1, 'rgba(0,0,0,1)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x, y + from, 2, 60);
+  }
 }
 
 const RIDGE: Record<DayPhase, [Pigment, number]> = {
