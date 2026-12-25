@@ -32,15 +32,25 @@ describe('the engawa against the sky', () => {
     for (const [x, y] of [[1400, 330], [1470, 300], [1335, 420], [1400, 480], [1300, 200], [1300, 300], [1450, 160]] as const) expect(covered(x, y), `${x},${y}`).toBe(false);
   });
 
-  it('is cut out of every phase’s sky plate before anything is painted', () => {
+  it('is left as bare paper in every phase’s sky plate, after everything painted there', () => {
+    const at = (q: { x: number; y: number }) => `${q.x},${q.y}`;
     for (const phase of PHASES) {
       const log: string[] = [];
-      const ctx = new Proxy({}, { get: (_, k) => (k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : (rule?: unknown) => void log.push(k === 'clip' ? `clip ${String(rule)}` : String(k))), set: () => true });
+      let style = '';
+      let path: string[] = [];
+      const calls: Record<string, (...a: never[]) => unknown> = {
+        createRadialGradient: () => ({ addColorStop() {} }),
+        beginPath: () => void (path = []),
+        moveTo: (x: number, y: number) => void path.push(at({ x, y })),
+        lineTo: (x: number, y: number) => void path.push(at({ x, y })),
+        fill: () => void log.push(`${style} ${path.join(' ')}`),
+      };
+      const ctx = new Proxy({}, { get: (_, k) => calls[String(k)] ?? (() => undefined), set: (_, k, v) => (k === 'fillStyle' && (style = String(v)), true) });
       const mark = () => void log.push('paint');
       const p = new Proxy({ ctx }, { get: (t, k) => (k === 'ctx' ? t.ctx : mark) }) as unknown as Painter;
       paintSkyPlate(p, createRng('sky'), phase);
-      expect(log.slice(0, log.indexOf('paint')).filter((c) => c === 'clip evenodd'), phase).toHaveLength(solids.length);
-      expect(log.indexOf('restore'), phase).toBeGreaterThan(log.lastIndexOf('paint'));
+      const after = log.slice(log.lastIndexOf('paint') + 1);
+      for (const part of solids) expect(after, phase).toContain(`#ffffff ${part.map(at).join(' ')}`);
     }
   });
 });
