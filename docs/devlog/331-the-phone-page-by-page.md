@@ -14,6 +14,7 @@ same pass: words cut or off the page, words over each other, targets under 44 px
   stand under each other on an upright phone. On its side the timer's text stops at about 1.2 times its size: the page is 390 px high.
 - **Words cut through by the head or foot** of a scrolling page: both ends thin out over 10 px (`--thin-ends`).
 - **One margin**: garden name, fields, inline tips and last names stood 2 to 14 px off the 20 px line.
+- **Holes in the plant shelves**: a row takes the height of its own tallest plant, so the water lily has no empty shelf above it.
 - The calendar's week view no longer jumps 4 px, a chosen spot's two sentences keep their height, the pressed flowers' dates break in one way,
   the session strip shows a long name whole, a tip in a list no longer doubles its rule.
 

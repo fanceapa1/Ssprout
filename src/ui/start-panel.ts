@@ -341,7 +341,7 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
     const dpr = PICTURE.dpr;
     const frames = new Map([...cards].map(([id, c]) => [c, ctx.previews.frame(id, cardPreview(id)) ?? guessFrame(c.size, c.canvas.width, c.canvas.height)] as const));
     const tallest = Math.max(...[...frames.values()].map(heightOf));
-    for (const [minutes, g] of groups) {
+    for (const minutes of groups.keys()) {
       const own = [...frames].filter(([c]) => c.required === minutes);
       if (own.length === 0) continue;
       const most = SHELF.h * (Math.max(...own.map(([, f]) => heightOf(f))) / tallest) ** 0.35;
