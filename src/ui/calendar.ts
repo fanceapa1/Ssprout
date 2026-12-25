@@ -21,6 +21,7 @@ import {
   monthGrid,
   noonOf,
   openingMinute,
+  weekOpeningMinute,
   shiftAnchor,
   shortTime,
   viewRange,
@@ -580,6 +581,11 @@ export function createCalendar(ctx: UIContext, deps: CalendarDeps): Calendar {
     const height = tl.querySelector<HTMLElement>('.cal-grid')?.offsetHeight || tl.scrollHeight;
     return (minute / 1440) * height;
   }
+  /** how much of the day the hours show at once, under a week's names */
+  function minutesInView(tl: HTMLElement): number | undefined {
+    const height = tl.querySelector<HTMLElement>('.cal-grid')?.offsetHeight;
+    return height ? ((tl.clientHeight - (tl.scrollHeight - height)) / height) * 1440 : undefined;
+  }
   const nowOffset = (tl: HTMLElement, now: number) => minuteOffset(tl, wallMinute(now));
   function nowInWindow(tl: HTMLElement, now: number): boolean {
     const y = nowOffset(tl, now);
@@ -698,9 +704,9 @@ export function createCalendar(ctx: UIContext, deps: CalendarDeps): Calendar {
         if (follow && isToday) keepUp(tl, now);
         return;
       }
-      // a day opens around now; a week on its earliest work
+      // a day opens around now; a week on its earliest work, with now in sight
       stopGlide();
-      const m = rolled ? Math.max(0, wallMinute(now) - FOLLOW.leadMinutes) : openingMinute(items, days, day ? now : NaN);
+      const m = rolled ? Math.max(0, wallMinute(now) - FOLLOW.leadMinutes) : day ? openingMinute(items, days, now) : weekOpeningMinute(items, days, now, minutesInView(tl));
       setScroll(tl, minuteOffset(tl, m));
       if (tl.scrollHeight > 0) {
         openedFor = key;

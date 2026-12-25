@@ -611,14 +611,14 @@ applied; null when skipped), `expandSchedule(s, range)` / `expandSchedules(list,
 whose `[at, end)` overlaps the half-open range, by start; local wall time, calendar-day steps, DST-safe),
 `occurrenceStatus(o, { now, inProgress, log })` (derived, never stored), `dueUntil(o)` (= `at` +
 length (30 when open) + 30 min, ADR 0172), `viewOccurrences`, `dueOccurrences`, `nextOccurrence`,
-`startPrefill(o)` (ADR 0173), validation (`scheduleProblem`, `noteProblem`, `lengthPlanProblem`,
+`startPrefill(o)` (ADR 0173), `planStudied(list, name, ctx)` (ADR 0456), validation (`scheduleProblem`, `noteProblem`, `lengthPlanProblem`,
 `makeSchedule`), local-calendar helpers (`parseDate`, `localTime`, `addDays`, `weekdayOf`, `daysBetween`,
 `timeOfDay`), likely times for a new plan (`nextHalfHour`, `usualTime`). Edits: `planEdit(s, date, edit, 'this' | 'following', ids)` and `planRemove(s, date, scope)`
 return the `schedule/*` actions (`schedule-reducer.ts`, table in ADR 0171).
 
 **Scheduler** (`createScheduler({ store, clock, bus, ticker?, seed? })`, `schedule-controller.ts`) — the
 API the calendar, the waiting card and `?dev` use: `add(input) => Schedule | null`, `edit(ref, edit, scope)`,
-`remove(ref, scope)`, `dismiss(ref)`, `link(ref, sessionId)`, `get(ref)`, `occurrences(range)`, `due()`,
+`remove(ref, scope)`, `dismiss(ref)`, `link(ref, sessionId)`, `linkByName(sessionId)` (ADR 0456), `get(ref)`, `occurrences(range)`, `due()`,
 `next(horizonDays?)`, `check()`, `onChange(fn)` (the due set changed with time), `onTick(fn)`, `setTicker`, `setSeed`,
 `dispose()` (`ref = { scheduleId, date }`). It ticks while any schedule exists (main gives it the widget's
 Web Worker ticker) and emits `schedule:due` once per occurrence per page.

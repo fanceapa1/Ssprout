@@ -9,6 +9,7 @@ import {
   nextOccurrence,
   occurrenceOn,
   occurrenceStatus,
+  planStudied,
   viewOccurrences,
   type Occurrence,
   type OccurrenceRef,
@@ -49,6 +50,8 @@ export interface Scheduler {
   dismiss(ref: OccurrenceRef): boolean;
   /** A session started from this occurrence (the calendar then shows it done when it blooms). */
   link(ref: OccurrenceRef, sessionId: string): boolean;
+  /** A session begun by hand: link it to the plan of its name near its time, if there is one (ADR 0456). */
+  linkByName(sessionId: string): boolean;
   get(ref: OccurrenceRef): OccurrenceView | null;
   /** Occurrences overlapping a range, with their status. */
   occurrences(range: TimeRange): OccurrenceView[];
@@ -114,6 +117,16 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     if (next.schedules !== prev.schedules) syncTicker();
   });
 
+  /** A session given up before its plan's time leaves the plan waiting (ADR 0456). */
+  const offCancel = bus.on('session:cancel', ({ sessionId, at }) => {
+    for (const s of store.get().schedules)
+      for (const [date, note] of Object.entries(s.notes)) {
+        if (note.sessionId !== sessionId || (occurrenceOn(s, date)?.at ?? 0) <= at) continue;
+        const { sessionId: _, ...rest } = note;
+        store.dispatch({ type: 'schedule/note', id: s.id, date, note: rest });
+      }
+  });
+
   const scheduler: Scheduler = {
     add(input) {
       const s = makeSchedule(newId(), input, clock.now());
@@ -147,6 +160,12 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
       const rest = { ...(o.note ?? {}) };
       delete rest.dismissed;
       return applyAll([{ type: 'schedule/note', id: s.id, date: ref.date, note: { ...rest, sessionId } }]);
+    },
+
+    linkByName(sessionId) {
+      const session = inProgressSessions(store.get()).find((x) => x.id === sessionId);
+      const o = session ? planStudied(store.get().schedules, session.taskName, ctx()) : null;
+      return !!o && scheduler.link(o, sessionId);
     },
 
     get(ref) {
@@ -203,6 +222,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
 
     dispose() {
       unsubscribe();
+      offCancel();
       stopTicker?.();
       stopTicker = null;
       changeListeners.clear();

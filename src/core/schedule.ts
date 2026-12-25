@@ -318,6 +318,19 @@ export function nextOccurrence(list: readonly Schedule[], now: number, horizonDa
   return found[0] ?? null;
 }
 
+/** How long before its time a plan can already be studied by hand (ADR 0456). */
+export const COUNTS_AHEAD_MS = 120 * MINUTE_MS;
+
+const sameName = (a: string, b: string): boolean => normalizeTaskName(a).toLowerCase() === normalizeTaskName(b).toLowerCase();
+
+/** The plan a session begun by hand now counts as: the nearest of its name, still open, near its time (ADR 0456). */
+export function planStudied(list: readonly Schedule[], taskName: string, ctx: StatusContext): OccurrenceView | null {
+  const near = viewOccurrences(list, { from: ctx.now - MAX_DUE_MS, to: ctx.now + COUNTS_AHEAD_MS + 1 }, ctx).filter(
+    (o) => ctx.now < o.dueUntil && (o.status === 'upcoming' || o.status === 'due' || o.status === 'ended') && sameName(o.name, taskName),
+  );
+  return near.sort((a, b) => Math.abs(a.at - ctx.now) - Math.abs(b.at - ctx.now))[0] ?? null;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Prefill (the waiting card's one-tap Start, ADR 0173)
 // ---------------------------------------------------------------------------------------------

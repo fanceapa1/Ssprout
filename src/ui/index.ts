@@ -34,7 +34,7 @@ import { createGardenName } from './shell/garden-name';
 import { createLayout } from './shell/layout';
 import { createNav, GARDEN, type NavItem } from './shell/nav';
 import { createPanels } from './shell/panels';
-import { createSoundView, createSpeaker, soundPanel } from './sound-mixer';
+import { createSoundView, createSpeaker, soundPanel, toggleBell } from './sound-mixer';
 import './sound-mixer.css';
 import { createStage } from './stage';
 import { createStageCamera } from './stage-camera';
@@ -374,6 +374,12 @@ export function createUI(deps: UIDeps): UI {
       swapAvailable: placement.isOpen() ? placement.firstSwapMarker() !== null : undefined,
     }),
     resolve: resolveAnchor,
+    act: (id) => {
+      if (id !== 'bell') return;
+      toggleBell(ctx);
+      sound.render();
+      ctx.announce('The bell is on.');
+    },
   });
 
   // ── the page, in the tab order ────────────────────────────────────────────────────────────

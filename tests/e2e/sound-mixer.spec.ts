@@ -50,7 +50,7 @@ test.describe('sound mixer', () => {
     expect(await page.evaluate(() => window.sprout!.state().plants)).toEqual(legacy.plants);
     const sheet = await openMixer(page);
     await expect(sheet.getByRole('button', { name: 'Follow the garden', exact: true })).toHaveAttribute('aria-pressed', 'true');
-    await expect(sheet.getByRole('button', { name: 'Turn sound on', exact: true })).toBeVisible();
+    await expect(sheet.getByRole('switch', { name: 'Garden sounds', exact: true })).toHaveAttribute('aria-checked', 'false');
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('studysprout:v1')!).version)).toBe(5);
   });
 
@@ -62,7 +62,7 @@ test.describe('sound mixer', () => {
     await expect(sheet.locator('.sound-layers .sound-layer:visible')).toHaveCount(5);
     await sheet.getByRole('button', { name: 'Rain on the eaves', exact: true }).click();
     await expect(sheet.getByRole('slider', { name: 'Soft rain volume' })).toHaveValue('80');
-    await expect(sheet.getByRole('button', { name: 'Turn sound on', exact: true })).toBeVisible();
+    await expect(sheet.getByRole('switch', { name: 'Garden sounds', exact: true })).toHaveAttribute('aria-checked', 'false');
     expect(await page.evaluate(() => window.sprout!.state().settings.muted)).toBe(true);
     await sheet.getByRole('button', { name: 'Everywhere', exact: true }).click();
     await expect(sheet.locator('.sound-layers .sound-layer:visible')).toHaveCount(9);
@@ -73,10 +73,10 @@ test.describe('sound mixer', () => {
     await expect(sheet.getByRole('slider', { name: 'Soft rain volume' })).toHaveValue('80');
     await sheet.getByRole('button', { name: 'Everywhere', exact: true }).click();
     await expect(sheet.getByRole('slider', { name: 'Café volume' })).toHaveValue('42');
-    await sheet.getByRole('button', { name: 'Turn sound on', exact: true }).click();
-    await expect(sheet.locator('.sound-switch .sound-status')).toHaveText('Sound is on');
+    await sheet.getByRole('switch', { name: 'Garden sounds', exact: true }).click();
+    await expect(sheet.getByRole('switch', { name: 'Garden sounds', exact: true })).toHaveAttribute('aria-checked', 'true');
     expect(await page.evaluate(() => window.sprout!.audio.isMuted())).toBe(false);
-    await sheet.getByRole('button', { name: 'Turn sound off', exact: true }).click();
+    await sheet.getByRole('switch', { name: 'Garden sounds', exact: true }).click();
     await page.keyboard.press('Escape');
     await expect(page.locator('[data-ui="nav"] [data-panel="sound"]')).toBeFocused();
     expect(await page.evaluate(() => window.sprout!.audio.isMuted())).toBe(true);
@@ -89,7 +89,7 @@ test.describe('sound mixer', () => {
     await expect(bell).toHaveAttribute('aria-checked', 'false');
     await bell.click();
     await expect(bell).toHaveAttribute('aria-checked', 'true');
-    await expect(sheet.locator('.sound-switch .sound-status')).toHaveText('Sound is off');
+    await expect(sheet.getByRole('switch', { name: 'Garden sounds', exact: true })).toHaveAttribute('aria-checked', 'false');
     expect(await page.evaluate(() => window.sprout!.audio.isMuted())).toBe(true);
     await page.evaluate(() => window.sprout!.flush());
     await reloadUi(page);
@@ -111,7 +111,7 @@ test.describe('sound mixer', () => {
     await expect(restored.getByRole('slider', { name: 'Café volume' })).toHaveValue('42');
     await expect(restored.getByRole('slider', { name: 'Lo-fi volume' })).toHaveValue('27');
     await expect(restored.getByRole('slider', { name: 'Volume', exact: true })).toHaveValue('65');
-    await expect(restored.getByRole('button', { name: 'Turn sound on', exact: true })).toBeVisible();
+    await expect(restored.getByRole('switch', { name: 'Garden sounds', exact: true })).toHaveAttribute('aria-checked', 'false');
   });
 
   test('scenery changes update the palette and restore each garden’s mix, while Standard stays universal', async ({ page }) => {
@@ -139,14 +139,14 @@ test.describe('sound mixer', () => {
     await level(sheet, 'Soft rain volume', 35);
     await level(sheet, 'Volume', 55);
     const saved = await page.evaluate(() => window.sprout!.exportState());
-    await sheet.getByRole('button', { name: 'Turn sound on', exact: true }).click();
+    await sheet.getByRole('switch', { name: 'Garden sounds', exact: true }).click();
     expect(await page.evaluate(() => window.sprout!.audio.isMuted())).toBe(false);
     await level(sheet, 'Volume', 20);
     const ok = await page.evaluate((json) => window.sprout!.importState(json).ok, saved);
     expect(ok).toBe(true);
     await expect(sheet.getByRole('slider', { name: 'Volume', exact: true })).toHaveValue('55');
     expect(await page.evaluate(() => window.sprout!.audio.isMuted())).toBe(true);
-    await sheet.getByRole('button', { name: 'Turn sound on', exact: true }).click();
+    await sheet.getByRole('switch', { name: 'Garden sounds', exact: true }).click();
     await page.evaluate(() => window.sprout!.reset());
     expect(await page.evaluate(() => window.sprout!.audio.isMuted())).toBe(true);
     await expect(sheet.getByRole('button', { name: 'Follow the garden', exact: true })).toHaveAttribute('aria-pressed', 'true');
@@ -171,8 +171,8 @@ test.describe('sound mixer', () => {
     await sheet.getByRole('button', { name: 'Follow the garden', exact: true }).click();
     await expect(range).toHaveValue('66');
     await sheet.getByRole('button', { name: 'Clear this mix', exact: true }).click();
-    await sheet.getByRole('button', { name: 'Turn sound on', exact: true }).click();
-    await expect(sheet.locator('.sound-switch .sound-status')).toHaveText('Every sound here is off');
+    await sheet.getByRole('switch', { name: 'Garden sounds', exact: true }).click();
+    await expect(sheet.getByRole('status')).toHaveText('Every sound here is off');
     expect(await sheet.locator('.sound-layers .sound-layer:visible input').evaluateAll((els) => els.every((el) => (el as HTMLInputElement).value === '0'))).toBe(true);
   });
 

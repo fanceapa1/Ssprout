@@ -723,6 +723,22 @@ const nowInWindow = (page: Page) =>
   });
 const hoursTop = (page: Page) => page.evaluate(() => document.querySelector<HTMLElement>('section[data-panel-id="calendar"] .cal-timeline')!.scrollTop);
 
+test('calendar · the week opens with now in sight in the evening', async ({ page }) => {
+  await openCalendar(page);
+  await page.evaluate(() => {
+    const s = window.sprout!;
+    s.ui.closePanel();
+    s.advanceTo('21:50');
+    const now = new Date(s.now());
+    const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    s.schedule.add({ name: 'Past papers', date, time: '08:00', lengthMinutes: 50 });
+    s.calendar.setView('week');
+  });
+  await showCalendar(page);
+  await expect.poll(() => nowInWindow(page)).toBeGreaterThan(0);
+  expect(await nowInWindow(page)).toBeLessThan(1);
+});
+
 /** Open today's hours, as "Today" would; they follow now. */
 async function showToday(page: Page): Promise<void> {
   await showCalendar(page);

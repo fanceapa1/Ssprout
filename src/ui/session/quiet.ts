@@ -112,8 +112,9 @@ export function createQuiet(deps: QuietDeps): Quiet {
   function onDown(e: PointerEvent): void {
     pressed.add(e.pointerId);
     if (e.pointerType !== 'touch') at = { x: e.clientX, y: e.clientY };
-    // a finger that wakes the controls does nothing else: the garden reads `defaultPrevented`
-    eatClick = faded && e.pointerType === 'touch';
+    // a finger that wakes the controls does nothing else: the garden reads `defaultPrevented`.
+    // a note is there to be read in focus: its own buttons answer the first tap
+    eatClick = faded && e.pointerType === 'touch' && !(e.target instanceof Element && e.target.closest('.tip button'));
     if (eatClick) e.preventDefault();
     wake();
   }

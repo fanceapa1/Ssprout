@@ -128,7 +128,8 @@ room, a fine rule or a brushed line. By night the paper is dyed indigo and the i
 - **Sizes** are on `:root`: `--t-*` type, `--space-1` to `--space-7` (4 to 36), `--z-*` layers and `--m-*` motion (time and
   easing together; all 0 under reduced motion). `data-layout="phone|rail"` changes the type sizes. There is no radius token.
 - **Typeface**: `--font-text`, `--font-display`, `--font-digits`, named in `tokens.css` only (see Fonts). Titles, words
-  that act, tabs, field labels, names of plants and tasks are in the display face (weight 400); the rest in the text face.
+  that act, tabs, answers, names of plants and tasks are in the display face (weight 400); the rest in the text face. A question over its
+  answers (`.field-label`, `h3.t-question`) is smaller and in the lighter ink, so the two are told apart before they are read.
 - **`.ui`** is on the page's root, so everything inside has the controls. Disabled is `aria-disabled="true"` or `disabled`.
 - **Type classes**: `.t-digits`, `.t-word`, `.t-total`, `.t-title-big`, `.t-title`, `.t-state`, `.t-body`, `.t-label`, `.t-small`,
   `.t-micro` set size, weight and line height together. `.icon` is 20 px, `.icon-state` 22 px with stroke 2.
@@ -144,11 +145,11 @@ room, a fine rule or a brushed line. By night the paper is dyed indigo and the i
 | Inside a sentence, or one of a few names | `button.btn.btn-text`: the text's own face, underlined |
 | Tooltip | `data-tooltip="Pause"` on a button with the same `aria-label`; `data-tooltip-side="top"` or `"start"`. After 500 ms, mouse only |
 | Field | `label.field` > `.field-label`, `input.field-input` (`aria-invalid`), `.field-hint` or `.field-error` |
-| Tabs | `.seg` > `button` with `aria-selected`, `aria-checked` or `aria-pressed` |
+| Tabs, one of a few words | `.seg` > `button` with `aria-selected`, `aria-checked` or `aria-pressed`: the brush ring, `--round` past the word |
 | Number or short word to choose | `button.shortcut` with `aria-pressed` or `aria-checked`: a brush ring round the chosen one |
-| One line of a list to choose | `button.choice` (`aria-pressed` or `aria-checked`): a square, stamped red |
+| One line of a list to choose | `button.choice` (`aria-pressed` or `aria-checked`): the ring goes round its first child, the name |
 | One picture of many | `button.choice.choice-ring` > `.picture`, name: the brush ring goes round the picture |
-| Tick box, radio | a plain `input[type=checkbox\|radio]` in a `label`: a small square, stamped |
+| Tick box · radio | a plain `input[type=checkbox\|radio]` in a `label`: a small square, stamped · a ring of ink |
 | Switch | `button.toggle[role=switch][aria-checked]` > `span.toggle-track`, word |
 | Slider | `input[type=range].slider`; set `--fill` (0 to 1) with the value |
 | List | `ul.list` > `li` > `.list-row` (a `button` if it can be pressed) with `.list-text` and a `.list-line` inside it |
@@ -161,7 +162,10 @@ room, a fine rule or a brushed line. By night the paper is dyed indigo and the i
 | Fine rule · brushed line | `border-top: 1px solid var(--line)` · `background: var(--rule) 0 100% / 100% 3px no-repeat` |
 | A mark in the shape of the seal · ring | `background: var(--seal); mask: var(--seal-cut) 0 0 / 100% 100%` · `var(--ring)` |
 
-Pointed at, a line gets thicker and an empty mark darker; pressed, a word sinks by 1 px. Focus is a 2 px ink outline (a
+**Chosen is drawn one way**: a brush ring round one of a few, whatever they are (words, numbers, a line, a picture, a day). The red square is
+for on and off (a switch, a tick box) and for where you are (the open page, the garden on view, today).
+
+Pointed at, a line gets thicker, a word's ring shows very pale and an empty mark darker; pressed, a word sinks by 1 px. Focus is a 2 px ink outline (a
 field's line gets thicker instead). Plants and pictures stand on the paper itself, without a tile or a frame.
 
 ### Paper (`src/ui/paper.ts`)
@@ -625,9 +629,14 @@ goes and comes with the buttons.
 picked, a plant is chosen or a plan brought one, and on the plants of a phone's second page. It goes before the panel's
 other notes, because the browser asks at Begin. Without notifications (`canNotify`) `keep-open` stands in its place.
 
-**The breaks tip** needs `TipContext.breaks`: the draft's plan has some.
+**The breaks tip** needs `TipContext.breaks`: the draft's plan has some. **The sound tip** waits for the first finished session
+(`stats.completed`).
 
-**Dismissing** (ADR 0211): a note is `p.tip > span.tip-copy + button.tip-x`; only the ×, 44 px, takes the pointer. It, or
+**A tip that can do what it says** has `action` in the registry (the bell: *Turn it on*): one button, an ink word on its line, under the
+words. `createTips({ act })` does it, in `index.ts`. It answers the first tap, also while the controls are faded (`quiet.ts`), and Tab goes control →
+action → ×.
+
+**Dismissing** (ADR 0211): a note is `p.tip > span.tip-copy (+ button.tip-do) + button.tip-x`; only the buttons, 44 px, take the pointer. The ×, or
 Esc in the note (stopped there), calls `controller.retireTip(id, 'dismissed')`, and focus goes back to the control. No
 new note shows until the old one has faded. Notes stand in their own layer, so Tab is threaded by hand: control → × →
 what follows the control, and the same way back; the × of a floating note has `tabindex="-1"`, or it would come once more
@@ -683,7 +692,8 @@ Below 0.45 the tone is `night`, above 0.55 `day`, and between them it stays, so 
 ## Audio
 `sound-mixer.ts` / `sound-mixer.css`: `createSoundView` is the mixer, `soundPanel` the panel around it; on a phone it is
 a view of More. From the top: the bell's switch, *Bell at breaks and at the end* (`settings.bell`, ADR 0453; turned on, it rings
-once); *Turn sound on* / *off* (`toggleSound`, also for the phone's speaker button) and a status; *This
+once); right under it *Garden sounds*, the same switch (`toggleSound`, also for the phone's speaker button), with a line only when sound
+is on and still silent, saying why; *This
 garden* / *Everywhere* (scenery and standard sounds, `aria-pressed`); for this garden the starting mixes, *Follow the garden*
 first; the volume; a row per sound; *Clear this mix*. A row is the sound's name (a toggle: off, and on again at its level; its
 note is the tooltip), a native range and the level ("Off", or "Auto" while it follows the garden).
@@ -695,7 +705,7 @@ selected collection and place. The optional audio integration adds `getScenery()
 `createGardenAudio` is created in `main.ts` and passed as `audio`. The sound button toggles
 `settings.muted` via `controller.updateSettings` (audio follows `settings:changed`) and calls
 `audio.unlock()` inside the click; a persisted "sound on" unlocks on the first pointer/key gesture; Begin unlocks for the bell too. The `bell` tip
-(first session only) points at Sound in the bar, or at More on a phone.
+(first session only) stands by Sound in the bar, or by More on a phone, and turns the bell on itself (`toggleBell`, which rings once).
 
 ## More (`more.ts`, ADR 0440)
 `createMore(ctx, parts)` gives the panel `more`, set like a table of contents: a row per thing that is needed rarely, its name

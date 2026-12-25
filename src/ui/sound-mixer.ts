@@ -45,7 +45,7 @@ export function toggleSound({ deps }: Pick<UIContext, 'deps'>): void {
 }
 
 /** The session bell on or off, inside the click that lets it sound; turned on, it rings once to say what it is. */
-function toggleBell({ deps }: Pick<UIContext, 'deps'>): void {
+export function toggleBell({ deps }: Pick<UIContext, 'deps'>): void {
   const bell = !deps.store.get().settings.bell;
   deps.controller.updateSettings({ bell });
   if (!bell) return;
@@ -93,20 +93,29 @@ export function createSoundView(ctx: UIContext): SoundView {
     save(next);
   }
 
-  const playIcon = h('span.sound-play-icon', { 'aria-hidden': 'true' });
-  const playText = h('span');
-  const play = h('button.btn.sound-play', { type: 'button', onclick: () => (toggleSound(ctx), render()) }, playIcon, playText);
-  const status = h('p.sound-status', { role: 'status', 'aria-live': 'polite' });
+  /** a row of its own: what it is, On or Off, and a line under it */
+  function switchRow(cls: string, name: string, note: HTMLElement, flip: () => void): { el: HTMLElement; set(on: boolean): void } {
+    const word = h('span', { 'aria-hidden': 'true' });
+    const toggle = h(
+      'button.toggle',
+      { type: 'button', role: 'switch', 'aria-label': name, 'aria-describedby': note.id, onclick: () => (flip(), render()) },
+      h('span.toggle-track', { 'aria-hidden': 'true' }),
+      word,
+    );
+    return {
+      el: h(`div.${cls}` as 'div', {}, h('p.sound-name', { 'aria-hidden': 'true' }, name), toggle, note),
+      set(on) {
+        toggle.setAttribute('aria-checked', String(on));
+        setText(word, on ? 'On' : 'Off');
+      },
+    };
+  }
+  /** on and still silent: why */
+  const status = h('p.sound-status', { id: 'sound-play-note', role: 'status', 'aria-live': 'polite' });
+  const play = switchRow('sound-switch', 'Garden sounds', status, () => toggleSound(ctx));
 
-  const bellWord = h('span', { 'aria-hidden': 'true' });
   const bellNote = h('p.sound-status', { id: 'sound-bell-note' }, `Rings even when the garden’s sounds are off.${canVibrate() ? ' Your phone vibrates too.' : ''}`);
-  const bell = h(
-    'button.toggle',
-    { type: 'button', role: 'switch', 'aria-label': 'Bell at breaks and at the end', 'aria-describedby': bellNote.id, onclick: () => (toggleBell(ctx), render()) },
-    h('span.toggle-track', { 'aria-hidden': 'true' }),
-    bellWord,
-  );
-  const bellRow = h('div.sound-bell', {}, h('p.sound-name', { 'aria-hidden': 'true' }, 'Bell at breaks and at the end'), bell, bellNote);
+  const bell = switchRow('sound-switch.sound-bell', 'Bell at breaks and at the end', bellNote, () => toggleBell(ctx));
 
   const collections = h('div.seg', { role: 'group', 'aria-label': 'Where this mix plays' });
   const collectionButtons = (['scenery', 'standard'] as const).map((id) => {
@@ -116,7 +125,7 @@ export function createSoundView(ctx: UIContext): SoundView {
     return b;
   });
 
-  const follow = h('button.choice', { type: 'button', 'aria-pressed': 'true' }, 'Follow the garden');
+  const follow = h('button.shortcut', { type: 'button', 'aria-pressed': 'true' }, 'Follow the garden');
   follow.addEventListener('click', () => {
     const next = settings();
     const current = sceneryMix(next, scenery());
@@ -125,7 +134,7 @@ export function createSoundView(ctx: UIContext): SoundView {
   });
   const presetButtons = SOUND_PRESETS.map((preset) => ({
     preset,
-    button: h('button.choice', { type: 'button', onclick: () => setLevels(preset.levels) }, preset.name),
+    button: h('button.shortcut', { type: 'button', onclick: () => setLevels(preset.levels) }, preset.name),
   }));
   const presets = h('div.sound-presets', { role: 'group', 'aria-label': 'Starting mixes' }, follow, ...presetButtons.map((p) => p.button));
 
@@ -161,8 +170,8 @@ export function createSoundView(ctx: UIContext): SoundView {
   const el = h(
     'div.sound-view.ui',
     {},
-    bellRow,
-    h('div.sound-switch', {}, play, status),
+    bell.el,
+    play.el,
     collections,
     presets,
     h('div.sound-layer', { 'data-sound': 'volume' }, h('label.sound-name', { for: 'sound-volume' }, 'Volume'), volume, volumeOutput),
@@ -174,9 +183,7 @@ export function createSoundView(ctx: UIContext): SoundView {
     const s = settings(), id = scenery(), isScenery = s.collection === 'scenery';
     const mix = selectedMix(s, id), automatic = isScenery && mix.mode === 'garden';
     el.dataset.collection = s.collection;
-    const rings = !!store.get().settings.bell;
-    bell.setAttribute('aria-checked', String(rings));
-    setText(bellWord, rings ? 'On' : 'Off');
+    bell.set(!!store.get().settings.bell);
     for (const b of collectionButtons) b.setAttribute('aria-pressed', String(b.dataset.collection === s.collection));
     follow.setAttribute('aria-pressed', String(automatic));
     presets.hidden = !isScenery;
@@ -209,14 +216,9 @@ export function createSoundView(ctx: UIContext): SoundView {
     setSlider(volume, s.volume);
     setText(volumeOutput, s.volume === 0 ? 'Off' : String(s.volume));
     const muted = store.get().settings.muted;
-    if (play.dataset.muted !== String(muted)) {
-      play.dataset.muted = String(muted);
-      play.classList.toggle('btn-main', muted);
-      playIcon.replaceChildren(fragment(LINE_ICONS[muted ? 'sound' : 'soundOff']));
-      setText(playText, muted ? 'Turn sound on' : 'Turn sound off');
-    }
+    play.set(!muted);
     const empty = !automatic && visibleLayers.every((key) => mix.levels[key] === 0);
-    setText(status, muted ? 'Sound is off' : empty ? 'Every sound here is off' : s.volume === 0 ? 'The volume is off' : 'Sound is on');
+    setText(status, muted ? '' : empty ? 'Every sound here is off' : s.volume === 0 ? 'The volume is off' : '');
   }
   const offScenery = audio?.onSceneryChange?.(() => render());
   render();

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, openDev, test, waitBrowserFrames, waitFrames } from './fixtures';
-import { openUi, plantSession, stillUi } from './ui-helpers';
+import { openUi, plantSession, stillUi, studiedBefore } from './ui-helpers';
 
 /**
  * The full window (ADR 0440, docs/systems/ui.md › The shell): the garden fills it and nothing
@@ -257,6 +257,7 @@ test.describe('shell · a tip and a panel on a phone on its side', () => {
       window.sprout!.ui.quiet('shown');
       window.sprout!.ui.refresh();
     });
+    await studiedBefore(page);
     await expect.poll(tips).toEqual(['sound']);
     await page.locator('[data-ui="garden-name"]').click();
     await page.evaluate(() => window.sprout!.ui.panelReady());

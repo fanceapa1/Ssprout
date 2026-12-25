@@ -221,7 +221,7 @@ export function createScheduleEditor(ctx: UIContext, deps: ScheduleEditorDeps): 
       h('div.field', {}, h('label.field-label', { for: 'sched-name' }, 'What will you study?'), name, recent.el),
       h('div.sched-when', {}, h('div.sched-days', { role: 'group', 'aria-label': 'Quick days' }, ...quickDays), date.el, time.el),
       h('div.field', {}, label('sched-repeat-label', 'Repeat'), repeats, repeatHint),
-      h('div.field', {}, h('div.sched-head', {}, label('sched-length-label', 'How long?'), h('span.field-hint', {}, 'You can leave this open')), h('div.sched-choices', {}, lengths, other)),
+      h('div.field', {}, h('div.sched-head', {}, label('sched-length-label', 'How long?'), h('span.field-hint', {}, 'You can leave this open')), h('div.sched-choices', {}, lengths, h('span.sched-other', {}, other))),
       planRow,
       error,
     ),
