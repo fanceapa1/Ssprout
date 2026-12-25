@@ -503,6 +503,9 @@
   [data-layout='phone'] .timer[data-state='done'] .timer-total {
     font-size: 14vw;
   }
+  [data-layout='phone'] .timer[data-state='done'] :is(.timer-who, .timer-note) {
+    font-size: min(1rem, 21px);
+  }
   [data-layout='phone'] .timer[data-state='done'] .btn {
     font-size: min(1rem, 24px);
   }
