@@ -73,7 +73,8 @@ slowed CPU is a spinning one. Read `busy`.
   is not zero there: other apps use the GPU too. Compare builds in one session.
 - **Read `gpuCpu` and `gpu` for a garden at rest.** Its script is about 1 ms a frame; what makes it lag on a
   busy machine is what the frame asks of the GPU process (ADR 0427).
-- **`drawn`** counts the garden's own frames (600 at most): half of `frames` while everything is calm.
+- **`frames`** counts the display's frames, not the garden's: 240 in 4 s also while the garden draws 80. **`drawn`** counts the garden's own
+  (600 at most): half of `frames` while everything is calm, a third in a session with the controls faded.
   **`patches`** of them redrew only the parts round the fast creatures. `--only fly` puts one butterfly in the air.
 - One run says little: `--plants 40,40,40` records three warm visits; alternate the builds.
 - `window.sprout.fauna.art().slow` lists the creature pieces, and sets made in one go, that took over 8 ms from

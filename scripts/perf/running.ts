@@ -269,7 +269,10 @@ async function main(): Promise<void> {
         await page.waitForTimeout(Math.min(500, Math.max(1, end - Date.now())));
         gpu.push(await gpuBusy());
       }
-      const { rec, drawn, patches } = await page.evaluate(() => ({ rec: __perf.stop(), drawn: window.sprout!.frameStats().frames, patches: window.sprout!.frameStats().patches }));
+      const { rec, drawn, patches, why } = await page.evaluate(() => {
+        const s = window.sprout!.frameStats();
+        return { rec: __perf.stop(), drawn: s.frames, patches: s.patches, why: Object.entries(s.why ?? {}).map(([k, n]) => `${k}:${n}`).join('+') || 'calm' };
+      });
       const cpu1 = await cpuOf();
       const after = await metrics(cdp);
       const wall = after.Timestamp! - before.Timestamp!;
@@ -281,7 +284,7 @@ async function main(): Promise<void> {
         slow.push({ ms: l.ms, by });
       }
       const row = {
-        ...tags, name, load, frames: f.length, drawn, patches,
+        ...tags, name, load, frames: f.length, drawn, patches, why,
         p50: r1(pct(f, 0.5)), p95: r1(pct(f, 0.95)), worst: r1(Math.max(...f)),
         over20: f.filter((x) => x > 20).length, over33: f.filter((x) => x > 33.4).length,
         busy: r1(((after.TaskDuration! - before.TaskDuration!) / wall) * 100),
@@ -325,6 +328,8 @@ async function main(): Promise<void> {
           window.sprout!.fauna.step(120);
           window.sprout!.flush();
         });
+        // a plant out of the view never ends its first fade, and the garden is then never calm (devlog 336)
+        await page.evaluate(() => window.sprout!.plants.settle());
         await quiet(2500);
         const tags = { scenery, plants };
         await scenario('idle', tags, 4000, async () => {});
