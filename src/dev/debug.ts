@@ -25,6 +25,8 @@ export interface SproutDebug {
   /** Main-thread frame cost (update + composite) and rAF intervals over the last frames, ms. */
   frameStats(): ReturnType<Renderer['frameStats']>;
   resetFrameStats(): void;
+  /** a registered render system by its id, for a test that places or moves what it draws */
+  system(id: string): System | undefined;
   /** false while the garden stage is scrolled out of view and the renderer draws nothing (ADR 0224) */
   stageVisible(): boolean;
   /**
@@ -69,6 +71,7 @@ export function installDebug({ store, renderer, clock }: DebugDeps): SproutDebug
     now: () => clock.now(),
     frameStats: () => renderer.frameStats(),
     resetFrameStats: () => renderer.resetFrameStats(),
+    system: (id) => renderer.systems().find((s) => s.id === id),
     stageVisible: () => renderer.visible,
     mute: (spec) => muteSystems(renderer, spec),
   } satisfies Partial<SproutDebug> as SproutDebug;
