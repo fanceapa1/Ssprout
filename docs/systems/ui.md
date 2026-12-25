@@ -282,10 +282,20 @@ A circle for each free spot, a blue square for a taken one, larger and filled wh
 says where the plant goes or what it replaces. *Begin* is `aria-disabled` until a spot is chosen; pressing a spot twice begins.
 Esc and *Back* go one step back. While `#ui[data-mode="placement"]`, the bars and the timer are hidden.
 
-**Every spot can be pressed.** Where the mount crops one away (`anyOutside`, pure) the view comes closer, so that a drag brings it in.
-A phone shows all of the plant's spots at once (`spotsPose`), as close as that allows, with smaller circles far out (`--spot`). Where targets overlap a tap
-means the nearest circle (`nearestSpot`), and only two presses on the same one begin (ADR 0444). `SPOT_ROOM` keeps the lowest ones off the painting's edge. Closing returns to the whole garden unless a session has
-taken the view to its plant. `placement.test.ts` checks every slot of every garden in ten sizes.
+**With a finger** (phone, rail, or a coarse pointer; `placement-view.ts`, pure; ADR 0449) no two targets stand closer than 36 px:
+- The step opens as far out as keeps the circles 44 px apart (`spotsPose`), all of them in view where that is possible, and at most at
+  0.8 px per world unit. Closer in, it takes the place that shows the most free spots, the chosen one always among them.
+- Spots that would still be under 36 px apart share **one circle with their number** (`circlesAt`, `button.marker-group[data-spots]`). It never
+  chooses: pressed, the view comes closer until they stand apart. Which spots share one follows the zoom the view has or is going to. At the closest view every spot stands alone.
+  A spot chosen at the painting's edge moves in (`nudge`).
+- A spot beyond the painting's edge has a small mark on the edge (`data-away`). Pressed, or reached with the keyboard, it is brought in. The line under the plant's name says that a drag shows more.
+- A press means the nearest mark on the screen, whichever button took it. Only two presses on the same spot begin, and for 400 ms after a circle opened a press does nothing.
+- `SPOT_ROOM` keeps the lowest spots off the painting's edge on an upright phone.
+
+**With a mouse** every spot has its own circle, and where the mount crops one away (`anyOutside`) the view comes closer, so that a drag brings it in.
+
+Closing returns to the whole garden unless a session has taken the view to its plant. `placement-view.test.ts` goes through every spot of every
+plant in every garden, in eight sizes. In a spec, choose a spot with `pickSpot(page, id)`.
 
 ## Page layout
 ```

@@ -132,11 +132,13 @@ export function createStageCamera(ctx: UIContext, deps: StageCameraDeps): StageC
   const wholeName = h('span', {}, 'Whole garden');
   const whole = h(
     'button.btn.zoom-all',
-    { type: 'button', 'data-zoom': 'whole', onclick: () => wholeGarden() },
+    { type: 'button', 'data-zoom': 'whole', 'data-tooltip': 'Whole garden', 'data-tooltip-side': 'top', onclick: () => wholeGarden() },
     fragment(ICONS.wholeGarden),
     wholeName,
   );
-  const controls = h('div.ui.zoom', { role: 'group', 'aria-label': 'Garden view', 'data-ui': 'zoom' }, whole, h('div.zoom-steps', {}, zoomOut, zoomIn));
+  /** at the resting view during a session: the way back to the plant that grows */
+  const toPlant = h('button.btn.zoom-all', { type: 'button', 'data-zoom': 'plant', 'data-tooltip': 'Growing plant', 'data-tooltip-side': 'top', hidden: true, onclick: () => backToPlant() }, fragment(ICONS.sprout), h('span', {}, 'Growing plant'));
+  const controls = h('div.ui.zoom', { role: 'group', 'aria-label': 'Garden view', 'data-ui': 'zoom' }, whole, toPlant, h('div.zoom-steps', {}, zoomOut, zoomIn));
 
   const view = () => camera.view();
   const toStage = (clientX: number, clientY: number): Pt => {
@@ -152,9 +154,11 @@ export function createStageCamera(ctx: UIContext, deps: StageCameraDeps): StageC
     const zoomed = !s.overview;
     zoomOut.disabled = s.pose.zoom <= s.minZoom + 1e-3;
     // where the garden rests closer than the whole of it, the button goes back to that view
-    setText(wholeName, s.minZoom < 1 ? 'Usual view' : 'Whole garden');
+    const name = s.minZoom < 1 ? 'Usual view' : 'Whole garden';
+    setText(wholeName, name);
+    whole.dataset.tooltip = name;
     zoomIn.disabled = s.pose.zoom >= s.maxZoom - 1e-3;
-    whole.hidden = !zoomed;
+    offer(zoomed);
     ctx.deps.root.classList.toggle('is-zoomed', zoomed);
     controls.dataset.zoom = s.pose.zoom.toFixed(2);
     if (s.moving) labels.hide();
@@ -164,6 +168,34 @@ export function createStageCamera(ctx: UIContext, deps: StageCameraDeps): StageC
       resting = !s.moving;
       if (resting) ctx.changed();
     }
+  }
+
+  /** one of the two ways: out to the resting view, or from there to the growing plant */
+  function offer(zoomed: boolean): void {
+    const was = [whole.hidden, toPlant.hidden].join();
+    const hadFocus = document.activeElement === whole || document.activeElement === toPlant;
+    whole.hidden = !zoomed;
+    toPlant.hidden = zoomed || growingPlant() === null;
+    if ([whole.hidden, toPlant.hidden].join() === was) return;
+    if (hadFocus) (toPlant.hidden ? whole : toPlant).focus({ preventScroll: true });
+    // a message on the painting keeps clear of the button
+    ctx.changed();
+  }
+
+  /** the box of the plant that grows now, in the garden on view */
+  function growingPlant(): Rect | null {
+    const id = ctx.guest || timerState === 'idle' || timerState === 'done' ? undefined : ctx.deps.store.get().session?.id;
+    return id ? boxOf(id) : null;
+  }
+
+  function backToPlant(): void {
+    const box = growingPlant();
+    if (!box) return;
+    card.close({ restoreFocus: false });
+    framePlant(box, 'session');
+    // as if the view had never been moved: a break and the next block move it again
+    moved = false;
+    if (timerState === 'focus') followed = followKey('plant');
   }
 
   function setCursor(c: string): void {
@@ -254,6 +286,7 @@ export function createStageCamera(ctx: UIContext, deps: StageCameraDeps): StageC
   function follow(state: TimerState): void {
     timerState = state;
     emphasize();
+    offer(!camera.state().overview);
     if (integration.follows?.() === false) {
       followed = '';
       return;
