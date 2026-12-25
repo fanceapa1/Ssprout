@@ -269,13 +269,13 @@ function crackedMud(cx: number, cy: number, rx: number, ry: number, rng: Rng, da
     let cell: Pt[] = [{ x: c.x - dx, y: c.y - dy }, { x: c.x + dx, y: c.y - dy }, { x: c.x + dx, y: c.y + dy }, { x: c.x - dx, y: c.y + dy }];
     for (let v = -2; v <= 2; v++) for (let u = -2; u <= 2; u++) if (u || v) cell = cutHalf(cell, c, seed(i + u, j + v));
     if (cell.length < 3) continue;
-    const fade = 1 - 0.75 * d;
+    const fade = 1 - 0.85 * d;
     lit.push({ poly: rough(cell.map((q) => ({ x: c.x + (q.x - c.x) * 0.84, y: c.y + (q.y - c.y) * 0.78 })), rng, 0.5, 1.8), pigment: mix(MUD.body, MUD.dry, rng.range(0.6, 1.2)), alpha: rng.range(0.2, 0.5) * fade });
     // the splits themselves, wide in places and closed in others
     for (let k = 0; k < cell.length; k++) {
       const [a, b] = [cell[k]!, cell[(k + 1) % cell.length]!];
       const mid = { x: (a.x + b.x) / 2 + rng.range(-0.5, 0.5), y: (a.y + b.y) / 2 + rng.range(-0.4, 0.4) };
-      if (rng.chance(0.45 + 0.35 * fade)) dark.push({ poly: strip([a, mid, b], () => rng.range(0.5, 1.5), rng), pigment: MUD.gap, alpha: rng.range(0.3, 0.8) * fade });
+      if (rng.chance(0.45 + 0.35 * fade)) dark.push({ poly: strip([a, mid, b], () => rng.range(0.5, 1.5), rng), pigment: MUD.gap, alpha: rng.range(0.2, 0.62) * fade });
     }
   }
 }

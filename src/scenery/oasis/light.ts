@@ -150,8 +150,10 @@ function* sunOnWater(p: Painter, rng: Rng, sunX: number, sunset: boolean, warm: 
   // the warm grade would grey the green: lift it a little first
   aroundWater(p, false, () => dab(p, box.x + box.w / 2, BASIN_MID, 320, 48, sunset ? 0.42 : 0.36, [250, 250, 246]));
   yield* p.parts.glaze(blob(sunX - 70, BASIN_MID + 10, 170, 17, rng, { irregularity: 0.25 }), rose, { ...soft, opacity: sunset ? 0.5 : 0.36 });
-  yield* p.parts.glaze(WATER_SHAPES.oued, rose, { ...soft, deform: 0.05, spread: 0.12, opacity: sunset ? 0.4 : 0.28 });
-  yield* p.parts.glaze(WATER_SHAPES.seguia[2]!, rose, { ...soft, deform: 0.05, spread: 0.1, opacity: sunset ? 0.4 : 0.28 });
+  // on the oued the open water: all of it above the big bar, then the deep thread along the outer bank
+  const across = (u: (s: number) => number) => Array.from({ length: 21 }, (_, i) => ouedAt(i / 20, u(i / 20)));
+  yield* p.parts.glaze([...across(() => 0.06), ...across((t) => 0.29 + 0.5 * Math.max(0, 1 - t / 0.34)).reverse()], rose, { ...soft, deform: 0.08, spread: 0.2, opacity: sunset ? 0.36 : 0.24 });
+  yield* p.parts.glaze(WATER_SHAPES.seguia[2]!, rose, { ...soft, deform: 0.05, spread: 0.1, opacity: sunset ? 0.32 : 0.22 });
   aroundWater(p, false, () => {
     for (let i = 0; i < 26; i++) {
       const t = rng.next();
@@ -159,7 +161,7 @@ function* sunOnWater(p: Painter, rng: Rng, sunX: number, sunset: boolean, warm: 
     }
   });
   for (let i = 0; i < 46; i++) {
-    const q = ouedAt(rng.range(0.03, 0.98), rng.range(0.08, 0.9));
+    const q = ouedAt(rng.range(0.03, 0.98), rng.range(0.08, 0.62));
     dab(p, q.x, q.y, rng.range(8, 26), rng.range(1, 2.2), rng.range(0.35, 0.8), warm);
   }
 }

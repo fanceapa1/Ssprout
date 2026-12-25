@@ -17,7 +17,7 @@ import { FOCUS, FOOTPATH, OASIS_AMBIENCE, OASIS_GRADES, OASIS_HABITAT_WORDS, OAS
 export const OASIS_PAINTERS = lazyPainters<GardenPainters>(() => import('./painters').then((m) => m?.OASIS_PAINTERS_LOADED));
 
 /** The oasis's sky (O5, ADR 0301): its layout with the sun on the right (ADR 0300) and open-sky shape. */
-export const OASIS_SKY: ScenerySky = { layout: OASIS_SKY_LAYOUT, rect: OASIS_SKY_RECT, shape: openSky, painters: OASIS_PAINTERS };
+export const OASIS_SKY: ScenerySky = { layout: OASIS_SKY_LAYOUT, rect: OASIS_SKY_RECT, shape: openSky, painters: OASIS_PAINTERS, waterAlpha: { sunrise: 0.24, midday: 0.12, sunset: 0.26, night: 0.3 } };
 
 /** What its light plates throw shadows from, and its own grades (ADR 0301). */
 export const OASIS_LIGHT_ART: LightArt = { trees: [], shrubs: [], sky: OASIS_SKY_LAYOUT, grades: OASIS_GRADES, painters: OASIS_PAINTERS };

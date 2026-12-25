@@ -30,7 +30,7 @@ const put = (f: Frame, across: number, upward: number): Pt => ({ x: f.at.x + f.r
 
 /** A near trunk: the round of it in one wet layer, then its stubs laid from the top down. */
 export function* paintTrunk(p: Painter, s: PalmShape, rng: Rng, litK = 1): Strokes {
-  const area = padRect(bounds(s.trunk), s.width * 0.95);
+  const area = padRect(bounds(s.trunk), s.width * 1.7);
   const length = s.trunk.slice(1).reduce((a, q, i) => a + Math.hypot(q.x - s.trunk[i]!.x, q.y - s.trunk[i]!.y), 0);
   fillUnder(p, ribbon(s.trunk, (t) => trunkHalf(s, t)), '#f4e6cb');
   const body: Mark[] = [{ poly: ribbon(s.trunk, (t) => trunkHalf(s, t)), pigment: BARK.body, alpha: 0.85 }];
@@ -60,7 +60,7 @@ export function* paintTrunk(p: Painter, s: PalmShape, rng: Rng, litK = 1): Strok
       const h = row * rng.range(1.15, 1.75) * (rng.chance(0.14) ? 0.62 : 1);
       // light from the right: full there, gone on the left flank
       const sun = Math.max(0, Math.min(1, 0.5 + 0.62 * Math.sin(th))) * litK;
-      const tone = jitter(sun > 0.5 ? mix(BARK.body, BARK.lit, (sun - 0.5) * 1.3) : mix(BARK.deep, BARK.body, 0.25 + sun * 1.4), rng, 0.03);
+      const tone = jitter(sun > 0.5 ? mix(BARK.body, BARK.lit, (sun - 0.5) * 1.3) : mix(BARK.deep, BARK.body, 0.25 + sun * 1.4), rng, 0.022);
       const lean = Math.sin(th) * w * 0.5;
       const y0 = row * (-0.5 + rng.range(-0.28, 0.28));
       const q = (u: number, v: number): Pt => put(f, x + u * w + lean * v, y0 + v * h);
@@ -79,7 +79,7 @@ export function* paintTrunk(p: Painter, s: PalmShape, rng: Rng, litK = 1): Strok
         marks.push({ poly: tick(q(u, 0.02), q(u + rng.range(-0.3, 0.3), rng.range(0.4, 0.8)), 0.9), pigment: rng.chance(0.5) ? BARK.deep : BARK.fibre, alpha: 0.4 });
       }
       // threads of fibre hanging loose at the edge
-      if (cos < 0.45 && rng.chance(0.4)) marks.push({ poly: tick(q(Math.sign(x) * 0.6, 0.7), { x: q(0, 0).x + Math.sign(x) * w * rng.range(1.2, 2.6), y: q(0, 0.2).y + rng.range(2, 9) }, 1.1, 0.2), pigment: BARK.fibre, alpha: 0.7 });
+      if (cos < 0.45 && rng.chance(0.4)) marks.push({ poly: tick(q(Math.sign(x) * 0.6, 0.7), { x: q(0, 0).x + Math.sign(x) * w * rng.range(1.2, 2.6), y: q(0, 0.2).y + rng.range(2, 9) }, 0.8, 0.06), pigment: BARK.fibre, alpha: 0.55 });
     }
   }
   // rootlets splaying out of the mound
