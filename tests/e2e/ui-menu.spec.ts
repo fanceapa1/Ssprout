@@ -35,7 +35,7 @@ test.describe('ui · menu, tips and data', () => {
 
     // turning sound on retires its tip
     await openPanel(page, 'sound');
-    await panel(page, 'sound').getByRole('button', { name: 'Turn sound on' }).click();
+    await panel(page, 'sound').getByRole('switch', { name: 'Garden sounds' }).click();
     await expect(soundTip).toHaveCount(0);
     expect(await page.evaluate(() => window.sprout!.state().tips.sound)).toBe('seen');
 
@@ -49,16 +49,17 @@ test.describe('ui · menu, tips and data', () => {
 
   test('sound toggle persists across reloads', async ({ page }) => {
     await openUi(page);
-    const status = panel(page, 'sound').locator('.sound-switch .sound-status');
+    const sounds = panel(page, 'sound').getByRole('switch', { name: 'Garden sounds' });
     await openPanel(page, 'sound');
-    await expect(status).toHaveText('Sound is off');
-    await panel(page, 'sound').getByRole('button', { name: 'Turn sound on' }).click();
-    await expect(status).toHaveText('Sound is on');
+    await expect(sounds).toHaveAttribute('aria-checked', 'false');
+    await sounds.click();
+    await expect(sounds).toHaveAttribute('aria-checked', 'true');
     expect(await page.evaluate(() => window.sprout!.state().settings.muted)).toBe(false);
     await page.evaluate(() => window.sprout!.flush());
     await reloadUi(page);
     await openPanel(page, 'sound');
-    await panel(page, 'sound').getByRole('button', { name: 'Turn sound off' }).click();
+    await expect(sounds).toHaveAttribute('aria-checked', 'true');
+    await sounds.click();
     expect(await page.evaluate(() => window.sprout!.state().settings.muted)).toBe(true);
   });
 

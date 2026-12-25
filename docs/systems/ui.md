@@ -681,7 +681,8 @@ Below 0.45 the tone is `night`, above 0.55 `day`, and between them it stays, so 
 ## Audio
 `sound-mixer.ts` / `sound-mixer.css`: `createSoundView` is the mixer, `soundPanel` the panel around it; on a phone it is
 a view of More. From the top: the bell's switch, *Bell at breaks and at the end* (`settings.bell`, ADR 0453; turned on, it rings
-once); *Turn sound on* / *off* (`toggleSound`, also for the phone's speaker button) and a status; *This
+once); right under it *Garden sounds*, the same switch (`toggleSound`, also for the phone's speaker button), with a line only when sound
+is on and still silent, saying why; *This
 garden* / *Everywhere* (scenery and standard sounds, `aria-pressed`); for this garden the starting mixes, *Follow the garden*
 first; the volume; a row per sound; *Clear this mix*. A row is the sound's name (a toggle: off, and on again at its level; its
 note is the tooltip), a native range and the level ("Off", or "Auto" while it follows the garden).
