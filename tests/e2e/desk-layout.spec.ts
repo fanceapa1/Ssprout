@@ -87,14 +87,13 @@ test.describe('desk layout', () => {
     await page.evaluate(() => window.sprout!.ui.openPanel('gardens'));
     const card = page.locator('.garden-card[data-viewed="true"] .garden-thumb');
     await expect(card).toHaveAttribute('data-still', 'live', { timeout: 20_000 });
-    // the sky at the top of the picture is blue, not bare paper
-    const sky = await card.evaluate((c: HTMLCanvasElement) => {
+    // sky at the top of the picture, by day and by night: bare paper is above 230 in red
+    const red = await card.evaluate((c: HTMLCanvasElement) => {
       const d = c.getContext('2d')!.getImageData(Math.round(c.width * 0.4), Math.round(c.height * 0.12), Math.round(c.width * 0.2), 4).data;
-      let red = 0;
-      let blue = 0;
-      for (let i = 0; i < d.length; i += 4) [red, blue] = [red + d[i]!, blue + d[i + 2]!];
-      return blue - red;
+      let sum = 0;
+      for (let i = 0; i < d.length; i += 4) sum += d[i]!;
+      return sum / (d.length / 4);
     });
-    expect(sky).toBeGreaterThan(0);
+    expect(red).toBeLessThan(210);
   });
 });
