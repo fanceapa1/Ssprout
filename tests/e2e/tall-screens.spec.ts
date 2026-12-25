@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect, openDev, test } from './fixtures';
 
 /**
- * A tall phone sees past the world's top and bottom (ADR 0123): the sky and the ground run on there,
+ * A phone's upright mount sees past the world's top, and pinched out past its foot (ADRs 0123, 0448): the sky and the ground run on there,
  * so no straight line shows where the painting ends (ADR 0432).
  */
 
@@ -16,7 +16,8 @@ async function steps(page: Page, light: 'noon' | 'sunset' | 'night'): Promise<{ 
     s.unfreeze();
     s.setWeather('sun');
     s.setTime(at);
-    s.camera.overview({ animate: false });
+    // pinched out: both ends of the world are inside the painting's mount
+    s.camera.glideTo({ zoom: 0, x: 800, y: 500 }, { animate: false });
     await s.camera.settle();
     s.settleAmbience();
     await s.scenePainted();

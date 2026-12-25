@@ -66,14 +66,14 @@
 #ui[data-layout='desk'] .shell-top {
   position: fixed;
   z-index: 3;
-  right: calc(var(--mount-x) + 2px);
+  right: calc(var(--mount-x) + 6px);
   bottom: calc(26px + var(--safe-b));
   display: flex;
   align-items: center;
   gap: 8px;
 }
 #ui[data-layout='desk'] .shell-name {
-  right: calc(var(--mount-x) + 2px);
+  right: calc(var(--mount-x) + 6px);
   bottom: calc(74px + var(--safe-b));
 }
 #ui[data-layout='phone'] .shell-name {
@@ -279,6 +279,10 @@
   width: calc(var(--panel-w) + var(--safe-r));
   max-width: calc(100vw - 32px);
   padding: 8px calc(8px + var(--safe-r)) 0 8px;
+}
+/* a long list goes on under the page's foot */
+#ui[data-layout='desk'] .shell-panel[data-torn='side']:not([data-size='start']) {
+  border-bottom: 1px solid var(--line);
 }
 #ui[data-layout='desk'] .shell-panel[data-size='wide'] {
   --panel-w: 760px;

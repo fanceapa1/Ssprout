@@ -474,6 +474,15 @@
   background-color: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 
+/* a dotted leader from a name to its number, on their baseline */
+.ui .leader {
+  flex: 1 1 0;
+  align-self: last baseline;
+  min-width: 14px;
+  height: 2px;
+  background: radial-gradient(circle, var(--edge) 0.75px, transparent 1.1px) 100% 0 / 5px 2px repeat-x;
+}
+
 /* the system's own colours: what is chosen needs an outline there, a fill is not kept */
 @media (forced-colors: active) {
   .ui :is(.btn, .shortcut, .choice, .field-input, .toggle-track) {

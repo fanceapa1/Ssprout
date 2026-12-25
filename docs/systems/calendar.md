@@ -98,10 +98,14 @@ calendar.api                       // UI.calendar: state(), setView(), go(); wor
 - *Day*, *Week*, *Month*; previous, *Today*, next. The chosen view is kept in `localStorage` (`studysprout:calendar-view`).
   Until one is chosen the layout decides: the week on `desk`, the day on `phone` and `rail`. The week starts on the locale's first day
   (Sunday in en-US, Monday in en-GB, Monday when unknown; ADR 0183).
-- **Entries** look the same everywhere: grown pale green, growing now solid green, waiting pale with a green edge, planned an
-  outline, passed a fainter outline and *Passed*, ended early the well colour and *Ended early*. The accessible name always says the state.
-- **Month**: a dot per plant grown (at most three, then one dot and the number), a ringed dot for one that grows, one ring for plans to come. A
-  plan that passed leaves no mark. The arrow keys walk the days (as in the day picker) and turn the month; a press opens the day.
+- **It is drawn as a printed almanac** (ADR 0447): fine rules between days and hours, dates in the display face, no filled boxes. Red is for
+  today (the small seal over the day's name), the now line and what grows now. The chosen day of a strip or a picker has the brush ring.
+- **Entries**: in the hours a stroke at the left, as long as the session: ink when done, red while it grows, grey when it ended early, still
+  empty (an outline) for a plan or a waiting session, fainter when the plan passed. In the lists the plant stands before the name, and a plan has
+  an empty square there. *Passed*, *Waiting* and *Ended early* are said in words, and the accessible name always says the state.
+- **Month**: the day's plants stand in it (three on desk, one on a phone; more become one and the number), a sprout for one that grows, an empty
+  square beside the date for plans to come. A plan that passed leaves no mark. The arrow keys walk the days (as in the day picker) and turn the
+  month; a press opens the day.
 
 ### Hours (desk)
 - An hour timeline that opens near now (today, waking hours), at the first item, or at 8:00. The bar and the week's names stay while it scrolls.
@@ -110,7 +114,7 @@ calendar.api                       // UI.calendar: state(), setView(), go(); wor
 - **Whole lines only**: a block knows from its height how many lines it holds (`--lines`). A week's block has the name first, then
   *Passed* or *Ended early*, or the time when there is room.
 - **A name never breaks inside a word**: a long word ends in "…". Side by side in a week a block has one line of its name; too narrow
-  for four letters it shows its time, and with three or more abreast its colour alone (container queries). The accessible name is always whole.
+  for four letters it shows its time, and with three or more abreast its stroke alone (container queries). The accessible name is always whole.
 - Blocks are laid out side by side when they overlap (`layoutColumns`), at their drawn size: at least 26 minutes tall in a day, 44 in a week
   (`MIN_BLOCK_MS`, ADR 0183). A week's block, and a day's that shares its place, grows to be read whole on hover and focus, leftwards at the end.
 - Pressing an empty time opens the editor with it, snapped to 30 minutes. *Plan a session* is the way without a mouse.
@@ -126,12 +130,13 @@ calendar.api                       // UI.calendar: state(), setView(), go(); wor
 ### Lists (phone, rail)
 - *Day*: a strip with the week of the day on view, then the day's entries as rows with their plant's picture. The arrow keys choose on the strip;
   previous and next turn its week. *Nothing on this day.* when it is empty.
-- *Week*: seven headings with their rows; a heading opens its day. *Nothing this week.*
+- *Week*: the seven dates in the margin with their rows beside them; a date opens its day. *Nothing this week.*
   It opens at the day on view (today, until another is chosen); a week the arrows turn to opens at its first day, or at today. The bar stays in place above it.
 - A saved plan is brought into view (`Calendar.reveal`): its day or week if another is shown, a scroll (at once under reduced motion), the
-  focus on its row, and a green ground until the next redraw. The live region says *Planned: …* or *Plan changed.*
+  focus on its row, and a deeper ground until the next redraw. The live region says *Planned: …* or *Plan changed.*
 - *Plan a session* stands after the list, and on an upright phone it stays above the navigation while a long list scrolls.
-- Pictures come from `ctx.previews` (painted in the worker), on canvases with `PAINTED_ON`.
+- Pictures come from `ctx.previews` (painted in the worker), on canvases with `PAINTED_ON`, at the size Progress uses, so a plant is
+  painted once for both.
 
 ## The editor
 *Plan a session* is a `PanelView` (id `plan`) with its own footer; on desk the panel narrows to 440 px for it.
