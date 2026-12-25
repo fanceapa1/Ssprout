@@ -5,6 +5,7 @@ import { pickTips, tipSides } from './format';
 import { ICONS } from './icons';
 import { growingBox } from './stage-camera';
 import { placeTip, type Box, type TipSpot } from './tip-place';
+import { createTipTurn, type TipMoment } from './tip-turn';
 
 /**
  * Tips (SPEC §7, docs/systems/ui.md › Tips): one small note at a time beside the control it is
@@ -12,12 +13,14 @@ import { placeTip, type Box, type TipSpot } from './tip-place';
  * bars, the timer and the plant growing in focus; the others wait. Only its × and its action take the pointer (ADR
  * 0211): it, or Esc inside the note, dismisses the tip for good, and the focus goes back to the
  * control. During focus the note and its control stay while the other controls fade
- * (`data-tipped`). A tip for a control in a dialog renders inside it (the top layer).
+ * (`data-tipped`), for twenty seconds (tip-turn.ts, ADR 0457). A tip for a control in a dialog renders inside it (the top layer).
  */
 export interface Tips {
   readonly el: HTMLElement;
   /** re-evaluate which tips show and where (coalesced to one frame) */
   schedule(): void;
+  /** once a second while a session runs: a note's time in focus may be up */
+  tick(): void;
   visible(): TipId[];
   dispose(): void;
 }
@@ -85,9 +88,10 @@ const spotsInView = (ctx: UIContext): Box[] =>
  */
 export function createTips(
   ctx: UIContext,
-  opts: { tipContext(): TipContext; resolve(anchor: string, id: string): HTMLElement | readonly HTMLElement[] | null; act?(id: TipId): void },
+  opts: { tipContext(): TipContext; resolve(anchor: string, id: string): HTMLElement | readonly HTMLElement[] | null; act?(id: TipId): void; moment?(): TipMoment },
 ): Tips {
   const { store } = ctx.deps;
+  const turn = createTipTurn({ now: () => ctx.deps.clock.now(), moment: opts.moment ?? (() => ({ phase: 'idle', session: null, block: 0 })) });
   const main = makeHost();
   const dialogHosts = new WeakMap<HTMLDialogElement, Host>();
   const shown = new Map<TipId, Shown>();
@@ -128,19 +132,22 @@ export function createTips(
   const drop = (t: Shown) => {
     t.note.remove();
     leaving.delete(t);
+    if (t.anchor?.dataset.tipped === 'leaving') delete t.anchor.dataset.tipped;
   };
 
   function retire(id: TipId, now = false): void {
     const t = shown.get(id);
     if (!t) return;
     shown.delete(id);
-    if (t.anchor) delete t.anchor.dataset.tipped;
     if (now || ctx.deps.reducedMotion) {
+      if (t.anchor) delete t.anchor.dataset.tipped;
       drop(t);
       return;
     }
     t.note.classList.remove('is-in');
     t.note.dataset.leaving = 'true';
+    // its control fades with it, and only then is a control like the others
+    if (t.anchor?.dataset.tipped === '') t.anchor.dataset.tipped = 'leaving';
     leaving.add(t);
     setTimeout(() => drop(t), FADE_MS);
   }
@@ -178,6 +185,7 @@ export function createTips(
 
   /** A note: its words, what it can do, and a small inked × that dismisses it (real buttons, ADR 0211). */
   function makeNote(id: TipId, cls: string): { note: HTMLElement; copy: HTMLElement } {
+    pointer = null; // a mouse that lies where a note comes up does not point at it
     const copy = h('span.tip-copy', {}, copyOf(id));
     const x = h(
       'button.btn.btn-bare.btn-icon.tip-x',
@@ -292,8 +300,37 @@ export function createTips(
     });
   }
 
+  /** where somebody points: the note's words let the pointer through, so its place is compared */
+  let pointer: { x: number; y: number } | null = null;
+  let last = { x: -1, y: -1 };
+  const isHeld = (note: HTMLElement): boolean => {
+    if (note.contains(document.activeElement)) return true;
+    if (!pointer) return false;
+    const r = note.getBoundingClientRect();
+    return pointer.x >= r.left && pointer.x <= r.right && pointer.y >= r.top && pointer.y <= r.bottom;
+  };
+  const count = (): boolean => {
+    const id = document.visibilityState === 'hidden' ? null : (current[0] ?? null);
+    const t = id && shown.get(id);
+    return turn.count(id, !!t && isHeld(t.note));
+  };
+  const tick = () => {
+    if (count()) schedule();
+  };
+  const onPointer = (e: PointerEvent) => {
+    const { clientX: x, clientY: y } = e;
+    const still = x === last.x && y === last.y;
+    if (e.type === 'pointermove' && still) return; // the page moved under it
+    last = { x, y };
+    const gone = e.type === 'pointercancel' || (e.type === 'pointerup' && e.pointerType !== 'mouse') || (e.type === 'pointerout' && !e.relatedTarget);
+    if (gone) pointer = null;
+    else if (e.type !== 'pointerout') pointer = last;
+    if (gone || e.type === 'pointerdown') tick();
+  };
+
   function layout(): void {
     raf = null;
+    count();
     const root = ctx.deps.root;
     const openDialog = [...root.querySelectorAll<HTMLDialogElement>('dialog[open]')].find((d) => !d.classList.contains('is-closing')) ?? null;
     const anyClosing = root.querySelector('dialog.is-closing') !== null;
@@ -301,7 +338,7 @@ export function createTips(
     const lineSpeaking = !openDialog && root.querySelector('.quiet-line.is-in, .stage-opening:not([hidden])') !== null;
     // …and while a plant's card is being read (the camera's plant card, ADR 0167)
     const cardOpen = !openDialog && root.querySelector('[data-ui="plant-card"]:not([hidden])') !== null;
-    const active = holding || anyClosing || lineSpeaking || cardOpen ? [] : activeTips(store.get(), opts.tipContext());
+    const active = holding || anyClosing || lineSpeaking || cardOpen ? [] : activeTips(store.get(), opts.tipContext()).filter((t) => turn.allows(t.id));
     const phone = ctx.layout.mode() === 'phone';
     const faded = root.dataset.quiet === 'faded';
     const avoid: Box[] = openDialog || active.length === 0 ? [] : standing(ctx);
@@ -343,6 +380,8 @@ export function createTips(
       apply(t, spot);
     }
     current = next;
+    if (next[0]) turn.take(next[0]);
+    count();
   }
 
   /**
@@ -386,6 +425,11 @@ export function createTips(
   };
   document.addEventListener('keydown', onKeydown, { capture: true });
   document.addEventListener('focusin', onFocusin, { capture: true });
+  const life = new AbortController();
+  for (const type of ['pointermove', 'pointerdown', 'pointerup', 'pointercancel', 'pointerout'] as const) {
+    document.addEventListener(type, onPointer, { capture: true, passive: true, signal: life.signal });
+  }
+  document.addEventListener('visibilitychange', tick, { signal: life.signal });
 
   const schedule = () => {
     raf ??= requestAnimationFrame(layout);
@@ -401,8 +445,10 @@ export function createTips(
   return {
     el: main.el,
     schedule,
+    tick,
     visible: () => [...current],
     dispose() {
+      life.abort();
       window.removeEventListener('resize', schedule);
       document.removeEventListener('scroll', schedule, { capture: true });
       document.removeEventListener('keydown', onKeydown, { capture: true });

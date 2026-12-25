@@ -1,27 +1,30 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createManualClock } from '../core/clock';
 import { createDefaultState, createStore, reducer, type GardenState } from '../core/state';
 import type { UIContext } from './context';
 import { createTips, type Tips } from './tips';
+import type { TipMoment } from './tip-turn';
 
 /** Where a tip for a control in a panel stands: in the panel's flow, by its control. */
 let tips: Tips | null = null;
 
-function setup(html: string, state: Partial<GardenState> = {}, act = vi.fn()) {
+function setup(html: string, state: Partial<GardenState> = {}, act = vi.fn(), moment?: () => TipMoment) {
+  const clock = createManualClock(0);
   document.body.innerHTML = `<div id="ui"><div data-ui="panels"><section class="shell-panel" data-panel-id="p"><div class="shell-body">${html}</div></section></div></div>`;
   const root = document.querySelector<HTMLElement>('#ui')!;
   const store = createStore({ ...createDefaultState(0), stats: { totalMinutes: 25, completed: 1, cancelled: 0 }, ...state }, reducer);
   const ctx = {
-    deps: { root, store, reducedMotion: true, controller: { retireTip: vi.fn() } },
+    deps: { root, store, clock, reducedMotion: true, controller: { retireTip: vi.fn() } },
     guest: null,
     layout: { mode: () => 'desk' },
     delay: (ms: number) => ms,
   } as unknown as UIContext;
-  tips = createTips(ctx, { tipContext: () => ({}), resolve: (anchor) => root.querySelector<HTMLElement>(`[data-anchor="${anchor}"]`), act });
+  tips = createTips(ctx, { tipContext: () => ({}), resolve: (anchor) => root.querySelector<HTMLElement>(`[data-anchor="${anchor}"]`), act, moment });
   root.append(tips.el);
   tips.schedule();
   vi.advanceTimersByTime(50);
-  return { root, shown: () => tips!.visible(), note: () => root.querySelector<HTMLElement>('.tip[data-tip-id]') };
+  return { root, store, clock, shown: () => tips!.visible(), note: () => root.querySelector<HTMLElement>('.tip[data-tip-id]') };
 }
 
 beforeEach(() => {
@@ -168,5 +171,96 @@ describe('one message at a time', () => {
     expect(settle()).toEqual([]);
     opening.hidden = true;
     expect(settle()).toEqual(['sound']);
+  });
+});
+
+describe('a tip in focus', () => {
+  const at: TipMoment = { phase: 'focus', session: 's', block: 0 };
+  const settle = () => (tips!.schedule(), vi.advanceTimersByTime(50));
+  /** a session begins on the page: the bell's note stands by Sound */
+  function focused() {
+    const moment: TipMoment = { phase: 'idle', session: null, block: 0 };
+    const t = setup('', { session: { id: 's' } as GardenState['session'] }, vi.fn(), () => moment);
+    t.root.querySelector<HTMLElement>('.shell-panel')!.hidden = true;
+    t.root.insertAdjacentHTML('beforeend', '<nav data-ui="nav"><button data-anchor="bell">Sound</button><button data-anchor="widget">Pin</button></nav>');
+    Object.assign(moment, at);
+    settle();
+    /** a second at a time, as the app's own tick */
+    const pass = (seconds: number) => {
+      for (let i = 0; i < seconds; i++) {
+        t.clock.advance(1000);
+        tips!.tick();
+        vi.advanceTimersByTime(20);
+      }
+      return t.shown();
+    };
+    return { ...t, moment, pass, control: t.root.querySelector<HTMLElement>('[data-anchor="bell"]')! };
+  }
+  const point = (type: string, x: number, y: number, pointerType = 'mouse') =>
+    document.body.dispatchEvent(Object.assign(new MouseEvent(type, { clientX: x, clientY: y, bubbles: true, relatedTarget: document.body }), { pointerType }));
+
+  it('leaves after twenty seconds with its control, is not retired, and stands again in the break', () => {
+    const t = focused();
+    expect(t.shown()).toEqual(['bell']);
+    expect(t.control.dataset.tipped).toBe('');
+    expect(t.pass(19)).toEqual(['bell']);
+    expect(t.pass(1)).toEqual([]);
+    expect(t.control.dataset.tipped).toBeUndefined();
+    expect(t.pass(600)).toEqual([]);
+    expect(t.store.get().tips).toEqual({});
+    t.moment.phase = 'break';
+    settle();
+    expect(t.pass(120)).toEqual(['bell']);
+  });
+
+  it('waits while the page is hidden, and goes on from there', () => {
+    const t = focused();
+    t.pass(10);
+    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    t.clock.advance(600_000);
+    hidden.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(t.pass(9)).toEqual(['bell']);
+    expect(t.pass(1)).toEqual([]);
+  });
+
+  it('stays under the pointer, but not for a mouse that lay there already', () => {
+    const t = focused();
+    // every box is 100–400 × 100–144 here
+    point('pointermove', 120, 120);
+    expect(t.pass(60)).toEqual(['bell']);
+    point('pointermove', 10, 10);
+    expect(t.pass(20)).toEqual(['bell']);
+    expect(t.pass(1)).toEqual([]);
+    t.moment.phase = 'break';
+    settle();
+    Object.assign(t.moment, at, { block: 2 });
+    point('pointermove', 120, 120);
+    t.root.querySelector<HTMLElement>('nav')!.hidden = true;
+    settle();
+    t.root.querySelector<HTMLElement>('nav')!.hidden = false;
+    settle();
+    point('pointermove', 120, 120);
+    expect(t.pass(21)).toEqual([]);
+  });
+
+  it('never goes under a tap: a press holds it, and leaves it two seconds more', () => {
+    const t = focused();
+    t.pass(19);
+    point('pointerdown', 120, 120, 'touch');
+    expect(t.pass(5)).toEqual(['bell']);
+    point('pointerup', 120, 120, 'touch');
+    expect(t.pass(1)).toEqual(['bell']);
+    expect(t.pass(1)).toEqual([]);
+  });
+
+  it('stays while the keyboard’s focus is in it', () => {
+    const t = focused();
+    t.note()!.querySelector('button')!.focus();
+    expect(t.pass(60)).toEqual(['bell']);
+    t.control.focus();
+    tips!.tick();
+    expect(t.pass(21)).toEqual([]);
   });
 });

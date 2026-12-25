@@ -375,6 +375,10 @@ export function createUI(deps: UIDeps): UI {
       swapAvailable: placement.isOpen() ? placement.firstSwapMarker() !== null : undefined,
     }),
     resolve: resolveAnchor,
+    moment: () => {
+      const { phase, session: s, timeline } = controller.status();
+      return { phase, session: s?.id ?? null, block: timeline?.blockIndex ?? 0 };
+    },
     act: (id) => {
       if (id !== 'bell') return;
       toggleBell(ctx);
@@ -474,6 +478,7 @@ export function createUI(deps: UIDeps): UI {
       renderTimer();
       followView();
       if (timer.state() !== before) ctx.changed();
+      tips?.tick();
     }),
   );
 

@@ -142,7 +142,7 @@
 }
 
 /* the note says what a tooltip would, and lies over it */
-#ui [data-tipped][data-tooltip]::after {
+#ui [data-tipped=''][data-tooltip]::after {
   display: none;
 }
 
@@ -165,4 +165,9 @@
 }
 #ui[data-quiet='faded'] .shell-nav button {
   transition: opacity var(--m-fade);
+}
+/* the note leaves: its bar goes whole, and the others in it do not show on the way */
+#ui[data-quiet='faded'] .shell-bar[data-tipped='leaving'],
+#ui[data-quiet='faded'] :is(.shell-bar, .timer-acts, .timer .actions):has([data-tipped='leaving']) {
+  opacity: 0;
 }
