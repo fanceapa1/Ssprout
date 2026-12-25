@@ -144,7 +144,7 @@ const defaultCanvas: CanvasFactory = (w, h) => {
 
 /**
  * Paint a plant on this thread, whole and in the middle of a W×H frame: painted small first to see
- * how far it reaches, then at the size that fits (ADR 0444).
+ * how far it reaches, then at the size that fits (ADR 0445).
  */
 function paintWhole(def: SpeciesDef, seed: number | string, growth: number, W: number, H: number): { image: CanvasImageSource; x: number; y: number; w: number; h: number } | null {
   const spec = { speciesId: def.id, seed: previewSeed(seed), step: Math.round(Math.min(1, Math.max(0, growth)) * GROWTH_STEPS) };

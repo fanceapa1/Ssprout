@@ -72,6 +72,18 @@ describe('choosing a spot', () => {
     expect(p.draft.slotId).toBe('free');
   });
 
+  it('the bar leaves the spot just chosen when its longer words would cover it', () => {
+    const p = setup();
+    const at = p.placement.bar.dataset.at;
+    vi.spyOn(p.placement.bar, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 20, 600, 60));
+    vi.spyOn(p.spot('edge'), 'getBoundingClientRect').mockReturnValue(new DOMRect(900, 30, 44, 44));
+    vi.spyOn(p.spot('free'), 'getBoundingClientRect').mockReturnValue(new DOMRect(300, 30, 44, 44));
+    p.spot('edge').click();
+    expect(p.placement.bar.dataset.at).toBe(at);
+    p.spot('free').click();
+    expect(p.placement.bar.dataset.at).toBe(at === 'top' ? 'bottom' : 'top');
+  });
+
   it('without a spot it says so', () => {
     expect(setup({ none: true }).line()).toBe('There is no spot for it just now.');
   });

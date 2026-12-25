@@ -78,4 +78,18 @@ describe('where a message stands', () => {
     expect(at.bottom).toBeLessThan(690);
     expect(at.top).toBeGreaterThan(532);
   });
+
+  it('above the pale area of the timer, which would lie over its words, while there is room', () => {
+    const avoid = [box(16, 16, 358, 48), box(0, 79, 390, 353)];
+    expect(placeMessage(size, { w: 390, h: 900 }, bars, 690, avoid, 610).bottom).toBeLessThanOrEqual(610);
+    // the plant reaches further down: over the pale area rather than on the plant
+    const tall = placeMessage(size, { w: 390, h: 900 }, bars, 690, [box(16, 16, 358, 48), box(0, 79, 390, 510)], 610);
+    expect([tall.top >= 589, tall.bottom <= 690]).toEqual([true, true]);
+  });
+
+  it('at the left under the bars, beside a button that takes the right', () => {
+    const wide = { w: 300, h: 40 };
+    const at = placeMessage(wide, { w: 390, h: 844 }, { top: 16, bottom: 60 }, 600, [box(16, 16, 160, 44), box(330, 16, 44, 96)]);
+    expect([at.left, at.top]).toEqual([16, 60 + TIP_MARGIN]);
+  });
 });

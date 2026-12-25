@@ -56,7 +56,7 @@ declare module './debug' {
        * sheet opens at once and its previews fill in as they land. Await it before reading them.
        */
       previewsReady(): Promise<void>;
-      /** Paint a plant's picture as the UI does and measure how it sits in its frame (ADR 0444). */
+      /** Paint a plant's picture as the UI does and measure how it sits in its frame (ADR 0445). */
       pictureFit(o: PictureFitOptions): Promise<PictureFit | null>;
       /** the stage's zoom hook (wheel, pinch over the garden), for the camera and tests */
       onZoomGesture(fn: (e: WheelEvent) => void): () => void;

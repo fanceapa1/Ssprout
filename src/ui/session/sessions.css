@@ -4,12 +4,18 @@
   height: 44px;
 }
 .session-rows .list-row {
+  flex-wrap: wrap;
   gap: 8px;
   min-height: 58px;
 }
 .session-rows .list-text {
+  /* large text: the buttons go under the words */
+  flex-basis: 5.25rem;
   margin-left: 4px;
   overflow-wrap: anywhere;
+}
+.session-rows .list-text + .btn {
+  margin-left: auto;
 }
 .session-fold,
 .session-rows .rename {

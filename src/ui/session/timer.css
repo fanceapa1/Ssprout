@@ -272,6 +272,11 @@
   gap: 14px;
 }
 
+/* a panel covers half of these buttons: none, rather than a piece of one */
+[data-layout='rail']:has(.shell-panel:not([hidden])) .timer[data-kind='session'] .timer-acts {
+  visibility: hidden;
+}
+
 /* a long name ends in an ellipsis, so the plant has the room beside the timer; it can be read out in full */
 [data-layout='rail'] .timer[data-kind='session'] .timer-who {
   flex-wrap: nowrap;
@@ -316,9 +321,9 @@
 [data-layout='phone'] .timer-who {
   max-width: 100%;
 }
-/* one line less than wrapping: the name beside its tick and its length */
-[data-layout='phone'] .timer[data-state='done'] .timer-who {
-  flex-wrap: nowrap;
+/* one line less than wrapping: the name beside its tick and its length, as long as it has the room */
+[data-layout='phone'] .timer[data-state='done'] .timer-label {
+  flex: 1 1 8em;
 }
 [data-layout='phone'] .timer[data-state='done'] :is(.timer-icon, .timer-detail) {
   flex: none;
@@ -341,7 +346,7 @@
   min-height: 48px;
 }
 [data-layout='phone'] .timer-acts .btn:first-child {
-  flex: 1 1 100px;
+  flex: 1 1 6.25rem;
   min-width: 0;
 }
 

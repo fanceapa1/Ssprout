@@ -24,7 +24,7 @@ import type { Scenery } from './types';
 /** The paint-cache kind of a garden's thumbnail; its key is `thumbKey` (ADR 0242: the scenery first). */
 export const THUMB_KIND = 'scenery-thumb';
 
-/** Raised when stored thumbnails must not be used again: before 2, a phone kept strips of a garden (ADR 0445). */
+/** Raised when stored thumbnails must not be used again: before 2, a phone kept strips of a garden (ADR 0446). */
 const THUMB_VERSION = 2;
 
 export type ThumbSource = 'live' | 'stored' | 'painted' | 'waiting';

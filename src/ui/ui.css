@@ -197,8 +197,6 @@
 }
 
 /* slips on the painting dim with the garden's light instead of glowing (ADR 0121) */
-.stage-ui .placement-bar,
-.stage-ui .plant-label,
 .stage-ui .menu-item::before,
 .stage-ui .menu-label,
 .ui-root .tip[data-on='stage'] {

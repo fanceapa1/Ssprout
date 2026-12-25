@@ -66,7 +66,7 @@ export function createQuietLine(ctx: UIContext): QuietLine {
     const name = root.querySelector('[data-ui="garden-name"]')?.getBoundingClientRect() ?? { top: 16, bottom: 64 };
     const timer = root.querySelector('[data-ui="timer"]')?.getBoundingClientRect();
     const size = { w: el.offsetWidth, h: el.offsetHeight };
-    const at = placeMessage(size, { w: window.innerWidth, h: window.innerHeight }, name, timer?.top ?? window.innerHeight, standing(ctx));
+    const at = placeMessage(size, { w: window.innerWidth, h: window.innerHeight }, name, timer?.top ?? window.innerHeight, standing(ctx), root.querySelector('.timer:not([hidden]) .timer-wash')?.getBoundingClientRect().top);
     el.style.translate = `${Math.round(at.left)}px ${Math.round(at.top)}px`;
   }
 
@@ -77,6 +77,7 @@ export function createQuietLine(ctx: UIContext): QuietLine {
     if (a.right > window.innerWidth || standing(ctx).some((b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top)) place();
   }
   window.addEventListener('resize', keepClear);
+  const offPanels = ctx.panels.onChange(keepClear);
 
   const record = (sceneryId: SceneryId, id: string) => {
     if (faunaSeenIn(store.get(), sceneryId, id)) return;
@@ -146,6 +147,7 @@ export function createQuietLine(ctx: UIContext): QuietLine {
     dispose() {
       offBus();
       window.removeEventListener('resize', keepClear);
+      offPanels();
       for (const t of timers) clearTimeout(t);
     },
   };

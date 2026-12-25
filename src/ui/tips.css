@@ -54,7 +54,7 @@
   left: 0;
   box-sizing: border-box;
   width: max-content;
-  max-width: 280px;
+  max-width: min(17.5rem, 100vw - 24px);
   min-height: 44px;
   margin: 0;
   /* the right padding is the × */
@@ -64,7 +64,7 @@
   background: var(--surface);
   box-shadow: var(--shadow);
   color: var(--ink);
-  font: 400 var(--t-small) / 18px var(--font-text);
+  font: 400 var(--t-small) / 1.125rem var(--font-text);
   text-align: start;
   opacity: 0;
   visibility: hidden;

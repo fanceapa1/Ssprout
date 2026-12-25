@@ -85,7 +85,7 @@ export interface Scenery {
   id: SceneryId;
   name: string;
   blurb: string;
-  /** a shipped thumbnail: its card shows it at once, until there is a live one (ADRs 0399, 0445) */
+  /** a shipped thumbnail: its card shows it at once, until there is a live one (ADRs 0399, 0446) */
   still?: string;
   /** false: never painted ahead, so nothing of it loads until it is opened (ADR 0399) */
   prepaint?: boolean;

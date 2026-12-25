@@ -28,6 +28,11 @@
   color: var(--ink);
   -webkit-font-smoothing: antialiased;
 }
+/* the browser's own blue is not to be read on by night */
+.ui ::selection {
+  background: var(--leaf);
+  color: var(--on-leaf);
+}
 .ui :focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;

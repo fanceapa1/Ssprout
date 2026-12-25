@@ -128,7 +128,7 @@ type Layout = ReturnType<typeof plantLayout>;
 
 /**
  * Where a species' box goes so that its painted part (`ink`, fractions of the box) is whole and in
- * the middle of a W×H frame, at most `maxZoom`× `plantLayout` (ADR 0444). Pure.
+ * the middle of a W×H frame, at most `maxZoom`× `plantLayout` (ADR 0445). Pure.
  */
 export function frameInk(def: Pick<SpeciesDef, 'size' | 'anchor'>, ink: Ink | null | undefined, W: number, H: number, maxZoom: number): Layout {
   const L = plantLayout(def, W, H);

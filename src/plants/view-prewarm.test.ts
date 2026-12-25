@@ -162,7 +162,7 @@ describe('plant view: prewarm and deferred draws', () => {
     const c = target(120, 96);
     const opts = { speciesId: SP, seed: 7, growth: 1 };
     const ready = prewarmPlantView(c, opts);
-    // the plant small and full grown first: the frame is measured on it (ADR 0444)
+    // the plant small and full grown first: the frame is measured on it (ADR 0445)
     expect(w.posted.map(keyOf)).toEqual([spriteKey(plantViewMeasure(c, opts)!)]);
 
     const r = drawPlantView(asCanvas(c), { ...opts, watering: null });

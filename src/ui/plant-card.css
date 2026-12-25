@@ -71,7 +71,7 @@
   background: color-mix(in srgb, var(--surface) 95%, transparent);
   box-shadow: var(--shadow);
   font-size: var(--t-small);
-  line-height: 18px;
+  line-height: 1.125rem;
   white-space: nowrap;
   opacity: 0;
   pointer-events: none !important;
@@ -154,12 +154,12 @@
 }
 .plant-story-name {
   overflow-wrap: anywhere;
-  font: 400 var(--t-title) / 28px var(--font-display);
+  font: 400 var(--t-title) / 1.75rem var(--font-display);
 }
 .plant-story-native {
   color: var(--ink-2);
   font-size: var(--t-small);
-  line-height: 18px;
+  line-height: 1.125rem;
 }
 .plant-story-body {
   display: flex;
@@ -205,10 +205,14 @@
 .plant-story :is(.plant-story-note, .plant-story-replaced) {
   color: var(--ink-2);
   font-size: var(--t-small);
-  line-height: 20px;
+  line-height: 1.25rem;
 }
 .plant-story .plant-story-rename {
   align-self: flex-start;
+}
+/* its buttons are brought into view with the room under them */
+.plant-story-edit {
+  scroll-margin-bottom: 20px;
 }
 .plant-story-edit-actions {
   display: flex;
