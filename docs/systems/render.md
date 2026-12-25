@@ -119,6 +119,8 @@ if (epoch !== gpuEpoch()) { epoch = gpuEpoch(); cache.clear(); }   // where the 
 The renderer calls `watchGpu` for the stage: it moves the epoch when the stage's context is restored, or when the page
 is shown again with a clear paper cache. A running stage draws whole in its next frame, a frozen one at once.
 `sprout.gpuEpoch()` counts; losses in a row are answered later and later (`recoveryWait`).
+A canvas of the page itself is cleared as well, whatever it was made with: a still picture there is laid with `showPicture`
+(`src/plants/picture.ts`, ADR 0433), which keeps a bitmap and lays it again on `contextrestored`.
 
 ## Switching the scenery (ADR 0243)
 `setScenery(s, visit)` (a no-op for the scenery on view, unless `visit` changes: whose garden it is, ADR 0418):

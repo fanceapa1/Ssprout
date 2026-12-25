@@ -21,6 +21,7 @@ export class FakeCanvas {
   getContext(): FakeContext {
     return this.ctx;
   }
+  addEventListener(_type: string, _fn: () => void): void {}
   transferToImageBitmap(): object {
     return { width: this.width, height: this.height };
   }
