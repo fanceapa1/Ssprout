@@ -118,6 +118,110 @@ test.describe('tall phones: no line where the painting ends (ADR 0432)', () => {
   });
 });
 
+type Look = { light: 'noon' | 'sunset' | 'night'; weather?: 'sun' | 'rain'; pose?: { zoom: number; x: number; y: number } };
+
+/** Show a still view, and mean its picture over blocks of a world rect: `rows × cols` colours, row by row. */
+async function blocks(page: Page, look: Look, at: { x: number; y: number; w: number; h: number; cols: number; rows: number }): Promise<number[][][]> {
+  return page.evaluate(
+    async ([look, at]) => {
+      const s = window.sprout!;
+      s.unfreeze();
+      s.camera.autoFocus(false);
+      s.setWeather(look.weather ?? 'sun');
+      s.setTime(look.light);
+      if (look.pose) s.camera.glideTo(look.pose, { animate: false });
+      else s.camera.overview({ animate: false });
+      await s.camera.settle();
+      s.settleAmbience();
+      await s.scenePainted();
+      await s.lightReady();
+      await s.freeze();
+      const c = document.querySelector<HTMLCanvasElement>('#garden')!;
+      const { visible } = s.camera.state().view;
+      const k = c.width / visible.w;
+      const [x0, y0] = [Math.round((at.x - visible.x) * k), Math.round((at.y - visible.y) * k)];
+      const [w, h] = [Math.round(at.w * k), Math.round(at.h * k)];
+      const { data } = c.getContext('2d')!.getImageData(x0, y0, w, h);
+      return Array.from({ length: at.rows }, (_, r) =>
+        Array.from({ length: at.cols }, (_, q) => {
+          const sum = [0, 0, 0];
+          const [xa, xb] = [Math.floor((q * w) / at.cols), Math.floor(((q + 1) * w) / at.cols)];
+          const [ya, yb] = [Math.floor((r * h) / at.rows), Math.floor(((r + 1) * h) / at.rows)];
+          for (let y = ya; y < yb; y++) for (let x = xa; x < xb; x++) for (let j = 0; j < 3; j++) sum[j]! += data[(y * w + x) * 4 + j]!;
+          return sum.map((v) => v / Math.max(1, (xb - xa) * (yb - ya)));
+        }),
+      );
+    },
+    [look, at] as const,
+  );
+}
+
+const grey = (c: number[]) => (c[0]! + c[1]! + c[2]!) / 3;
+const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
+const spread = (v: number[]) => Math.sqrt(mean(v.map((x) => (x - mean(v)) ** 2)));
+/** What is left of a profile once its slow changes are gone. */
+const quick = (v: number[], r: number) => v.map((x, i) => x - mean(v.slice(Math.max(0, i - r), i + r + 1)));
+const alike = (a: number[], b: number[]) => {
+  const [ma, mb] = [mean(a), mean(b)];
+  return mean(a.map((x, i) => (x - ma) * (b[i]! - mb))) / (spread(a) * spread(b) || 1);
+};
+
+/** At rest an upright phone shows 1100 units across, some 450 above the world and 900 below it. */
+test.describe('an upright phone: the painting and the light run on like paint (devlog 291)', () => {
+  test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+
+  test.beforeEach(async ({ page }) => {
+    test.slow();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openDev(page);
+  });
+
+  const across = (page: Page) => page.evaluate(() => window.sprout!.camera.state().view.visible.x);
+
+  test('the ground does not end in a level band', async ({ page }) => {
+    const x = (await across(page)) + 100;
+    // how far down, 15 columns of 60 units, the ground is still halfway between its last row and paper
+    const px = await blocks(page, { light: 'noon' }, { x, y: 1000, w: 900, h: 330, cols: 15, rows: 33 });
+    const paper = (c: number) => mean(px.slice(-3).map((r) => r[c]![2]!));
+    const ends = px[0]!.map((_, c) => px.findIndex((r) => r[c]![2]! > (px[0]![c]![2]! + paper(c)) / 2) * 10);
+    console.log(`ground ends at ${ends.join(' ')}`);
+    expect(Math.max(...ends) - Math.min(...ends)).toBeGreaterThan(50);
+    expect(mean(ends)).toBeGreaterThan(70);
+  });
+
+  test('the night’s light leaves no upright streaks below the painting', async ({ page }) => {
+    const x = await across(page);
+    const [px] = await blocks(page, { light: 'night' }, { x, y: 1330, w: 1100, h: 150, cols: 180, rows: 1 });
+    const streaks = spread(quick(px!.map(grey), 6));
+    console.log(`streaks ${streaks.toFixed(2)}`);
+    expect(streaks).toBeLessThan(0.6);
+  });
+
+  test('the sky is not mirrored above its plate', async ({ page }) => {
+    const x = await across(page);
+    for (const light of ['noon', 'night'] as const) {
+      // 64 units either side of the plate's top (240 above the world), in rows of 16
+      const px = await blocks(page, { light }, { x, y: -304, w: 1100, h: 128, cols: 55, rows: 8 });
+      const got = mean([0, 1, 2].map((i) => alike(quick(px[i]!.map(grey), 6), quick(px[7 - i]!.map(grey), 6))));
+      console.log(`mirrored, ${light}: ${got.toFixed(2)}`);
+      expect.soft(got, light).toBeLessThan(0.5);
+    }
+  });
+
+  test('no pale line along the world’s bottom in close views', async ({ page }) => {
+    const lines: number[] = [];
+    for (const [zoom, x, y] of [[3.1, 560, 905], [3.73, 671, 927], [4.36, 782, 949]] as const) {
+      const px = await blocks(page, { light: 'noon', pose: { zoom, x, y } }, { x: x - 90, y: 990, w: 180, h: 20, cols: 1, rows: 40 });
+      const v = px.map((r) => r[0]![2]!);
+      // how much paler a row or two are than the rows on both sides of them
+      const paler = v.slice(3, -3).map((_, i) => Math.max(v[i + 3]! - Math.max(v[i + 1]!, v[i + 5]!), 0));
+      lines.push(Math.max(...paler));
+    }
+    console.log(`lines ${lines.map((l) => l.toFixed(2)).join(' ')}`);
+    expect(Math.max(...lines)).toBeLessThan(1.5);
+  });
+});
+
 test.describe('a phone pinched out to the whole garden', () => {
   test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
 
