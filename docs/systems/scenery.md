@@ -164,7 +164,7 @@ cross-fades over 0.9 s once the new garden is ready (a cut under reduced motion)
 
 | System | On a new scenery |
 |---|---|
-| scene (`scene/system.ts`) | drops its paintings, jobs, sky and water; paints `scenery.art` (or takes it from the paint cache) with `scenery.sky`; init blocks until painted |
+| scene (`scene/system.ts`) | puts its painting, sky, water and motion aside until the switch is over (`arrived`), for the way back; drops its jobs; paints `scenery.art` (or takes it from the paint cache) with `scenery.sky`; init blocks until painted |
 | ambience (`ambience/system.ts`) | builds its engine again with the scenery's `light` and `ambience`; the weather, the time override and the reveal carry over |
 | plants (`plants/system.ts`) | shows `gardenOnView(state, id)`: the finished plants and seedlings of that garden only; sessions elsewhere keep growing in state; watering applies only to a seedling on view |
 | fauna (`fauna/system.ts`) | the new scene and the scenery's `fauna` (`setScene(scene, habitat)`), `resetResidents()`, that garden's unlocked rows and targets (ADR 0248) |
@@ -188,6 +188,8 @@ once the garden is ready (rejects an unavailable id). All four gardens are offer
 When the scene cannot be painted (its chunk did not load: offline, say), `renderer.sceneryFailed()`
 is true and the old frame stays; the host dispatches `scenery/view` back to the last garden that
 painted (or leaves the visit) and the state becomes `offline` or `failed` until the next switch.
+The scene still holds that garden's painting, so going back needs no download; what else cannot be loaded there is
+left out (`renderer.uncover()`) and tried again when the browser reports `online`.
 Choosing it again online loads it (Chromium retries the import; a browser that keeps the failure
 fires `vite:preloadError` again and the page reloads once, ADR 0230).
 The service worker precaches the painters, so this is mostly a first visit's case.

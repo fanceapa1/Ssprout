@@ -160,6 +160,29 @@ describe('scenery host › opening (ADR 0429)', () => {
   });
 });
 
+describe('scenery host › after a failed visit (ADR 0429)', () => {
+  it('goes back to your garden from then on, not to the visit before it', async () => {
+    const { store } = setup();
+    const view = createGardenView(store, createEventBus());
+    let broken = false;
+    const renderer = {
+      setScenery: (s: Scenery) => ((broken = s.id === 'coast'), Promise.resolve()),
+      whenReady: () => Promise.resolve(),
+      sceneryFailed: () => broken,
+    };
+    createSceneryHost({ store, view, renderer, getScenery });
+    const settle = () => new Promise((r) => setTimeout(r));
+    view.visit.enter({ ...createDefaultState(T0), scenery: 'waterfall' }, 'Mika');
+    await settle();
+    view.visit.enter({ ...createDefaultState(T0), scenery: 'coast' }, 'Ren');
+    await settle();
+    expect(view.visit.isVisiting()).toBe(false);
+    store.dispatch({ type: 'scenery/view', id: 'coast' });
+    await settle();
+    expect(store.get().scenery).toBe('japanese-garden');
+  });
+});
+
 describe('scenery host during a visit (ADR 0418)', () => {
   function visiting(pose: CameraPose | null = null) {
     const { store } = setup();

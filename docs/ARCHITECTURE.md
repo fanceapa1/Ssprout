@@ -479,7 +479,9 @@ isVisiting(), current(), id(), subscribe(fn) }`. Everything else keeps the home 
 `renderer.setScenery(scenery, visit = 0)` switches when the scenery or the visit changes. The host
 puts the camera back where it was on return. docs/systems/scenery.md › Visits.
 The switch under way is `sceneryHost.opening` (`UIDeps.opening`); a `System.required` whose init
-fails keeps the old frame, `renderer.sceneryFailed()` is true and the host goes back (ADR 0429).
+fails keeps the old frame, `renderer.sceneryFailed()` is true and the host goes back (ADR 0429). On the way back the host
+calls `renderer.uncover()` once every init is done, failed or not: the old frame goes. `System.arrived?()` is called when a
+switch is over and nothing required failed: what was kept to go back can go. On `online`, failed inits run again.
 
 ### State (`src/core/state.ts`, ADR 0003, ADR 0036, ADRs 0150–0154, 0170, 0240, 0402)
 Each session is one plant, chosen at start, growing live in its slot. Up to three sessions are in

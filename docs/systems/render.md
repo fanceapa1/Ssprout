@@ -138,6 +138,8 @@ A canvas of the page itself is cleared as well, whatever it was made with: a sti
 4. draws the snapshot over every layer at alpha 1 until that generation is ready, then lowers its
    alpha by `dt / SCENERY_FADE_S` (0.9 s) per frame. Reduced motion, a frozen, stopped or hidden
    renderer drop it at once; `freeze()` also ends a fade under way.
+5. calls every system's `arrived()` when the fade begins. A failed `required` system stops both: the snapshot stays until
+   the host has gone back and calls `uncover()` (ADR 0429).
 
 The snapshot holds the paper already, so it is drawn last with `source-over`. The scene system
 shows a new scenery's first painting without its own paper fade-in, so the only fade is this one.
