@@ -1,7 +1,7 @@
 import { createRng } from '../core/rng';
 import { createPainter, mix, PAINTED_ON, PIGMENTS } from '../paint';
 import { GROWTH_STEPS, paintSprite } from '../plants/sprites';
-import { drawPlantView, frameInk, keepInside, MAX_SPECIES_ZOOM, prewarmPlantView, renderPlantView } from '../plants/view';
+import { drawPlantView, frameInk, keepInside, MAX_SPECIES_ZOOM, plantFrame, prewarmPlantView, renderPlantView, type PlantFrame } from '../plants/view';
 import { loadPainter, painterReady } from '../plants/painter';
 import type { SpeciesDef } from '../plants/types';
 import { h } from './dom';
@@ -61,6 +61,8 @@ export interface PreviewCache {
    * `paintReady` draws it (true), or false when there is nothing to draw.
    */
   whenReady(speciesId: string, opts: PreviewOptions): Promise<boolean>;
+  /** Where the plant is in a preview drawn before, so that it can stand on a line; null when not known. */
+  frame(speciesId: string, opts: PreviewOptions): PlantFrame | null;
   readonly size: number;
   clear(): void;
 }
@@ -106,7 +108,7 @@ export function paintPlot(canvas: HTMLCanvasElement, W: number, H: number): void
 }
 
 /** The size of a plant on a choice card. The panel's footer and the placement bar show the same painting, smaller. */
-export const PICTURE = { w: 96, h: 84, get dpr() { return Math.min(2, window.devicePixelRatio || 1); } };
+export const PICTURE = { w: 132, h: 116, get dpr() { return Math.min(2, window.devicePixelRatio || 1); } };
 /** A card's preview: its pixel size (DPR included) and seed key the prewarm. */
 export const cardPreview = (speciesId: string): PreviewOptions => ({ w: PICTURE.w, h: PICTURE.h, dpr: PICTURE.dpr, seed: `preview:${speciesId}` });
 
@@ -146,13 +148,15 @@ const defaultCanvas: CanvasFactory = (w, h) => {
  * Paint a plant on this thread, whole and in the middle of a W×H frame: painted small first to see
  * how far it reaches, then at the size that fits (ADR 0445).
  */
-function paintWhole(def: SpeciesDef, seed: number | string, growth: number, W: number, H: number): { image: CanvasImageSource; x: number; y: number; w: number; h: number } | null {
+function paintWhole(def: SpeciesDef, seed: number | string, growth: number, W: number, H: number): { image: CanvasImageSource; x: number; y: number; w: number; h: number; frame: PlantFrame } | null {
   const spec = { speciesId: def.id, seed: previewSeed(seed), step: Math.round(Math.min(1, Math.max(0, growth)) * GROWTH_STEPS) };
   const k = 96 / Math.max(def.size.w, def.size.h);
   const small = paintSprite(def, { ...spec, w: Math.max(1, Math.round(def.size.w * k)), h: Math.max(1, Math.round(def.size.h * k)) });
   const L = frameInk(def, small?.bounds, W, H, MAX_SPECIES_ZOOM);
   const sprite = paintSprite(def, { ...spec, w: L.w, h: L.h });
-  return sprite && { image: sprite.canvas as CanvasImageSource, ...keepInside(L, sprite.bounds, W, H) };
+  if (!sprite) return null;
+  const at = keepInside(L, sprite.bounds, W, H);
+  return { image: sprite.canvas as CanvasImageSource, ...at, frame: plantFrame(at, sprite.bounds, def.size) };
 }
 
 /** How far a pressed flower is turned at most (radians), and how it is flattened. */
@@ -186,16 +190,17 @@ export function renderPlantPreview(
   species: SpeciesDef,
   seed: number | string,
   growth = 1,
-): void {
+): PlantFrame | null {
   const ctx = canvas.getContext('2d');
-  if (!ctx) return;
+  if (!ctx) return null;
   if (!painterReady(species)) {
     // its painter loads lazily (ADR 0348): nothing to paint on this thread yet
     void loadPainter(species);
-    return;
+    return null;
   }
   const s = paintWhole(species, seed, growth, canvas.width, canvas.height);
   if (s) ctx.drawImage(s.image, s.x, s.y, s.w, s.h);
+  return s?.frame ?? null;
 }
 
 export function createPreviewCache(
@@ -203,6 +208,7 @@ export function createPreviewCache(
   createCanvas: CanvasFactory = defaultCanvas,
 ): PreviewCache {
   const cache = new Map<string, HTMLCanvasElement | null>();
+  const frames = new Map<string, PlantFrame>();
   /** prewarms in flight or done, by key */
   const warming = new Map<string, Promise<boolean>>();
   /** keys whose prewarm landed (true) or could not use the worker (false) */
@@ -238,9 +244,13 @@ export function createPreviewCache(
     if (!ctx) return null;
     if (!opts.pressed) {
       // the shared PlantView (same renderer as the widget); dev fixtures aren't in its registry
-      if (!renderPlantView(out, viewOptions(def.id, opts))) {
-        renderPlantPreview(out, def, opts.seed, opts.growth ?? 1);
-      }
+      let frame: PlantFrame | null = null;
+      if (renderPlantView(out, viewOptions(def.id, opts))) {
+        // its sprites are there now: drawn once more, it says where the plant is
+        const r = drawPlantView(out, viewOptions(def.id, opts));
+        if (r.state === 'drawn') frame = r.frame;
+      } else frame = renderPlantPreview(out, def, opts.seed, opts.growth ?? 1);
+      if (frame) frames.set(previewKey(def.id, opts), frame);
       return out;
     }
     // the frame a turned and flattened plant still fits in
@@ -284,6 +294,7 @@ export function createPreviewCache(
     }
     if (r.state === 'drawn') {
       cache.set(previewKey(speciesId, opts), out);
+      frames.set(previewKey(speciesId, opts), r.frame);
       return { canvas: out };
     }
     return r.state === 'pending' ? { pending: r.ready } : { fallback: true };
@@ -397,11 +408,13 @@ export function createPreviewCache(
       hurrying.set(key, p);
       return p;
     },
+    frame: (speciesId, opts) => frames.get(previewKey(speciesId, opts)) ?? null,
     get size() {
       return cache.size;
     },
     clear() {
       cache.clear();
+      frames.clear();
       warming.clear();
       warmed.clear();
     },

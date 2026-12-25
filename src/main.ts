@@ -26,7 +26,7 @@ import { setPlantViewSpecies } from './plants/view';
 import { createFauna, installFaunaDebug, prefetchCreatures } from './fauna';
 import { createRenderer } from './render/renderer';
 import { createGardenView } from './render/view-store';
-import { REST_W, uprightPhone, WORLD_W } from './render/viewport';
+import { createViewport, WORLD_H, WORLD_W } from './render/viewport';
 import { getScenery, hasScenery, sceneries } from './scenery/registry';
 import { createSceneryHost } from './scenery/host';
 import { installSceneryDebug } from './dev/scenery-debug';
@@ -142,9 +142,11 @@ async function boot(): Promise<void> {
   const sceneryHost = createSceneryHost({ store, view, renderer, getScenery: pickScenery });
   // one daylight for every system that paints or behaves with it (docs/systems/daylight.md)
   const daylight = createDaylightSource();
-  // a phone paints the whole width at once: a drag or a pinch shows the sides at any moment (ADR 0444)
-  const wide = uprightPhone(window.innerWidth, window.innerHeight);
-  const sceneSystem = createSceneSystem({ art: initialScenery.art, invalidate: (layer) => renderer.invalidate(layer), showSlots: dev && params.has('slots'), daylight, draft: !(dev && params.has('nodraft')), ...(wide ? { margin: WORLD_W - REST_W } : {}) });
+  // the whole garden is painted at once, also what the mount crops: a drag, a pinch or a session shows it (ADRs 0444, 0448)
+  const mount = canvas.getBoundingClientRect();
+  const { visible } = createViewport(mount.width, mount.height);
+  const cropped = Math.max(WORLD_W - visible.w, WORLD_H - visible.h);
+  const sceneSystem = createSceneSystem({ art: initialScenery.art, invalidate: (layer) => renderer.invalidate(layer), showSlots: dev && params.has('slots'), daylight, draft: !(dev && params.has('nodraft')), ...(cropped > 1 ? { margin: cropped } : {}) });
   void renderer.add(createPaperSystem());
   void renderer.add(sceneSystem);
   renderer.start();
@@ -179,6 +181,12 @@ async function boot(): Promise<void> {
   const fakeWidget = dev && params.get('widget') === 'fake' ? createFakeWidget() : null;
   const uiTime = Number(params.get('uitime'));
   const uiRoot = document.querySelector<HTMLElement>('#ui')!;
+  let covered = false;
+  const drawOverview = (target: HTMLCanvasElement) => {
+    // no frame runs under a phone's page, so a painting stays half faded in: a still frame ends the fade
+    if (covered) renderer.renderOnce();
+    return sceneSystem.detailStats().world && renderer.drawOverview(target);
+  };
   const ui = createUI({
     root: uiRoot,
     controller,
@@ -193,7 +201,7 @@ async function boot(): Promise<void> {
     opening: sceneryHost.opening,
     // a phone's first painting is a strip: wait until the scene has extended it to the world;
     // the Gardens cards keep what they draw, so never a visited garden (ADR 0418)
-    drawOverview: (target) => !view.visit.isVisiting() && sceneSystem.detailStats().world && renderer.drawOverview(target),
+    drawOverview: (target) => !view.visit.isVisiting() && drawOverview(target),
     paintOverview: (id, w, h, yieldTo, thumb) => {
       prefetchCreatures(id); // that garden's creatures come with its pre-paint (ADR 0346)
       return prepaintThumbnail(sceneSystem, pickScenery(id), w, h, yieldTo, thumb);
@@ -216,7 +224,10 @@ async function boot(): Promise<void> {
   });
   plants.connectPlacement(ui.placement);
   // nothing is drawn while a phone page covers the garden (ADR 0224)
-  ui.onCover((covered) => renderer.setVisible(!covered));
+  ui.onCover((now) => {
+    covered = now;
+    renderer.setVisible(!now);
+  });
   mark('ui');
 
   // what stacks on the landscape, a task each, once it is painted
@@ -241,7 +252,7 @@ async function boot(): Promise<void> {
     installWidgetDebug({ surfaces, controller, store, bus });
     installServiceWorkerDebug(sw);
     installSceneDebug(sceneSystem, { ...scene, get slots() { return viewedSlots(); } });
-    installSceneryDebug({ store, view, host: sceneryHost, available, fade: () => renderer.sceneryFade() });
+    installSceneryDebug({ store, view, host: sceneryHost, available, fade: () => renderer.sceneryFade(), draw: drawOverview });
     installPlantsDebug(plants);
     installFaunaDebug(fauna);
     installPaintCacheDebug();
@@ -275,7 +286,7 @@ async function boot(): Promise<void> {
   mark('done');
   // the account layer (ADR 0408); the env test lets the bundler drop the import without an API URL
   if (import.meta.env.VITE_API_URL && accountsOn(location)) {
-    const stage = { view, whenReady: () => sceneryHost.whenReady(), draw: (target: HTMLCanvasElement) => sceneSystem.detailStats().world && renderer.drawOverview(target) };
+    const stage = { view, whenReady: () => sceneryHost.whenReady(), draw: drawOverview };
     void import('./account').then((m) => m.start({ store, clock, dev: speedClock !== null, stage }));
   }
 }

@@ -21,11 +21,10 @@ const assets: AssetLike[] = [
 ];
 
 describe('font preloads', () => {
-  it('names the three first-view faces: Zen Antique 400, Zen Kaku Gothic New 500 and 700', () => {
+  it('names the two first-view faces: Zen Antique 400 and Zen Kaku Gothic New 500', () => {
     expect(FIRST_VIEW_FONTS).toEqual([
       'zen-antique-latin-400-normal.woff2',
       'zen-kaku-gothic-new-latin-500-normal.woff2',
-      'zen-kaku-gothic-new-latin-700-normal.woff2',
     ]);
   });
 
@@ -33,7 +32,6 @@ describe('font preloads', () => {
     expect(fontPreloadHrefs(assets, BASE)).toEqual([
       '/Ssprout/assets/zen-antique-latin-400-normal-XI1O.woff2',
       '/Ssprout/assets/zen-kaku-gothic-new-latin-500-normal-BsRW.woff2',
-      '/Ssprout/assets/zen-kaku-gothic-new-latin-700-normal-Y14P.woff2',
     ]);
   });
 
@@ -58,8 +56,9 @@ describe('the font files (ADR 0442)', () => {
 
   it('are three latin files that exist, are declared in fonts.css and fit the 76 kB budget', () => {
     const css = readFileSync(resolve(ui, 'fonts.css'), 'utf8');
-    for (const font of FIRST_VIEW_FONTS) expect(css).toContain(`url('./fonts/${font}')`);
-    const total = FIRST_VIEW_FONTS.reduce((sum, font) => sum + statSync(resolve(ui, 'fonts', font)).size, 0);
+    const files = [...FIRST_VIEW_FONTS, 'zen-kaku-gothic-new-latin-700-normal.woff2'];
+    for (const font of files) expect(css).toContain(`url('./fonts/${font}')`);
+    const total = files.reduce((sum, font) => sum + statSync(resolve(ui, 'fonts', font)).size, 0);
     expect(total).toBeGreaterThan(20_000);
     expect(total).toBeLessThanOrEqual(76_000);
   });

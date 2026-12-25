@@ -1,7 +1,6 @@
-import './calendar.css';
 import { PAINTED_ON } from '../paint/canvas';
 import { completionTime } from '../core/session';
-import { timeOfDay, type OccurrenceView } from '../core/schedule';
+import { nextHalfHour, timeOfDay, usualTime, type OccurrenceView } from '../core/schedule';
 import type { Scheduler } from '../core/schedule-controller';
 import { dayKey } from '../core/session-log';
 import { inProgressSessions } from '../core/state';
@@ -41,7 +40,9 @@ import type { Layout } from './shell/layout';
  * week or month. Hours on a desk, lists on a phone; the month is one grid for both.
  */
 
-export type EditTarget = { date: string; time: string } | { occurrence: OccurrenceView };
+/** `timeChosen`: the person pointed at that hour, so another day keeps it */
+export type NewPlanAt = { date: string; time: string; timeChosen?: boolean };
+export type EditTarget = NewPlanAt | { occurrence: OccurrenceView };
 
 export interface CalendarDeps {
   scheduler: Scheduler;
@@ -101,10 +102,13 @@ export const VIEW_KEY = 'studysprout:calendar-view';
 const VIEW_WORDS: Record<CalendarView, string> = { day: 'Day', week: 'Week', month: 'Month' };
 const MIN = 60_000;
 /** height of an hour, in px at the usual text size (calendar.css has the same in rem) */
-const HOUR_PX = { day: 56, week: 44 } as const;
+const HOUR_PX = { day: 56, week: 48 } as const;
 /** keys that scroll the hours */
 const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
-const PICTURE = 44;
+/** the Progress panel's size, so a plant is painted once for both */
+const PICTURE = 60;
+/** plants in a month's day before the rest become a number */
+const DAY_PLANTS = 3;
 
 const defaultStorage = (): Pick<Storage, 'getItem' | 'setItem'> | null => {
   try {
@@ -199,15 +203,12 @@ export function createCalendar(ctx: UIContext, deps: CalendarDeps): Calendar {
   const el = h('div.calendar.ui', {}, bar, body);
 
   const plan = (): void => deps.edit(planAt(), add);
-  /** Today at the next half hour, or the day on view at 9:00. */
-  function planAt(): { date: string; time: string } {
+  /** Today at the next half hour, or the day on view at the usual hour. */
+  function planAt(): NewPlanAt {
     const now = clock.now();
     const today = dayKey(now);
     const date = viewNow() === 'day' ? dayKey(anchor) : today;
-    if (date !== today) return { date, time: '09:00' };
-    const d = new Date(now);
-    const m = Math.min(23 * 60 + 30, Math.ceil((d.getHours() * 60 + d.getMinutes() + 1) / 30) * 30);
-    return { date, time: timeOfDay(m) };
+    return { date, time: date === today ? nextHalfHour(now) : usualTime(store.get().schedules) };
   }
 
   function setView(v: CalendarView): void {
@@ -264,6 +265,8 @@ export function createCalendar(ctx: UIContext, deps: CalendarDeps): Calendar {
     return s ? completionTime(s) : null;
   }
 
+  const grownNow = (i: CalendarItem) => i.kind === 'session' && i.status === 'completed' && i.speciesId !== null;
+
   /** A list row's second line. */
   function lineOf(i: CalendarItem): string {
     if (i.status === 'growing') {
@@ -291,7 +294,8 @@ export function createCalendar(ctx: UIContext, deps: CalendarDeps): Calendar {
     const px = f.height * 24 * HOUR_PX[week ? 'week' : 'day'];
     const lines = Math.max(1, Math.floor((px - 5) / 15));
     const word = wordOf(i);
-    const second = !week ? null : word && lines > 1 ? 'word' : !word && lines > 2 ? 'time' : null;
+    // a longer name needs both lines for itself
+    const second = !week ? null : word && lines > (i.title.length > 12 ? 2 : 1) ? 'word' : !word && lines > 2 ? 'time' : null;
     const attrs = {
       style: {
         '--t': `${(f.top * 100).toFixed(4)}%`,
@@ -316,8 +320,11 @@ export function createCalendar(ctx: UIContext, deps: CalendarDeps): Calendar {
     const content = [
       h('span.cal-block-time', { 'aria-hidden': 'true' }, week || cols > 1 ? shortTime(i.start, F.time) : time(i.start)),
       h('span.cal-block-title', { 'aria-hidden': 'true' }, i.title),
+      week || cols > 1 ? null : h('span.leader', { 'aria-hidden': 'true' }),
       word ? h('span.cal-block-word', { 'aria-hidden': 'true' }, word) : null,
       h('span.cal-block-meta', { 'aria-hidden': 'true' }, meta),
+      // room for the plant it grew
+      !week && cols === 1 && lines > 1 && grownNow(i) ? picture(i) : null,
     ];
     if (i.kind !== 'scheduled') return h('div.cal-block', { ...attrs, role: 'img', tabindex: week || cols > 1 ? 0 : undefined }, ...content);
     const b = h('button.cal-block', { ...attrs, type: 'button' }, ...content);
@@ -337,7 +344,7 @@ export function createCalendar(ctx: UIContext, deps: CalendarDeps): Calendar {
       if (e.target instanceof Element && e.target.closest('.cal-block')) return;
       const r = col.getBoundingClientRect();
       const y = r.height > 0 ? (e.clientY - r.top) / r.height : 0;
-      deps.edit({ date, time: timeOfDay(minuteAt(y)) }, add);
+      deps.edit({ date, time: timeOfDay(minuteAt(y)), timeChosen: true }, add);
     });
     return col;
   }
@@ -401,13 +408,19 @@ export function createCalendar(ctx: UIContext, deps: CalendarDeps): Calendar {
 
   // ── the lists (phone, rail) ────────────────────────────────────────────────────────────
   function picture(i: CalendarItem): HTMLElement {
-    if (!i.speciesId) return h('span.cal-row-plan', { 'aria-hidden': 'true' }, fragment(LINE_ICONS.calendar));
-    const canvas = h('canvas.picture.cal-row-picture', { 'aria-hidden': 'true', 'data-species-id': i.speciesId });
-    const id = i.speciesId;
-    const opts = { w: PICTURE, h: PICTURE, dpr: typeof devicePixelRatio === 'number' ? devicePixelRatio : 1, seed: i.seed ?? 0 };
+    return i.speciesId ? plantPicture(i.speciesId, i.seed ?? 0) : h('span.cal-row-plan', { 'aria-hidden': 'true' });
+  }
+  function plantPicture(id: string, seed: number): HTMLElement {
+    const canvas = h('canvas.picture.cal-plant', { 'aria-hidden': 'true', 'data-species-id': id });
+    const opts = { w: PICTURE, h: PICTURE, dpr: typeof devicePixelRatio === 'number' ? devicePixelRatio : 1, seed };
     // painted once and then left alone: kept out of the GPU's memory (ADR 0431)
     canvas.getContext('2d', PAINTED_ON);
-    const paint = () => ctx.previews.paintReady(canvas, id, opts);
+    // until it is painted, a seed stands there (progress.css)
+    const paint = () => {
+      const done = ctx.previews.paintReady(canvas, id, opts);
+      canvas.dataset.picture = done ? 'painted' : 'waiting';
+      return done;
+    };
     if (!paint()) void ctx.previews.whenReady(id, opts).then((ok) => ok && canvas.isConnected && paint());
     return canvas;
   }
@@ -421,9 +434,17 @@ export function createCalendar(ctx: UIContext, deps: CalendarDeps): Calendar {
       'data-occurrence-status': i.occurrence && i.kind !== 'scheduled' ? i.occurrence.status : undefined,
     };
     // the spaces and commas are for the spoken name; the layout does not show them
-    const text = h('span.list-text', {}, i.title, h('span.visually-hidden', {}, ', '), h('span.list-line', {}, lineOf(i)));
     const length = lengthOf(i);
-    const content = [picture(i), text, length ? h('span.cal-row-length', {}, h('span.visually-hidden', {}, ', '), length) : null];
+    const text = h(
+      'span.list-text',
+      {},
+      h('span.cal-row-name', {}, i.title),
+      h('span.visually-hidden', {}, ', '),
+      h('span.list-line', {}, lineOf(i)),
+      length ? h('span.leader', { 'aria-hidden': 'true' }) : null,
+      length ? h('span.cal-row-length', {}, h('span.visually-hidden', {}, ', '), length) : null,
+    );
+    const content = [picture(i), text];
     if (i.kind !== 'scheduled') return h('li', {}, h('div.list-row.cal-row', attrs, ...content));
     const b = h('button.list-row.cal-row', { ...attrs, type: 'button' }, ...content);
     b.addEventListener('click', () => deps.edit({ occurrence: i.occurrence! }, b));
@@ -468,7 +489,13 @@ export function createCalendar(ctx: UIContext, deps: CalendarDeps): Calendar {
     if (items.length === 0) return [nothing('Nothing this week.')];
     return days.map((d) => {
       const own = items.filter((i) => dayKey(Math.max(i.start, noonOf(days[0]!) - 12 * 60 * MIN)) === d);
-      const name = h('button.cal-daytitle', { type: 'button', 'data-date': d, 'aria-current': d === dayKey(now) ? 'date' : undefined, onclick: () => openDay(d) }, F.dayTitle.format(noonOf(d)));
+      const t = noonOf(d);
+      const name = h(
+        'button.cal-daytitle',
+        { type: 'button', 'data-date': d, 'aria-current': d === dayKey(now) ? 'date' : undefined, 'aria-label': F.dayTitle.format(t), onclick: () => openDay(d) },
+        h('span.cal-date-name', {}, F.weekday.format(t)),
+        h('span.cal-date-num', {}, F.dayNum.format(t)),
+      );
       return h('section.cal-weekday', { 'data-date': d, 'data-empty': String(own.length === 0) }, h('h4', {}, name), own.length ? list(own) : null);
     });
   }
@@ -484,10 +511,11 @@ export function createCalendar(ctx: UIContext, deps: CalendarDeps): Calendar {
       const marks = dayMarks(items, d);
       const grown = marks.blooms.length;
       const signs = h('span.cal-signs', { 'aria-hidden': 'true' });
-      for (let i = 0; i < (grown > 3 ? 1 : grown); i++) signs.append(h('span.cal-dot'));
-      if (grown > 3) signs.append(h('span.cal-count', {}, String(grown)));
-      if (marks.growing) signs.append(h('span.cal-dot.is-growing'));
-      if (marks.planned) signs.append(h('span.cal-ring'));
+      const pictures = lists() ? 1 : DAY_PLANTS;
+      for (const b of marks.blooms.slice(0, grown > pictures ? 1 : grown)) signs.append(plantPicture(b.speciesId, b.seed));
+      if (grown > pictures) signs.append(h('span.cal-count', {}, String(grown)));
+      if (marks.growing) signs.append(h('span.cal-growing', {}, fragment(LINE_ICONS.sprout)));
+      if (marks.planned) signs.append(h('span.cal-planned'));
       const spoken = [
         F.full.format(t),
         grown ? `${grown} ${grown === 1 ? 'plant' : 'plants'} grown` : '',

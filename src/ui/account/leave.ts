@@ -32,10 +32,10 @@ export function createLogOut(shell: AccountShell, deps: AccountDeps): (opener: H
   let busy = false;
 
   const text = h('p');
-  const go = h('button.seal', { type: 'button', onclick: () => void saveAndLeave() }, 'Log out');
-  const cancel = h('button.quiet', { type: 'button', onclick: () => dialog.close() }, 'Cancel');
-  const copy = h('button.quiet.ink', { type: 'button', onclick: () => download() }, 'Download a copy');
-  const anyway = h('button.quiet.ink.kit-danger', { type: 'button', onclick: () => void leave(true) }, 'Log out anyway');
+  const go = h('button.btn.btn-main', { type: 'button', onclick: () => void saveAndLeave() }, 'Log out');
+  const cancel = h('button.btn', { type: 'button', onclick: () => dialog.close() }, 'Cancel');
+  const copy = h('button.btn', { type: 'button', onclick: () => download() }, 'Download a copy');
+  const anyway = h('button.btn.btn-danger', { type: 'button', onclick: () => void leave(true) }, 'Log out anyway');
   const note = h('p.account-note', { role: 'status' });
   const ask = h('div.kit-actions', {}, go);
   const warn = h('div.kit-actions', { hidden: true }, copy, anyway);
@@ -111,9 +111,9 @@ export function createDeleteAccount(shell: AccountShell, deps: AccountDeps): (op
   const password = createField({ label: 'Password', name: 'current-password', type: 'password', autocomplete: 'current-password', reveal: true });
   const code = createField({ label: 'Recovery code', name: 'recovery-code', autocomplete: 'off', hint: "Six words. Capitals don't matter." });
   const user = h('input.visually-hidden', { type: 'text', name: 'username', autocomplete: 'username', tabindex: -1, 'aria-hidden': 'true', readonly: true });
-  const swap = h('button.quiet.kit-link', { type: 'button', onclick: () => useCode(!code.el.hidden ? false : true, true) });
+  const swap = h('button.btn.btn-text', { type: 'button', onclick: () => useCode(!code.el.hidden ? false : true, true) });
   const clear = h('input', { type: 'checkbox', name: 'clear' });
-  const cancel = h('button.quiet', { type: 'button', onclick: () => dialog.close() }, 'Cancel');
+  const cancel = h('button.btn', { type: 'button', onclick: () => dialog.close() }, 'Cancel');
   const form = createForm({
     name: 'delete-account',
     submit: 'Delete account',

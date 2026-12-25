@@ -1,4 +1,4 @@
-/* Shared rules. `.ui` turns the new look on for an element and everything in it. */
+/* Shared rules, inside `.ui` (the page's root has it). */
 /* neither face has an italic or a second display weight: never let the browser fake one */
 :root {
   font-synthesis: none;
@@ -30,12 +30,30 @@
 }
 /* the browser's own blue is not to be read on by night */
 .ui ::selection {
-  background: var(--leaf);
-  color: var(--on-leaf);
+  background: var(--ink);
+  color: var(--surface);
 }
 .ui :focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
+}
+
+/* ── paper: a page or a sheet, and a small slip lying on it ── */
+.ui .paper,
+.ui.paper,
+.ui .slip {
+  background: var(--washi), var(--surface);
+}
+.ui .slip {
+  outline: 1px solid transparent; /* seen in forced colours, where shadows are gone */
+  box-shadow: var(--lift);
+}
+/* a fine rule between two parts of a page */
+.ui hr {
+  height: 1px;
+  margin: 0;
+  border: 0;
+  background: var(--line);
 }
 
 /* one class per row of the type scale: size, weight and line height together */

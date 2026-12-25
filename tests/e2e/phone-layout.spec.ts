@@ -77,6 +77,16 @@ test.describe('phone layout', () => {
       window.sprout!.start(50, { taskName: name });
       window.sprout!.ui.refresh();
     }, LONG);
+    // the digits, the name and the buttons between the painting and the menu, also on a small phone
+    for (const size of [{ width: 360, height: 740 }, phone]) {
+      await page.setViewportSize(size);
+      const [digits, block, acts, garden, menu] = await page.evaluate(() =>
+        ['.timer-digits', '.timer-block', '.timer-acts', '#garden', '[data-ui="nav"]'].map((q) => document.querySelector(q)!.getBoundingClientRect().toJSON() as DOMRect),
+      );
+      expect(digits!.right, `${size.width}`).toBeLessThanOrEqual(size.width);
+      expect(block!.top, `${size.width}`).toBeGreaterThanOrEqual(garden!.bottom - 1);
+      expect(acts!.bottom, `${size.width}`).toBeLessThanOrEqual(menu!.top + 1);
+    }
     await askToEnd(page);
     // both answers can be read whole
     for (const id of ['keep', 'end-session']) {

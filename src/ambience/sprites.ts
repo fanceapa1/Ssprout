@@ -178,7 +178,7 @@ function sunStrip(sun: SunPaint, lifted: Lifted, y0: number, h: number, left: (x
 /** On over the sky (no band reaches it, so once for both glazes), and out into paper below with the painting. */
 function sunEnds(sun: SunPaint): SunEnds {
   const front = runOnNoise();
-  const below = (lifted: Lifted) => sunStrip(sun, lifted, WORLD_H, RUN_ON.below, (x, y) => runOnFade(front, x, y - WORLD_H, RUN_ON.below));
+  const below = (lifted: Lifted) => sunStrip(sun, lifted, WORLD_H, RUN_ON.below, (x, y) => runOnFade(front, x, y - WORLD_H, 'below'));
   return {
     above: sunStrip(sun, [], -SUN_ABOVE, SUN_ABOVE, (_, y) => smoothstep(-SUN_ABOVE, SUN_TOP_FADE - SUN_ABOVE, y)),
     below: [below(SUN_LIFTED[0]), below(SUN_LIFTED[1])],

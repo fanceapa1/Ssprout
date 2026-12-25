@@ -18,7 +18,7 @@ export const TOAST_MS = 6_000;
  * shorten them.
  */
 export function createToaster(host: Pick<KitHost, 'ctx' | 'root'>): Toaster {
-  const el = h('div.kit-toast', { 'data-ui': 'toast', role: 'status', hidden: true });
+  const el = h('div.slip.kit-toast', { 'data-ui': 'toast', role: 'status', hidden: true });
   host.root.append(el);
   const queue: Toast[] = [];
   let shown: Toast | null = null;
@@ -38,6 +38,8 @@ export function createToaster(host: Pick<KitHost, 'ctx' | 'root'>): Toaster {
     el.hidden = true;
     el.replaceChildren();
     next();
+    // a tip may have waited for its place
+    host.ctx.changed();
   }
   function next(): void {
     const covered = host.ctx.openDialogs().length > 0;
@@ -53,7 +55,7 @@ export function createToaster(host: Pick<KitHost, 'ctx' | 'root'>): Toaster {
       h('p', {}, toast.text),
       toast.action
         ? h(
-            'button.quiet.ink',
+            'button.btn',
             {
               type: 'button',
               onclick: () => {
@@ -64,9 +66,10 @@ export function createToaster(host: Pick<KitHost, 'ctx' | 'root'>): Toaster {
             toast.action.label,
           )
         : '',
-      h('button.icon-btn.kit-toast-close', { type: 'button', 'aria-label': 'Dismiss', onclick: () => leave() }, fragment(ICONS.close)),
+      h('button.btn.btn-icon.kit-toast-close', { type: 'button', 'aria-label': 'Dismiss', onclick: () => leave() }, fragment(ICONS.close)),
     );
     run();
+    host.ctx.changed();
   }
   el.addEventListener('pointerenter', stop);
   el.addEventListener('pointerleave', run);

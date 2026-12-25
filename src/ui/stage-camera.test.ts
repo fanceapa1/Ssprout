@@ -49,7 +49,6 @@ function setup(o: { size?: [number, number]; still?: boolean } = {}) {
     card,
     labels: { hide() {} } as unknown as PlantLabels,
     placement: { subscribe: (fn) => ((place = fn), () => {}) },
-    timer: () => ({ x: 40, y: 690, width: 325, height: 174 }),
   });
   made = stageCamera;
   return {
@@ -60,6 +59,7 @@ function setup(o: { size?: [number, number]; still?: boolean } = {}) {
     emphasize,
     hitTest,
     opened,
+    button: (zoom: string) => stageCamera.controls.querySelector<HTMLButtonElement>(`[data-zoom="${zoom}"]`)!,
     follow: (s: TimerState) => stageCamera.follow(s),
     start(id: string) {
       state.session = session(id);
@@ -75,6 +75,27 @@ afterEach(() => {
 });
 
 describe('the view during a session', () => {
+  it('offers the way out while close, and from the resting view the way back to the plant', () => {
+    const t = setup();
+    const shown = () => ['whole', 'plant'].filter((z) => !t.button(z).hidden);
+    t.follow('idle');
+    expect(shown()).toEqual([]);
+    t.start('p1');
+    t.follow('focus');
+    expect(shown()).toEqual(['whole']);
+    const { zoom } = t.camera.pose();
+    t.button('whole').click();
+    t.follow('focus');
+    expect([t.close(), shown()]).toEqual([false, ['plant']]);
+    t.button('plant').click();
+    expect([t.camera.pose().zoom, shown()]).toEqual([zoom, ['whole']]);
+    t.follow('break');
+    expect([t.close(), shown()], 'the view follows the session again').toEqual([false, ['plant']]);
+    t.state.session = null;
+    t.follow('idle');
+    expect(shown()).toEqual([]);
+  });
+
   it('is close on the plant in focus, on the whole garden in a break, and back', () => {
     const t = setup();
     t.start('a');

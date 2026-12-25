@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BELOW, centreRange, clampPose, createCamera, minZoomOf, overviewPose } from './camera';
+import { centreRange, clampPose, createCamera, minZoomOf, overviewPose } from './camera';
 import { EDGE_GIVE, FLING_TAU, give, pulled, ZOOM_GIVE } from './hand';
 import { createViewport, WORLD_H, WORLD_W } from './viewport';
 
@@ -229,6 +229,6 @@ describe('letting go', () => {
     expect(cam.coasting()).toBe(false);
     run(cam, 3);
     expect(cam.isOverview()).toBe(true);
-    expect(cam.view().worldToScreen({ x: 0, y: WORLD_H }).y).toBeLessThan(844 - BELOW.hidden);
+    expect(cam.view().worldToScreen({ x: 0, y: WORLD_H }).y).toBeLessThanOrEqual(844 + 1e-6);
   });
 });

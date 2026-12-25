@@ -34,7 +34,7 @@ const EDGE = 8;
 export function createMenu(trigger: HTMLElement, opts: { label: string; header?: Node; items(): MenuItem[]; onOpen?(): void }): Menu {
   const id = `kit-menu-${++uid}`;
   const list = h('div.kit-menu-items', { role: 'menu', 'aria-label': opts.label });
-  const el = h('div.kit-menu', { id }, opts.header ?? null, list);
+  const el = h('div.slip.kit-menu', { id }, opts.header ?? null, list);
   const native = typeof el.showPopover === 'function';
   if (native) el.setAttribute('popover', 'auto');
   else el.hidden = true;
@@ -58,7 +58,7 @@ export function createMenu(trigger: HTMLElement, opts: { label: string; header?:
         badge?.set(item.badge ?? null);
         const note = item.badge === '!' ? ', needs your attention' : item.badge ? `, ${item.badge}` : '';
         return h(
-          `button.kit-menu-item${item.danger ? '.kit-danger' : ''}`,
+          `button.kit-menu-item${item.danger ? '.btn-danger' : ''}`,
           {
             type: 'button',
             role: 'menuitem',
@@ -216,7 +216,7 @@ export function createTabs(opts: { label: string; tabs: TabDef[]; onShow?(id: st
     if (n > 0) p.tab.setAttribute('aria-label', `${p.label}, ${n}`);
     else p.tab.removeAttribute('aria-label');
   }
-  const list = h('div.kit-tablist', { role: 'tablist', 'aria-label': opts.label }, ...[...parts.values()].map((p) => p.tab));
+  const list = h('div.seg.kit-tablist', { role: 'tablist', 'aria-label': opts.label }, ...[...parts.values()].map((p) => p.tab));
   list.addEventListener('keydown', (e) => {
     const at = ids.indexOf(shown);
     const go: Record<string, number> = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: ids.length - 1 };

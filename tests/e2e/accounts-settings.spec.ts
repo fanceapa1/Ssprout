@@ -150,7 +150,7 @@ test.describe('settings', () => {
     await look(a, 'delete-account');
     await ask.getByLabel('Password', { exact: true }).fill('not it at all');
     await ask.getByRole('button', { name: 'Delete account' }).click();
-    await expect(ask.locator('[data-field="current-password"] .kit-error')).toHaveText("That password isn't right.");
+    await expect(ask.locator('[data-field="current-password"] .field-error')).toHaveText("That password isn't right.");
     await ask.getByLabel('Password', { exact: true }).fill(user.password);
     await ask.getByRole('button', { name: 'Delete account' }).click();
     await expect(a.toast()).toContainText('Your account was deleted. Your garden is still in this browser.');

@@ -16,7 +16,8 @@
     "test:watch": "vitest",
     "e2e": "playwright test",
     "e2e:accounts": "E2E_ACCOUNTS=1 playwright test",
-    "shots": "tsx scripts/shots.ts"
+    "shots": "tsx scripts/shots.ts",
+    "stills": "tsx scripts/stills.ts"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.2",

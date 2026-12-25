@@ -2,12 +2,13 @@ import { expect, test } from './fixtures';
 
 /**
  * Web fonts (ADRs 0239, 0442, docs/systems/ui.md › Fonts): src/ui/fonts.css declares the app's faces,
- * Latin only, woff2 only. On the first view every face the page uses loads,
+ * Latin only, woff2 only. On the first view every face the page uses loads and no other (page speed),
  * only latin woff2 files are fetched and none fails; the shipped CSS has no other @font-face rules.
  */
 
-/** The app's faces, all on the first view: digits or a title, small text, the main button. */
-const FACES = ['normal 400 Zen Antique', 'normal 500 Zen Kaku Gothic New', 'normal 700 Zen Kaku Gothic New'];
+/** On the first view: titles, digits and buttons, then small text. Bold comes with the panels (ADR 0447). */
+const FIRST_VIEW = ['normal 400 Zen Antique', 'normal 500 Zen Kaku Gothic New'];
+const FACES = [...FIRST_VIEW, 'normal 700 Zen Kaku Gothic New'];
 const FAMILIES = ['Zen Antique', 'Zen Kaku Gothic New'];
 
 test.describe('fonts', () => {
@@ -24,11 +25,11 @@ test.describe('fonts', () => {
     await page.waitForLoadState('load');
     const used = await page.evaluate(async (families) => {
       await document.fonts.ready;
-      // every family + weight + style an element with text computes to, among our web fonts
+      // every family + weight + style an element with text on screen computes to, among our web fonts
       const combos = new Set<string>();
       for (const el of document.querySelectorAll('*')) {
         const hasText = [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim());
-        if (!hasText && !el.matches('button, input, textarea, select')) continue;
+        if ((!hasText && !el.matches('button, input, textarea, select')) || el.getClientRects().length === 0) continue;
         const cs = getComputedStyle(el);
         const family = (cs.fontFamily.split(',')[0] ?? '').replace(/['"]/g, '').trim();
         if (families.includes(family)) combos.add(`${cs.fontStyle} ${cs.fontWeight} 16px "${family}"`);
@@ -38,17 +39,16 @@ test.describe('fonts', () => {
     }, FAMILIES);
 
     const fonts = used.map((u) => u.font);
-    expect(fonts).toEqual(expect.arrayContaining(FACES.map((f) => f.replace(/^(\w+ \d+) (.*)$/, '$1 16px "$2"'))));
+    expect(fonts).toEqual(expect.arrayContaining(FIRST_VIEW.map((f) => f.replace(/^(\w+ \d+) (.*)$/, '$1 16px "$2"'))));
     for (const u of used) expect(u.ready, u.font).toBe(true);
 
     const loaded = await page.evaluate(() =>
       [...document.fonts].filter((f) => f.status === 'loaded').map((f) => `${f.style} ${f.weight} ${f.family.replace(/['"]/g, '')}`),
     );
-    for (const f of FACES) expect(loaded, f).toContain(f);
+    expect(loaded.sort()).toEqual([...FIRST_VIEW].sort());
 
     expect(failed).toEqual([]);
-    expect(fetched.length).toBeGreaterThan(0);
-    expect(fetched.length).toBeLessThanOrEqual(FACES.length);
+    expect(fetched).toHaveLength(FIRST_VIEW.length);
     for (const f of fetched) {
       expect(f.status, f.url).toBe(200);
       expect(f.url, 'woff2 only').toMatch(/\.woff2(\?|$)/);

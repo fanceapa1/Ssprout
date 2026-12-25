@@ -1,6 +1,7 @@
 import './fonts.css';
 import './theme/index.css';
 import './shell/shell.css';
+import { hasBreaks } from '../core/plans';
 import { startPrefill, type StartPrefill } from '../core/schedule';
 import { clampGoalMinutes } from '../core/session';
 import type { TipId } from '../core/tips';
@@ -15,8 +16,8 @@ import { createGardensSection, gardensPanel } from './gardens-section';
 import { createTipsView } from './hints';
 import { ICONS } from './icons';
 import { createMore } from './more';
+import { canNotify } from './notifications';
 import { createOpeningNotice } from './opening';
-import { installPaper } from './paper';
 import { createPlacement } from './placement';
 import { createPlantCard, type PlantCard } from './plant-card';
 import { createPlantLabels } from './plant-labels';
@@ -26,6 +27,7 @@ import { pressedView } from './progress/pressed';
 import { createQuietLine } from './quiet-line';
 import { SPOKEN } from './session/announce';
 import { createStartFlow } from './session/begin';
+import { createKeepAwake } from './session/keep-awake';
 import { createSessions } from './session/sessions';
 import { createTimer } from './session/timer';
 import { createGardenName } from './shell/garden-name';
@@ -39,8 +41,6 @@ import { createStageCamera } from './stage-camera';
 import { createStartPanel, PLANT_VIEW } from './start-panel';
 import { createTips, type Tips } from './tips';
 import type { PlantingDraft, UI, UIDeps, UIMode, UIState } from './types';
-// after every component's own styles: the old hover language (ADR 0204)
-import './hover.css';
 
 export type { Panel, PanelDef, PanelHost, PanelView } from './shell/panels';
 export type {
@@ -58,15 +58,14 @@ export { browserNotifications } from './notifications';
 export { renderPlantPreview } from './previews';
 
 /**
- * The app over the garden (docs/systems/ui.md, ADR 0440): the garden fills the window; on it stand
- * the garden's name, the navigation, the timer block and, one at a time, the panels. This file is
+ * The app over the garden (docs/systems/ui.md, ADR 0440): the painting is mounted on a page of
+ * paper (ADR 0448); round it stand the garden's name, the navigation, the timer and, over the page, one panel at a time. This file is
  * the only place that puts them together: each panel is one `panels.add` below, the timer one mount.
  * The session controller is the only API it drives.
  */
 export function createUI(deps: UIDeps): UI {
   const { root, controller, store } = deps;
-  installPaper();
-  root.classList.add('ui-root');
+  root.classList.add('ui', 'ui-root', 'paper');
   const whenIdle = (fn: () => void) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(fn, { timeout: 1500 }) : setTimeout(fn, 200));
 
   const stageEl =
@@ -216,8 +215,10 @@ export function createUI(deps: UIDeps): UI {
     sessions: openSessions,
   });
   const { quiet } = timer;
+  const awake = createKeepAwake({ running: () => timer.phase() === 'focus' || timer.phase() === 'break' });
   function renderTimer(): void {
     timer.render();
+    awake.sync();
     sessions.render();
   }
   /** keep the controls while the person has something open (the timer holds them for a panel) */
@@ -262,7 +263,6 @@ export function createUI(deps: UIDeps): UI {
           card: plantCard,
           labels,
           placement: placement.highlight,
-          timer: () => (timer.render(), timer.raisedRect()),
         })
       : null;
   let gardenShows = !gardenReady;
@@ -305,7 +305,7 @@ export function createUI(deps: UIDeps): UI {
   const sound = createSoundView(ctx);
   const speaker = createSpeaker(ctx);
   const data = createGardenDataView(ctx);
-  const more = createMore(ctx, { gardens, sound, data, tips: createTipsView(ctx), pressed: () => pressedView(ctx) });
+  const more = createMore(ctx, { gardens, sound, data, tips: createTipsView(ctx), awake, pressed: () => pressedView(ctx) });
   panels.add(soundPanel(sound));
   panels.add(more.panel);
 
@@ -352,12 +352,20 @@ export function createUI(deps: UIDeps): UI {
   const resolveAnchor = (anchor: string, id: TipId): HTMLElement | HTMLElement[] | null => {
     if (guest) return null;
     if (anchor === 'garden') return id === 'swap' ? placement.firstSwapMarker() : placement.isOpen() ? placement.bar : null;
+    // the way to the bell's switch: Sound in the bar, More on a phone, else where there is room for the words;
+    // beside the switch itself they would say nothing new
+    if (anchor === 'bell') {
+      if (root.querySelector('.shell-panel .sound-bell')?.getClientRects().length) return null;
+      return ['[data-ui="nav"] [data-panel="sound"]', '[data-ui="nav"] [data-panel="more"]', '.sound-speaker', '.timer-acts button:last-of-type'].flatMap((s) => [...root.querySelectorAll<HTMLElement>(s)]);
+    }
     return [...root.querySelectorAll<HTMLElement>(`[data-anchor="${anchor}"]`)];
   };
   tips = createTips(ctx, {
     tipContext: () => ({
       ...accountTipFacts(),
       widgetSupported: !!deps.widget?.supported,
+      breaks: controller.recommendPlans(draft.goalMinutes).some((p) => p.id === draft.planId && hasBreaks(p)),
+      notificationsSupported: canNotify(deps),
       swapAvailable: placement.isOpen() ? placement.firstSwapMarker() !== null : undefined,
     }),
     resolve: resolveAnchor,
@@ -366,8 +374,8 @@ export function createUI(deps: UIDeps): UI {
   // ── the page, in the tab order ────────────────────────────────────────────────────────────
   stage.layer.append(line.el, labels.el, placement.layer, placement.bar);
   if (opening) stage.layer.append(opening.el);
-  if (stageCamera && plantCard) stage.layer.append(stageCamera.controls, plantCard.el);
-  stageEl.after(gardenName.el, h('div.shell-top', {}, nav.el, topEnd), timer.el, timer.strip);
+  if (stageCamera && plantCard) stage.layer.append(plantCard.el);
+  stageEl.after(gardenName.el, h('div.shell-top', {}, stageCamera?.controls ?? null, nav.el, topEnd), timer.el, timer.strip);
   if (stage.canvas) stage.canvas.after(timer.veil);
   else stageEl.prepend(timer.veil);
   root.append(tips.el, live);
@@ -409,6 +417,7 @@ export function createUI(deps: UIDeps): UI {
   function begin(): void {
     const started = startFlow.begin();
     if (!started) return;
+    if (!canNotify(deps)) controller.retireTip('keep-open');
     placement.close();
     ctx.setMode('garden');
     ctx.announce(SPOKEN.planted(started.plantName, started.minutes));
@@ -519,6 +528,7 @@ export function createUI(deps: UIDeps): UI {
       disposed = true;
       document.documentElement.classList.remove('has-sheet');
       for (const off of offs) off();
+      awake.dispose();
       window.removeEventListener('pointerdown', unlockOnGesture, true);
       window.removeEventListener('keydown', unlockOnGesture, true);
       root.removeEventListener('pointerover', warmOnIntent);

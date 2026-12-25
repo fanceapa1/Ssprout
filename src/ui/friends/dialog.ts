@@ -54,12 +54,12 @@ export function createFriendsDialog(deps: FriendsUiDeps & { editProfile(opener: 
 
   const gate = createGate({ friends, reload: deps.reload, named: () => dialog.focusFirst() });
   const staleText = h('p');
-  const staleAct = h('button.quiet.kit-link', { type: 'button' });
+  const staleAct = h('button.btn.btn-text', { type: 'button' });
   let act: () => void = () => undefined;
   staleAct.addEventListener('click', () => act());
   const stale = h('div.friends-stale', { role: 'status', hidden: true }, staleText, staleAct);
   const seenAs = h('span');
-  const edit = h('button.quiet.kit-link', { type: 'button', onclick: () => deps.editProfile(edit) }, 'Edit profile');
+  const edit = h('button.btn.btn-text', { type: 'button', onclick: () => deps.editProfile(edit) }, 'Edit profile');
   const main = h('div', {}, stale, tabs.el, h('p.friends-me', {}, seenAs, ' ', edit));
   dialog.body.append(gate.el, main);
   for (const event of ['pointerdown', 'keydown'] as const) dialog.el.addEventListener(event, () => (choosing = false), true);

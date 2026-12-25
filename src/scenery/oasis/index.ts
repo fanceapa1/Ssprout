@@ -38,6 +38,9 @@ export const OASIS_ELEMENTS = {
   near: ['foreground', 'margins'],
 } as const;
 
+/** The two tall palms' crowns end within this many units above the world. */
+export const OASIS_ABOVE = 180;
+
 export const OASIS_ART: SceneArt = {
   scenery: 'oasis',
   scene: oasisScene,
@@ -46,6 +49,7 @@ export const OASIS_ART: SceneArt = {
   tufts: [],
   foregroundTufts: [],
   seed: 13,
+  above: OASIS_ABOVE,
   painters: OASIS_PAINTERS,
 };
 

@@ -316,7 +316,7 @@ describe('the Friends dialog', () => {
     await t.open();
     expect(t.text('friends')).not.toContain('private right now');
     expect(form.querySelector('input')!.value).toBe('');
-    expect(form.querySelector('.kit-error:not([hidden])')).toBeNull();
+    expect(form.querySelector('.field-error:not([hidden])')).toBeNull();
   });
 
   it('sends a code: wrong ones at the field, the rest above the button', async () => {
@@ -326,7 +326,7 @@ describe('the Friends dialog', () => {
     expect(form.textContent).toContain("Enter your friend's code.");
     t.api.sendFriendRequest.mockResolvedValueOnce(err('no_such_code'));
     await t.type('friend-code', 'moss-moss-moss-00');
-    expect(form.querySelector('.kit-error')!.textContent).toContain('No one has that code.');
+    expect(form.querySelector('.field-error')!.textContent).toContain('No one has that code.');
     t.net.offline = true;
     await t.type('friend-code', 'moss-moss-moss-00');
     expect(form.querySelector('.kit-form-error')!.textContent).toContain(CANT_CONNECT);
@@ -439,7 +439,7 @@ describe('Settings › Profile', () => {
     input.focus();
     input.value = 'x'.repeat(25);
     input.blur();
-    expect(el.querySelector('.kit-error')!.textContent).toBe('Use 24 characters or fewer.');
+    expect(el.querySelector('.field-error')!.textContent).toBe('Use 24 characters or fewer.');
     dialog.dispatchEvent(new Event('close'));
     expect(input.value).toBe('Noor');
     expect(input.getAttribute('aria-invalid')).toBeNull();

@@ -3,6 +3,17 @@
   display: grid;
   gap: 12px;
 }
+.sound-bell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--edge);
+}
+.sound-bell > .sound-status {
+  grid-column: 1 / -1;
+}
 .sound-switch {
   display: flex;
   flex-wrap: wrap;
@@ -15,13 +26,21 @@
   font-size: var(--t-small);
   line-height: 1.333;
 }
-.sound-presets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+/* tabs on the page's margin, as in Progress and the Calendar */
+#ui[data-layout='desk'] .sound-view .seg {
+  gap: 24px;
 }
-.ui .sound-presets .shortcut {
-  font-size: var(--t-label);
+#ui[data-layout='desk'] .sound-view .seg > * {
+  flex: none;
+  padding-inline: 2px;
+}
+.sound-presets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.25rem), 1fr));
+  gap: 0 18px;
+}
+.ui .sound-presets .choice {
+  border-top: 0;
 }
 .sound-view > .sound-layer {
   margin-bottom: -12px;
@@ -42,10 +61,9 @@
   margin: 0;
   padding: 2px 0;
   border: 0;
-  border-radius: var(--r-picture);
   background: none;
   color: var(--ink);
-  font: 400 var(--t-body) / 1.2 var(--font-text);
+  font: 500 var(--t-body) / 1.2 var(--font-text);
   text-align: start;
 }
 button.sound-name {
@@ -69,11 +87,11 @@ button.sound-name {
 }
 /* the garden sets these levels: the sliders show your own mix, set aside */
 .sound-layer[data-automatic='true'] .slider {
-  --leaf: var(--edge);
+  --ink: var(--edge);
 }
 .ui .sound-clear {
   justify-self: start;
-  margin-left: -16px;
+  margin-left: -4px;
 }
 #ui:not([data-layout='phone']) .sound-speaker {
   display: none;

@@ -65,7 +65,7 @@ every part exists; `createUI` calls it once at the end.
 
 ## The scheduler (`createScheduler`)
 `add(input)`, `edit(ref, edit, scope)`, `remove(ref, scope)`, `dismiss(ref)`, `link(ref, sessionId)`,
-`get(ref)`, `occurrences(range)`, `due()`, `next()`, `check()`, `onChange(fn)`, `onTick(fn)`,
+`get(ref)`, `occurrences(range)`, `due()`, `next(horizonDays?)`, `check()`, `onChange(fn)`, `onTick(fn)`,
 `setTicker`, `setSeed`, `dispose` — `ref = { scheduleId, date }`. Ticks only while a schedule exists;
 `check()` emits `schedule:due { occurrence }` once per occurrence per page and calls `onChange` when
 the set of due occurrences changes.
@@ -76,7 +76,7 @@ the set of due occurrences changes.
 2. The **timer block** offers it while no session runs: *Planned for 15:00*, its name, *Start* and *Not this time*
    (docs/systems/ui.md › The timer block). During a session it waits, with one notification.
 3. **Start** opens the planting sheet with `startPrefill(o)` applied to the draft: the name; the
-   length and plan when given (else the remembered total and the usual first plan); plant and spot are
+   length and plan when given (else the remembered total and the plan offered for it, `planToOffer`); plant and spot are
    chosen now. The draft keeps `link`.
 4. **Begin** → `controller.start(…)` → `scheduler.link(link, newSessionId)`. The occurrence is
    `started`, then `done` when the session blooms; the calendar draws it as that session's block with
@@ -98,19 +98,23 @@ calendar.api                       // UI.calendar: state(), setView(), go(); wor
 - *Day*, *Week*, *Month*; previous, *Today*, next. The chosen view is kept in `localStorage` (`studysprout:calendar-view`).
   Until one is chosen the layout decides: the week on `desk`, the day on `phone` and `rail`. The week starts on the locale's first day
   (Sunday in en-US, Monday in en-GB, Monday when unknown; ADR 0183).
-- **Entries** look the same everywhere: grown pale green, growing now solid green, waiting pale with a green edge, planned an
-  outline, passed a fainter outline and *Passed*, ended early the well colour and *Ended early*. The accessible name always says the state.
-- **Month**: a dot per plant grown (at most three, then one dot and the number), a ringed dot for one that grows, one ring for plans to come. A
-  plan that passed leaves no mark. The arrow keys walk the days (as in the day picker) and turn the month; a press opens the day.
+- **It is drawn as a printed almanac** (ADR 0447): fine rules between days and hours, dates in the display face, no filled boxes. Red is for
+  today (the small seal over the day's name), the now line and what grows now. The chosen day of a strip or a picker has the brush ring.
+- **Entries**: in the hours a stroke at the left, as long as the session: ink when done, red while it grows, grey when it ended early, still
+  empty (an outline) for a plan or a waiting session, fainter when the plan passed. In the lists the plant stands before the name, and a plan has
+  an empty square there. *Passed*, *Waiting* and *Ended early* are said in words, and the accessible name always says the state.
+- **Month**: the day's plants stand in it (three on desk, one on a phone; more become one and the number), a sprout for one that grows, an empty
+  square beside the date for plans to come. A plan that passed leaves no mark. The arrow keys walk the days (as in the day picker) and turn the
+  month; a press opens the day.
 
 ### Hours (desk)
 - An hour timeline that opens near now (today, waking hours), at the first item, or at 8:00. The bar and the week's names stay while it scrolls.
-  An hour is 3.5 rem in a day and 2.75 rem in a week; `HOUR_PX` in `calendar.ts` must agree with `--cal-hour`.
+  An hour is 3.5 rem in a day and 3 rem in a week; `HOUR_PX` in `calendar.ts` must agree with `--cal-hour`.
 - **The now line is drawn first and lies behind the blocks, which are opaque**, so it never crosses words.
 - **Whole lines only**: a block knows from its height how many lines it holds (`--lines`). A week's block has the name first, then
   *Passed* or *Ended early*, or the time when there is room.
 - **A name never breaks inside a word**: a long word ends in "…". Side by side in a week a block has one line of its name; too narrow
-  for four letters it shows its time, and with three or more abreast its colour alone (container queries). The accessible name is always whole.
+  for four letters it shows its time, and with three or more abreast its stroke alone (container queries). The accessible name is always whole.
 - Blocks are laid out side by side when they overlap (`layoutColumns`), at their drawn size: at least 26 minutes tall in a day, 44 in a week
   (`MIN_BLOCK_MS`, ADR 0183). A week's block, and a day's that shares its place, grows to be read whole on hover and focus, leftwards at the end.
 - Pressing an empty time opens the editor with it, snapped to 30 minutes. *Plan a session* is the way without a mouse.
@@ -126,19 +130,25 @@ calendar.api                       // UI.calendar: state(), setView(), go(); wor
 ### Lists (phone, rail)
 - *Day*: a strip with the week of the day on view, then the day's entries as rows with their plant's picture. The arrow keys choose on the strip;
   previous and next turn its week. *Nothing on this day.* when it is empty.
-- *Week*: seven headings with their rows; a heading opens its day. *Nothing this week.*
+- *Week*: the seven dates in the margin with their rows beside them; a date opens its day. *Nothing this week.*
   It opens at the day on view (today, until another is chosen); a week the arrows turn to opens at its first day, or at today. The bar stays in place above it.
 - A saved plan is brought into view (`Calendar.reveal`): its day or week if another is shown, a scroll (at once under reduced motion), the
-  focus on its row, and a green ground until the next redraw. The live region says *Planned: …* or *Plan changed.*
+  focus on its row, and a deeper ground until the next redraw. The live region says *Planned: …* or *Plan changed.*
 - *Plan a session* stands after the list, and on an upright phone it stays above the navigation while a long list scrolls.
-- Pictures come from `ctx.previews` (painted in the worker), on canvases with `PAINTED_ON`.
+- Pictures come from `ctx.previews` (painted in the worker), on canvases with `PAINTED_ON`, at the size Progress uses, so a plant is
+  painted once for both.
 
 ## The editor
 *Plan a session* is a `PanelView` (id `plan`) with its own footer; on desk the panel narrows to 440 px for it.
 - Name, *Day*, *Time*, *Repeat*, *How long?* (*Decide later*, 25, 50, 90, or another length in fives) and, once a length is chosen, *Breaks*.
 - **Save plan** is in the footer. A change of one occurrence of a repeat asks there: *Change only this one, or this and all later ones?* A new
   repeat always applies from that day on and asks nothing. *Remove* asks too. Esc takes back the question, then leaves the editor.
-- *Start now* shows for today's plans. The name takes the focus on a new plan, but not on touch, where the keyboard would cover the form.
+- **Only *Save plan* saves** (ADR 0450). Return in the name goes on to the day, on touch it puts the keyboard away; in the length it takes the number.
+- ***Today* and *Tomorrow*** stand over the day and the time. Another day also moves the time, to `nextHalfHour` today and `usualTime` on any other
+  day, unless the person chose it: in the picker, by pressing an hour of the calendar, or because the plan has one already.
+- **Under an empty name** stand the last names (`recent-names.ts`, docs/systems/ui.md).
+- *Start now* shows for today's plans. **A plan that passed** has it at the top, with *Move to tomorrow*, which saves at once (also what else was
+  changed in the form) for this one only, and is not there when the repeat has its own plan tomorrow. The name takes the focus on a new plan, but not on touch, where the keyboard would cover the form.
 
 ### Its pickers (ADR 0192)
 Each is a field (a button named by its label and value, `aria-expanded`, `data-value`) that opens on a `PickerSurface`: a popover under the field on

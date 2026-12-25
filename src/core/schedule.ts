@@ -181,6 +181,20 @@ export function daysBetween(a: string, b: string): number {
   return Math.round((Date.UTC(pb[0], pb[1] - 1, pb[2]) - Date.UTC(pa[0], pa[1] - 1, pa[2])) / 86_400_000);
 }
 
+/** The next half hour after `now`, on the same day (at most 23:30). */
+export function nextHalfHour(now: number): string {
+  const d = new Date(now);
+  return timeOfDay(Math.min(23 * 60 + 30, Math.ceil((d.getHours() * 60 + d.getMinutes() + 1) / 30) * 30));
+}
+
+/** The time most of the last ten plans have, when at least two share it; else 9:00. */
+export function usualTime(list: readonly Pick<Schedule, 'time' | 'createdAt'>[]): string {
+  const counts = new Map<string, number>();
+  for (const s of [...list].sort((a, b) => b.createdAt - a.createdAt).slice(0, 10)) counts.set(s.time, (counts.get(s.time) ?? 0) + 1);
+  const [time, count] = [...counts].sort((a, b) => b[1] - a[1])[0] ?? ['', 0];
+  return count > 1 ? time : '09:00';
+}
+
 // ---------------------------------------------------------------------------------------------
 // Recurrence
 // ---------------------------------------------------------------------------------------------

@@ -36,6 +36,7 @@
 .session-another,
 .session-limit {
   margin: 10px 0 0;
+  text-wrap: balance;
 }
 
 .session-strip {
@@ -49,7 +50,7 @@
   align-items: center;
   height: 52px;
   padding: 0 calc(6px + var(--safe-r, 0px)) 0 var(--safe-l, 0px);
-  background: var(--leaf-soft);
+  background: var(--well);
 }
 .session-strip[hidden] {
   display: none;
@@ -87,12 +88,19 @@
 }
 .strip-digits {
   font-family: var(--font-digits);
-  font-size: 1.1875rem;
-  font-weight: 500;
+  font-size: min(1.1875rem, 28px);
+  font-weight: 400;
   font-feature-settings: 'tnum';
 }
+/* a long name takes two lines */
 .strip-text {
+  display: -webkit-box;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  /* two lines in 52 px, with large text too */
+  font-size: min(var(--t-body), 17px);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }

@@ -13,12 +13,12 @@ export function addBackupRow(shell: AccountShell, deps: AccountDeps): void {
   const text = h('p', { id: 'automatic-backup-text' });
   const word = h('span', { 'aria-hidden': 'true' });
   const toggle = h(
-    'button.kit-switch',
+    'button.toggle',
     { type: 'button', role: 'switch', 'aria-label': 'Automatic backup', 'aria-describedby': text.id, onclick: () => void flip() },
-    h('span.kit-switch-track', { 'aria-hidden': 'true' }),
+    h('span.toggle-track', { 'aria-hidden': 'true' }),
     word,
   );
-  const error = h('p.kit-error', { role: 'alert' });
+  const error = h('p.field-error', { role: 'alert' });
   const row = h('section.data-row.account-backup', { 'data-part': 'backup' }, h('div.account-backup-head', {}, h('p.account-backup-title', { 'aria-hidden': 'true' }, 'Automatic backup'), toggle), text, error);
   shell.host.dataBody.append(row);
 

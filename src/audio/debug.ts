@@ -3,11 +3,11 @@ import { defaultSoundscape, levelsWith } from '../core/soundscape';
 import { createRng } from '../core/rng';
 import { extendDebug } from '../dev/debug';
 import { createWebAudioBackend } from './backend';
-import { RECIPE_FOR, type GardenAudio } from './garden-audio';
+import { bellSpec, RECIPE_FOR, voiceOf, type Cue, type GardenAudio } from './garden-audio';
 import type { Weather } from '../core/state';
 import { eventLayer, MASTER_LEVEL, mixParams, type EventKind } from './params';
 import { createPlanner } from './planner';
-import { chirp, cricket, drip, plip, RECIPES } from './recipes';
+import { cricket, drip, plip, RECIPES, warbler } from './recipes';
 
 declare module '../dev/debug' {
   interface SproutDebug {
@@ -34,6 +34,7 @@ interface SceneRender {
   weather?: Weather | null;
   /** voices to play at given seconds, besides any planned ones (to hear rare events close together) */
   play?: readonly (readonly [seconds: number, kind: Exclude<EventKind, 'gust'>])[];
+  cues?: readonly (readonly [seconds: number, cue: Cue])[];
 }
 
 const SR = 22050;
@@ -62,24 +63,29 @@ async function renderScene(o: SceneRender) {
     mixParams({ hour: o.hour ?? 12, weather: o.weather ?? null, activity: { sessionActive: false, paused: false }, fauna: new Set(), scenery });
   backend.startBeds(); backend.applyMix(mixFor(o.scenery), 0); backend.setMaster(MASTER_LEVEL, 0);
   const to = o.to, switchAt = o.switchAt ?? seconds / 2;
-  if (o.events) {
-    // plan a second at a time, as the live ticker does; the switch lands on the first second at or after `switchAt`
-    const planner = createPlanner({ rng: createRng('scene-events') });
-    let scenery = o.scenery;
-    const plan = (from: number) => {
-      if (to && scenery !== to && from >= switchAt) { scenery = to; backend.applyMix(mixFor(to), 2); }
-      for (const ev of planner.step(1, mixFor(scenery).rates, from + 1)) {
-        const g = createRng(ev.seed);
-        if (ev.kind === 'gust') backend.gust(from + ev.at, g.range(5, 8), g.range(1.5, 2.3));
-        else backend.play(RECIPES[RECIPE_FOR[ev.kind]](g, ev.pan), from + ev.at, 'events', eventLayer(ev.kind, scenery));
-      }
-    };
-    plan(0);
-    for (let t = 1; t < seconds; t++) void ctx.suspend(t).then(() => { plan(t); return ctx.resume(); });
-  } else if (to) void ctx.suspend(switchAt).then(() => { backend.applyMix(mixFor(to), 2); return ctx.resume(); });
+  // a second at a time, as the live ticker does; the switch lands on the first second at or after `switchAt`
+  const planner = createPlanner({ rng: createRng('scene-events') });
+  let scenery = o.scenery;
+  const plan = (from: number) => {
+    if (to && scenery !== to && from >= switchAt) { scenery = to; backend.applyMix(mixFor(to), 2); }
+    backend.advance();
+    if (!o.events) return;
+    for (const ev of planner.step(1, mixFor(scenery).rates, from + 1)) {
+      const spec = voiceOf(ev), g = createRng(ev.seed);
+      if (spec) backend.play(spec, from + ev.at, 'events', eventLayer(ev.kind, scenery));
+      else backend.gust(from + ev.at, g.range(5, 8), g.range(1.5, 2.3));
+    }
+  };
+  plan(0);
+  for (let t = 1; t < seconds; t++) void ctx.suspend(t).then(() => { plan(t); return ctx.resume(); });
   for (const [k, [at, kind]] of (o.play ?? []).entries()) {
     const g = createRng(`scene-play-${k}`);
     backend.play(RECIPES[RECIPE_FOR[kind]](g, g.range(-0.5, 0.5)), at, 'events', eventLayer(kind, to && at >= switchAt ? to : o.scenery));
+  }
+  for (const [at, cue] of o.cues ?? []) {
+    const g = createRng(`cue-${cue}`);
+    if (cue === 'due' || cue === 'rin') backend.play(RECIPES[cue](g), at, 'chime');
+    else backend.play(bellSpec(cue, g, 100), at, 'bell');
   }
   const rendered = await ctx.startRendering();
   const [l, r] = [rendered.getChannelData(0), rendered.getChannelData(1)];
@@ -105,8 +111,8 @@ export function installAudioDebug(audio: GardenAudio): void {
     const settings = defaultSoundscape();
     settings.collection = 'standard'; settings.standard = levelsWith(layers);
     const mix = mixParams({ hour: 12, weather: null, activity: { sessionActive: false, paused: false }, fauna: new Set(), soundscape: settings });
-    backend.startBeds(); backend.applyMix(mix, 0); backend.setMaster(MASTER_LEVEL, 0);
-    const recipes = { water: plip, birds: chirp, crickets: cricket, rain: drip };
+    backend.startBeds(); backend.applyMix(mix, 0); backend.setMaster(MASTER_LEVEL, 0); backend.advance();
+    const recipes = { water: plip, birds: warbler, crickets: cricket, rain: drip };
     for (const [id, recipe] of Object.entries(recipes)) {
       if (!layers[id as SoundLayer]) continue;
       backend.play(recipe(createRng(id)), 1, 'events', id as SoundLayer);

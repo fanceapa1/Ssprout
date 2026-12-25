@@ -1,6 +1,5 @@
 import type { ApiFailure } from '../../account/api';
-import { fragment, h } from '../dom';
-import { ICONS } from '../icons';
+import { h } from '../dom';
 import { checkOnLeave, createDialog, createField, createForm, type Dialog, type Field, type Form } from '../kit';
 import type { ChooseGarden } from './choose';
 import type { RecoveryCode } from './code';
@@ -36,7 +35,7 @@ export function createAuth(shell: AccountShell, deps: AccountDeps, parts: { code
   let options: AuthOptions = {};
 
   const username = (hint?: string): Field => createField({ label: 'Username', name: 'username', autocomplete: 'username', ...(hint ? { hint } : {}) });
-  const link = (text: string, run: () => void) => h('button.quiet.kit-link', { type: 'button', onclick: run }, text);
+  const link = (text: string, run: () => void) => h('button.btn.btn-text', { type: 'button', onclick: run }, text);
 
   // ── what each field must be ─────────────────────────────────────────────────────────────────
   const newName = (f: Field): string | null => {
@@ -68,7 +67,7 @@ export function createAuth(shell: AccountShell, deps: AccountDeps, parts: { code
     fields: [
       upName,
       upPassword,
-      h('p.account-info', {}, fragment(ICONS.info), h('span', {}, "We don't ask for an email, so we can't send a reset link. Next you'll get a recovery code: keep it safe.")),
+      h('p.account-info', {}, "We don't ask for an email, so we can't send a reset link. Next you'll get a recovery code: keep it safe."),
     ],
     onSubmit: async () => {
       if (!upReady()) return;

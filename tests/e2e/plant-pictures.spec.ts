@@ -10,7 +10,8 @@ import { calmUiMotion } from './ui-helpers';
 const GARDENS = ['japanese-garden', 'waterfall', 'oasis', 'coast'] as const;
 
 const PICTURES: Array<{ name: string; o: Omit<PictureFitOptions, 'speciesId' | 'seed'> & { seed: number | null }; grown: boolean }> = [
-  { name: 'choice card, footer and placement', o: { width: 192, height: 168, seed: null }, grown: true },
+  { name: 'choice card and placement', o: { width: 264, height: 232, seed: null }, grown: true },
+  { name: 'the chosen plant on the start panel', o: { width: 256, height: 288, seed: null }, grown: true },
   { name: 'progress and calendar', o: { width: 88, height: 88, seed: 23 }, grown: true },
   { name: 'floating timer', o: { width: 184, height: 300, seed: 5, growth: 0.52 }, grown: false },
   { name: 'sessions, just planted', o: { width: 88, height: 88, seed: 5, growth: 0.12, framing: 'growth' }, grown: false },
@@ -48,7 +49,7 @@ test.describe('plant pictures', () => {
   }
 
   for (const [width, height] of [[320, 568], [360, 740], [390, 844], [844, 390]] as const) {
-    test(`the cards show the whole picture and whole words at ${width} × ${height}`, async ({ page }) => {
+    test(`the shelves show whole plants and whole words at ${width} × ${height}`, async ({ page }) => {
       test.setTimeout(120_000);
       await page.setViewportSize({ width, height });
       await calmUiMotion(page);
@@ -59,15 +60,32 @@ test.describe('plant pictures', () => {
       if (await next.isVisible()) await next.click();
       await page.evaluate(() => window.sprout!.ui.previewsReady());
       await page.locator('button[data-species-id]:not([aria-disabled])').first().click();
+      // a shelf out of sight keeps the boxes it had before its plants landed: lay them all out
+      await page.addStyleTag({ content: '.start-group { content-visibility: visible !important; }' });
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
       const wrong = await page.evaluate(() => {
         const out: string[] = [];
         for (const box of document.querySelectorAll<HTMLElement>('section[data-panel-id="start"] .picture')) {
           const card = box.closest('[data-species-id]');
           card?.scrollIntoView({ block: 'center' });
           const id = card?.getAttribute('data-species-id') ?? 'the footer';
-          const a = box.getBoundingClientRect();
-          const b = box.querySelector('canvas')!.getBoundingClientRect();
-          if (b.left < a.left - 0.5 || b.right > a.right + 0.5 || b.top < a.top - 0.5 || b.bottom > a.bottom + 0.5) out.push(`${id}: cut by its box`);
+          // the paint itself, on the screen: the canvas has bare margins that may lie over a neighbour
+          const canvas = box.querySelector('canvas')!;
+          const { width: w, height: hgt } = canvas;
+          const px = canvas.getContext('2d')!.getImageData(0, 0, w, hgt).data;
+          let [x0, y0, x1, y1] = [w, hgt, 0, 0];
+          for (let y = 0; y < hgt; y++) for (let x = 0; x < w; x++) if (px[(y * w + x) * 4 + 3]! > 100) [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
+          const b = canvas.getBoundingClientRect();
+          const k = b.width / w;
+          const ink = { left: b.left + x0 * k, top: b.top + y0 * k, right: b.left + x1 * k, bottom: b.top + y1 * k };
+          for (let el = box.parentElement; el && el !== document.body; el = el.parentElement) {
+            const s = getComputedStyle(el);
+            if (s.overflow === 'visible' && s.contentVisibility !== 'auto') continue;
+            const a = el.getBoundingClientRect();
+            if (ink.left < a.left || ink.right > a.right || ink.top < a.top - 0.5 || ink.bottom > a.bottom + 0.5) out.push(`${id}: cut by ${el.className}`);
+          }
+          const own = box.getBoundingClientRect();
+          if (card && (ink.left < own.left - 1 || ink.right > own.right + 1)) out.push(`${id} (${box.dataset.preview}): paint ${Math.round(ink.left)}–${Math.round(ink.right)}, place ${Math.round(own.left)}–${Math.round(own.right)}`);
           for (const line of card?.querySelectorAll('.start-plant-name, .start-plant-native') ?? []) {
             const text = line.firstChild as Text;
             for (const m of text.data.matchAll(/[^\s-]+/g)) {
@@ -75,6 +93,8 @@ test.describe('plant pictures', () => {
               r.setStart(text, m.index);
               r.setEnd(text, m.index + m[0].length);
               if (new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size > 1) out.push(`${id}: "${m[0]}" is broken`);
+              // room to spare, should a word be drawn wider on another device
+              if (r.getBoundingClientRect().width * 1.06 > line.getBoundingClientRect().width) out.push(`${id}: "${m[0]}" just fits`);
             }
           }
         }
@@ -93,8 +113,8 @@ test.describe('plant pictures', () => {
     await page.locator('[data-ui="timer"] [data-act="start"]').click();
     const next = page.getByRole('button', { name: 'Choose a plant' });
     if (await next.isVisible()) await next.click();
-    // cards out of sight are laid out too
-    await page.addStyleTag({ content: '.start-grid > li { content-visibility: visible !important; }' });
+    // shelves out of sight are laid out too
+    await page.addStyleTag({ content: '.start-group { content-visibility: visible !important; }' });
     for (const width of [320, 340, 359, 360, 372, 373, 375, 384, 390, 393, 402, 412, 430, 440]) {
       await page.setViewportSize({ width, height: 740 });
       const { least, smallest, words, at } = await page.evaluate(async () => {

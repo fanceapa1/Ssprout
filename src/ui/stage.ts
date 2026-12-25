@@ -1,8 +1,8 @@
 import { h } from './dom';
 
 /**
- * The garden stage: a fixed layer over the whole window that holds the canvas. Its size changes
- * only with the window, never with a panel, a fade or a phone's address bar (docs/systems/ui.md).
+ * The garden stage: the painting, mounted on the page (ADR 0448). Its place and size are mount.css's: they
+ * change with the window and the layout only, never with a panel, a fade or a phone's address bar.
  * - `layer`: what sits on the painting (markers, labels, the plant card, zoom). Positions inside it
  *   are the renderer viewport's CSS pixels (`viewport.worldToScreen`).
  * - `onZoomGesture`: the wheel and the trackpad pinch over the garden, for the camera.
@@ -20,7 +20,9 @@ const GESTURES = ['gesturestart', 'gesturechange', 'gestureend'];
 
 export function createStage(el: HTMLElement, canvas: HTMLCanvasElement | null): Stage {
   const layer = h('div.stage-ui');
-  el.append(layer);
+  // the painting's edge: the page's paper, torn, over the canvas's straight one
+  const edge = h('div.stage-edge', { 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i'));
+  el.append(edge, layer);
   const zoom = new Set<(e: WheelEvent) => void>();
 
   const onWheel = (e: WheelEvent) => {
@@ -50,6 +52,7 @@ export function createStage(el: HTMLElement, canvas: HTMLCanvasElement | null): 
       el.removeEventListener('wheel', onWheel);
       for (const type of GESTURES) el.removeEventListener(type, onGesture);
       layer.remove();
+      edge.remove();
     },
   };
 }

@@ -281,10 +281,36 @@ export function paintCoastSky(p: Painter, rng: Rng, phase: DayPhase): void {
   clipSky(p);
   paintPhaseSky(p, rng, phase);
   ctx.restore();
+  thinOverOlive(ctx);
   paintDistance(p, rng, phase);
-  // the paper margins the landscape has, so the sides dissolve alike in every light (GA1)
+  // the paper margins the landscape has, so its sides dissolve alike in every light (GA1); the sky runs on to them
   const lift = coastPlateLift(COAST_ART.seed);
-  liftToPaper(p, (x, y) => lift(x, Math.max(y, 140)), SIDE_COLUMNS);
+  liftToPaper(p, (x, y) => lift(x, y) * landShare(x, y), SIDE_COLUMNS);
+}
+
+/** The olive's crown over the cliff's top: the sky is thinner there, or the leaves change colour in a line where the cliff begins. */
+const OLIVE_TOP = [{ x: 1194, y: 272, rx: 58, ry: 50 }, { x: 1262, y: 294, rx: 62, ry: 30 }] as const;
+function thinOverOlive(ctx: Painter['ctx']): void {
+  for (const o of OLIVE_TOP) {
+    ctx.save();
+    ctx.translate(o.x, o.y);
+    ctx.scale(1, o.ry / o.rx);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, o.rx);
+    for (const [t, a] of [[0, 0.4], [0.5, 0.35], [0.8, 0.15], [1, 0]] as const) g.addColorStop(t, `rgba(255,255,255,${a})`);
+    ctx.fillStyle = g;
+    ctx.fillRect(-o.rx, -o.rx, o.rx * 2, o.rx * 2);
+    ctx.restore();
+  }
+}
+
+/** Over how many units above the land the margins' lift lets go of the sky. */
+const SKY_KEEPS = 60;
+
+/** How much of the margins' lift the plate takes at a point: all of it on the land, none in the open sky. */
+export function landShare(x: number, y: number): number {
+  if (y < 200) return 0;
+  const t = Math.min(1, Math.max(0, 1 - (groundAt(x) - y) / SKY_KEEPS));
+  return t * t * (3 - 2 * t);
 }
 
 function paintPhaseSky(p: Painter, rng: Rng, phase: DayPhase): void {

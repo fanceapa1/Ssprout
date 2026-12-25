@@ -102,9 +102,9 @@ export function confirmRow(opts: ConfirmOptions): HTMLElement {
     el.remove();
     if (held && before?.isConnected) before.focus({ preventScroll: true });
   };
-  const no = h('button.quiet', { type: 'button', onclick: () => busy || leave() }, opts.no ?? 'Cancel');
+  const no = h('button.btn', { type: 'button', onclick: () => busy || leave() }, opts.no ?? 'Cancel');
   const yes = h(
-    `button.quiet.ink${opts.danger ? '.kit-danger' : ''}`,
+    `button.btn${opts.danger ? '.btn-danger' : ''}`,
     {
       type: 'button',
       onclick: () => {

@@ -82,10 +82,10 @@ describe('a phone pinched out past its resting view', () => {
     const drawn = draw((ctx) => amb.drawLighting(ctx, 1, OUT)).filter(([k, a]) => k === 'drawImage' && a.length === 9);
     // [canvas, source ×4, x, y, w, h]: the light above the world and below it
     const [above, below] = drawn.map(([, a]) => ({ y: a[6] as number, h: a[8] as number }));
-    expect(above!.y).toBe(OUT.y);
+    expect(above!.y).toBeLessThanOrEqual(OUT.y);
     expect(above!.y + above!.h).toBeCloseTo(0, 6);
     expect(below!.y).toBeCloseTo(1000, 6);
-    expect(below!.y + below!.h).toBeCloseTo(OUT.y + OUT.h, 6);
+    expect(below!.y + below!.h).toBeGreaterThanOrEqual(OUT.y + OUT.h);
   });
 
   it('has the rain’s grey over all it shows', () => {

@@ -1,6 +1,6 @@
 # ADR 0194 — Marks, not dots: an inked sprout and a brush mark
 
-- Status: accepted; the favicon is replaced by ADR 0440 (one shape per state, docs/systems/widget.md)
+- Status: superseded by ADR 0447 (the marks) and ADR 0440 (the favicon)
 - Date: 2026-10-23
 - Decided by: project owner ("get rid of the circle next to the start studying, that's an AI
   generated website trope i hate. find another design"), designed in polish 2

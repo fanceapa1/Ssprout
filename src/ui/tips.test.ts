@@ -75,6 +75,29 @@ describe('a tip beside a bar', () => {
   });
 });
 
+describe('a tip about the menu on a desk', () => {
+  it('stands above the garden’s name, which hangs over the menu', () => {
+    const t = setup('');
+    t.root.querySelector<HTMLElement>('.shell-panel')!.hidden = true;
+    t.root.insertAdjacentHTML(
+      'beforeend',
+      '<button class="shell-bar shell-name" data-ui="garden-name">Pond</button><div class="shell-top"><div data-ui="zoom"></div><nav class="shell-bar shell-nav" data-ui="nav"><button data-anchor="sound">Sound</button></nav></div>',
+    );
+    // the window is 1024 × 768: the menu in its corner, the name in the row above
+    const [zoom, menu, name] = [new DOMRect(560, 700, 132, 44), new DOMRect(700, 700, 300, 44), new DOMRect(860, 652, 140, 44)];
+    t.root.querySelector('[data-ui="zoom"]')!.getBoundingClientRect = () => zoom;
+    for (const el of t.root.querySelectorAll('.shell-nav, .shell-nav button')) el.getBoundingClientRect = () => menu;
+    t.root.querySelector('.shell-name')!.getBoundingClientRect = () => name;
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(280);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(60);
+    tips!.schedule();
+    vi.advanceTimersByTime(50);
+    expect(t.shown()).toEqual(['sound']);
+    expect(t.note()!.dataset.side).toBe('above');
+    expect(t.note()!.style.translate).toMatch(/ 480px$/);
+  });
+});
+
 describe('one message at a time', () => {
   it('a tip leaves while the message about opening a garden is up, and comes back after it', () => {
     const t = setup('<ul><li><button data-anchor="sound">Sound</button></li></ul>');

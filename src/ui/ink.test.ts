@@ -1,17 +1,11 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { FIBRES, GRAIN_LEVELS } from './paper';
 
-/** Contrast of every pair of colours used together, read from the stylesheets themselves (ADRs 0136, 0440). */
+/** Contrast of every pair of colours used together, read from the stylesheets themselves (ADR 0447). */
 const read = (path: string) => readFileSync(resolve(import.meta.dirname, path), 'utf8');
-const css = read('ui.css');
 const tokens = read('theme/tokens.css');
-
-function token(name: string): string {
-  const m = new RegExp(`${name}:\\s*(#[0-9a-fA-F]{6})\\s*;`).exec(css);
-  if (!m) throw new Error(`token ${name} is not a #rrggbb colour in ui.css`);
-  return m[1]!;
-}
 
 type Rgb = readonly [number, number, number];
 const rgb = (hex: string): Rgb => {
@@ -28,37 +22,6 @@ const ratio = (a: Rgb, b: Rgb) => {
   const y = luminance(b);
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 };
-export const contrast = (a: string, b: string) => ratio(rgb(a), rgb(b));
-
-describe('ink on paper (the old look, until ui.css goes)', () => {
-  const paper = token('--ui-paper');
-  const deep = token('--ui-paper-deep');
-
-  it.each(['--ui-ink', '--ui-ink-soft', '--ui-ink-mute', '--ui-vermilion-ink'])('%s reads at ≥ 4.5:1 on the paper', (name) => {
-    expect(contrast(token(name), paper)).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(token(name), deep)).toBeGreaterThanOrEqual(4.5);
-  });
-
-  it('body ink is strong (≥ 9:1) and secondary ink is clearly lighter than it', () => {
-    expect(contrast(token('--ui-ink'), paper)).toBeGreaterThanOrEqual(9);
-    expect(contrast(token('--ui-ink-soft'), paper)).toBeLessThan(contrast(token('--ui-ink'), paper));
-  });
-
-  it('the seal label reads on the vermilion', () => {
-    expect(contrast('#f7f0e1', token('--ui-vermilion'))).toBeGreaterThanOrEqual(4.5);
-  });
-
-  it('faint and ghost inks are only used for lines, never for text colour', () => {
-    const all = readdirSync(import.meta.dirname).filter((f) => f.endsWith('.css')).map(read).join('\n');
-    const textRules = [...all.matchAll(/(^|[\s;{])color:\s*var\((--ui-ink-(?:faint|ghost))\)/g)].map((m) => m[2]);
-    expect(textRules).toEqual([]);
-  });
-
-  it('the base size is at least 20 px', () => {
-    const m = /\.ui-root \{[^}]*font-size:\s*(\d+(?:\.\d+)?)px/.exec(css);
-    expect(Number(m?.[1])).toBeGreaterThanOrEqual(20);
-  });
-});
 
 /** The colours of one tone: `#rrggbb`, or `--wash`'s three numbers. */
 function tone(name: 'day' | 'night'): (key: string) => Rgb {
@@ -77,22 +40,14 @@ const PAIRS: ReadonlyArray<[string, string, number]> = [
   ['ink', 'surface', 7],
   ['ink', 'wash', 7],
   ['ink', 'well', 7],
-  ['ink', 'leaf-soft', 7],
   ['ink-2', 'surface', 4.5],
   ['ink-2', 'well', 4.5],
-  ['ink-2', 'leaf-soft', 4.5],
-  ['on-leaf', 'leaf', 4.5],
+  ['on-seal', 'seal', 4.5],
   ['on-break', 'break', 4.5],
-  ['stone', 'wash', 4.5],
   ['stone', 'surface', 4.5],
+  ['water', 'surface', 4.5],
   ['danger', 'surface', 4.5],
-  ['leaf', 'surface', 4.5],
-  ['leaf', 'wash', 3],
-  ['leaf', 'leaf-soft', 3],
-  ['leaf', 'well', 3],
-  ['water', 'surface', 3],
-  ['water', 'wash', 3],
-  ['water', 'leaf-soft', 3],
+  ['seal', 'surface', 3],
   ['edge', 'surface', 3],
 ];
 
@@ -101,6 +56,17 @@ describe.each(['day', 'night'] as const)('the theme by %s', (name) => {
 
   it.each(PAIRS)('%s on %s is at least %d : 1', (top, below, least) => {
     expect(ratio(colour(top), colour(below))).toBeGreaterThanOrEqual(least);
+  });
+
+  it.each(['ink', 'ink-2', 'stone', 'water', 'danger'])('%s still reads where the strongest fibre and grain lie under it', (top) => {
+    const over = (mark: Rgb, opacity: number, under: Rgb): Rgb => [0, 1, 2].map((i) => mark[i]! * opacity + under[i]! * (1 - opacity)) as unknown as Rgb;
+    for (const [fibre, opacity] of Object.values(FIBRES[name])) {
+      for (const [shade, alpha] of name === 'day' ? GRAIN_LEVELS : [[0, 0] as const]) {
+        const paper = over([shade, shade, shade], alpha / 255, over(rgb(fibre), opacity, colour('surface')));
+        // a fleck is a few pixels long: large marks' 3 : 1 is enough there
+        expect(ratio(colour(top), paper), fibre).toBeGreaterThanOrEqual(fibre === FIBRES[name].fleck[0] ? 3 : 4.5);
+      }
+    }
   });
 });
 
@@ -122,6 +88,16 @@ describe('the theme', () => {
 
   it('names a typeface in tokens.css only', () => {
     for (const sheet of sheets.slice(1)) for (const m of sheet.matchAll(/font-family:\s*([^;]+);/g)) expect(m[1]).toMatch(/^var\(--font-(text|display|digits)\)$/);
+  });
+
+  it('is paper: no round corners and no colours but the tokens', () => {
+    const own = readdirSync(import.meta.dirname, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.css') && !f.endsWith('tokens.css') && !f.endsWith('fonts.css'));
+    for (const f of own) expect([...read(f).matchAll(/border-radius: (?!50%|0;)[^;]+;/g)].map((m) => m[0]), f).toEqual([]);
+  });
+
+  it('never ends a word on a button in an ellipsis', () => {
+    expect(/\.timer-act-text \{([^}]*)\}/.exec(read('session/timer.css'))?.[1]).toContain('overflow-wrap');
+    expect(read('session/timer.css') + read('theme/controls.css').replace(/\.recent-names > \.btn \{[^}]*\}/, '')).not.toMatch(/ellipsis/);
   });
 
   it('loads every stylesheet it lists', () => {

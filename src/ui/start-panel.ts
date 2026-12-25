@@ -1,14 +1,17 @@
 import type { StartPrefill } from '../core/schedule';
-import type { PlanBlock, StudyPlan } from '../core/plans';
+import { planToOffer, type PlanBlock, type StudyPlan } from '../core/plans';
 import type { SelectableSpecies } from '../core/rewards';
 import { speciesWords } from '../plants/types';
 import type { UIContext } from './context';
 import { clear, h, setText } from './dom';
 import { createDurationControl } from './duration';
 import { placesPhrase } from './format';
-import { cardPreview, createPlantPicture, PICTURE, previewPixels } from './previews';
+import { cardPreview, PICTURE, previewPixels } from './previews';
+import { createRecentNames } from './recent-names';
+import { guessFrame, heightOf, plantScale, shelfScale, standIn } from './shelf';
 import type { Layout } from './shell/layout';
 import type { Panel, PanelDef } from './shell/panels';
+import { createStartStand } from './start-stand';
 import type { PlantingDraft } from './types';
 
 /**
@@ -44,17 +47,18 @@ export function applyPrefill(draft: PlantingDraft, p: StartPrefill, plansFor: (m
   draft.taskName = p.taskName.slice(0, TASK_MAX);
   if (p.goalMinutes !== null) draft.goalMinutes = p.goalMinutes;
   const offered = plansFor(draft.goalMinutes);
-  if (p.planId !== null && offered.some((x) => x.id === p.planId)) draft.planId = p.planId;
+  if (p.planId !== null && offered.some((x) => x.id === p.planId)) draft.planId = draft.chosenPlan = p.planId;
   else if (p.goalMinutes !== null || !offered.some((x) => x.id === draft.planId)) draft.planId = null;
   draft.speciesId = null;
   draft.slotId = null;
   draft.link = p.link;
 }
 
-/** A normal start after a prefilled one: drop the link and the planned name. */
+/** A normal start after a prefilled one: drop the link, the planned name and its breaks. */
 export function clearPrefill(draft: PlantingDraft): void {
   if (!draft.link) return;
   draft.link = null;
+  draft.chosenPlan = null;
   draft.taskName = '';
 }
 
@@ -74,10 +78,10 @@ function growsLine(places: string): string {
   return `Grows ${parts.length ? `${parts.join(', ')} or ${last}` : last}.`;
 }
 
-const FULL = 'All its spots are taken by growing plants.';
+/** CSS px: the tallest shelf, and the widest a plant stands on one (three beside each other on a phone) */
+const SHELF = { h: 92, w: 102 };
 
-/** the letters of a name's longest word, for its type to fit the card (start.css) */
-const longestWord = (name: string) => ({ '--word': String(Math.max(...name.split(/[\s-]+/).map((w) => w.length))) });
+const FULL = 'All its spots are taken by growing plants.';
 
 interface WaitingPreview {
   art: HTMLElement;
@@ -95,6 +99,7 @@ interface Card {
   desc: HTMLElement;
   name: string;
   description: string;
+  size: { w: number; h: number };
   required: number;
   locked: boolean;
   full: boolean;
@@ -128,20 +133,27 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
     draft.taskName = task.value.slice(0, TASK_MAX);
     if (draft.taskName.trim()) controller.retireTip('task');
   });
+  const toDuration = (): void => duration.el.querySelector('input')?.focus();
   task.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' || e.isComposing) return;
     e.preventDefault();
-    duration.el.querySelector('input')?.focus();
+    toDuration();
   });
+  const recent = createRecentNames(task, () => ctx.deps.store.get(), toDuration);
   const duration = createDurationControl(draft.goalMinutes, setMinutes);
   const plans = h('div.start-plans', { role: 'radiogroup', 'aria-labelledby': 'start-breaks', 'data-anchor': 'plan' });
+  const length = h('section', {}, h('h3.t-state', {}, 'How long?'), duration.el);
+  /** the note about notifications waits for a chosen time: picked here, planned, or left as it is */
+  const settleLength = (settled = true): void => void (settled ? (length.dataset.anchor = 'length') : delete length.dataset.anchor);
   const what = h(
     'div.start-what',
     {},
-    h('label.field', {}, h('span.field-label', {}, 'What are you studying?'), task),
-    h('section', {}, h('h3.t-label', {}, 'How long?'), duration.el),
-    h('section', {}, h('h3#start-breaks.t-label', {}, 'Breaks'), plans),
+    h('div', {}, h('label.field', {}, h('span.field-label', {}, 'What are you studying?'), task), recent.el),
+    length,
+    h('section', {}, h('h3#start-breaks.t-state', {}, 'Breaks'), plans),
   );
+  const stand = createStartStand(ctx.previews, () => layout.mode() === 'phone' && showPlants());
+  what.append(stand.el);
 
   // ── plants ──
   const plants = h('div.start-plants', { role: 'group', 'aria-label': 'Choose a plant', 'data-anchor': 'species' });
@@ -151,15 +163,15 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
   let paged = false;
 
   // ── footers ──
-  const picture = createPlantPicture(ctx.previews);
   const footName = h('strong.start-foot-name');
   const footLine = h('span.start-foot-line');
   const main = h('button.btn.btn-main.choose-spot', { type: 'button', onclick: pressMain }, 'Choose a spot');
-  const foot = h('div.ui.start-foot', {}, picture.el, h('p.start-foot-text', { 'aria-live': 'polite' }, footName, footLine), main);
+  const foot = h('div.ui.start-foot', {}, h('p.start-foot-text', { 'aria-live': 'polite' }, footName, footLine), main);
   const nextFoot = h('div.ui.start-foot', {}, h('button.btn.btn-main.choose-plant', { type: 'button', onclick: showPlants }, 'Choose a plant'));
 
   function setMinutes(minutes: number, committed: boolean): void {
     draft.goalMinutes = minutes;
+    if (committed) settleLength();
     refill();
     if (!committed) return;
     controller.updateSettings({ lastGoalMinutes: minutes });
@@ -175,18 +187,20 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
       { type: 'button', role: 'radio', 'aria-checked': String(checked), tabindex: checked ? 0 : -1, 'data-plan-id': p.id, onclick: () => selectPlan(p.id) },
       h('span', {}, p.name),
       h('span.start-plan-line', {}, breaksLine(p.blocks)),
-      h('span.start-blocks', { 'aria-hidden': 'true' }, ...p.blocks.map((b) => h('i', { 'data-kind': b.kind, style: { flexGrow: String(b.minutes) } }))),
+      blocksOf(p),
     );
   }
+  const blocksOf = (p: StudyPlan): HTMLElement =>
+    h('span.start-blocks', { 'aria-hidden': 'true' }, ...p.blocks.map((b) => h('i', { 'data-kind': b.kind, style: { flexGrow: String(b.minutes) } })));
   function renderPlans(): void {
     const list = controller.recommendPlans(draft.goalMinutes);
-    if (!list.some((p) => p.id === draft.planId)) draft.planId = list[0]?.id ?? null;
+    draft.planId = (list.find((p) => p.id === draft.chosenPlan) ?? planToOffer(draft.goalMinutes, list))?.id ?? null;
     const shows = JSON.stringify([draft.planId, list.map((p) => [p.id, p.name, p.blocks])]);
     if (shows === plansShown) return;
     plansShown = shows;
     const only = list.length === 1 ? list[0]! : null;
     plans.setAttribute('role', only ? 'group' : 'radiogroup');
-    plans.replaceChildren(...(only ? [h('p.start-only-plan', { 'data-plan-id': only.id }, `${only.name}, ${breaksLine(only.blocks).toLowerCase()}`)] : list.map(planCard)));
+    plans.replaceChildren(...(only ? [h('p.start-only-plan', { 'data-plan-id': only.id }, `${only.name}, ${breaksLine(only.blocks).toLowerCase()}`, blocksOf(only))] : list.map(planCard)));
   }
   plans.addEventListener('keydown', (e) => {
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
@@ -199,7 +213,7 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
     next.focus();
   });
   function selectPlan(id: string): void {
-    draft.planId = id;
+    draft.planId = draft.chosenPlan = id;
     plansShown = '';
     controller.retireTip('plan');
     for (const c of plans.querySelectorAll<HTMLElement>('.start-plan')) {
@@ -220,6 +234,8 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
     const drawn = ctx.previews.paintReady(w.canvas, w.speciesId, cardPreview(w.speciesId));
     // `landed` fades the plant in over its plot; a card with nothing to draw keeps the plot
     w.art.dataset.preview = drawn ? 'landed' : 'none';
+    layShelves();
+    renderStand();
   }
 
   /** bring a card's preview to the front of the worker's queue and fill the card when it lands */
@@ -287,11 +303,11 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
     const art = h('span.picture.start-art', {}, canvas);
     const desc = h('span.visually-hidden', { id: `plant-desc-${def.id}` });
     const button = h(
-      'button.choice.start-plant',
+      'button.choice.choice-ring.start-plant',
       { type: 'button', 'data-species-id': def.id, 'data-tier': def.tier, 'aria-pressed': 'false', 'aria-describedby': desc.id, onclick: () => choose(def.id) },
       art,
-      h('span.start-plant-name', { style: longestWord(def.name) }, def.name),
-      words.nativeName ? h('span.start-plant-native', { lang: words.nativeLang, style: longestWord(words.nativeName) }, words.nativeName) : null,
+      h('span.start-plant-name', {}, def.name),
+      words.nativeName ? h('span.start-plant-native', { lang: words.nativeLang }, words.nativeName) : null,
     );
     return {
       li: h('li', {}, button, desc),
@@ -300,6 +316,7 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
       canvas,
       desc,
       name: def.name,
+      size: def.size,
       description: [words.description, places].filter(Boolean).join(' '),
       required: s.requiredMinutes,
       locked: false,
@@ -311,12 +328,37 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
   function groupFor(required: number): Group {
     let g = groups.get(required);
     if (!g) {
-      const heading = h('h3.t-label');
+      const heading = h('h3.t-state');
       const list = h('ul.start-grid', { role: 'list' });
       g = { el: h('section.start-group', { 'data-minutes': required }, heading, list), heading, list };
       groups.set(required, g);
     }
     return g;
+  }
+
+  /** Every plant on its shelf's line: one scale for a shelf, and a taller shelf for taller plants. */
+  function layShelves(): void {
+    const dpr = PICTURE.dpr;
+    const frames = new Map([...cards].map(([id, c]) => [c, ctx.previews.frame(id, cardPreview(id)) ?? guessFrame(c.size, c.canvas.width, c.canvas.height)] as const));
+    const tallest = Math.max(...[...frames.values()].map(heightOf));
+    for (const minutes of groups.keys()) {
+      const own = [...frames].filter(([c]) => c.required === minutes);
+      if (own.length === 0) continue;
+      const most = SHELF.h * (Math.max(...own.map(([, f]) => heightOf(f))) / tallest) ** 0.35;
+      const scale = shelfScale(own.map(([, f]) => f), { w: SHELF.w, h: most });
+      for (const [c, f] of own) standIn(c.art, c.canvas, f, plantScale(f, scale, dpr));
+    }
+  }
+
+  function renderStand(): void {
+    if (layout.mode() !== 'phone') return stand.portrait(asked ?? draft.speciesId);
+    const painted = [...plants.querySelectorAll<HTMLElement>('.start-plant[data-locked="false"][data-full="false"]')].flatMap((b) => {
+      const id = b.dataset.speciesId!;
+      const c = cards.get(id)!;
+      const frame = waiting.has(c.art) ? null : ctx.previews.frame(id, cardPreview(id));
+      return frame ? [{ id, canvas: c.canvas, frame }] : [];
+    });
+    stand.plants(painted.sort((a, b) => Number(b.id === draft.speciesId) - Number(a.id === draft.speciesId)));
   }
 
   const needs = (c: Card): string => `${c.name} needs ${c.required} min or more.`;
@@ -329,6 +371,8 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
       if (draft.speciesId !== id) draft.slotId = null;
       draft.speciesId = id;
       markChosen();
+      settleLength();
+      ctx.changed();
     }
     renderFoot();
   }
@@ -371,12 +415,14 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
       c.li.remove();
     }
     let added = false;
+    let fresh = false;
     for (const s of list) {
       const def = s.species;
       let c = cards.get(def.id);
       if (!c) {
         c = createCard(s);
         cards.set(def.id, c);
+        fresh = true;
         groupFor(s.requiredMinutes).list.append(c.li);
       }
       // drawn now only if no sprite needs painting; else a quiet plot until it lands
@@ -414,6 +460,7 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
       asked = null;
     }
     markChosen();
+    if (fresh || opening) layShelves();
     if (added || opening) watchPreviews();
   }
 
@@ -422,7 +469,7 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
     const id = asked ?? draft.speciesId;
     const c = id ? cards.get(id) : undefined;
     const longer = !!asked && !!c?.locked;
-    picture.show(c ? id : null);
+    renderStand();
     setText(footName, c && !longer ? c.name : '');
     footName.hidden = !c || longer;
     setText(footLine, !c ? 'Choose a plant to go on' : longer ? needs(c) : asked ? FULL : c.description);
@@ -452,6 +499,9 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
   function showPlants(): void {
     if (!panel || paged || layout.mode() !== 'phone') return;
     paged = true;
+    // left as it was: the note stands here instead
+    if (!length.dataset.anchor) plants.dataset.anchor = 'length';
+    settleLength();
     page.append(plants);
     panel.push({
       id: PLANT_VIEW,
@@ -460,6 +510,7 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
       footer: foot,
       onBack() {
         paged = false;
+        plants.dataset.anchor = 'species';
         start.append(plants);
       },
     });
@@ -469,6 +520,7 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
     const phone = layout.mode() === 'phone';
     panel.setFooter(phone ? nextFoot : foot);
     if (!phone && paged) panel.pop();
+    renderStand();
   }
   const offLayout = layout.onChange(fit);
 
@@ -491,7 +543,9 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
         open = true;
         asked = null;
         task.value = draft.taskName;
+        recent.open();
         duration.set(draft.goalMinutes);
+        settleLength(view === PLANT_VIEW || !!draft.link);
         opening = true;
         refill();
         opening = false;
@@ -510,6 +564,7 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
     previewsReady,
     dispose() {
       offLayout();
+      stand.dispose();
       watcher?.disconnect();
     },
   };

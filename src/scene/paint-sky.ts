@@ -3,26 +3,28 @@
  *
  * A sky plate is a watercolour painted on white over the sky band of the world and multiplied
  * over the landscape in the `background` layer, as if the sky had been laid in first and the
- * garden painted over it: the trees that stand against the sky take its glaze, the engawa is cut out,
+ * garden painted over it: the crowns against the sky take its glaze; the hills, the trunks and the engawa are cut out,
  * the sun and the moon are paper left unpainted (punched out per frame, so they can move and the
  * hills still hide the sun as it sets). A water plate is the same sky mirrored into the pond,
  * laid over the water with a little opacity on the `waterSurface` layer.
  */
-import type { Rng } from '../core/rng';
+import { createRng, type Rng } from '../core/rng';
 import { PIGMENTS, blob, createSimplex2D, lighten, mix, ribbon, type Painter, type Pigment } from '../paint';
 import type { DayPhase } from '../ambience/daylight';
 import { WORLD_W, type Pt, type Rect } from '../render/viewport';
 import { reserveStar, stars } from '../ambience/sky-layout';
 import { PAVILION } from './geometry';
+import { GARDEN_SEED, TREES } from './layout';
 import { pavilionSolids } from './paint-pavilion';
+import { tiersOf, woodOf } from './paint-trees';
 import { GARDEN_SKY_LAYOUT, SKY_RECT, SKY_SCALE, farRidge, skyShape } from '../scenery/japanese-garden/sky';
 
 export { SKY_RECT, SKY_SCALE, farRidge, skyShape };
 
-/** Both hill bands, from the far ridge down to the far bank. */
-function hillsShape(): Pt[] {
+/** The hills, from the far ridge down to `low`. */
+function hillsShape(low: number): Pt[] {
   const ridge = farRidge();
-  return [...ridge, { x: WORLD_W + 80, y: 470 }, { x: -80, y: 470 }];
+  return [...ridge, { x: WORLD_W + 80, y: low }, { x: -80, y: low }];
 }
 
 /** The far ridge's height at x (linear between the smoothed points). */
@@ -142,25 +144,45 @@ function liftedDrift(p: Painter, rng: Rng, cx: number, cy: number, w: number, h:
   }
 }
 
-/** Keep what follows off the engawa: it stands in front of the sky (one cut per part, they overlap). */
-function clipHouse(p: Painter): void {
-  const ctx = p.ctx;
-  for (const part of pavilionSolids(PAVILION)) {
-    ctx.beginPath();
-    ctx.rect(-1e4, -1e4, 2e4, 2e4);
-    part.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
-    ctx.closePath();
-    ctx.clip('evenodd');
+/** The trunks and thick limbs of the garden's trees, a little slim (the plate's edges are soft). */
+export function trunksInFront(): Pt[][] {
+  const root = createRng(GARDEN_SEED);
+  return TREES.flatMap((t) => {
+    const rng = root.fork(t.id);
+    const { stems, limbs } = woodOf(t, tiersOf(t, rng.fork('tiers')), rng.fork('wood'));
+    // not where leaves hang before the wood
+    const bare = (q: Pt) => t.pads.every(([x, y, r]) => Math.hypot((q.x - x) / r, (q.y - y) / (r * 0.6)) > 1.05);
+    return [...stems, ...limbs].map((w) => ribbon(w.path, (_, i) => (bare(w.path[i]!) ? Math.max(0, w.hw[i]! - 0.7) : 0)));
+  });
+}
+
+/** Fill world shapes with paper: what stands before the sky takes no colour from it. */
+function leavePaper(p: Painter, shapes: readonly (readonly Pt[])[]): void {
+  p.ctx.fillStyle = '#ffffff';
+  for (const shape of shapes) {
+    p.ctx.beginPath();
+    shape.forEach((q, i) => (i ? p.ctx.lineTo(q.x, q.y) : p.ctx.moveTo(q.x, q.y)));
+    p.ctx.closePath();
+    p.ctx.fill();
   }
 }
 
 /** Paint one phase's sky into a painter whose transform maps world units onto the plate. */
 export function paintSkyPlate(p: Painter, rng: Rng, phase: DayPhase): void {
-  p.ctx.save();
-  clipHouse(p);
   paintPhaseSky(p, rng, phase);
-  p.ctx.restore();
+  // it stops at the far ridge; the hour's tint on the hills starts there and dies away toward the bank
+  leavePaper(p, [hillsShape(560)]);
+  const tint = HILL_TINT[phase];
+  if (tint) p.glaze(hillsShape(470).map((q) => ({ x: q.x, y: q.y - 2 })), tint[0], { rng, opacity: tint[1], deform: 0, spread: 0, edge: 0, fade: { angle: Math.PI / 2, start: tint[2], amount: 1 } });
+  leavePaper(p, [...pavilionSolids(PAVILION), ...trunksInFront()]);
 }
+
+/** The hills against each sky: cool and blue at dawn, violet at sunset, dark indigo at night (pigment, opacity, where it starts to die away). */
+const HILL_TINT: Partial<Record<DayPhase, readonly [Pigment, number, number]>> = {
+  sunrise: [mix(PIGMENTS.bellflower, PIGMENTS.violet, 0.3), 0.26, 0.35],
+  sunset: [mix(PIGMENTS.violet, PIGMENTS.indigo, 0.25), 0.34, 0.35],
+  night: [mix(PIGMENTS.indigo, PIGMENTS.violet, 0.2), 0.36, 0.4],
+};
 
 function paintPhaseSky(p: Painter, rng: Rng, phase: DayPhase): void {
   const sky = skyShape(40);
@@ -239,8 +261,6 @@ function paintPhaseSky(p: Painter, rng: Rng, phase: DayPhase): void {
       streak(p, rng, 1220, 252, 560, 10, mix(PIGMENTS.violet, PIGMENTS.bellflower, 0.45), 0.4, mix(PIGMENTS.rose, PIGMENTS.apricot, 0.5));
       streak(p, rng, 960, 300, 420, 7, mix(PIGMENTS.rose, PIGMENTS.violet, 0.35), 0.36, PIGMENTS.apricot);
       streak(p, rng, 480, 186, 460, 8, mix(PIGMENTS.violet, PIGMENTS.bellflower, 0.5), 0.26, mix(PIGMENTS.rose, PIGMENTS.apricot, 0.3));
-      // the hills stand cool and blue against the dawn
-      p.glaze(hillsShape(), mix(PIGMENTS.bellflower, PIGMENTS.violet, 0.3), { rng, opacity: 0.26, fade: { angle: Math.PI / 2, start: 0.35, amount: 1 } });
       break;
     }
     case 'sunset': {
@@ -274,8 +294,6 @@ function paintPhaseSky(p: Painter, rng: Rng, phase: DayPhase): void {
       streak(p, rng, 420, 236, 620, 11, mix(PIGMENTS.violet, PIGMENTS.crimson, 0.4), 0.46, mix(PIGMENTS.crimson, PIGMENTS.ochre, 0.4));
       streak(p, rng, 800, 290, 440, 8, mix(PIGMENTS.crimson, PIGMENTS.violet, 0.3), 0.4, PIGMENTS.ochre);
       streak(p, rng, 1160, 150, 520, 9, mix(PIGMENTS.violet, PIGMENTS.rose, 0.4), 0.32, PIGMENTS.rose);
-      // hills as violet silhouettes against the warm sky
-      p.glaze(hillsShape(), mix(PIGMENTS.violet, PIGMENTS.indigo, 0.25), { rng, opacity: 0.34, fade: { angle: Math.PI / 2, start: 0.35, amount: 1 } });
       break;
     }
     case 'night': {
@@ -294,8 +312,6 @@ function paintPhaseSky(p: Painter, rng: Rng, phase: DayPhase): void {
         flowScale: 300,
       });
       p.glaze(band(-240, 160), mix(PIGMENTS.indigo, PIGMENTS.violet, 0.2), { rng, opacity: 0.16, fade: { angle: Math.PI / 2, start: 0.3, amount: 1, ragged: 0.4 } });
-      // the hills: darker indigo shapes against the lighter horizon
-      p.glaze(hillsShape(), mix(PIGMENTS.indigo, PIGMENTS.violet, 0.2), { rng, opacity: 0.36, fade: { angle: Math.PI / 2, start: 0.4, amount: 1 } });
       // a few faint stars: tiny flecks of paper left in the wash (the light plate leaves them too)
       for (const s of stars(30, 'stars', GARDEN_SKY_LAYOUT)) reserveStar(p.ctx, s);
       break;

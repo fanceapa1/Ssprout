@@ -43,7 +43,7 @@ import {
 } from './background';
 import { drawSlotOverlay } from './overlay';
 import { PaintJobCancelled, URGENCY, paintWorkers, type PaintTask, type PaintWorkers } from './paint-workers';
-import { drawRunOn, drawSkyOn } from './run-on';
+import { drawRunOn, drawSkyOn, laidDown, pastSides, pastWorld } from './run-on';
 import type { Sprite } from './sprites';
 import { createWaterSurface, type WaterSurface } from './water';
 import { pinnedSource, type DaylightSource } from '../ambience/daylight-source';
@@ -234,16 +234,22 @@ const LATE = Symbol('late');
 
 const WORLD: Rect = { x: 0, y: 0, w: WORLD_W, h: WORLD_H };
 
-/** The view to paint for a viewport: the visible world (+ margin) at a capped scale. */
-export function paintViewFor(vp: Viewport, maxScale: number, margin: number): PaintView {
+/** The view to paint for a viewport: the visible world (+ margin) at a capped scale; up to `above` units over the world, if it shows any. */
+export function paintViewFor(vp: Viewport, maxScale: number, margin: number, above = 0): PaintView {
   const scale = Math.min(vp.pixelScale, maxScale);
   const v = vp.visible;
   const x0 = Math.max(0, Math.floor(v.x - margin));
-  const y0 = Math.max(0, Math.floor(v.y - margin));
+  const y0 = Math.max(above > 0 && v.y < -0.5 ? -above : 0, Math.floor(v.y - margin));
   const x1 = Math.min(WORLD_W, Math.ceil(v.x + v.w + margin));
   const y1 = Math.min(WORLD_H, Math.ceil(v.y + v.h + margin));
   return { rect: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, scale };
 }
+
+/** How deep the paper margin's lift can reach from the world's top (`MARGIN.top` and its wander). */
+const TOP_LIFT = 120;
+
+/** The whole world, from `top` (0, or less for a painting that goes on above it). */
+const worldFrom = (top: number): Rect => ({ x: 0, y: Math.min(0, top), w: WORLD_W, h: WORLD_H - Math.min(0, top) });
 
 const contains = (a: Rect, b: Rect) => b.x >= a.x - 0.5 && b.y >= a.y - 0.5 && b.x + b.w <= a.x + a.w + 0.5 && b.y + b.h <= a.y + a.h + 0.5;
 
@@ -613,7 +619,7 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
     extendTimer = setTimeout(() => {
       extendTimer = null;
       whenIdle(() => {
-        if (camera && current && !job && !contains(current.view.rect, WORLD)) startPaint({ rect: { ...WORLD }, scale: current.view.scale }, true);
+        if (camera && current && !job && !contains(current.view.rect, WORLD)) startPaint({ rect: worldFrom(current.view.rect.y), scale: current.view.scale }, true);
       });
     }, extendDelayMs);
   };
@@ -622,8 +628,11 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
   const detailFor = (cam: CameraView): PaintView | null => {
     if (cam.isOverview() && cam.detailView() === cam.view()) return null;
     const v = cam.detailView();
-    const want = paintViewFor(v, maxDetail, 40);
+    const want = paintViewFor(v, maxDetail, 40, art.above);
     if (!current || want.scale <= current.view.scale * 1.15) return null;
+    // under a painting that goes on above the world, a view near its top keeps that top too (ADR 0434)
+    const { y } = want.rect;
+    if (current.view.rect.y < -0.5 && y > -1 && y < TOP_LIFT) want.rect = { ...want.rect, y: -1, h: want.rect.h + y + 1 };
     return want;
   };
 
@@ -671,7 +680,7 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
       }
       return;
     }
-    if (detail && canReuse(detail.view, { ...want, rect: intersect(want.rect, WORLD) ?? want.rect }, tolerance)) return;
+    if (detail && canReuse(detail.view, { ...want, rect: intersect(want.rect, worldFrom(0 - (art.above ?? 0))) ?? want.rect }, tolerance)) return;
     startDetail(want);
   };
 
@@ -683,13 +692,17 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
     return !!inWorld && covers(detail.view.rect, inWorld);
   };
 
-  const drawPainting = (ctx: CanvasRenderingContext2D, res: Painting, alpha: number, op: GlobalCompositeOperation = 'source-over') => {
+  const drawPainting = (ctx: CanvasRenderingContext2D, res: Painting, alpha: number, op: GlobalCompositeOperation = 'source-over', visible?: Rect) => {
     if (alpha <= 0) return;
     const { rect } = res.view;
     ctx.globalAlpha = alpha;
     ctx.globalCompositeOperation = op;
     ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(res.canvas as CanvasImageSource, rect.x, rect.y, rect.w, rect.h);
+    // past the world its wash runs on from its first and last whole rows (ADR 0432)
+    const past = visible && pastWorld(visible);
+    const laid = past && (past.above || past.below) ? laidDown(ctx, res) : null;
+    if (laid) ctx.drawImage(res.canvas as CanvasImageSource, 0, 0, res.canvas.width, laid.rows, rect.x, laid.y, rect.w, laid.h);
+    else ctx.drawImage(res.canvas as CanvasImageSource, rect.x, rect.y, rect.w, rect.h);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
   };
@@ -699,10 +712,10 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
    * plain fade of one over the other would let the paper through mid-way (a pale pulse). The
    * background layer starts empty, so the second image is added with `lighter` (ADR 0185).
    */
-  const crossFade = (ctx: CanvasRenderingContext2D, a: Painting | null, b: Painting, e: number) => {
-    if (e >= 1 || !a) return drawPainting(ctx, b, a ? 1 : e);
-    drawPainting(ctx, a, 1 - e);
-    drawPainting(ctx, b, e, 'lighter');
+  const crossFade = (ctx: CanvasRenderingContext2D, a: Painting | null, b: Painting, e: number, visible?: Rect) => {
+    if (e >= 1 || !a) return drawPainting(ctx, b, a ? 1 : e, 'source-over', visible);
+    drawPainting(ctx, a, 1 - e, 'source-over', visible);
+    drawPainting(ctx, b, e, 'lighter', visible);
   };
 
   /** another scenery: drop every painting, job and the sky; the next init paints it from scratch */
@@ -790,7 +803,7 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
         skyVersion = daylight.version;
         sinceSky = 0;
       }
-      if (current && canReuse(current.view, fit(paintViewFor(ctx.viewport, maxScale, CUT_FADE)), tolerance)) {
+      if (current && canReuse(current.view, fit(paintViewFor(ctx.viewport, maxScale, CUT_FADE, art.above)), tolerance)) {
         // close enough: keep the bitmap and let drawImage rescale it (never showing the faded cut
         // of a strip painting); drop any repaint that was started for an intermediate size
         jobId++;
@@ -800,7 +813,7 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
         return;
       }
       const first = !current || !!current.draft;
-      const view = fit(paintViewFor(ctx.viewport, maxScale, margin));
+      const view = fit(paintViewFor(ctx.viewport, maxScale, margin, art.above));
       const p = startPaint(view);
       if (!current && !switchedIn) void startDraft(view);
       // while the first look is on its way, not in the frame that shows it
@@ -840,13 +853,14 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
       // a closer look may go beyond the overview's crop (a phone's sides): the first time a view
       // (or a glide's destination) leaves the painted area, paint the whole world at the same
       // scale behind the scenes
-      if (camera && current && !job && !camera.isOverview() && !contains(current.view.rect, WORLD)) {
+      const whole = worldFrom(0 - (art.above ?? 0));
+      if (camera && current && !job && !camera.isOverview() && !contains(current.view.rect, whole)) {
         const painted = current.view.rect;
         const beyond = (v: Viewport) => {
-          const r = intersect(v.visible, WORLD);
+          const r = intersect(v.visible, whole);
           return !!r && !contains(painted, r);
         };
-        if (beyond(camera.view()) || beyond(camera.detailView())) startPaint({ rect: { ...WORLD }, scale: current.view.scale }, true);
+        if (beyond(camera.view()) || beyond(camera.detailView())) startPaint({ rect: whole, scale: current.view.scale }, true);
       }
       if (sky && camera) {
         const v = camera.detailView();
@@ -867,20 +881,22 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
     },
     draw(layer: LayerId, ctx: CanvasRenderingContext2D, f) {
       if (layer === 'background') {
-        if (detailCovers(f.view) && detail) {
-          // the detail painting cross-fades in over the overview painting
-          crossFade(ctx, current, detail, easeInOut(detailFade));
-          if (current && f.view) drawRunOn(ctx, current, f.view.visible, 1);
-        } else if (current) {
-          const e = easeInOut(fade);
-          crossFade(ctx, previous, current, e);
-          if (f.view && previous) drawRunOn(ctx, previous, f.view.visible, 1 - e);
-          if (f.view) drawRunOn(ctx, current, f.view.visible, e);
-        }
-        if (current && sky) {
-          const s = sky;
-          drawSkyOn(ctx, (skySpec ?? GARDEN_SKY).rect.y, f.view?.visible, (v) => s.drawSky(ctx, v));
-        }
+        const closer = detailCovers(f.view) ? detail : null;
+        pastSides(ctx, f.view?.visible, (visible) => {
+          if (closer) {
+            // the detail painting cross-fades in over the overview painting
+            const e = easeInOut(detailFade);
+            crossFade(ctx, current, closer, e, visible);
+            if (current && visible) drawRunOn(ctx, current, visible, 1 - e);
+            if (current && visible) drawRunOn(ctx, current, visible, e, closer);
+          } else if (current) {
+            const e = easeInOut(fade);
+            crossFade(ctx, previous, current, e, visible);
+            if (visible && previous) drawRunOn(ctx, previous, visible, 1 - e);
+            if (visible) drawRunOn(ctx, current, visible, e);
+          }
+          if (current && sky) drawSkyOn(ctx, (skySpec ?? GARDEN_SKY).rect, visible, sky);
+        });
       } else if (layer === 'waterSurface') {
         if (current && water) {
           ctx.globalAlpha = previous ? 1 : easeInOut(fade);
@@ -953,7 +969,7 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
       const has = cache.has?.bind(cache);
       const off = !has || (await cache.stats()).off !== null;
       if (!vp || !has || off || a.scenery === art.scenery) return { status: !vp || off ? 'off' : 'shown', painting: null };
-      const view = paintViewFor(vp, maxScale, margin);
+      const view = paintViewFor(vp, maxScale, margin, a.above);
       const [background, sprites] = await Promise.all([has(SCENE_CACHE.overview, paintingKey(a, view, quality)), has(SCENE_CACHE.sprites, spritesKey(a, view.scale, quality))]);
       const cancelled = () => a.scenery === art.scenery || !!o.cancelled?.();
       if (background && sprites) {
@@ -994,7 +1010,7 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
       }
     },
     async checkFor(w, h, dpr) {
-      const view = paintViewFor(createViewport(w, h, dpr, overview?.focus), maxScale, margin);
+      const view = paintViewFor(createViewport(w, h, dpr, overview?.focus), maxScale, margin, art.above);
       // densities above the cap give the same painting
       const key = paintingKey(art, view, quality);
       const known = checked.get(key);

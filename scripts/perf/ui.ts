@@ -264,8 +264,9 @@ class Bench {
 
   /** Do `act` with real input, record it and what follows for `after` ms. */
   async step(name: string, act: () => Promise<unknown>, after = 700, o: { frames?: boolean; shot?: boolean } = {}): Promise<void> {
+    const failed = (err: Error) => console.error(`${this.name}${this.rehearsal ? ' (rehearsal)' : ''}: ${name}: ${err.message.split('\n')[0]}`);
     if (this.rehearsal || !this.wants(name)) {
-      await act().catch(() => {});
+      await act().catch(failed);
       await this.page.waitForTimeout(this.rehearsal ? Math.min(after, 500) : Math.min(after, 1200));
       return;
     }
@@ -281,7 +282,7 @@ class Bench {
     await this.page.evaluate((frames) => (globalThis as unknown as { __rec: { start(f: boolean): void } }).__rec.start(frames), o.frames ?? true);
     const a = await metrics(this.cdp);
     // one step that cannot be done does not end the run
-    await act().catch((err: Error) => console.error(`${this.name}: ${name}: ${err.message.split('\n')[0]}`));
+    await act().catch(failed);
     await this.page.waitForTimeout(after);
     const b = await metrics(this.cdp);
     const rec = await this.page.evaluate(() => (globalThis as unknown as { __rec: { stop(): PageRecord } }).__rec.stop());
@@ -323,7 +324,8 @@ class Bench {
   async shot(name: string): Promise<void> {
     if (!values.shots || this.rehearsal) return;
     await mkdir(values.shots, { recursive: true });
-    await this.page.screenshot({ path: join(values.shots, `${this.name}-${name.replace(/\W+/g, '-')}.png`) });
+    const path = join(values.shots, `${this.name}-${name.replace(/\W+/g, '-')}.png`);
+    await this.page.screenshot({ path, timeout: 30_000 }).catch((err: Error) => console.error(`${this.name}: no picture of ${name}: ${err.message.split('\n')[0]}`));
   }
 
   async center(selector: string): Promise<{ x: number; y: number }> {
@@ -404,7 +406,7 @@ async function scenario(b: Bench): Promise<void> {
 
   // ── the start panel ──
   await b.step('open planting', () => b.press('[data-ui="timer"] [data-act="start"]'), 1400, { shot: true });
-  await b.press(`${PANEL} #task-name`);
+  await b.press(`${PANEL} .task-input`);
   await page.waitForTimeout(500);
   await b.step('type task', () => page.keyboard.type('Biology notes', { delay: 70 }));
   if (!phone) await b.step('hover plan cards', () => b.sweep(`${PANEL} .start-plan`));
@@ -473,7 +475,7 @@ async function scenario(b: Bench): Promise<void> {
   });
   if (plant) {
     await b.step('open plant card', () => (phone ? page.touchscreen.tap(plant.x, plant.y) : page.mouse.click(plant.x, plant.y)), 1800, { shot: true });
-    await b.step('close plant card', () => (phone ? b.press('[data-ui="plant-card"] .icon-btn') : page.keyboard.press('Escape')), 1200);
+    await b.step('close plant card', () => (phone ? b.press('[data-ui="plant-card"] .btn-icon') : page.keyboard.press('Escape')), 1200);
     await page.evaluate(() => window.sprout!.camera.overview({ animate: false }));
     await page.waitForTimeout(800);
   }
@@ -489,6 +491,8 @@ async function scenario(b: Bench): Promise<void> {
   await idle('session tick', 5000);
   await b.step('session tick, garden live', async () => {}, 4000);
   await b.shot('session');
+  // the controls have faded: a finger's first tap only brings them back
+  if (phone) await b.step('wake the controls', () => b.press('[data-ui="timer"]'));
   await b.step('pause', () => b.press('[data-ui="timer"] [data-act="pause"]'));
   await b.step('resume', () => b.press('[data-ui="timer"] [data-act="resume"]'));
 
@@ -512,7 +516,7 @@ async function run(profile: string): Promise<Reading[]> {
       channel: 'chrome',
       headless: true,
       viewport: phone ? { width: 390, height: 844 } : { width: 1470, height: 752 },
-      deviceScaleFactor: 2,
+      deviceScaleFactor: phone ? 3 : 2,
       isMobile: phone,
       hasTouch: phone,
       serviceWorkers: 'block',
