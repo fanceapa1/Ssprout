@@ -191,20 +191,27 @@ export const LOOSE_THINGS: readonly { id: string; x0: number; y0: number; x1: nu
 export function* paintForeground(p: Painter, rng: Rng): Strokes {
   yield* paintHeap(p, rng.fork('heap'), FALLEN_STONES);
   yield* paintYard(p, rng.fork('yard'));
-  const dark: Mark[] = [];
-  const lit: Mark[] = [];
   const r = rng.fork('litter');
+  // each group of things lies far from the next, so each dries in a small layer of its own
+  const lay = function* (put: (dark: Mark[], lit: Mark[]) => void): Strokes {
+    const [dark, lit]: [Mark[], Mark[]] = [[], []];
+    put(dark, lit);
+    const area = areaOf([...dark, ...lit]);
+    yield* layMarks(p, area, dark, DRY.dark);
+    yield* layMarks(p, area, lit, DRY.lit);
+  };
   // the stone inlet to the left plot: a wet cut, flat stones either side
-  dark.push({ poly: strip([CULVERT.from, { x: (CULVERT.from.x + CULVERT.to.x) / 2, y: CULVERT.from.y + 6 }, CULVERT.to], () => 9, r), pigment: LAND.soilDamp, alpha: 0.7 });
-  for (const [k, side] of [[0, -1], [0.5, -1], [1, -1], [0, 1], [0.5, 1], [1, 1]] as const) {
-    boulder({ x: CULVERT.from.x + (CULVERT.to.x - CULVERT.from.x) * k, y: CULVERT.from.y + (CULVERT.to.y - CULVERT.from.y) * k + side * 8 + (k === 0.5 ? 8 : 3) }, r.range(12, 18), r, dark, lit);
-  }
-  for (const f of FRONDS) fallenFrond(f, r, dark, lit);
-  for (const [x, y, w] of NEAR_STONES) boulder({ x, y }, w, r, dark, lit);
-  for (const [x, y, h] of TUFTS) tuft({ x, y }, h, r, dark, lit);
-  const area = areaOf([...dark, ...lit]);
-  yield* layMarks(p, area, dark, DRY.dark);
-  yield* layMarks(p, area, lit, DRY.lit);
+  yield* lay((dark, lit) => {
+    dark.push({ poly: strip([CULVERT.from, { x: (CULVERT.from.x + CULVERT.to.x) / 2, y: CULVERT.from.y + 6 }, CULVERT.to], () => 9, r), pigment: LAND.soilDamp, alpha: 0.7 });
+    for (const [k, side] of [[0, -1], [0.5, -1], [1, -1], [0, 1], [0.5, 1], [1, 1]] as const) {
+      boulder({ x: CULVERT.from.x + (CULVERT.to.x - CULVERT.from.x) * k, y: CULVERT.from.y + (CULVERT.to.y - CULVERT.from.y) * k + side * 8 + (k === 0.5 ? 8 : 3) }, r.range(12, 18), r, dark, lit);
+    }
+  });
+  for (const [x, y, w] of NEAR_STONES) yield* lay((dark, lit) => boulder({ x, y }, w, r, dark, lit));
+  yield* lay((dark, lit) => {
+    for (const f of FRONDS) fallenFrond(f, r, dark, lit);
+    for (const [x, y, h] of TUFTS) tuft({ x, y }, h, r, dark, lit);
+  });
 }
 
 /** A dry frond on the sand: its bowed rib, the leaflets folded back along it, its thin shade. */

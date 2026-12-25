@@ -217,7 +217,7 @@ function* water(p: Painter, rng: Rng, f: Form): Strokes {
   }
   // what stands beyond lies on it, wet in the same layer: the bluff, then the walls
   const m: Mark[] = [];
-  const ROCK = mix(mix(EARTH.body, EARTH.deep, 0.25), DEEPS.green, 0.1);
+  const ROCK = mix(mix(EARTH.body, EARTH.deep, 0.1), DEEPS.sky, 0.14);
   const crest = (x: number) => (x < 1020 ? under(Math.max(312, silhouetteAt(x))) : WATERLINE + 5);
   for (const reach of [1, 0.86, 0.66, 0.4]) {
     const edge = xs.map((x) => ({ x, y: WATERLINE + (crest(x) - WATERLINE) * reach * (1 + 0.16 * wander(x / 34, reach * 9)) }));
