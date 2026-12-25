@@ -63,6 +63,9 @@ export interface RunningNote {
 const RUNNING_KEY = 'studysprout:running';
 const ICONS = iconSet('line');
 
+/** Two short words stand in a square seal; a task's name needs a wide one. */
+const fitsSquare = (label: string): boolean => label.split(' ').length <= 2 && label.split(' ').every((w) => w.length <= 9);
+
 /** What today added up to: a session belongs to the day it started. */
 export function studiedToday(log: GardenState['log'], now: number): { minutes: number; plants: number } {
   const { from, to } = dayRange(now);
@@ -253,10 +256,11 @@ export function createTimer(ctx: UIContext, deps: TimerDeps): Timer {
 
   function dress(b: HTMLButtonElement, a: TimerButton): void {
     const alone = !!a.icon && (a.iconOnly?.includes(layout.mode()) ?? false);
-    const look = [a.label, a.icon, a.primary, alone].join('|');
+    const square = !!a.primary && el.dataset.kind === 'home' && fitsSquare(a.label);
+    const look = [a.label, a.icon, a.primary, alone, square].join('|');
     if (looks.get(b) === look) return;
     looks.set(b, look);
-    b.className = `btn${a.primary ? ' btn-main' : ''}${alone ? ' btn-icon' : ''}`;
+    b.className = `btn${a.primary ? ' btn-main' : ''}${square ? ' btn-square' : ''}${alone ? ' btn-icon' : ''}`;
     b.replaceChildren(...(a.icon ? [fragment(ICONS[a.icon])] : []), ...(alone ? [] : [h('span.timer-act-text', {}, a.label)]));
     if (alone) {
       b.setAttribute('aria-label', a.label);

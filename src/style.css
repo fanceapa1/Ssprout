@@ -3,8 +3,6 @@
  * viewport's height, so a phone's address bar never resizes it; the controls stand in the visible one.
  */
 :root {
-  --paper: #f3ecd9;
-  --ink: #3f3932;
   color-scheme: light;
 }
 
@@ -14,8 +12,9 @@ body {
   margin: 0;
   overflow: hidden;
   overscroll-behavior: none;
-  background: var(--paper);
-  color: var(--ink);
+  /* the page's paper, before its sheet has come */
+  background: #f1e8d4;
+  color: #26221c;
 }
 
 .stage {

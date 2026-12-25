@@ -43,7 +43,6 @@ session discards its draft, so it cannot rename another session.
 | `index.ts` | `createUI` — composition (stage overlay, dock sections, fixed layers), modes (`garden` / `planting` / `placement`), dialog management, flows, store/tick/bus wiring |
 | `stage.ts` | the garden stage: `.stage-ui` overlay, the edge mask, the zoom-gesture hook (ADR 0130, 0132) |
 | `stage-edge.ts` | pure alpha mask for the dissolving edge (`stageEdgeAlpha`, `fadeHeight`, `featherWidth`) |
-| `page-paper.ts` | the page's paper tile from `paperTexture` (same washi as the garden, ADR 0132), set as `--page-paper` with a short `blob:` URL: a 551 KB data URL was re-parsed on every restyle of an element using it (devlog 99) |
 | `blob-url.ts` | `blobUrl(data, type)`: a short URL for an image CSS shares through a custom property (ADR 0428) |
 | `dock.ts` | the dock section registry (`createDock`, `orderSections`; contract in ARCHITECTURE › Dock) |
 | `backdrop.ts` · `backdrop-sheet.ts` | the sheet behind each dock section (ADR 0208): `createBackdrop(host, { seed, strength })` lays `div.backdrop` (wash + leaf) and draws its SVG mask and wash for the section's size, again only when it changes; pure geometry `createTear`, `sheetOutline`, `sheetFibres`, `shadowLayers`, `sheetMaskSvg`, `sheetShadowSvg`, `SHEET` (`leaf`, `firm`) |
@@ -52,7 +51,6 @@ session discards its draft, so it cannot rename another session.
 | `dock-guide.ts` | the helper line under each heading, by state (`guideLines`, `GUIDE`; ADR 0201) |
 | `wayfinding.ts` · `wayfinding-path.ts` | the guiding path from where the scenery's path leaves the painting (`pathOut()`, default the Japanese garden's stepping stones) down the dock's lane, a stone beside each visible heading (ADR 0202); pure geometry `layoutPath`, `brushOutline`, `stonePath` |
 | `wayfinding.studio.ts` | studio section `ui-wayfinding`: the wide lane, the phone gutter, the stops, the draw-in |
-| `hover.css` | the one hover language (ADR 0204): ink words, lifting slips, opening sprouts; focus and press; colour only with reduced motion |
 | `smooth-scroll.ts` · `scroll-math.ts` | custom smooth scrolling (notched wheel/keys/jumps, native adoption, reduced motion) and its pure maths (ADR 0131); trackpads scroll natively (`smoothWheel`, ADR 0428); a focused inner scroller keeps its scrolling keys (`keyDirection`, ADR 0190) |
 | `scrollbar.ts` · `brush-path.ts` | the brush-stroke scrollbar; seeded vertical brush strokes |
 | `plant-section.ts` | "Your plant": the **active** session's plant, live `drawPlantView` painted when due (ADR 0225; `settle()`, `data-paints`, `data-painted`), watering on `session:water` (in focus and in breaks, ADRs 0153, 0441) / `water()`, wilt on cancel of that session, latest bloom or an empty bed when nothing is active; `paintRoundWindow`, `paintEmptyBed` (ADR 0134) |
@@ -87,13 +85,13 @@ session discards its draft, so it cannot rename another session.
 | `focus-frame.ts` | pure: the growing plant in the middle of what the timer leaves free |
 | `plant-card.ts` | the plant card (ADR 0167): `plantStory()` / `storyLines()` (pure), a dialog `.plant-story` beside the plant or docked on phones (up to 62 % of the stage); Esc / close / click away; a seedling's card refreshes each tick; a taller card keeps its name and scrolls `.plant-story-body` with `data-more="above below"`, a fade at the cut and an ink mark, the body a focusable region only while it scrolls (ADR 0190) |
 | `previews.ts` | `renderPlantPreview(canvas, species, seed, growth?, createCanvas?)`, `createPreviewCache(getSpecies, createCanvas?)`: `get`/`paint` draw now (herbarium); `prewarm`/`paintReady`/`whenReady`/`paintPlot` never paint a sprite on the main thread (planting sheet, ADR 0222); `cardPreview` and `createPlantPicture`, the one painting of a plant for its card, the footer and the placement bar; `paintPlot`, `previewPixels`, `previewSeed`, pressed-flower pixels |
-| `paper.ts` | seeded deckled washi slips + grain as CSS custom properties (ADR 0052); `--brush-mark`, the vermilion stroke under a chosen chip, plan, tool or tier (ADR 0194) |
+| `paper.ts` | the seeded shapes of the paper look: `scripts/paper.ts` writes them to `theme/paper/` (Theme › Paper, ADR 0447) |
 | `icons.ts` | stroke data: the ink icons (`ICON_STROKES`) and the revamp's line icons (`LINE_STROKES`), as inline SVG (`ICONS`, `LINE_ICONS`) and Path2D (`drawIcon`) (no emoji, no icon fonts); `iconSet(lead)` says which drawing a shared name gets (Theme below); the sprout mark (`sproutMarkSvg`, `drawSproutMark`) that replaces every round red dot (ADR 0194) |
 | `format.ts` | pure copy helpers: tiers, habitats, spoken durations, milestones, tip priorities |
-| `ambient-light.ts` | `applyUiLight(root, grade)`: `data-tone` for the theme (`lightLuminance`, `toneFor`), and `--ui-dab` / `--ui-dim` (`uiLight(grade)`) so the old slips and paper dabs dim with the garden's light (ADR 0121) |
+| `ambient-light.ts` | `applyUiLight(root, grade)`: `data-tone` for the theme (`lightLuminance`, `toneFor`) |
 | `context.ts` | `UIContext`: state shared by the components (internal) |
 | `dom.ts` | tiny DOM helpers (`h('button.primary', …)`, `setText`) |
-| `sheet.ts` | `createSheet`: the modal washi `<dialog>` shell for every sheet (planting, schedule, herbarium, garden data, hints); in CSS the backdrop is the page's paper at 0.965, the page is locked while one is open, and `::after` draws the torn edge over the content (ADR 0190) |
+| `sheet.ts` | `createSheet`: the modal `<dialog>`, one sheet of paper over the page; the page is locked while one is open (ADR 0190) |
 | `types.ts` | `UIDeps`, `UI`, `UIState`, `PlantingDraft`, `PlacementHighlight`, widget/audio/notification integrations |
 | `notifications.ts` | `browserNotifications()`: the Notification API as a `NotificationIntegration` |
 | `ui.studio.ts` | studio section `ui`: plant previews at a few growth values, pressed-flower treatment |
@@ -105,41 +103,72 @@ session discards its draft, so it cannot rename another session.
 | `start.css` · `placement.css` · `tips.css` · `plant-card.css` · `gardens.css` · `more.css` | one feature each: the start panel; choosing a spot; tips and the quiet line; the plant card, hover label and zoom controls; the garden cards and opening notice; garden tools, pressed flowers, garden data and hints |
 | `fonts.css` | the app's web fonts, the one place they are declared (see Fonts below) |
 
-## Theme (`src/ui/theme/`, ADR 0440)
-The full-window revamp's visual system (docs/research/ui-revamp.md §9). It is loaded, but nothing on the
-page uses it yet: the old look goes feature by feature.
+## Theme (`src/ui/theme/`, ADR 0447)
+Ink on one sheet of washi, one red seal. No boxes, round corners, green or grey surfaces: things are parted by
+room, a fine rule or a brushed line. By night the paper is dyed indigo and the ink is pale.
 
 - **Stylesheets**: `theme/index.css` lists every UI stylesheet. Shared rules come first (`tokens`, `base`,
-  `controls`, `ui.css`), then one file per feature, so a feature's rule wins over a shared one of the same weight.
-- **Colours** are set on `#ui` by `data-tone="day|night"`, or on any element with that attribute: `--surface`,
-  `--well`, `--tile`, `--line`, `--edge`, `--ink`, `--ink-2`, `--leaf`, `--on-leaf`, `--leaf-soft`, `--water`, `--break`,
-  `--on-break`, `--stone`, `--danger` and `--shadow`. `--wash` is three numbers: `rgb(var(--wash) / 0.7)`. They are
-  registered with `@property`, so `#ui` alone cross-fades them. Do not put a CSS transition on a property that
-  uses one of them: it would lag behind the fade. Hover and press are a veil (`::before`) for that reason.
-- **Sizes** are on `:root`: `--t-*` type, `--space-1` to `--space-7` (4 to 36), `--r-*` corners, `--z-*` layers and `--m-*`
-  motion (time and easing together: `opacity var(--m-fade)`; all 0 under reduced motion). `data-layout="phone|rail"`
-  changes the type sizes. Beyond §9: `--t-title-big` (24 px titles), `--t-field` (16 px on phones) and `--t-nav`.
-- **Typeface**: `--font-text`, `--font-display` and `--font-digits`, named in `tokens.css` only (see Fonts).
-- **`.ui`** turns the new look on for an element and what is inside it. The controls work only in there
-  (table below). Disabled is `aria-disabled="true"` (still focusable) or `disabled`.
-- **Type classes**: `.t-digits`, `.t-word`, `.t-total`, `.t-title-big`, `.t-title`, `.t-state`, `.t-body`, `.t-label`, `.t-small`,
-  `.t-micro` set size, weight and line height together.
-- **Icons**: `ICONS` has every name of §9.4 now. Names that exist in both sets still draw the ink icon.
-  `ICONS = iconSet('line')` switches them all at once (task R3). `.icon` is 20 px, `.icon-state` 22 px with stroke 2.
-- **When the page switches to `.ui`**: remove `.ui-root button` and `.ui-root :focus-visible` from `ui.css`. They would square a
-  focused button's corners.
+  `controls`, `ui.css`), then one file per feature. Change a control in `controls.css`, never by overriding it in a feature.
+- **Colours** are set on `#ui` by `data-tone="day|night"`, or on any element with that attribute:
 
-| Control | Markup |
+| Token | For |
 |---|---|
-| Button | `button.btn`, with `.btn-main` (one per view), `.btn-danger`, `.btn-bare` (no outline), `.btn-icon` (44 × 44) |
-| Tooltip | `data-tooltip="Pause"` on a button that has the same `aria-label`; `data-tooltip-side="top"` or `"start"`. After 500 ms, mouse only. A scrolling parent clips it |
-| Bar | `.bar` |
+| `--surface` | the paper (`--wash` is the same as three numbers: `rgb(var(--wash) / 0.7)`) |
+| `--well` | a deeper tone of it, for a chosen row or a filled block |
+| `--line`, `--edge` | fine rules (decoration) · empty squares, thin tracks (3 : 1) |
+| `--ink`, `--ink-2` | text, marks, bars, growth · secondary text |
+| `--seal`, `--on-seal` | the main action, what is stamped, the page you are on. Nothing else is red |
+| `--water` | breaks: words, icon and the line of a plan |
+| `--break`, `--on-break` | a break as a ground (the strip, the floating timer) |
+| `--stone`, `--danger` | paused · errors and deleting |
+| `--lift` | the shadow of a small slip: `box-shadow: var(--lift)` |
+
+- They are registered with `@property`, so `#ui` alone cross-fades them. Do not put a CSS transition on a property that
+  uses one of them: it would lag behind the fade.
+- **Sizes** are on `:root`: `--t-*` type, `--space-1` to `--space-7` (4 to 36), `--z-*` layers and `--m-*` motion (time and
+  easing together; all 0 under reduced motion). `data-layout="phone|rail"` changes the type sizes. There is no radius token.
+- **Typeface**: `--font-text`, `--font-display`, `--font-digits`, named in `tokens.css` only (see Fonts). Titles, words
+  that act, tabs, field labels, names of plants and tasks are in the display face (weight 400); the rest in the text face.
+- **`.ui`** is on the page's root, so everything inside has the controls. Disabled is `aria-disabled="true"` or `disabled`.
+- **Type classes**: `.t-digits`, `.t-word`, `.t-total`, `.t-title-big`, `.t-title`, `.t-state`, `.t-body`, `.t-label`, `.t-small`,
+  `.t-micro` set size, weight and line height together. `.icon` is 20 px, `.icon-state` 22 px with stroke 2.
+
+### Recipes
+| Want | Markup |
+|---|---|
+| Main action, one per view | `button.btn.btn-main`: a low seal as wide as its words. Never full width |
+| … standing alone, two short words | `button.btn.btn-main.btn-square`: a 92 px seal |
+| Second action | `button.btn`: a word with a brushed line. Gap between two: 20 px |
+| … that deletes · without a line | add `.btn-danger` · `.btn-bare` |
+| Icon button | `button.btn.btn-icon[aria-label]`, 44 × 44 |
+| Inside a sentence | `button.btn.btn-text`: the text's own face, underlined |
+| Tooltip | `data-tooltip="Pause"` on a button with the same `aria-label`; `data-tooltip-side="top"` or `"start"`. After 500 ms, mouse only |
 | Field | `label.field` > `.field-label`, `input.field-input` (`aria-invalid`), `.field-hint` or `.field-error` |
-| Segments | `.seg` > `button` with `aria-selected`, `aria-checked` or `aria-pressed` |
-| Shortcut | `button.shortcut` with `aria-pressed` or `aria-checked` |
+| Tabs | `.seg` > `button` with `aria-selected`, `aria-checked` or `aria-pressed` |
+| Number or short word to choose | `button.shortcut` with `aria-pressed` or `aria-checked`: a brush ring round the chosen one |
+| One line of a list to choose | `button.choice` (`aria-pressed` or `aria-checked`): a square, stamped red |
+| One picture of many | `button.choice.choice-ring` > `.picture`, name: the brush ring goes round the picture |
+| Tick box, radio | a plain `input[type=checkbox\|radio]` in a `label`: a small square, stamped |
+| Switch | `button.toggle[role=switch][aria-checked]` > `span.toggle-track`, word |
 | Slider | `input[type=range].slider`; set `--fill` (0 to 1) with the value |
-| Card to choose | `button.choice` (`aria-pressed` or `aria-checked`), a `.picture` inside; `aria-disabled` greys the picture |
 | List | `ul.list` > `li` > `.list-row` (a `button` if it can be pressed) with `.list-text` and a `.list-line` inside it |
+| Note, message, menu, popover | add `.slip`: a small piece of paper with its shadow. Square corners, no border |
+| Whole page or section of paper | add `.paper` |
+| Panel, sheet | `ui.panels.add` only: the panel is one sheet and tears its own edge (`data-torn`, `tornOf` in `panels.ts`) |
+| Dialog | `createSheet` or the kit's `createDialog` |
+| Fine rule · brushed line | `border-top: 1px solid var(--line)` · `background: var(--rule) 0 100% / 100% 3px no-repeat` |
+| A mark in the shape of the seal · ring | `background: var(--seal); mask: var(--seal-cut) 0 0 / 100% 100%` · `var(--ring)` |
+
+Pointed at, a line gets thicker and an empty mark darker; pressed, a word sinks by 1 px. Focus is a 2 px ink outline (a
+field's line gets thicker instead). Plants and pictures stand on the paper itself, without a tile or a frame.
+
+### Paper (`src/ui/paper.ts`)
+The fibres, grain, torn edges, ring, rules and the seal's cut are seeded shapes. `npx tsx scripts/paper.ts` writes them to
+`theme/paper/` as small files, and `paper.test.ts` fails while a file is older than its shape. The page draws none of them.
+Masks stay under 4 KB: Vite puts those into the stylesheet, so a control never waits for its shape. The paper's colour is a
+plain colour under the fibres, there from the first frame and part of the cross-fade. `ink.test.ts` checks every ink on
+both papers, also over the strongest fibre and grain. Do not put `filter` or `mask` on something that scrolls or moves:
+the sheets have them on a still `::before`.
 
 ## Fonts
 Zen Antique 400 (digits, titles, state words) and Zen Kaku Gothic New 500 and 700 (all small text), ADR 0442.
@@ -594,11 +623,7 @@ in-canvas highlight of the hovered/selected slot (ADR 0117).
 luminance of white under the light's wash: about 0.3 at night and above 0.7 in the other phases, in every garden.
 Below 0.45 the tone is `night`, above 0.55 `day`, and between them it stays, so dusk cannot flicker.
 
-`main.ts`: once the painting is ready, `ambience.onLight((grade) => applyUiLight(uiRoot, grade))`
-dims the DOM slips and paper dabs with the garden's light (ADR 0121): on the stage the pill,
-placement bar, plant label, the corner chips and their labels, the zoom chips, the plant card, the
-planned slip, and the tips on the painting. The dock is not dimmed:
-it is read on the page, like a sheet.
+`main.ts`: once the painting is ready, `ambience.onLight((grade) => applyUiLight(uiRoot, grade))`.
 
 ## Audio
 `sound-mixer.ts` / `sound-mixer.css`: `createSoundView` is the mixer, `soundPanel` the panel around it; on a phone it is

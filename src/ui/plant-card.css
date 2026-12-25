@@ -65,11 +65,9 @@
   left: 0;
   margin: 0;
   padding: 5px 11px;
-  border-radius: var(--r-picture);
   outline: 1px solid transparent;
-  outline-offset: -1px;
-  background: color-mix(in srgb, var(--surface) 95%, transparent);
-  box-shadow: var(--shadow);
+  background: var(--washi), var(--surface);
+  box-shadow: var(--lift);
   font-size: var(--t-small);
   line-height: 1.125rem;
   white-space: nowrap;
@@ -98,9 +96,8 @@
   max-height: calc(100% - var(--bar-top) - var(--bar) - 88px - var(--safe-b));
   overflow: hidden;
   outline: 1px solid transparent;
-  border-radius: var(--r-panel);
   background: var(--surface);
-  box-shadow: var(--shadow);
+  box-shadow: var(--lift);
   animation: plant-story-in var(--m-panel);
 }
 .stage-ui .plant-story[data-placement='left'] {
@@ -122,7 +119,6 @@
   width: auto;
   max-height: 60%;
   padding-bottom: var(--safe-b);
-  border-radius: var(--r-panel) var(--r-panel) 0 0;
 }
 /* the sheet takes the place of the timer and the navigation */
 #ui[data-layout='phone'].has-plant-story :is(.timer, .shell-nav) {

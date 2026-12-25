@@ -9,11 +9,9 @@
   box-sizing: border-box;
   margin: 0;
   padding: 8px 16px;
-  border-radius: var(--r-bar);
   outline: 1px solid transparent;
-  outline-offset: -1px;
-  background: color-mix(in srgb, var(--surface) 95%, transparent);
-  box-shadow: var(--shadow);
+  background: var(--washi), var(--surface);
+  box-shadow: var(--lift);
   text-align: center;
   text-wrap: balance;
   opacity: 0;
@@ -48,7 +46,6 @@
   opacity: 0;
 }
 .tip {
-  --tip-line: color-mix(in srgb, var(--edge) 55%, transparent);
   position: absolute;
   top: 0;
   left: 0;
@@ -59,10 +56,9 @@
   margin: 0;
   /* the right padding is the × */
   padding: 12px 44px 12px 14px;
-  border: 1px solid var(--tip-line);
-  border-radius: var(--r-field);
-  background: var(--surface);
-  box-shadow: var(--shadow);
+  outline: 1px solid transparent;
+  background: var(--washi), var(--surface);
+  box-shadow: var(--lift);
   color: var(--ink);
   font: 400 var(--t-small) / 1.125rem var(--font-text);
   text-align: start;
@@ -84,42 +80,19 @@
   visibility: hidden !important;
   transition: none;
 }
-/* the small pointer on the edge that faces the control */
-.tip:not(.tip-inline, .tip-measure)::after {
-  content: '';
-  position: absolute;
-  top: var(--point-y);
-  left: var(--point-x);
-  width: 10px;
-  height: 10px;
-  margin: -6px 0 0 -6px;
-  border: solid var(--tip-line);
-  border-width: 0 1px 1px 0;
-  background: var(--surface);
-  rotate: 45deg;
-}
-.tip[data-side='below']::after {
-  rotate: 225deg;
-}
-.tip[data-side='left']::after {
-  rotate: -45deg;
-}
-.tip[data-side='right']::after {
-  rotate: 135deg;
-}
 .tip.tip-inline {
   position: relative;
   width: auto;
   max-width: none;
   margin: 8px 0 0;
-  background: var(--well);
+  border-block: 1px solid var(--line);
+  background: none;
   box-shadow: none;
 }
 .tip .tip-x.tip-x {
   position: absolute;
-  /* over the note's border: 44 px to press */
-  top: -1px;
-  right: -1px;
+  top: 0;
+  right: 0;
   z-index: 1;
   width: 44px;
   height: 44px;
@@ -151,8 +124,8 @@
   pointer-events: auto;
 }
 #ui[data-quiet='faded'] .shell-nav [data-tipped] {
-  background: color-mix(in srgb, var(--surface) 95%, transparent);
-  box-shadow: var(--shadow);
+  background: var(--washi), var(--surface);
+  box-shadow: var(--lift);
 }
 #ui[data-quiet='faded'] .shell-nav button {
   transition: opacity var(--m-fade);

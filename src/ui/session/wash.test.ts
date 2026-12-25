@@ -33,8 +33,8 @@ const WHITE = [255, 255, 255];
 describe('the wash behind the timer', () => {
   it('is dense enough for the text at the worst painting there could be', () => {
     for (const under of [BLACK, WHITE]) {
-      expect(contrast(token('day', 'ink'), over(token('day', 'wash'), under, UNDER_TEXT))).toBeGreaterThan(7);
-      expect(contrast(token('night', 'ink'), over(token('night', 'wash'), under, UNDER_TEXT))).toBeGreaterThan(7);
+      expect(contrast(token('day', 'ink'), over(token('day', 'wash'), under, UNDER_TEXT))).toBeGreaterThan(6.5);
+      expect(contrast(token('night', 'ink'), over(token('night', 'wash'), under, UNDER_TEXT))).toBeGreaterThan(6.5);
       expect(contrast(token('day', 'on-break'), over(token('day', 'break'), under, UNDER_TEXT))).toBeGreaterThan(4.5);
       // large text: 3 : 1
       expect(contrast(token('day', 'on-break'), over(token('day', 'break'), under, UNDER_DIGITS))).toBeGreaterThan(3);

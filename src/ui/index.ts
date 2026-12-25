@@ -16,7 +16,6 @@ import { createTipsView } from './hints';
 import { ICONS } from './icons';
 import { createMore } from './more';
 import { createOpeningNotice } from './opening';
-import { installPaper } from './paper';
 import { createPlacement } from './placement';
 import { createPlantCard, type PlantCard } from './plant-card';
 import { createPlantLabels } from './plant-labels';
@@ -39,8 +38,6 @@ import { createStageCamera } from './stage-camera';
 import { createStartPanel, PLANT_VIEW } from './start-panel';
 import { createTips, type Tips } from './tips';
 import type { PlantingDraft, UI, UIDeps, UIMode, UIState } from './types';
-// after every component's own styles: the old hover language (ADR 0204)
-import './hover.css';
 
 export type { Panel, PanelDef, PanelHost, PanelView } from './shell/panels';
 export type {
@@ -65,8 +62,7 @@ export { renderPlantPreview } from './previews';
  */
 export function createUI(deps: UIDeps): UI {
   const { root, controller, store } = deps;
-  installPaper();
-  root.classList.add('ui-root');
+  root.classList.add('ui', 'ui-root', 'paper');
   const whenIdle = (fn: () => void) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(fn, { timeout: 1500 }) : setTimeout(fn, 200));
 
   const stageEl =

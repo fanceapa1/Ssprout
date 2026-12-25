@@ -38,7 +38,7 @@ export function mountProfile(el: HTMLElement, deps: { shell: AccountShell; frien
   }
 
   const wait = h('p', { role: 'status' });
-  const again = h('button.quiet.ink', { type: 'button', onclick: () => void friends.refresh() }, 'Try again');
+  const again = h('button.btn', { type: 'button', onclick: () => void friends.refresh() }, 'Try again');
   const waiting = h('div', {}, wait, again);
   const body = h(
     'div.friends-profile',

@@ -115,7 +115,6 @@
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: 4px;
   background: none;
   color: inherit;
   font-family: var(--font-text);
@@ -194,13 +193,12 @@
   position: relative;
   min-width: 8px;
   overflow: hidden;
-  border-radius: 4px;
-  background: var(--track, color-mix(in srgb, var(--leaf) 24%, transparent));
+  background: var(--track, color-mix(in srgb, var(--ink) 24%, transparent));
 }
 .plan-part i {
   position: absolute;
   inset: 0 auto 0 0;
-  background: var(--focus-fill, var(--leaf));
+  background: var(--focus-fill, var(--ink));
 }
 .plan-part[data-kind='break'] i {
   background: var(--break-fill, var(--water));

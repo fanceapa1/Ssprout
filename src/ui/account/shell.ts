@@ -126,7 +126,7 @@ export function createShell(host: AccountHost, deps: AccountDeps, dialogs: (shel
   const avatar = createAvatar();
   const badge = createBadge();
   const person = h('span.account-person', {}, fragment(PERSON));
-  const round = h('button.icon-btn.menu-item.account-round', { type: 'button', 'data-anchor': 'account' }, person, avatar.el, badge.el);
+  const round = h('button.btn.btn-icon.account-round', { type: 'button', 'data-anchor': 'account' }, person, avatar.el, badge.el);
   const cluster = h('div.account', { 'data-ui': 'account' }, logIn, signUp, round);
   const slips = new Map<ShellMenuItem, HTMLButtonElement>();
   function addSlip(item: ShellMenuItem, text: string): void {

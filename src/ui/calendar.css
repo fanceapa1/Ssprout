@@ -138,7 +138,6 @@
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: var(--r-picture);
   background: none;
   color: var(--ink-2);
   font-family: var(--font-text);
@@ -167,9 +166,8 @@
   padding: 1px 6px;
   overflow: hidden;
   border: 1px solid transparent;
-  border-radius: 7px;
   container: cal-block / inline-size;
-  background: var(--leaf-soft);
+  background: var(--well);
   color: var(--ink);
   font-family: var(--font-text);
   font-size: var(--t-micro);
@@ -189,14 +187,14 @@
   cursor: pointer;
 }
 .ui .cal-block[data-status='due'] {
-  border-color: var(--leaf);
+  border-color: var(--ink);
 }
 .ui .cal-block[data-status='growing'] {
-  background: var(--leaf);
-  color: var(--on-leaf);
+  background: var(--ink);
+  color: var(--surface);
 }
 .ui .cal-block[data-status='waiting'] {
-  border-color: var(--leaf);
+  border-color: var(--ink);
 }
 .ui .cal-block:is([data-status='cancelled'], [data-status='ended']) {
   background: var(--well);
@@ -290,7 +288,7 @@
   height: auto;
   min-height: var(--h);
   padding: 1px 6px 5px;
-  box-shadow: var(--shadow);
+  box-shadow: var(--lift);
 }
 .ui :is(.cal-cols[data-days='7'] .cal-block, .cal-block[data-narrow])[data-flip]:is(:hover, :focus-visible) {
   right: calc(100% - var(--l) - var(--w));
@@ -347,7 +345,6 @@
   margin: 0;
   padding: 2px 0;
   border: 0;
-  border-radius: var(--r-field);
   background: none;
   color: var(--ink);
   font-family: var(--font-text);
@@ -371,15 +368,14 @@
   width: 44px;
   max-width: 100%;
   height: 44px;
-  border-radius: var(--r-field);
 }
 .cal-chip[aria-current] .cal-chip-num {
-  color: var(--leaf);
+  color: var(--ink);
   font-weight: 700;
 }
 .cal-chip[aria-pressed='true'] .cal-chip-num {
-  background: var(--leaf);
-  color: var(--on-leaf);
+  background: var(--ink);
+  color: var(--surface);
 }
 .ui .cal-row {
   gap: 12px;
@@ -391,8 +387,7 @@
   width: calc(100% + 16px);
   margin-inline: -8px;
   padding-inline: 8px;
-  border-radius: var(--r-field);
-  background: var(--leaf-soft);
+  background: var(--well);
 }
 .cal-row .list-text {
   overflow: hidden;
@@ -404,7 +399,6 @@
   flex: none;
   width: 44px;
   height: 44px;
-  border-radius: var(--r-picture);
 }
 .cal-row-plan {
   display: grid;
@@ -455,7 +449,7 @@
   font-weight: 400;
 }
 .ui .cal-daytitle[aria-current] {
-  color: var(--leaf);
+  color: var(--ink);
 }
 .ui[data-lists='true'] > .cal-add {
   width: 100%;
@@ -533,11 +527,10 @@
 .cal-daynum {
   min-width: min(1.75rem, 11vw);
   height: min(1.75rem, 11vw);
-  border-radius: 0.875rem;
 }
 .cal-day[aria-current] .cal-daynum {
-  background: var(--leaf);
-  color: var(--on-leaf);
+  background: var(--ink);
+  color: var(--surface);
 }
 .cal-signs {
   display: flex;
@@ -551,17 +544,17 @@
   box-sizing: border-box;
   width: 7px;
   height: 7px;
-  border: 1px solid var(--leaf);
+  border: 1px solid var(--ink);
   border-radius: 50%;
 }
 .cal-dot {
-  background: var(--leaf);
+  background: var(--ink);
 }
 .cal-dot.is-growing {
   width: 10px;
   height: 10px;
   border-width: 1.5px;
-  background: radial-gradient(circle, var(--leaf) 2.2px, transparent 2.8px);
+  background: radial-gradient(circle, var(--ink) 2.2px, transparent 2.8px);
 }
 .cal-ring {
   width: 9px;
@@ -645,8 +638,8 @@
   display: none;
 }
 .ui .sched-minutes[data-chosen='true'] {
-  border: 1.5px solid var(--leaf);
-  background: var(--leaf-soft);
+  border: 1.5px solid var(--ink);
+  background: var(--well);
 }
 /* large text takes a second row */
 .sched-body .seg {
@@ -697,10 +690,9 @@
   padding: 12px;
   overflow: hidden auto;
   border: 0;
-  border-radius: var(--r-panel);
   outline: 1px solid transparent;
   background: var(--surface);
-  box-shadow: var(--shadow);
+  box-shadow: var(--lift);
   color: var(--ink);
 }
 .pick-month {
@@ -733,7 +725,6 @@
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: var(--r-field);
   background: none;
   color: var(--ink);
   font-family: var(--font-text);
@@ -746,12 +737,12 @@
   font-weight: 400;
 }
 .ui .pick-day[aria-current] {
-  color: var(--leaf);
+  color: var(--ink);
   font-weight: 700;
 }
 .ui td[aria-selected='true'] > .pick-day {
-  background: var(--leaf);
-  color: var(--on-leaf);
+  background: var(--ink);
+  color: var(--surface);
 }
 @media (hover: hover) {
   .ui td:not([aria-selected='true']) > .pick-day:hover {

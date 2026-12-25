@@ -82,13 +82,13 @@
 /* ── breaks ── */
 .start-plans {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
 }
 .ui .start-plan {
-  display: flex;
-  flex-direction: column;
-  min-height: 68px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 0 12px;
+  min-height: 56px;
 }
 .start-plan-line {
   color: var(--ink-2);
@@ -96,22 +96,20 @@
   font-weight: 400;
 }
 .start-only-plan {
-  grid-column: 1 / -1;
   margin: 0;
   color: var(--ink-2);
 }
 .start-blocks {
   display: flex;
-  gap: 4px;
-  margin-top: auto;
+  grid-column: 1 / -1;
+  gap: 5px;
   padding-top: 8px;
 }
 .start-blocks i {
   flex: 1 1 0;
   min-width: 5px;
-  height: 5px;
-  border-radius: 3px;
-  background: var(--leaf);
+  height: 4px;
+  background: var(--ink);
 }
 .start-blocks i[data-kind='break'] {
   background: var(--water);
@@ -136,13 +134,14 @@
   content-visibility: auto;
   contain-intrinsic-height: auto 134px;
   margin: -4px;
-  padding: 4px;
+  padding: 6px 4px 4px;
 }
 .ui .start-plant {
   display: flex;
   flex-direction: column;
   width: 100%;
-  padding: 3px 3px 8px;
+  align-items: center;
+  padding: 4px 0 6px;
   container-type: inline-size;
 }
 .ui .start-art {
@@ -151,7 +150,6 @@
   width: 100%;
   height: 76px;
   margin-bottom: 6px;
-  overflow: hidden;
 }
 [data-layout='phone'] .ui .start-art {
   height: 84px;
@@ -166,13 +164,12 @@
 }
 .start-plant-name,
 .start-plant-native {
-  padding: 0 0 0 4px;
   overflow-wrap: anywhere;
 }
 .start-plant-name {
   /* small enough for its longest word (`--word` letters) to stay whole */
-  font-size: min(var(--t-label), (100cqi - 5px) / (var(--word) * 0.55));
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-size: min(var(--t-label), (100cqi - 2px) / (var(--word) * 0.56));
   line-height: 1.215;
 }
 .start-plant-native {
@@ -212,7 +209,7 @@
   display: block;
 }
 .start-foot-name {
-  font-weight: 600;
+  font: 400 1.0625rem / 1.3 var(--font-display);
 }
 .start-foot-line {
   color: var(--ink-2);

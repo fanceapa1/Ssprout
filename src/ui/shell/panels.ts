@@ -86,6 +86,14 @@ export function coverOf(def: Pick<PanelDef, 'size' | 'phone'>, mode: LayoutMode,
   return def.phone === 'full' || nested ? 'full' : 'page';
 }
 
+/** Which edge of the sheet lies on the page, and so is torn; a page of its own and a small slip have none. */
+export function tornOf(def: Pick<PanelDef, 'side' | 'phone'>, mode: LayoutMode, cover: PanelCover): 'side' | 'end' | 'up' | 'none' | 'page' {
+  if (cover === 'full' || cover === 'page') return 'page';
+  if (mode === 'phone') return 'up';
+  if (def.side === 'timer') return mode === 'desk' ? 'none' : 'side';
+  return def.side === 'garden' && mode === 'desk' ? 'end' : 'side';
+}
+
 interface Entry {
   def: PanelDef;
   panel: Panel;
@@ -154,7 +162,7 @@ export function createPanels(opts: PanelHostOptions): PanelHost {
 
   function syncCover(): void {
     const cover = current ? coverOf(current.def, layout.mode(), current.views.length > 0) : 'none';
-    if (current) current.panel.el.dataset.cover = cover;
+    if (current) Object.assign(current.panel.el.dataset, { cover, torn: tornOf(current.def, layout.mode(), cover) });
     const garden = cover === 'page' || cover === 'full' || cover === 'sheet';
     const bars = cover === 'bars' || cover === 'full' || cover === 'sheet';
     setInert(new Set([...(garden ? (opts.garden?.() ?? []) : []), ...(bars ? (opts.bars?.() ?? []) : [])]));

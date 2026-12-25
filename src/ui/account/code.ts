@@ -19,10 +19,10 @@ export function createRecoveryCode(shell: AccountShell, deps: AccountDeps, chang
   const words = h('p.account-code', { 'aria-label': 'Your recovery code' });
   const status = h('p.account-note', { role: 'status' });
   const kept = h('input', { type: 'checkbox', name: 'saved', onchange: () => show(unticked, false) });
-  const unticked = h('p.kit-error', { id: 'recovery-code-unticked', role: 'alert', hidden: true }, "Tick the box once you've saved your code.");
+  const unticked = h('p.field-error', { id: 'recovery-code-unticked', role: 'alert', hidden: true }, "Tick the box once you've saved your code.");
   kept.setAttribute('aria-describedby', unticked.id);
-  const copy = h('button.quiet.ink', { type: 'button', onclick: () => void doCopy() }, 'Copy');
-  const download = h('button.quiet.ink', { type: 'button', onclick: () => doDownload() }, 'Download');
+  const copy = h('button.btn', { type: 'button', onclick: () => void doCopy() }, 'Copy');
+  const download = h('button.btn', { type: 'button', onclick: () => doDownload() }, 'Download');
   const form = createForm({
     name: 'recovery-code',
     submit: 'Continue',

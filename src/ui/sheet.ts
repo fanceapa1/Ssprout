@@ -18,7 +18,7 @@ export function createSheet(ctx: UIContext, opts: { name: string; title: string;
   const titleId = `${opts.name}-title`;
   const body = h('div.sheet-body');
   const closeBtn = h(
-    'button.icon-btn.sheet-close',
+    'button.btn.btn-icon.sheet-close',
     { type: 'button', 'aria-label': 'Close', onclick: () => ctx.closeDialog(el) },
     fragment(ICONS.close),
   );

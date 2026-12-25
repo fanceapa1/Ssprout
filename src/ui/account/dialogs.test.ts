@@ -111,7 +111,7 @@ function setup(opts: { garden?: GardenState; signedIn?: 'unnamed' | 'named'; syn
     f.requestSubmit();
     await vi.waitFor(() => expect(f.getAttribute('aria-busy')).toBeNull());
   };
-  const errorAt = (form: string, field: string) => host.root.querySelector<HTMLElement>(`form[data-form="${form}"] [data-field="${field}"] .kit-error:not([hidden])`)?.textContent ?? null;
+  const errorAt = (form: string, field: string) => host.root.querySelector<HTMLElement>(`form[data-form="${form}"] [data-field="${field}"] .field-error:not([hidden])`)?.textContent ?? null;
   const formError = (form: string) => host.root.querySelector(`form[data-form="${form}"] .kit-form-error`)!.textContent;
   const toast = () => host.root.querySelector<HTMLElement>('[data-ui="toast"]:not([hidden]) p')?.textContent ?? null;
   const keepCode = async () => {

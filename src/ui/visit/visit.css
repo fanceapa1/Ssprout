@@ -14,10 +14,10 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  background: var(--surface);
+  background: var(--washi), var(--surface);
   color: var(--ink);
-  box-shadow: 0 1px 0 var(--ui-ink-ghost), 0 3px 10px rgba(59, 53, 46, 0.1);
-  animation: visit-bar-in var(--ui-mid) var(--ui-breath);
+  box-shadow: 0 1px 0 var(--line);
+  animation: visit-bar-in var(--m-fade);
 }
 @keyframes visit-bar-in {
   from {
@@ -31,7 +31,7 @@
   flex: 1;
   min-width: 0;
   margin: 0;
-  font-size: 21px;
+  font-size: var(--t-body);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -41,21 +41,18 @@
   border: 0;
   background: none;
   font: inherit;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
 }
-.seal.visit-home {
+.ui .visit-home {
   flex: none;
-  min-height: 44px;
-  padding: 6px 18px 8px;
-  font-size: 16.5px;
-  letter-spacing: 0.03em;
+  min-height: 40px;
+  padding: 6px 18px;
 }
 .visit-empty {
   margin: 0;
-  font-size: 20px;
-  font-style: italic;
-  color: var(--ui-ink-soft);
+  font-size: var(--t-body);
+  color: var(--ink-2);
 }
 
 /* your own garden's name, navigation and idle block step aside */

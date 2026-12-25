@@ -25,7 +25,7 @@ export function createSettings(
   let opener: HTMLElement | undefined;
 
   const hiddenUser = () => h('input.visually-hidden', { type: 'text', name: 'username', autocomplete: 'username', tabindex: -1, 'aria-hidden': 'true', readonly: true, value: shell.user().username ?? '' });
-  const button = (text: string, run: () => void, danger = false) => h(`button.quiet.ink${danger ? '.kit-danger' : ''}`, { type: 'button', onclick: run }, text);
+  const button = (text: string, run: () => void, danger = false) => h(`button.btn${danger ? '.btn-danger' : ''}`, { type: 'button', onclick: run }, text);
   const row = (label: string, value: Node | string, action: Node | null, id: string) =>
     h('div.settings-row', { 'data-row': id }, h('h3.settings-label', {}, label), h('div.settings-value', {}, value), action ? h('div.settings-action', {}, action) : null);
 
@@ -80,7 +80,7 @@ export function createSettings(
     viewFrom = from;
     setText(accountNote, '');
     const heading = h('h3.settings-heading', { tabindex: -1 }, title);
-    view.replaceChildren(h('button.quiet.settings-back', { type: 'button', onclick: () => leaveView(true) }, fragment(ICONS.back), h('span', {}, 'Back')), heading, ...nodes);
+    view.replaceChildren(h('button.btn.settings-back', { type: 'button', onclick: () => leaveView(true) }, fragment(ICONS.back), h('span', {}, 'Back')), heading, ...nodes);
     show(main, false);
     show(view, true);
     heading.focus({ preventScroll: true });
@@ -163,7 +163,7 @@ export function createSettings(
           'li.settings-device',
           { 'data-device-id': d.id, 'data-current': String(d.current) },
           h('div', {}, h('p.settings-device-name', {}, d.name), h('p.account-note', {}, d.current ? 'This device' : seenText(d.lastSeenAt, clock.now()))),
-          d.current ? null : h('button.quiet.ink', { type: 'button', 'aria-label': `Log out ${d.name}`, onclick: (e: Event) => void removeDevice(d, e.currentTarget as HTMLElement) }, 'Log out'),
+          d.current ? null : h('button.btn', { type: 'button', 'aria-label': `Log out ${d.name}`, onclick: (e: Event) => void removeDevice(d, e.currentTarget as HTMLElement) }, 'Log out'),
         ),
       ),
     );
@@ -182,7 +182,7 @@ export function createSettings(
     devices = null;
     deviceList.replaceChildren();
     others.hidden = true;
-    deviceError.replaceChildren(failureText(r, 'other').text, ' ', h('button.quiet.kit-link', { type: 'button', onclick: () => void loadDevices() }, 'Try again'));
+    deviceError.replaceChildren(failureText(r, 'other').text, ' ', h('button.btn.btn-text', { type: 'button', onclick: () => void loadDevices() }, 'Try again'));
   }
   async function removeDevice(d: DeviceInfo, b: HTMLElement): Promise<void> {
     if (b.getAttribute('aria-disabled') === 'true') return;
