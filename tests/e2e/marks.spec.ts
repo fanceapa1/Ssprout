@@ -62,14 +62,13 @@ test.describe('marks, not dots', () => {
     await expect(sessions.locator('.list-line', { hasText: 'Growing now' })).toHaveCount(1);
     expect(await roundRedDots(page)).toEqual([]);
 
-    // the plan editor: what is chosen has a brushed line under it, not a dot
+    // the plan editor: what is chosen has a brushed ring, not a dot
     await (await openNav(page, 'calendar')).locator('.cal-add').click();
     const repeats = panel(page, 'calendar').locator('[data-repeat]');
     await expect(repeats.first()).toBeVisible();
-    const lines = await repeats.evaluateAll((els) => els.map((el) => [el.getAttribute('aria-checked'), getComputedStyle(el).backgroundSize]));
-    const chosen = lines.filter(([on]) => on === 'true').map(([, size]) => size);
-    expect(chosen).toHaveLength(1);
-    expect(lines.filter(([on]) => on !== 'true').map(([, size]) => size)).not.toContain(chosen[0]);
+    const lines = await repeats.evaluateAll((els) => els.map((el) => [el.getAttribute('aria-checked'), getComputedStyle(el, '::after').opacity]));
+    expect(lines.filter(([on]) => on === 'true').map(([, ring]) => ring)).toEqual(['1']);
+    expect(lines.filter(([on]) => on !== 'true').map(([, ring]) => ring)).not.toContain('1');
     expect(await roundRedDots(page)).toEqual([]);
   });
 });

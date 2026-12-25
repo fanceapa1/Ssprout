@@ -2,20 +2,27 @@ import { APP_NAME } from '../../../src/core/app-name.ts';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { requireDevice, type Device } from '../auth/device.ts';
 import { ApiError } from '../errors.ts';
-import { checkGardenDoc, GARDEN_WIRE_MAX } from '../garden.ts';
+import { checkGardenDoc, GARDEN_WIRE_MAX, packsTooLarge } from '../garden.ts';
 import { gardenSnapshot } from '../garden-snapshot.ts';
-import { clientKey, enforce } from '../ratelimit.ts';
+import { enforce, perAddress, RateLimitedError, take } from '../ratelimit.ts';
+import { spendGarden } from '../traffic.ts';
 import { newId } from '../auth/secrets.ts';
-import { addGardenBodyParser, sendJson } from '../garden-http.ts';
+import { addGardenBodyParser, sendJson, tooLarge } from '../garden-http.ts';
 import { STATE_VERSION } from '../../../src/core/state.ts';
 import { readBody } from '../validate.ts';
 import { iso, type ExportPart } from './accounts.ts';
 
-interface GardenRow {
+interface GardenHead {
   revision: number | bigint;
   schema_version: number;
+  size_bytes: number;
+}
+interface GardenRow extends GardenHead {
   doc: unknown;
 }
+
+const HEAD = 'SELECT revision, schema_version, size_bytes FROM gardens WHERE account_id = $1';
+const WHOLE = 'SELECT revision, schema_version, size_bytes, doc FROM gardens WHERE account_id = $1';
 
 /** Growth a full database still takes for a garden it already holds. */
 const SMALL_GROWTH = 256 * 1024;
@@ -57,21 +64,41 @@ export function gardenRoutes(app: FastifyInstance, exportParts: Map<string, Expo
     return row === undefined ? null : { revision: Number(row.revision), schemaVersion: row.schema_version, updatedAt: iso(row.updated_at), doc: row.doc };
   });
 
+  /** The account's garden, once its bytes are spent; undefined when it has none. */
+  async function readGarden(req: FastifyRequest, accountId: string, size: number): Promise<GardenRow | undefined> {
+    await spendGarden(app, req, accountId, size);
+    return (await db.query<GardenRow>(WHOLE, [accountId])).rows[0];
+  }
+
+  /**
+   * Lets a garden grow by `growth` bytes or answers 429. An account's small steps never depend on what
+   * others behind its address did (ADR 0423). Returns the way to give the budget back.
+   */
+  async function admitGrowth(req: FastifyRequest, accountId: string, growth: number, now: number): Promise<() => Promise<void>> {
+    const { rates, rules } = auth;
+    if (growth <= 0) return async () => undefined;
+    try {
+      return await take(rates, now, [['small-growth', rules.smallGrowth, accountId, growth]]);
+    } catch (error) {
+      if (!(error instanceof RateLimitedError)) throw error;
+    }
+    return take(rates, now, [['garden-growth', rules.gardenGrowthPerAccount, accountId, growth], ...perAddress('garden-growth-ip', rules.gardenGrowthPerIp, req.ip, growth)]);
+  }
+
   app.register(async (scope) => {
     addGardenBodyParser(scope);
 
     scope.get('/v1/garden', { onRequest: authenticate }, async (req, reply) => {
       const match = readIfNoneMatch(req);
-      const { rows } = await db.query<GardenRow>(
-        `SELECT revision, schema_version, CASE WHEN $3::boolean OR revision = ANY($2::bigint[]) THEN NULL ELSE doc END AS doc
-           FROM gardens WHERE account_id = $1`,
-        [accountOf(req), match.revisions, match.any],
-      );
-      const row = rows[0];
-      if (row === undefined) throw new ApiError(404, 'no_garden', 'No garden has been saved for this account yet.');
+      const accountId = accountOf(req);
+      const none = () => new ApiError(404, 'no_garden', 'No garden has been saved for this account yet.');
+      const head = (await db.query<GardenHead>(HEAD, [accountId])).rows[0];
+      if (head === undefined) throw none();
+      if (match.any || match.revisions.includes(Number(head.revision))) return reply.header('etag', etag(Number(head.revision))).code(304).send();
+      const row = await readGarden(req, accountId, head.size_bytes);
+      if (row === undefined) throw none();
       const revision = Number(row.revision);
       reply.header('etag', etag(revision));
-      if (row.doc === null) return reply.code(304).send();
       return sendJson(req, reply, 200, { revision, schemaVersion: row.schema_version, doc: row.doc });
     });
 
@@ -86,12 +113,14 @@ export function gardenRoutes(app: FastifyInstance, exportParts: Map<string, Expo
       if (!checked.ok && checked.kind === 'too-new') throw new ApiError(409, 'server_outdated', 'This server is older than your app. Try again later.');
       if (!checked.ok) return sendJson(req, reply, 422, { error: 'invalid', message: checked.message, path: checked.path });
 
+      if (await packsTooLarge(checked.json)) throw tooLarge();
+
       const accountId = accountOf(req);
       const held = (await db.query<{ size_bytes: number; visit_salt: string }>('SELECT size_bytes, visit_salt FROM gardens WHERE account_id = $1', [accountId])).rows[0];
       const size = Buffer.byteLength(checked.json);
       const growth = size - (held?.size_bytes ?? 0);
-      if (growth > 0) await enforce(auth.rates, now, [['garden-growth-ip', auth.rules.gardenGrowthPerIp, clientKey(req.ip), growth]]);
       if (held === undefined || growth > SMALL_GROWTH) await app.storage.assertRoom(now);
+      const undoGrowth = await admitGrowth(req, accountId, growth, now);
       const salt = held?.visit_salt ?? newId(auth.random);
       const values = [accountId, STATE_VERSION, checked.json, JSON.stringify(gardenSnapshot(checked.state, salt)), size, new Date(now).toISOString()];
       const { rows } =
@@ -112,10 +141,12 @@ export function gardenRoutes(app: FastifyInstance, exportParts: Map<string, Expo
         return sendJson(req, reply, 200, { revision, schemaVersion: STATE_VERSION });
       }
 
-      const current = (await db.query<GardenRow>('SELECT revision, schema_version, doc FROM gardens WHERE account_id = $1', [accountId])).rows[0];
-      if (current !== undefined && current.schema_version > declared) {
+      await undoGrowth();
+      const head = (await db.query<GardenHead>(HEAD, [accountId])).rows[0];
+      if (head !== undefined && head.schema_version > declared) {
         throw new ApiError(409, 'client_outdated', `A newer ${APP_NAME} is needed to keep this garden in step.`);
       }
+      const current = head && (await readGarden(req, accountId, head.size_bytes));
       const lost = { error: 'precondition_failed', message: 'Someone saved first. Merge and try again.' };
       if (current === undefined) return sendJson(req, reply, 412, { ...lost, revision: null, schemaVersion: null, doc: null });
       reply.header('etag', etag(Number(current.revision)));

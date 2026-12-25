@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, openDev, test } from './fixtures';
 import { storedEntries } from './paint-store';
+import { studiedBefore } from './ui-helpers';
 
 /**
  * Someone else's garden in place of yours, and back (ADR 0418, docs/systems/scenery.md › Visits).
@@ -174,6 +175,7 @@ test.describe('visiting a garden (ADR 0418)', () => {
       (window as unknown as { liveCanvases: () => number }).liveCanvases = () => refs.filter((r) => r.deref()).length;
     });
     await openWithGuest(page);
+    await studiedBefore(page); // its tip is one of the things put up again after each visit
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Performance.enable');
     const cycle = async () => {

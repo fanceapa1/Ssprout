@@ -64,7 +64,7 @@ The cards are drawn while `createUI` is still putting the page together, so `ctx
 every part exists; `createUI` calls it once at the end.
 
 ## The scheduler (`createScheduler`)
-`add(input)`, `edit(ref, edit, scope)`, `remove(ref, scope)`, `dismiss(ref)`, `link(ref, sessionId)`,
+`add(input)`, `edit(ref, edit, scope)`, `remove(ref, scope)`, `dismiss(ref)`, `link(ref, sessionId)`, `linkByName(sessionId)`,
 `get(ref)`, `occurrences(range)`, `due()`, `next(horizonDays?)`, `check()`, `onChange(fn)`, `onTick(fn)`,
 `setTicker`, `setSeed`, `dispose` — `ref = { scheduleId, date }`. Ticks only while a schedule exists;
 `check()` emits `schedule:due { occurrence }` once per occurrence per page and calls `onChange` when
@@ -80,7 +80,8 @@ the set of due occurrences changes.
    chosen now. The draft keeps `link`.
 4. **Begin** → `controller.start(…)` → `scheduler.link(link, newSessionId)`. The occurrence is
    `started`, then `done` when the session blooms; the calendar draws it as that session's block with
-   "as planned".
+   "as planned". Without a `link` it is `scheduler.linkByName(newSessionId)`: a plan of the same name, due or at most two hours ahead
+   (`planStudied`, the nearest), is linked in the same way. A linked session given up before the plan's time frees the plan again (ADR 0456).
 5. **At three in progress** the card says so and offers **See them** (the limit note and Switch).
 
 ## The panel
@@ -108,7 +109,8 @@ calendar.api                       // UI.calendar: state(), setView(), go(); wor
   month; a press opens the day.
 
 ### Hours (desk)
-- An hour timeline that opens near now (today, waking hours), at the first item, or at 8:00. The bar and the week's names stay while it scrolls.
+- An hour timeline. A day opens near now (today, waking hours), at the first item, or at 8:00; a week at its earliest item, unless that
+  leaves now out of sight (from 6:00 on, an hour to spare below it): then near now too (`weekOpeningMinute`). The bar and the week's names stay while it scrolls.
   An hour is 3.5 rem in a day and 3 rem in a week; `HOUR_PX` in `calendar.ts` must agree with `--cal-hour`.
 - **The now line is drawn first and lies behind the blocks, which are opaque**, so it never crosses words.
 - **Whole lines only**: a block knows from its height how many lines it holds (`--lines`). A week's block has the name first, then

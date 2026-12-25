@@ -9,6 +9,8 @@ type Env = Record<string, string | undefined>;
 
 export interface Inputs {
   problems: string[];
+  /** worth saying, but no reason to stop */
+  warnings: string[];
   /** nothing at all is set: the owner has not begun, which is no fault */
   untouched: boolean;
   outputs: { domain: string; site_url: string; api_url: string; api_host: 'neon' | 'render' };
@@ -21,6 +23,7 @@ export function readInputs(env: Env): Inputs {
   const text = (name: string): string => env[name]?.trim() ?? '';
   const has = (name: string): boolean => text(`HAS_${name}`) === 'true';
   const problems: string[] = [];
+  const warnings: string[] = [];
   const secret = (name: string, from: string): void => {
     if (!has(name)) problems.push(`The secret ${name} is missing. It comes from ${from}. Add it under ${WHERE} > Secrets.`);
   };
@@ -39,16 +42,22 @@ export function readInputs(env: Env): Inputs {
   secret('CLOUDFLARE_ACCOUNT_ID', 'Cloudflare > Workers & Pages, on the right');
   if (host === 'render') secret('RENDER_DEPLOY_HOOK_URL', 'Render > your service > Settings > Deploy Hook');
 
+  const address = text('CLIENT_ADDRESS');
+  if (address === 'none') warnings.push('CLIENT_ADDRESS is "none", so everyone counts as one visitor and shares one limit. Do not open accounts like this.');
+  else if (!['', 'x-forwarded-for', 'x-forwarded-for-last'].includes(address)) problems.push('The variable CLIENT_ADDRESS may be "x-forwarded-for" or "x-forwarded-for-last". Delete it to use the first.');
+
   const untouched = domain === '' && project === '' && !['NEON_API_KEY', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID'].some(has);
+  if (!untouched && text('BACKUP_PUBLIC_KEY') === '') warnings.push(`The variable BACKUP_PUBLIC_KEY is missing, so the database is NOT backed up. Run "npm run backup:keys" on your computer and add the line that starts with age1 under ${WHERE} > Variables.`);
   return {
     problems,
+    warnings,
     untouched,
     outputs: { domain, site_url: `https://${domain}/`, api_url: `https://api.${domain}`, api_host: host === 'render' ? 'render' : 'neon' },
   };
 }
 
 function main(): void {
-  const { problems, untouched, outputs } = readInputs(process.env);
+  const { problems, warnings, untouched, outputs } = readInputs(process.env);
   const byHand = process.env.GITHUB_EVENT_NAME === 'workflow_dispatch';
   const ready = problems.length === 0;
   const lines = Object.entries({ ready, ...(ready ? outputs : {}) }).map(([k, v]) => `${k}=${v}\n`);
@@ -58,6 +67,8 @@ function main(): void {
   if (ready) summary.push(`Everything is set. Site: ${outputs.site_url}, API: ${outputs.api_url} (${outputs.api_host}).`);
   else if (untouched && !byHand) summary.push('Hosting is not set up yet, so nothing was deployed. This is not an error.');
   else summary.push('Nothing was deployed. Still needed:', ...problems.map((p) => `- ${p}`));
+  summary.push(...warnings.map((w) => `- ${w}`));
+  for (const w of warnings) console.log(`::warning::${w}`);
   console.log(summary.join('\n'));
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary.join('\n')}\n`);
   if (ready || (untouched && !byHand)) return;

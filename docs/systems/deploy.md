@@ -14,6 +14,9 @@ How the app gets to its own domain (ADR 0420). The address and the move from the
 | Nightly backup, 02:37 UTC | GitHub Actions | `.github/workflows/backup.yml` |
 | Deploys | GitHub Actions | `.github/workflows/deploy.yml` |
 
+`www.<domain>` leads to the bare domain by a Cloudflare redirect rule that the owner makes once ([free, 10 rules](https://developers.cloudflare.com/rules/url-forwarding/)); the
+configuration cannot do it, as static files have no [redirects between hosts](https://developers.cloudflare.com/workers/static-assets/redirects/).
+
 GitHub Pages goes on as before (`pages.yml`); neither workflow knows of the other.
 
 `deploy/` has its own `package.json` and lock file (the Neon and Cloudflare command-line tools, the
@@ -30,6 +33,7 @@ On GitHub under Settings > Secrets and variables > Actions. Until they exist, `d
 | `SITE_DOMAIN` | variable | the bare domain, `example.com` |
 | `NEON_PROJECT_ID` | variable | Neon > project > Settings |
 | `BACKUP_PUBLIC_KEY` | variable | the line starting with `age1` from `npm run backup:keys` |
+| `CLIENT_ADDRESS` | variable, optional | how the function finds a visitor's address: `x-forwarded-for` (first entry, also when absent) or `x-forwarded-for-last`; see Client address |
 | `API_HOST` | variable, optional | `render` for the fallback; absent means Neon |
 | `NEON_API_KEY` | secret | a key limited to this one project |
 | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | secrets | the "Edit Cloudflare Workers" token, this account and domain only |
@@ -46,7 +50,7 @@ the new domain open with `?accounts`.
 
 After CI passes on `main`, or by hand (Actions > Deploy > Run workflow):
 
-1. **Settings.** Checks the inputs, and that the commit is or was on `main`. Warns if the nightly backup is off.
+1. **Settings.** Checks the inputs, and that the commit is or was on `main`. Warns if the nightly backup is off or `BACKUP_PUBLIC_KEY` is missing.
 2. **Migrations, tried.** `npm run db:migrate -- --dry-run` runs the pending ones for real in one
    transaction and rolls it back. Always over the direct connection; the pooled address is refused.
 3. **Migrations, applied.** Each in its own transaction, under a lock.
@@ -74,9 +78,9 @@ schema, and going back deploys an older API on it. So add first; remove a column
 - **Bodies are bytes.** gzip passes through both ways. Reading stops at the garden's wire limit, and
   Fastify answers its usual `413`. `204`, `304` and `HEAD` have no body. Headers that describe one
   connection (`Connection`, `Transfer-Encoding`, `Content-Length`, …) are left to each side.
-- **Client address.** `CLIENT_ADDRESS=x-forwarded-for` takes the first `X-Forwarded-For` entry, which Neon
-  sets to the real client. Without the setting, or with no valid address there, everyone counts as one
-  client, and the log warns once. Only set it on a host that overwrites that header. `TRUST_PROXY` is for `main.ts`.
+- **Client address.** `CLIENT_ADDRESS` says which entry of `X-Forwarded-For` is the visitor: `x-forwarded-for` the first,
+  `x-forwarded-for-last` the last. Without it, or with no valid address there, everyone counts as one
+  client, and the log warns once. Whether an entry can be trusted is the host's doing: see Client address below. `TRUST_PROXY` is for `main.ts`.
 - **Pool:** 4 connections per copy (`DATABASE_POOL_MAX`), to Neon's pooled address.
 - **The database is away** (asleep, restarting, full, out of its monthly hours): `calmDb` (`db-down.ts`)
   answers `503 unavailable` with `Retry-After: 30`. The client treats every 5xx as offline: "Offline. Changes
@@ -105,13 +109,25 @@ npm run deploy:check -- example.com --commit <commit>     # and it must be this 
 ```
 
 One line per check, `PASS`, `FAIL` or `SKIP`: names and certificates, the page, its headers and caching, health
-and version, CORS both ways, a made-up nightly call, a made-up client address, and one throwaway account
-(create, save gzipped, read, `304`, a refused stale save, delete). It exits 1 on a failure. The address
+and version, CORS both ways, a made-up nightly call, one throwaway account
+(create, save gzipped, read, `304`, a refused stale save, delete) and made-up client addresses. It exits 1 on a failure. The address
 check uses up your own budget for unknown devices for a minute; nothing else is left behind.
 
-**Client address.** If that last check fails twice, the host believes what a caller claims. Remove
-`CLIENT_ADDRESS` from `deploy/neon.ts` (everyone then shares one budget, which is safe but strict) and look at
-Neon's current documentation before opening accounts to the public.
+### Client address
+
+Every limit per address hangs on this, and **Neon's documentation does not settle it**. A [template](https://neon.com/functions/templates/handle-form-submissions)
+says Neon sets the first `X-Forwarded-For` entry to the real address. The [custom domains page](https://neon.com/docs/compute/functions/custom-domains)
+promises that a caller's `X-Forwarded-Host` is overwritten, and does not mention `X-Forwarded-For` (read 2026-12-25). So the preflight tries it: it calls until
+this computer is refused, then claims other addresses in the usual headers. **If one gets in, or nothing could be proven, it
+ends with `DO NOT OPEN ACCOUNTS`.** Then:
+
+1. Set the GitHub variable `CLIENT_ADDRESS` to `x-forwarded-for-last` (right for a host that adds the real address to the
+   caller's list), run Deploy with **api**, and the preflight again.
+2. Still refused: accounts stay closed on Neon. Use Render (below; the same check tells whether `TRUST_PROXY` is right), or put a Cloudflare Worker in front that
+   calls the function's own address, passes `CF-Connecting-IP` on and proves itself with a secret. That is not built, and Neon's own
+   domains cannot be proxied by Cloudflare ("DNS only").
+
+`none` passes the check, as everyone is then one visitor, but 60 sign-ups an hour for the whole world is no way to open.
 
 ## Limits and costs
 
@@ -121,14 +137,14 @@ Free plans, read on 2026-12-25 ([Neon](https://neon.com/docs/introduction/plans)
 |---|---|---|
 | **100 CU-hours a month**, 400 hours awake at 0.25 CU | the database, 5 minutes after every last query | the database stops until next month: the app works, sync and sign-in do not |
 | 1 GB of data | about 10,000 gardens of 100 KB; new ones are refused at 800 MB (`DATABASE_MAX_MB`) | saves fail |
-| 5 GB of traffic | answers, and **every backup** (its size before compression) | everything on Neon answers `402` until next month |
+| 5 GB of traffic | answers, perhaps also what the database sends to the function, and **every backup** (its size before compression). Reading gardens is held to 140 MB a day (`TRAFFIC_DAY_MB` in `deploy/neon.ts`, ADR 0423) | everything on Neon answers `402` until next month |
 | 1 million calls, 10 active and 400 waiting function hours | all requests; time between requests is not counted | not stated by Neon |
 | Site: requests and traffic | not limited for static files; 20,000 files of 25 MiB | the upload fails |
 
 **Why an open page syncs every 30 minutes** (`PERIOD_MS` in `src/account/sync.ts`; it was 2). The database sleeps after
 5 quiet minutes, so one page asking every 2 minutes keeps it awake all day. Changes (after 5 s), opening
-the page, coming back to it and coming online still sync at once. What is slower: a second device that sits
-open and visible hears of the first one's changes after up to 30 minutes, or as soon as it is touched.
+the page, coming back to it and coming online still sync at once, and hiding it (a locked phone) sends what waits. What is slower: a second device that sits
+open and visible hears of the first one's changes after up to 30 minutes, or when it is touched and its last sync is over 5 minutes old.
 Friends' lists and visits never used this timer: lists are read when opened or on return after 5 minutes, visits each time.
 
 **Growing past it:** Neon Launch has no monthly minimum, $0.106 per CU-hour: awake all month at 0.25 CU is
@@ -136,7 +152,7 @@ about 180 CU-hours, $19. Keep the fixed size in `deploy/neon.ts`, and set a spen
 
 ## What to watch
 
-- **Neon > Monitoring / Usage**, weekly at first: CU-hours (over 25 a week is too fast), storage, traffic. Neon
+- **Neon > Monitoring / Usage**, weekly at first: CU-hours (over 25 a week is too fast), storage, traffic (over 1 GB a week is too fast). Neon
   leaves function hours out of the console's summary.
 - **GitHub e-mails** about a failed Deploy or Backup run.
 - `neon logs query --source function --service-name neon-function/api`: `database away`, `no client address`,

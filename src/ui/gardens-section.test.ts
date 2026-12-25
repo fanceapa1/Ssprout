@@ -83,6 +83,43 @@ describe('the garden cards', () => {
   });
 });
 
+describe('the picture of the garden on view', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => (vi.useRealTimers(), vi.unstubAllGlobals()));
+
+  it('is not drawn under a page that covers the garden, but after it, or once its card is seen', async () => {
+    const seen: Array<() => void> = [];
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(private fn: (entries: { isIntersecting: boolean; target: Element }[]) => void) {}
+        observe(target: Element) {
+          if (target instanceof HTMLButtonElement) seen.push(() => this.fn([{ isIntersecting: true, target }]));
+        }
+        disconnect() {}
+      },
+    );
+    const drawOverview = vi.fn(() => true);
+    const t = setup({ drawOverview });
+    t.section.start();
+    t.section.setCovered(true);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(drawOverview).toHaveBeenCalledTimes(0);
+    t.section.setCovered(false);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(drawOverview).toHaveBeenCalledTimes(1);
+
+    t.section.setCovered(true);
+    t.store.dispatch({ type: 'scenery/view', id: 'waterfall' });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(drawOverview).toHaveBeenCalledTimes(1);
+    for (const tell of seen) tell();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(drawOverview).toHaveBeenCalledTimes(2);
+    t.section.dispose();
+  });
+});
+
 describe('the pre-paint', () => {
   beforeEach(() => void vi.useFakeTimers());
   afterEach(() => void vi.useRealTimers());

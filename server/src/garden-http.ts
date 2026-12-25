@@ -8,7 +8,7 @@ const gunzipAsync = promisify(gunzip);
 const gzipAsync = promisify(gzip);
 const GZIP_FROM = 1024;
 
-const tooLarge = (): ApiError => new ApiError(413, 'payload_too_large', 'That garden is too large to keep.');
+export const tooLarge = (): ApiError => new ApiError(413, 'payload_too_large', 'That garden is too large to keep.');
 
 /**
  * Replaces the JSON parser in this scope: `Content-Encoding: gzip` is inflated with a hard cap on the
@@ -37,7 +37,7 @@ export function addGardenBodyParser(scope: FastifyInstance): void {
   });
 }
 
-const acceptsGzip = (req: FastifyRequest): boolean =>
+export const acceptsGzip = (req: FastifyRequest): boolean =>
   String(req.headers['accept-encoding'] ?? '')
     .split(',')
     .some((part) => /^\s*(gzip|\*)\s*(;\s*q=(?!0(\.0*)?\s*$)[0-9.]+\s*)?$/i.test(part));

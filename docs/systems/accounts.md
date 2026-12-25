@@ -272,13 +272,13 @@ A sync pulls (`If-None-Match`), merges with the garden as it is after the answer
 
 **Status** (`sync.status()`, for the sheet; no token, no document): `state` is `idle` (in step; "Kept
 safe"), `syncing`, `offline` (`network`, `timeout`, `server`, `bad-answer`; "Waiting for a
-connection"), `error` (`overflow`, `conflict`, `server-outdated`, `rate-limited`, `rejected`,
+connection"), `error` (`overflow`, `conflict`, `server-outdated`, `rate-limited`, `too-large`, `rejected`,
 `bad-remote`; retried on the backoff) or `paused`. A pause waits for a person or a reload: `signed-out`,
 `device-removed` (the server forgot this device; the record is cleared, the garden stays),
 `client-outdated` (the server's garden is newer than this app), `replaced` (an import or reset
 replaced the garden) and `unlinked` (another garden is on the server, and this one has no history
 with it); `link('combine' | 'remote')` is the way out of the last two. Also `leader` (this tab
-syncs), `lastSyncedAt`, `nextAttemptAt`, `unsynced` (changes the server may not hold), `skewMs`
+syncs), `lastSyncedAt`, `nextAttemptAt`, `failingSince`, `unsynced` (changes the server may not hold), `skewMs`
 (the server's clock minus this one, read from the `Date` header; reported, never corrected) and
 `notes` (what the last merge did that a person might notice).
 

@@ -180,4 +180,29 @@ describe('service worker', () => {
     await sw.dispatch('activate');
     expect([...sw.caches.store.keys()].sort()).toEqual(['other-app', 'sprout-meta', 'sprout-v1', 'sprout-v2']);
   });
+
+  it('shows the cached page when the preload and the network stay silent, and only then', async () => {
+    vi.useFakeTimers();
+    try {
+      const silent = new Promise<never>(() => {});
+      const open = (fetchImpl: () => Promise<Response>, preloadResponse: Promise<unknown>, cached: boolean) => {
+        const sw = live(fetchImpl);
+        if (cached) sw.caches.store.set('sprout-v2', new Map([[`${ORIGIN}/Ssprout/`, new Response('cached')]]));
+        const respondWith = vi.fn();
+        const request = { url: `${ORIGIN}/Ssprout/`, method: 'GET', mode: 'navigate' };
+        sw.listeners.get('fetch')!({ request, respondWith, preloadResponse, waitUntil: () => {} });
+        return (respondWith.mock.calls[0]![0] as Promise<Response>).then((r) => r.text());
+      };
+      const texts = Promise.all([
+        open(async () => new Response('network'), Promise.resolve(new Response('preloaded')), true),
+        open(async () => new Response('network'), silent, true),
+        open(() => silent, silent, true),
+        open(async () => new Response('first visit'), silent, false),
+      ]);
+      await vi.advanceTimersByTimeAsync(8100);
+      expect(await texts).toEqual(['preloaded', 'network', 'cached', 'first visit']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

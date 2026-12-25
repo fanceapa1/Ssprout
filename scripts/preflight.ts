@@ -31,7 +31,15 @@ const expect = (ok: boolean, message: string): void => {
 };
 const isLocal = (url: string): boolean => ['127.0.0.1', 'localhost'].includes(new URL(url).hostname);
 const CERT_DAYS = 10;
-const FORGED_TRIES = 75;
+const ADDRESS_CHECK = 'API: does not believe a made-up address';
+/** over twice the server's limit for unknown devices: the calls may reach two copies of it */
+const FILL_TRIES = 150;
+/** what a caller may claim about its own address */
+const CLAIMS: Array<(i: number) => Record<string, string>> = [
+  (i) => ({ 'x-forwarded-for': `198.51.100.${i}` }),
+  (i) => ({ 'x-forwarded-for': `198.51.100.${i}, 203.0.113.${i}` }),
+  (i) => ({ 'x-real-ip': `198.51.100.${i}`, 'cf-connecting-ip': `198.51.100.${i}`, 'true-client-ip': `198.51.100.${i}`, forwarded: `for=198.51.100.${i}` }),
+];
 
 async function addresses(host: string): Promise<string[]> {
   const found = await Promise.allSettled([resolve4(host), resolve6(host)]);
@@ -190,15 +198,41 @@ export async function preflight(target: Target, print: (r: Result) => void = () 
     return 'made, saved, read, refused a stale save, deleted';
   });
   // last: it uses up this address's budget for unknown devices for a minute
-  await check('API: does not believe a made-up address', async () => {
-    for (let i = 0; i < FORGED_TRIES; i++) {
-      const res = await call('/v1/me', { headers: { authorization: `Bearer ${randomBytes(32).toString('base64url')}`, 'x-forwarded-for': `198.51.100.${i + 1}` } });
-      if (res.status === 429) return `counted as one visitor after ${i} tries`;
-      expect(res.status === 401, `an unknown device was answered ${res.status}`);
+  await check(ADDRESS_CHECK, async () => {
+    let sent = 0;
+    const refused = async (claim: Record<string, string> = {}): Promise<boolean> => {
+      sent += 1;
+      const res = await call('/v1/me', { headers: { authorization: `Bearer ${randomBytes(32).toString('base64url')}`, ...claim } });
+      expect(res.status === 401 || res.status === 429, `an unknown device was answered ${res.status}`);
+      return res.status === 429;
+    };
+    const fill = async (): Promise<void> => {
+      while (!(await refused())) expect(sent < FILL_TRIES, `${sent} calls from here were never refused, so nothing is proven: is a limit switched off? See docs/systems/deploy.md › Client address.`);
+    };
+    await fill();
+    for (const [n, claim] of CLAIMS.entries()) {
+      for (let i = 1; !(await refused(claim(10 * n + i))); i++) {
+        // let through: another copy of the server that still had room, or the claim was believed
+        const full = (await refused()) && (await refused()) && (await refused());
+        expect(!full && i < 9, `this computer was refused, and let in again with a made-up address (${Object.keys(claim(0)).join(', ')}). Set the variable CLIENT_ADDRESS to the other value and deploy: docs/systems/deploy.md › Client address.`);
+        await fill();
+      }
     }
-    throw new Problem('75 calls with made-up addresses were counted as 75 visitors, so the limits on guessing do not hold. Run it once more; if it fails again, see docs/systems/deploy.md › Client address.');
+    return `refused after ${sent} calls, whatever address they claimed`;
   });
   return results;
+}
+
+/** The last lines: whether all is well, and whether accounts may open, which hangs on the address check alone. */
+export function verdict(results: Result[]): string {
+  const failed = results.filter((r) => r.outcome === 'fail').length;
+  const address = results.find((r) => r.name === ADDRESS_CHECK)?.outcome;
+  const lines = [failed === 0 && address === 'pass' ? 'All good.' : `${failed} of ${results.length} checks failed.`];
+  if (address !== 'pass') {
+    const why = address === 'fail' ? 'the check of made-up addresses failed, so anybody could go around every limit' : 'the check of made-up addresses did not run, so nothing says that the limits hold';
+    lines.push(`DO NOT OPEN ACCOUNTS: ${why}.`);
+  }
+  return lines.join('\n');
 }
 
 export function parseTarget(argv: string[]): Target {
@@ -221,9 +255,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const target = parseTarget(process.argv.slice(2));
     console.log(`Site ${target.site}\nAPI  ${target.api}\n`);
     const results = await preflight(target, ({ name, outcome, detail }) => console.log(`${outcome.toUpperCase().padEnd(5)} ${name}: ${detail}`));
-    const failed = results.filter((r) => r.outcome === 'fail').length;
-    console.log(failed === 0 ? '\nAll good.' : `\n${failed} of ${results.length} checks failed.`);
-    process.exitCode = failed === 0 ? 0 : 1;
+    const last = verdict(results);
+    console.log(`\n${last}`);
+    process.exitCode = last === 'All good.' ? 0 : 1;
   } catch (error) {
     console.error((error as Error).message);
     process.exitCode = 2;

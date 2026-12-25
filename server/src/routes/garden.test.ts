@@ -11,7 +11,9 @@ import { buildApp } from '../app.ts';
 import { authApp, bearer, namedAccount, newAccount, type NewDevice } from '../auth/test-app.ts';
 import { fakeClock, seededRandom, TEST_COST } from '../auth/testing.ts';
 import type { Db } from '../db.ts';
-import { GARDEN_RAW_MAX } from '../garden.ts';
+import { GARDEN_PACKED_MAX, GARDEN_RAW_MAX } from '../garden.ts';
+import { DEFAULT_RULES } from '../ratelimit.ts';
+import { gardenTraffic } from '../traffic.ts';
 import { gardenSnapshot } from '../garden-snapshot.ts';
 import { openTestDb, testConfig } from '../test/helpers.ts';
 
@@ -419,8 +421,13 @@ describe('a small database', () => {
     a.inject({ method: 'PUT', url: '/v1/garden', headers: { ...bearer(d.token), 'if-match': ifMatch }, payload: body(doc) as object, remoteAddress });
   const bytes = Buffer.byteLength(JSON.stringify(V5));
 
+  const DAY = 86_400_000;
+  const none = { limit: 0, windowMs: DAY };
+  /** V5 with `kb` more kilobytes of creatures seen, which compress to nothing. */
+  const grown = (kb: number): GardenState => ({ ...V5, faunaSeen: Array.from({ length: kb }, (_, i) => `${i}-`.padEnd(1021, 'x')) });
+
   it('counts what gardens grow by per address, not what they hold, and forgets it after a day', async () => {
-    const { app: tight, clock } = await authApp(db, 'growth', { rules: { gardenGrowthPerIp: { limit: Math.floor(bytes * 1.5), windowMs: 86_400_000 } } });
+    const { app: tight, clock } = await authApp(db, 'growth', { rules: { smallGrowth: none, gardenGrowthPerIp: { limit: Math.floor(bytes * 1.5), windowMs: DAY } } });
     const [a, b] = [await newAccount(tight), await newAccount(tight)];
     expect((await save(tight, a, '*', V5)).statusCode).toBe(200);
     for (let i = 1; i <= 5; i++) expect((await save(tight, a, String(i), V5)).statusCode).toBe(200);
@@ -430,6 +437,41 @@ describe('a small database', () => {
     expect((await save(tight, b, '*', V5, '192.0.2.2')).statusCode).toBe(200);
     clock.advance(86_400_000);
     expect((await save(tight, await newAccount(tight), '*', V5)).statusCode).toBe(200);
+    await tight.close();
+  });
+
+  it('lets everyone’s small growth through when one person has used up a shared address', async () => {
+    const { app: school } = await authApp(db, 'school', { rules: { gardenGrowthPerAccount: { limit: 1e9, windowMs: DAY }, gardenGrowthPerIp: { limit: 400 * 1024, windowMs: DAY } } });
+    const [greedy, pupil, late] = [await newAccount(school), await newAccount(school), await newAccount(school)];
+    expect((await save(school, pupil, '*', V5)).statusCode).toBe(200);
+    expect((await save(school, greedy, '*', grown(390))).statusCode).toBe(200);
+    expect((await save(school, late, '*', grown(100))).statusCode).toBe(429);
+    for (let i = 1; i <= 20; i++) expect((await save(school, pupil, String(i), grown(2 * i))).statusCode, `save ${i}`).toBe(200);
+    expect((await save(school, late, '*', V5)).statusCode).toBe(200);
+    await school.close();
+  });
+
+  it('counts a person’s own growth first, so growing and shrinking a garden costs the others nothing', async () => {
+    const { app: shared } = await authApp(db, 'grow-shrink', { rules: { gardenGrowthPerAccount: { limit: 250 * 1024, windowMs: DAY }, gardenGrowthPerIp: { limit: 420 * 1024, windowMs: DAY } } });
+    const [restless, other] = [await newAccount(shared), await newAccount(shared)];
+    const codes: number[] = [(await save(shared, restless, '*', V5)).statusCode];
+    for (let i = 0, revision = 1; i < 12; i++) {
+      const res = await save(shared, restless, String(revision), i % 2 ? V5 : grown(100));
+      codes.push(res.statusCode);
+      if (res.statusCode === 200) revision += 1;
+    }
+    expect(codes.filter((c) => c === 429).length).toBeGreaterThan(0);
+    expect((await save(shared, other, '*', grown(180))).statusCode).toBe(200);
+    await shared.close();
+  });
+
+  it('a save that lost the race, or was refused, has not grown anything', async () => {
+    const { app: tight } = await authApp(db, 'growth-back', { rules: { gardenGrowthPerAccount: { limit: 250 * 1024, windowMs: DAY } } });
+    const d = await newAccount(tight);
+    await save(tight, d, '*', V5);
+    for (let i = 0; i < 4; i++) expect((await save(tight, d, '9', grown(150))).statusCode).toBe(412);
+    for (let i = 0; i < 4; i++) expect((await save(tight, d, '1', grown(300))).statusCode).toBe(429);
+    expect((await save(tight, d, '1', grown(150))).statusCode).toBe(200);
     await tight.close();
   });
 
@@ -453,6 +495,101 @@ describe('a small database', () => {
     expect((await save(full, d, '1', withCreatedAt(5))).statusCode).toBe(200);
     expect((await full.inject({ method: 'GET', url: '/v1/garden', headers: bearer(d.token) })).statusCode).toBe(200);
     await full.close();
+  });
+});
+
+describe('the bytes that reads send out', () => {
+  const HOUR = 3_600_000;
+  const size = Buffer.byteLength(JSON.stringify(V5));
+  const cost = gardenTraffic(size, true);
+  const read = (a: FastifyInstance, d: NewDevice, headers: Record<string, string> = {}, remoteAddress = '192.0.2.1') =>
+    a.inject({ method: 'GET', url: '/v1/garden', headers: { ...bearer(d.token), 'accept-encoding': 'gzip', ...headers }, remoteAddress });
+  const saved = async (a: FastifyInstance): Promise<NewDevice> => {
+    const d = await newAccount(a);
+    expect((await a.inject({ method: 'PUT', url: '/v1/garden', headers: { ...bearer(d.token), 'if-match': '*' }, payload: body(V5) as object })).statusCode).toBe(200);
+    return d;
+  };
+  const codes = async (n: number, one: () => Promise<{ statusCode: number }>): Promise<number[]> => {
+    const out: number[] = [];
+    for (let i = 0; i < n; i++) out.push((await one()).statusCode);
+    return out;
+  };
+
+  it('stops an account that reads its garden over and over, says when to come back, and leaves 304 alone', async () => {
+    const { app: a, clock } = await authApp(db, 'reads', { rules: { trafficPerAccountHour: { limit: 3 * cost, windowMs: HOUR } } });
+    const [d, other] = [await saved(a), await saved(a)];
+    expect(await codes(200, () => read(a, d, { 'if-none-match': '"1"' }))).toEqual(Array(200).fill(304));
+    expect(await codes(5, () => read(a, d))).toEqual([200, 200, 200, 429, 429]);
+    expect((await read(a, d)).headers['retry-after']).toBe('3600');
+    expect((await read(a, d, { 'if-none-match': '"1"' })).statusCode).toBe(304);
+    expect((await read(a, other)).statusCode).toBe(200);
+    clock.advance(HOUR);
+    expect((await read(a, d)).statusCode).toBe(200);
+    await a.close();
+  });
+
+  it('counts a day as well as an hour', async () => {
+    const { app: a, clock } = await authApp(db, 'reads-day', { rules: { trafficPerAccountDay: { limit: 3 * cost, windowMs: 24 * HOUR } } });
+    const d = await saved(a);
+    await codes(3, () => read(a, d));
+    clock.advance(2 * HOUR);
+    expect((await read(a, d)).statusCode).toBe(429);
+    clock.advance(22 * HOUR);
+    expect((await read(a, d)).statusCode).toBe(200);
+    await a.close();
+  });
+
+  it('counts an address over its accounts, and another address apart', async () => {
+    const { app: a } = await authApp(db, 'reads-ip', { rules: { trafficPerIpDay: { limit: 4 * cost, windowMs: 24 * HOUR } } });
+    const people = [await saved(a), await saved(a), await saved(a)];
+    const seen: number[] = [];
+    for (const d of people) seen.push(...(await codes(2, () => read(a, d))));
+    expect(seen).toEqual([200, 200, 200, 200, 429, 429]);
+    expect((await read(a, people[2]!, {}, '198.51.100.7')).statusCode).toBe(200);
+    await a.close();
+  });
+
+  it('keeps a day’s share of the month whoever asks, and still answers 304 and takes saves', async () => {
+    const mb = 1024 * 1024;
+    const { app: a, clock } = await authApp(db, 'reads-all', { env: { TRAFFIC_DAY_MB: '1' } });
+    const d = await saved(a);
+    const fit = Math.floor(mb / cost);
+    expect((await codes(fit, () => read(a, d))).every((c) => c === 200)).toBe(true);
+    expect((await read(a, await saved(a), {}, '198.51.100.8')).statusCode).toBe(429);
+    expect((await read(a, d, { 'if-none-match': '"1"' })).statusCode).toBe(304);
+    expect((await a.inject({ method: 'PUT', url: '/v1/garden', headers: { ...bearer(d.token), 'if-match': '1' }, payload: body(withCreatedAt(3)) as object })).statusCode).toBe(200);
+    clock.advance(24 * HOUR);
+    expect((await read(a, d)).statusCode).toBe(200);
+    await a.close();
+  });
+
+  it('counts the garden in a lost race and in the export too', async () => {
+    const { app: a } = await authApp(db, 'reads-other', { rules: { trafficPerAccountHour: { limit: 3 * cost, windowMs: HOUR } } });
+    const lose = (d: NewDevice) => a.inject({ method: 'PUT', url: '/v1/garden', headers: { ...bearer(d.token), 'if-match': '7', 'accept-encoding': 'gzip' }, payload: body(V5) as object });
+    const d = await saved(a);
+    expect(await codes(4, () => lose(d))).toEqual([412, 412, 412, 429]);
+    const e = await saved(a);
+    const out = await codes(4, () => a.inject({ method: 'GET', url: '/v1/me/export', headers: { ...bearer(e.token), 'accept-encoding': 'gzip' } }));
+    expect([out[0], out[3]]).toEqual([200, 429]);
+    await a.close();
+  });
+
+  it('refuses before the garden leaves the database', async () => {
+    const asked: string[] = [];
+    const watched: Db = { ...db, query: (sql, params) => (asked.push(sql), db.query(sql, params)) };
+    const { app: a } = await authApp(watched, 'reads-early', { rules: { trafficPerAccountHour: { limit: 1, windowMs: HOUR } } });
+    const d = await saved(a);
+    asked.length = 0;
+    expect((await read(a, d)).statusCode).toBe(429);
+    expect(asked.filter((sql) => /\bdoc\b/.test(sql))).toEqual([]);
+    await a.close();
+  });
+
+  it('leaves room for a day with a large garden on two devices', () => {
+    const threeYears = 3 * 365 * 3 * 600; // three sessions every day, 600 bytes each
+    expect(DEFAULT_RULES.trafficPerAccountDay.limit / gardenTraffic(threeYears, true)).toBeGreaterThan(12);
+    expect(DEFAULT_RULES.trafficPerAccountHour.limit).toBeGreaterThan(gardenTraffic(GARDEN_RAW_MAX, true));
+    expect(DEFAULT_RULES.trafficPerIpDay.limit).toBeGreaterThan(2 * DEFAULT_RULES.trafficPerAccountDay.limit);
   });
 });
 
@@ -507,5 +644,22 @@ describe('a realistic heavy garden', () => {
     const read = await get(d, { 'accept-encoding': 'gzip' });
     expect(JSON.parse(gunzipSync(read.rawPayload).toString()).doc).toEqual(heavy);
     expect((await stored(d))[0]?.size_bytes).toBe(raw.length);
+  }, 60_000);
+
+  it('takes six years of three sessions a day, and refuses what does not compress like a garden', async () => {
+    const d = await newAccount(app);
+    const zip = (doc: unknown): Buffer => gzipSync(JSON.stringify(body(doc)));
+    const headers = { 'content-type': 'application/json', 'content-encoding': 'gzip' };
+    const random = seededRandom('noise');
+    const hex = (bytes: number): string => Buffer.from(random(bytes)).toString('hex');
+    const log = Array.from({ length: 6 * 365 * 3 }, (_, i) => ({ ...V5.log[0]!, id: hex(16), seed: i * 7919, startedAt: NOW - (i + 1) * 7_200_000, endedAt: NOW - (i + 1) * 7_200_000 + 1_500_000 })).reverse();
+    const noise = { ...V5, faunaSeen: Array.from({ length: 1300 }, () => hex(1000)) };
+    expect(JSON.stringify(noise).length).toBeLessThan(GARDEN_RAW_MAX);
+    expect(gzipSync(JSON.stringify(noise)).length).toBeGreaterThan(GARDEN_PACKED_MAX);
+    const refused = await put(d, '*', zip(noise), headers);
+    expect([refused.statusCode, refused.json().error]).toEqual([413, 'payload_too_large']);
+    expect((await put(d, '*', JSON.stringify(body(noise)), { 'content-type': 'application/json' })).statusCode).toBe(413);
+    expect(await stored(d)).toEqual([]);
+    expect((await put(d, '*', zip({ ...V5, log }), headers)).statusCode).toBe(200);
   }, 60_000);
 });

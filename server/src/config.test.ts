@@ -52,6 +52,7 @@ describe('loadConfig', () => {
     ['ARGON2_CONCURRENCY', { ARGON2_CONCURRENCY: '0' }],
     ['DATABASE_POOL_MAX', { DATABASE_URL: 'postgres://u@db/app', DATABASE_POOL_MAX: '0' }],
     ['DATABASE_MAX_MB', { DATABASE_MAX_MB: 'lots' }],
+    ['TRAFFIC_DAY_MB', { TRAFFIC_DAY_MB: 'some' }],
   ])('fails fast naming %s', (name, env) => {
     expect(() => loadConfig(env)).toThrow(ConfigError);
     expect(() => loadConfig(env)).toThrow(name);

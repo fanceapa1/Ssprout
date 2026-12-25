@@ -5,8 +5,9 @@ import { GARDEN_WIRE_MAX } from './garden.ts';
 /** The API as one `fetch(request)` function, for hosts that call instead of connect (docs/systems/deploy.md › The function). */
 export type FetchHandler = (request: Request) => Promise<Response>;
 
-/** Where the client's address is read from: nowhere, or the first `X-Forwarded-For` entry. */
-export type ClientAddress = 'none' | 'x-forwarded-for';
+/** Where the client's address is read from: nowhere, or the first or the last `X-Forwarded-For` entry (ADR 0423). */
+const CLIENT_ADDRESSES = ['none', 'x-forwarded-for', 'x-forwarded-for-last'] as const;
+export type ClientAddress = (typeof CLIENT_ADDRESSES)[number];
 
 export interface HandlerOptions {
   clientAddress: ClientAddress;
@@ -26,14 +27,16 @@ const PER_CONNECTION = ['connection', 'keep-alive', 'proxy-connection', 'transfe
 
 export function parseClientAddress(raw: string | undefined): ClientAddress {
   const value = raw?.trim().toLowerCase() || 'none';
-  if (value !== 'none' && value !== 'x-forwarded-for') throw new Error('CLIENT_ADDRESS must be "none" or "x-forwarded-for"');
-  return value;
+  const known = CLIENT_ADDRESSES.find((v) => v === value);
+  if (known === undefined) throw new Error(`CLIENT_ADDRESS must be one of ${CLIENT_ADDRESSES.join(', ')}`);
+  return known;
 }
 
 export function clientAddress(headers: Headers, from: ClientAddress): string {
   if (from === 'none') return NO_ADDRESS;
-  const first = (headers.get('x-forwarded-for') ?? '').split(',')[0]?.trim() ?? '';
-  return isIP(first) === 0 ? NO_ADDRESS : first;
+  const entries = (headers.get('x-forwarded-for') ?? '').split(',');
+  const entry = (from === 'x-forwarded-for-last' ? entries.at(-1) : entries[0])?.trim() ?? '';
+  return isIP(entry) === 0 ? NO_ADDRESS : entry;
 }
 
 /** The body's bytes as sent (gzip stays gzip), or null as soon as there are more than `max`. */

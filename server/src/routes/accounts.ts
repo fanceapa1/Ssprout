@@ -6,7 +6,10 @@ import { normalisePassword, passwordProblem } from '../auth/passwords.ts';
 import { canonicalGardenKey, newGardenKey, newId, newToken, tokenHash } from '../auth/secrets.ts';
 import type { Db } from '../db.ts';
 import { ApiError } from '../errors.ts';
-import { clientKey, enforce } from '../ratelimit.ts';
+import { enforce, enforcePerAddress } from '../ratelimit.ts';
+import { friendSnapshotsSize } from '../friends/store.ts';
+import { sendJson } from '../garden-http.ts';
+import { gardenSize, spendGarden } from '../traffic.ts';
 import { readBody, readDeviceName, readOptionalBoolean, readOptionalString, readString } from '../validate.ts';
 
 export const AUTH_BODY_LIMIT = 4096;
@@ -67,7 +70,7 @@ export function accountRoutes(app: FastifyInstance, exportParts: Map<string, Exp
     const fields = readBody(req.body, ['deviceName']);
     const deviceName = readDeviceName(fields);
     const now = auth.now();
-    await enforce(auth.rates, now, [['create-ip', auth.rules.createAccount, clientKey(req.ip)]]);
+    await enforcePerAddress(auth.rates, now, 'create-ip', auth.rules.createAccount, req.ip);
     await app.storage.assertRoom(now);
     const accountId = newId(auth.random);
     const deviceId = newId(auth.random);
@@ -94,10 +97,8 @@ export function accountRoutes(app: FastifyInstance, exportParts: Map<string, Exp
     const problem = passwordProblem(password, name.name);
     if (problem !== null) throw weakPassword(problem);
     const now = auth.now();
-    await enforce(auth.rates, now, [
-      ['claim-account', auth.rules.claimPerAccount, device.accountId],
-      ['sign-in-ip', auth.rules.signInPerIp, clientKey(req.ip)],
-    ]);
+    await enforce(auth.rates, now, [['claim-account', auth.rules.claimPerAccount, device.accountId]]);
+    await enforcePerAddress(auth.rates, now, 'sign-in-ip', auth.rules.signInPerIp, req.ip);
     const taken = () => new ApiError(409, 'username_taken', 'That name is already taken. Try another.');
     if ((await db.query('SELECT 1 FROM accounts WHERE username = $1', [name.name])).rows.length > 0) throw taken();
     const gardenKey = newGardenKey(auth.random);
@@ -179,16 +180,17 @@ export function accountRoutes(app: FastifyInstance, exportParts: Map<string, Exp
     return reply.code(204).send();
   });
 
-  app.get('/v1/me/export', async (req) => {
+  app.get('/v1/me/export', async (req, reply) => {
     const device = await requireDevice(app, req);
     const account = await accountOf(db, device);
     const { rows: devices } = await db.query<{ id: string; name: string; created_at: Date; last_seen_at: Date; signed_in_at: Date | null }>(
       'SELECT id, name, created_at, last_seen_at, signed_in_at FROM devices WHERE account_id = $1 ORDER BY created_at, id',
       [account.id],
     );
+    await spendGarden(app, req, account.id, (await gardenSize(db, account.id)) + (await friendSnapshotsSize(db, account.id)));
     const parts: Record<string, unknown> = {};
     for (const [name, part] of exportParts) parts[name] = await part(db, account.id);
-    return {
+    return sendJson(req, reply, 200, {
       exportedAt: new Date(auth.now()).toISOString(),
       account: {
         id: account.id,
@@ -208,6 +210,6 @@ export function accountRoutes(app: FastifyInstance, exportParts: Map<string, Exp
         current: d.id === device.id,
       })),
       ...parts,
-    };
+    });
   });
 }

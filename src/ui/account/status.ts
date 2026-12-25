@@ -7,7 +7,7 @@ import { ago, SKEW_NOTE_MS } from './model';
 export interface StatusLine {
   text: string;
   /** the kind of line, without its time: what the live region speaks a change of */
-  key: 'outdated' | 'removed' | 'off' | 'not-yet' | 'choose' | 'offline' | 'error' | 'first' | 'clock' | 'backed-up' | 'saved';
+  key: 'outdated' | 'removed' | 'off' | 'not-yet' | 'choose' | 'offline' | 'busy' | 'too-large' | 'error' | 'first' | 'clock' | 'backed-up' | 'saved';
   action?: 'reload';
 }
 
@@ -25,6 +25,9 @@ function clockLine(skewMs: number | null): string | null {
   // the server's time minus this device's: positive means this clock is behind
   return `Saved, but this device's clock is ${size} ${skewMs > 0 ? 'slow' : 'fast'}. Correct it to keep your times right.`;
 }
+
+/** How long a busy server goes unmentioned: the engine asks again every few minutes by itself. */
+export const BUSY_AFTER_MS = 30 * 60_000;
 
 /** Two gardens wait for a choice: only a named account's; a guest's is settled without asking. */
 export const choiceWaiting = (account: AccountStatus, sync: SyncStatus | null): boolean =>
@@ -45,7 +48,10 @@ export function statusLine({ account, sync, localOnly, now }: StatusInput): Stat
   }
   if (choiceWaiting(account, sync)) return { key: 'choose', text: 'Sync is paused until you choose a garden.' };
   if (sync?.state === 'offline') return { key: 'offline', text: 'Offline. Changes are saved in this browser and will sync later.' };
-  if (sync?.state === 'error') return { key: 'error', text: "Couldn't sync. Trying again soon." };
+  if (sync?.state === 'error' && sync.reason === 'too-large') return { key: 'too-large', text: 'Your garden is too big to sync. It is still saved in this browser.' };
+  const busy = sync?.state === 'error' && sync.reason === 'rate-limited';
+  if (busy && sync.failingSince !== null && now - sync.failingSince >= BUSY_AFTER_MS) return { key: 'busy', text: 'Our server is busy. Your garden is safe in this browser and will sync by itself.' };
+  if (sync?.state === 'error' && !busy) return { key: 'error', text: "Couldn't sync. Trying again soon." };
   if (sync === null || sync.lastSyncedAt === null) return account.claimed ? { key: 'first', text: 'Saving your garden…' } : { key: 'not-yet', text: 'Not backed up yet' };
   if (!account.claimed) return { key: 'backed-up', text: 'Backed up · only in this browser' };
   const skew = clockLine(sync.skewMs);

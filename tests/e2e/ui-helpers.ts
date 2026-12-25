@@ -27,6 +27,14 @@ export async function calmUiMotion(page: Page): Promise<void> {
   });
 }
 
+/** One session was done here before: from then on the note about sound may speak. */
+export async function studiedBefore(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    window.sprout!.setState({ stats: { totalMinutes: 25, completed: 1, cancelled: 0 } });
+    window.sprout!.ui.refresh();
+  });
+}
+
 /**
  * Open the garden with fixture species and fast UI delays, on a fresh seeded garden. The controls are
  * held on screen: with these delays they would fade while a test reads them. A test of the fade

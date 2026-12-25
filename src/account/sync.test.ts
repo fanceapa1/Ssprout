@@ -18,11 +18,13 @@ import {
   forServer,
   keepBackup,
   KEEPALIVE_MAX_BYTES,
+  LIMITED_MAX_MS,
   losesWork,
   PERIOD_MS,
   replacedSince,
   risky,
   sameShared,
+  TOUCH_AFTER_MS,
   trustedBase,
   withDeviceLocal,
   type SyncStep,
@@ -385,6 +387,41 @@ describe('what the engine refuses to guess', () => {
     expect(a.engine.status()).toMatchObject({ state: 'error', reason: 'rate-limited', nextAttemptAt: w.clock.now() + 60_000 });
   }, 60_000);
 
+  it('a 429 that asks for a day is asked again within minutes, and the status knows since when', async () => {
+    const { w, devices } = await world('rate-limited-day');
+    const [a] = devices as [Device];
+    const since = w.clock.now();
+    a.net.intercept = () => new Response(JSON.stringify({ error: 'too_many_requests', message: 'slow' }), { status: 429, headers: { 'retry-after': '86400' } });
+    start(a, 'a1');
+    await a.sync();
+    expect(a.engine.status()).toMatchObject({ reason: 'rate-limited', nextAttemptAt: since + LIMITED_MAX_MS, failingSince: since });
+    expect(LIMITED_MAX_MS).toBeLessThanOrEqual(15 * MIN);
+    await w.advance(LIMITED_MAX_MS);
+    expect(a.engine.status()).toMatchObject({ reason: 'rate-limited', failingSince: since });
+    a.net.intercept = undefined;
+    await w.advance(LIMITED_MAX_MS);
+    expect(a.engine.status()).toMatchObject({ state: 'idle', failingSince: null });
+    expect(liveIds(await serverDoc(a))).toEqual(['a1']);
+  }, 60_000);
+
+  it('a garden over the server’s limit says so, stays here, still takes in the others, and is not sent again and again', async () => {
+    const { w, devices } = await world('too-large');
+    const [a, b] = devices as [Device, Device];
+    a.net.intercept = (method) => (method === 'PUT' ? json(413, { error: 'payload_too_large', message: 'big' }) : null);
+    start(a, 'a1');
+    start(b, 'b1', 'm2');
+    await b.sync();
+    await a.sync();
+    expect(a.engine.status()).toMatchObject({ state: 'error', reason: 'too-large', nextAttemptAt: w.clock.now() + PERIOD_MS, unsynced: true });
+    expect(liveIds(a.store.get())).toEqual(['a1', 'b1']);
+    const n = puts(a).length;
+    await w.advance(PERIOD_MS - 1);
+    expect(puts(a).length).toBe(n);
+    a.net.intercept = undefined;
+    await w.advance(1);
+    expect(a.engine.status().state).toBe('idle');
+  }, 60_000);
+
   it('a revoked device: the record is cleared, the garden stays, nothing is sent until it signs in again', async () => {
     const { w, devices } = await world('revoked');
     const [a, b] = devices as [Device, Device];
@@ -568,6 +605,32 @@ describe('triggers and timing (a fake clock; nothing sleeps)', () => {
     expect(requests(again)).toBe(1);
   }, 60_000);
 
+  it('a touch asks again when the last answer is some minutes old, and only then', async () => {
+    const w = await syncWorld(db, 'touch');
+    const [a, b] = [w.device({ name: 'a', initial: GARDEN }), w.device({ name: 'b', initial: GARDEN })];
+    await w.account(a, b);
+    await w.settle();
+    start(b, 'b1');
+    await b.sync();
+    const n = requests(a);
+    await w.advance(TOUCH_AFTER_MS - 1);
+    a.engine.onTouch();
+    await w.settle();
+    expect(requests(a)).toBe(n);
+    await w.advance(1);
+    for (let i = 0; i < 5; i++) a.engine.onTouch();
+    await w.settle();
+    expect(liveIds(a.store.get())).toEqual(['b1']);
+    expect(requests(a)).toBe(n + 1);
+    a.net.offline = true;
+    await a.sync();
+    const failed = requests(a);
+    await w.advance(1000);
+    a.engine.onTouch(); // not during a backoff
+    await w.settle();
+    expect(requests(a)).toBe(failed);
+  }, 60_000);
+
   it('the clock skew comes from the server Date header and is only reported', async () => {
     const w = await syncWorld(db, 'skew');
     const a = w.device({ name: 'a', initial: GARDEN, skew: -7 * MIN });
@@ -598,6 +661,35 @@ describe('the pagehide push', () => {
     const n = puts(a).length;
     await a.sync();
     expect(puts(a).length).toBe(n);
+  }, 60_000);
+
+  it('hiding the page sends a small change at once, and a large garden the usual way', async () => {
+    const { w, devices } = await world('hide');
+    const [a] = devices as [Device];
+    const quiet = requests(a);
+    a.engine.onHide();
+    await w.settle();
+    expect(requests(a)).toBe(quiet); // nothing to send
+    start(a, 'a1');
+    a.engine.onHide();
+    expect(a.engine.onPageHide()).toBe(false); // already on its way
+    await w.settle();
+    expect(puts(a).at(-1)).toMatchObject({ keepalive: true, status: 200 });
+    const g = a.store.get();
+    const entry = (i: number): SessionLogEntry => ({ id: `old-${i}`, outcome: 'cancelled', taskName: 'A long-ish task name for weight', speciesId: 'violet', sceneryId: 'japanese-garden', slotId: 'm1', seed: 1, plan: PLAN, goalMinutes: 25, focusedMinutes: 3, startedAt: T0 + i, endedAt: T0 + i + 1 });
+    a.act({ type: 'state/replace', state: { ...g, log: Array.from({ length: 250 }, (_, i) => entry(i)), stats: { ...g.stats, cancelled: 250 } } });
+    const before = puts(a).length;
+    a.engine.onHide();
+    await w.settle();
+    expect(puts(a).slice(before)).toMatchObject([{ status: 200 }]);
+    expect(puts(a).at(-1)?.keepalive).toBeFalsy();
+    a.net.intercept = () => new Response('{"error":"too_many_requests"}', { status: 429, headers: { 'retry-after': '600' } });
+    a.act({ type: 'fauna/seen', id: 'heron' });
+    await a.sync();
+    const limited = requests(a);
+    a.engine.onHide(); // asked to wait
+    await w.settle();
+    expect(requests(a)).toBe(limited);
   }, 60_000);
 
   it('a garden over the limit is left for the next open', async () => {

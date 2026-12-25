@@ -6,7 +6,7 @@ import { normalisePassword, passwordProblem } from '../auth/passwords.ts';
 import { canonicalGardenKey, newGardenKey, newId, newToken, tokenHash, UUID } from '../auth/secrets.ts';
 import type { Db } from '../db.ts';
 import { ApiError } from '../errors.ts';
-import { clientKey, enforce } from '../ratelimit.ts';
+import { clientKey, enforce, enforcePerAddress } from '../ratelimit.ts';
 import { readBody, readDeviceName, readOptionalString, readString } from '../validate.ts';
 import { AUTH_BODY_LIMIT, iso, SECRET_MAX } from './accounts.ts';
 
@@ -44,7 +44,7 @@ export function sessionRoutes(app: FastifyInstance): void {
   async function signInCheck(req: FastifyRequest, rawName: string, secret: { password: string } | { gardenKey: string }) {
     const usePassword = 'password' in secret;
     const [who, from] = [nameLimitKey(rawName), clientKey(req.ip)];
-    await enforce(auth.rates, auth.now(), [['sign-in-ip', auth.rules.signInPerIp, from]]);
+    await enforcePerAddress(auth.rates, auth.now(), 'sign-in-ip', auth.rules.signInPerIp, req.ip);
     if (usePassword) {
       await enforce(auth.rates, auth.now(), [['sign-in-name-ip', auth.rules.signInPerNameAndIp, `${from} ${who}`]]);
       await enforce(auth.rates, auth.now(), [['sign-in-name', auth.rules.signInPerName, who]]);

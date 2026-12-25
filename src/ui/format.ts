@@ -74,6 +74,11 @@ export function inSentence(name: string): string {
     .join(' ');
 }
 
+/** A plant's line under its own name: "Violet — small courage at the foot of stones." without the name again. */
+export function lineOfPlant(description: string): string {
+  return description.replace(/^[^—]+ — (.)/, (_, first: string) => first.toUpperCase());
+}
+
 /** "in the rocky waterfall", "on the Greek coast": where something grows. */
 export const inGarden = (name: string): string => `${/coast$/i.test(name) ? 'on' : 'in'} the ${inSentence(name)}`;
 

@@ -1,23 +1,23 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createDefaultState, createStore, reducer } from '../core/state';
+import { createDefaultState, createStore, reducer, type GardenState } from '../core/state';
 import type { UIContext } from './context';
 import { createTips, type Tips } from './tips';
 
 /** Where a tip for a control in a panel stands: in the panel's flow, by its control. */
 let tips: Tips | null = null;
 
-function setup(html: string) {
+function setup(html: string, state: Partial<GardenState> = {}, act = vi.fn()) {
   document.body.innerHTML = `<div id="ui"><div data-ui="panels"><section class="shell-panel" data-panel-id="p"><div class="shell-body">${html}</div></section></div></div>`;
   const root = document.querySelector<HTMLElement>('#ui')!;
-  const store = createStore(createDefaultState(0), reducer);
+  const store = createStore({ ...createDefaultState(0), stats: { totalMinutes: 25, completed: 1, cancelled: 0 }, ...state }, reducer);
   const ctx = {
     deps: { root, store, reducedMotion: true, controller: { retireTip: vi.fn() } },
     guest: null,
     layout: { mode: () => 'desk' },
     delay: (ms: number) => ms,
   } as unknown as UIContext;
-  tips = createTips(ctx, { tipContext: () => ({}), resolve: (anchor) => root.querySelector<HTMLElement>(`[data-anchor="${anchor}"]`) });
+  tips = createTips(ctx, { tipContext: () => ({}), resolve: (anchor) => root.querySelector<HTMLElement>(`[data-anchor="${anchor}"]`), act });
   root.append(tips.el);
   tips.schedule();
   vi.advanceTimersByTime(50);
@@ -95,6 +95,63 @@ describe('a tip about the menu on a desk', () => {
     expect(t.shown()).toEqual(['sound']);
     expect(t.note()!.dataset.side).toBe('above');
     expect(t.note()!.style.translate).toMatch(/ 480px$/);
+  });
+});
+
+describe('the note about choosing a spot', () => {
+  it('waits while a spot stands where it would lie', () => {
+    const t = setup('');
+    t.root.querySelector<HTMLElement>('.shell-panel')!.hidden = true;
+    t.root.insertAdjacentHTML('beforeend', '<button class="marker"></button><div data-ui="placement" data-anchor="garden"></div>');
+    const [bar, spot] = [new DOMRect(20, 500, 350, 260), new DOMRect(150, 440, 44, 44)];
+    const el = t.root.querySelector<HTMLElement>('[data-ui="placement"]')!;
+    el.getBoundingClientRect = () => bar;
+    const marker = t.root.querySelector<HTMLElement>('.marker')!;
+    marker.getBoundingClientRect = () => spot;
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(280);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(60);
+    const settle = () => (tips!.schedule(), vi.advanceTimersByTime(50), t.shown());
+    expect(settle()).not.toContain('placement');
+    marker.toggleAttribute('data-away', true);
+    expect(settle()).toEqual(['placement']);
+  });
+});
+
+describe('a tip that can do what it says', () => {
+  const inSession = { session: { id: 's' } as GardenState['session'] };
+  const settle = () => (tips!.schedule(), vi.advanceTimersByTime(50));
+  const beside = (act = vi.fn()) => {
+    const t = setup('', inSession, act);
+    t.root.querySelector<HTMLElement>('.shell-panel')!.hidden = true;
+    t.root.insertAdjacentHTML('beforeend', '<nav data-ui="nav"><button data-anchor="bell">Sound</button><button>More</button></nav>');
+    settle();
+    return { ...t, control: t.root.querySelector<HTMLElement>('[data-anchor]')!, buttons: () => [...t.note()!.querySelectorAll('button')] };
+  };
+
+  it('has one button in its own words, between the words and the ×', () => {
+    const act = vi.fn();
+    const t = beside(act);
+    expect(t.shown()).toEqual(['bell']);
+    expect(t.buttons().map((b) => b.textContent || b.getAttribute('aria-label'))).toEqual(['Turn it on', 'Dismiss tip: A soft bell can ring at breaks and at the end.']);
+    t.buttons()[0]!.focus();
+    t.buttons()[0]!.click();
+    expect(act).toHaveBeenCalledExactlyOnceWith('bell');
+    expect(document.activeElement).toBe(t.control);
+  });
+
+  it('Tab goes from the control through both buttons, and Shift+Tab the same way back', () => {
+    const t = beside();
+    const tab = (shiftKey = false) => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true }));
+    const [action, x] = t.buttons();
+    t.control.focus();
+    tab();
+    expect(document.activeElement).toBe(action);
+    tab();
+    expect(document.activeElement).toBe(x);
+    tab(true);
+    expect(document.activeElement).toBe(action);
+    tab(true);
+    expect(document.activeElement).toBe(t.control);
   });
 });
 

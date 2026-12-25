@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { ApiError } from '../errors.ts';
-import { clientKey, enforce } from '../ratelimit.ts';
+import { enforce, enforcePerAddress } from '../ratelimit.ts';
 import { readBearer, tokenHash } from './secrets.ts';
 
 /** The signed-in device behind a request's bearer token. */
@@ -38,7 +38,7 @@ export async function requireDevice(app: FastifyInstance, req: FastifyRequest): 
   );
   const row = rows[0];
   if (row === undefined) {
-    await enforce(auth.rates, now, [['unknown-token-ip', auth.rules.unknownTokenPerIp, clientKey(req.ip)]]);
+    await enforcePerAddress(auth.rates, now, 'unknown-token-ip', auth.rules.unknownTokenPerIp, req.ip);
     throw unknownDevice();
   }
   await enforce(auth.rates, now, [['device', auth.rules.perDevice, row.id]]);

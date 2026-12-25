@@ -12,6 +12,7 @@ import {
   assignFriendCode,
   blockedEitherWay,
   exportFriends,
+  friendSnapshotsSize,
   friendsView,
   lockAccounts,
   friendTx,
@@ -20,7 +21,8 @@ import {
   profileOf,
   type Visibility,
 } from '../friends/store.ts';
-import { clientKey, enforce } from '../ratelimit.ts';
+import { enforce, enforcePerAddress } from '../ratelimit.ts';
+import { spendTraffic } from '../traffic.ts';
 import { readBody, readOptionalBoolean, readOptionalString, readString } from '../validate.ts';
 import { canonicalFriendCode } from '../words.ts';
 import type { ExportPart } from './accounts.ts';
@@ -77,16 +79,16 @@ function readAccountId(fields: Record<string, unknown>): string {
 export function friendRoutes(app: FastifyInstance, exportParts: Map<string, ExportPart>): void {
   const { db, auth } = app;
   const opts = { bodyLimit: BODY_LIMIT };
-  const lookups = (req: FastifyRequest, accountId: string) =>
-    enforce(auth.rates, auth.now(), [
-      ['friend-code-account', FRIEND_RULES.codeLookupPerAccount, accountId],
-      ['friend-code-ip', FRIEND_RULES.codeLookupPerIp, clientKey(req.ip)],
-    ]);
+  const lookups = async (req: FastifyRequest, accountId: string): Promise<void> => {
+    await enforce(auth.rates, auth.now(), [['friend-code-account', FRIEND_RULES.codeLookupPerAccount, accountId]]);
+    await enforcePerAddress(auth.rates, auth.now(), 'friend-code-ip', FRIEND_RULES.codeLookupPerIp, req.ip);
+  };
 
   exportParts.set('friends', (t, accountId) => exportFriends(t, accountId, auth.now()));
 
   app.get('/v1/friends', async (req) => {
     const device = await requireNamed(app, req);
+    await spendTraffic(app, req, device.accountId, await friendSnapshotsSize(db, device.accountId));
     return { me: await profileOf(db, device.accountId), ...(await friendsView(db, device.accountId, auth.now())) };
   });
 

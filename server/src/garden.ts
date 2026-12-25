@@ -1,14 +1,25 @@
+import { promisify } from 'node:util';
+import { gzip } from 'node:zlib';
 import { migrate, validateState } from '../../src/core/persistence.ts';
 import { STATE_VERSION, type GardenState } from '../../src/core/state.ts';
 
 /** "4 MB" is 4 MiB of raw JSON; the wire limit leaves room for gzip's own overhead. */
 export const GARDEN_RAW_MAX = 4 * 1024 * 1024;
 export const GARDEN_WIRE_MAX = GARDEN_RAW_MAX + 64 * 1024;
+/** Gzipped: a garden of 4 MiB packs to about 700 KB; what packs worse is not one (ADR 0423). */
+export const GARDEN_PACKED_MAX = 1024 * 1024;
+
+const gzipAsync = promisify(gzip);
 
 export type Checked =
   | { ok: true; state: GardenState; json: string }
   | { ok: false; kind: 'invalid'; path: string; message: string }
   | { ok: false; kind: 'too-new' };
+
+/** Too large once gzipped. Only a document over the limit as it is needs to be packed to know. */
+export async function packsTooLarge(json: string): Promise<boolean> {
+  return json.length > GARDEN_PACKED_MAX && (await gzipAsync(json)).length > GARDEN_PACKED_MAX;
+}
 
 const clip = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n)}…` : s);
 

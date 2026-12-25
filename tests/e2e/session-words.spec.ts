@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { act, askToEnd, openNav, openUi, panel, plantSession, reloadUi, timer } from './ui-helpers';
+import { act, askToEnd, openNav, openUi, panel, plantSession, reloadUi, studiedBefore, timer } from './ui-helpers';
 
 /** The edges of a session (ADR 0455): until when, what the end says, the lit screen and the note about notifications. */
 const MINUTES = 60_000;
@@ -127,8 +127,10 @@ test.describe('the edges of a session', () => {
     test(`the note about notifications: ${name}`, async ({ page }) => {
       if (tip === 'keep-open') await page.addInitScript(() => delete (window as { Notification?: unknown }).Notification);
       await openUi(page);
+      await studiedBefore(page);
       const note = page.locator(`.tip[data-tip-id="${tip}"]`);
-      await expect(page.locator('.tip.is-in')).toHaveCount(1);
+      // the garden's own note stands, so notes have had their moment
+      await expect(page.locator('.tip.is-in[data-tip-id="sound"]')).toHaveCount(1);
       await expect(note).toHaveCount(0);
       await act(page, 'start').click();
       await expect(page.locator('.tip[data-tip-id="task"]')).toBeVisible();

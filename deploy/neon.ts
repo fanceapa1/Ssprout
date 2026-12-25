@@ -11,9 +11,10 @@ export default defineConfig({
       env: {
         NODE_ENV: { value: 'production', required: true, type: 'config' },
         ALLOWED_ORIGINS: { value: process.env.ALLOWED_ORIGINS, required: true, type: 'config' },
-        CLIENT_ADDRESS: { value: 'x-forwarded-for', required: true, type: 'config' },
+        CLIENT_ADDRESS: { value: process.env.CLIENT_ADDRESS || 'x-forwarded-for', required: true, type: 'config' },
         DATABASE_POOL_MAX: { value: '4', required: true, type: 'config' },
         DATABASE_MAX_MB: { value: '800', required: true, type: 'config' },
+        TRAFFIC_DAY_MB: { value: '140', required: true, type: 'config' },
         LOG_LEVEL: { value: process.env.LOG_LEVEL || 'info', required: true, type: 'config' },
       },
     },

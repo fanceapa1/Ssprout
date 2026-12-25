@@ -22,12 +22,16 @@ export const CHANGE_DELAY_MS = 5_000;
 export const PERIOD_MS = 30 * 60_000;
 export const BACKOFF_FIRST_MS = 5_000;
 export const BACKOFF_MAX_MS = 5 * 60_000;
+/** The longest wait after a `429`, whatever the server asks: budgets can free up long before their day ends (ADR 0423). */
+export const LIMITED_MAX_MS = 15 * 60_000;
+/** A touch asks the server again when the last sync is older than this. */
+export const TOUCH_AFTER_MS = 5 * 60_000;
 export const KEEPALIVE_MAX_BYTES = 60 * 1024;
 /** pushes after a lost race (`412`) before backing off */
 export const MAX_RETRIES = 3;
 
 export type OfflineReason = 'network' | 'timeout' | 'server' | 'bad-answer';
-export type ErrorReason = 'overflow' | 'conflict' | 'server-outdated' | 'rate-limited' | 'rejected' | 'bad-remote';
+export type ErrorReason = 'overflow' | 'conflict' | 'server-outdated' | 'rate-limited' | 'too-large' | 'rejected' | 'bad-remote';
 export type PauseReason = 'signed-out' | 'device-removed' | 'client-outdated' | 'replaced' | 'unlinked';
 
 /** What the UI may show. No token and no document. */
@@ -37,6 +41,8 @@ export type SyncStatus = {
   lastSyncedAt: number | null;
   /** when the next try is due after a failure */
   nextAttemptAt: number | null;
+  /** when the tries that fail now began, or null */
+  failingSince: number | null;
   /** local changes the server may not have yet (device-local fields count until a sync clears it) */
   unsynced: boolean;
   /** the server's `Date` minus this device's clock, ms; null until read */
@@ -105,9 +111,13 @@ export interface SyncEngine {
   /** resolves when no sync is running */
   whenIdle(): Promise<void>;
   onVisible(): void;
+  /** a tap, a key or the window's focus on a page that may have sat open */
+  onTouch(): void;
   onOnline(): void;
   /** another tab saved (`storage` event) */
   onStorage(key: string | null, newValue: string | null): void;
+  /** the page is hidden (a phone locked, another app): sends what waits, as it may never come back */
+  onHide(): void;
   /** tries the `keepalive` push; true when one was sent */
   onPageHide(): boolean;
   /** the `Date` header of an API answer */
@@ -216,7 +226,7 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
   let metaStore: SyncMetaStore | null = null;
   const metaReady = Promise.resolve(deps.meta).then((m) => void (metaStore = m));
 
-  let current: SyncStatus = { state: 'idle', reason: null, leader: false, lastSyncedAt: null, nextAttemptAt: null, unsynced: false, skewMs: null, notes: [] };
+  let current: SyncStatus = { state: 'idle', reason: null, leader: false, lastSyncedAt: null, nextAttemptAt: null, failingSince: null, unsynced: false, skewMs: null, notes: [] };
   const listeners = new Set<(s: SyncStatus) => void>();
   let started = false;
   let stopped = false;
@@ -228,6 +238,8 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
   let timerAt: number | null = null;
   let failures = 0;
   let backoffUntil: number | null = null;
+  /** when the server last answered a sync in this page */
+  let checkedAt = -Infinity;
   /** a server merge is being dispatched: not a change to sync */
   let applyingRemote = false;
   let pendingLink: LinkChoice | null = null;
@@ -303,23 +315,24 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
   function succeed(lastSyncedAt: number | null): void {
     failures = 0;
     backoffUntil = null;
-    publish({ state: 'idle', reason: null, nextAttemptAt: null, ...(lastSyncedAt === null ? {} : { lastSyncedAt }) });
+    checkedAt = clock.now();
+    publish({ state: 'idle', reason: null, nextAttemptAt: null, failingSince: null, ...(lastSyncedAt === null ? {} : { lastSyncedAt }) });
     if (visible()) schedule(PERIOD_MS);
   }
 
-  /** Backs off 5 s, 10 s, 20 s … 5 min (or the server's `Retry-After`). */
+  /** Backs off 5 s, 10 s, 20 s … 5 min, or `waitMs` when that is longer. */
   function failed(patch: Pick<SyncStatus, 'state' | 'reason'>, waitMs?: number): Stop {
     failures++;
     const step = Math.min(BACKOFF_MAX_MS, BACKOFF_FIRST_MS * 2 ** (failures - 1));
     const delay = Math.max(step, waitMs ?? 0);
     backoffUntil = clock.now() + delay;
     schedule(delay, true);
-    return new Stop(publish({ ...patch, nextAttemptAt: backoffUntil } as Partial<SyncStatus>));
+    return new Stop(publish({ ...patch, nextAttemptAt: backoffUntil, failingSince: current.failingSince ?? clock.now() } as Partial<SyncStatus>));
   }
 
   function paused(reason: PauseReason): Stop {
     if (BLOCKING.has(reason)) clearTimer();
-    return new Stop(publish({ state: 'paused', reason, nextAttemptAt: null }));
+    return new Stop(publish({ state: 'paused', reason, nextAttemptAt: null, failingSince: null }));
   }
 
   function failure(result: ApiFailure): Stop {
@@ -330,7 +343,8 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
       return paused('device-removed');
     }
     if (result.code === 'unauthorized') return paused('signed-out');
-    if (result.code === 'too_many_requests') return failed({ state: 'error', reason: 'rate-limited' }, (result.retryAfterSeconds ?? 0) * 1000);
+    if (result.code === 'too_many_requests') return failed({ state: 'error', reason: 'rate-limited' }, Math.min(LIMITED_MAX_MS, (result.retryAfterSeconds ?? 0) * 1000));
+    if (result.code === 'payload_too_large') return failed({ state: 'error', reason: 'too-large' }, PERIOD_MS);
     return failed({ state: 'error', reason: 'rejected' });
   }
 
@@ -560,6 +574,9 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
 
   // --- the public face ----------------------------------------------------------------------------
 
+  /** Waiting because the server asked for it, not because it was out of reach. */
+  const askedToWait = (): boolean => backingOff() && current.state === 'error';
+
   function becomeLeader(): void {
     if (stopped) return;
     leader = true;
@@ -633,6 +650,9 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
     onVisible() {
       if (visible() && !backingOff()) trigger();
     },
+    onTouch() {
+      if (visible() && !running && !backingOff() && clock.now() - checkedAt >= TOUCH_AFTER_MS) trigger();
+    },
     onOnline() {
       failures = 0;
       backoffUntil = null;
@@ -642,6 +662,10 @@ export function createSyncEngine(deps: SyncDeps): SyncEngine {
     onStorage(key, newValue) {
       if (stopped || key !== STORAGE_KEY || newValue === null) return;
       takeIn();
+    },
+    onHide() {
+      if (askedToWait() || this.onPageHide()) return;
+      if (current.unsynced && !backingOff()) trigger(); // too big for keepalive: a hidden page often has the seconds it takes
     },
     onPageHide() {
       const meta = lastMeta;

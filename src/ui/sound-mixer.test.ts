@@ -15,12 +15,14 @@ function setup() {
   const ctx = { deps: { store, controller, audio } } as unknown as UIContext;
   const view = createSoundView(ctx);
   const button = (name: string) => [...view.el.querySelectorAll('button')].find((b) => !b.hidden && b.textContent === name)!;
+  const flip = (name: string) => view.el.querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${name}"]`)!;
   const slider = (name: string) => [...view.el.querySelectorAll('input')].find((i) => i.getAttribute('aria-label') === name)!;
   return {
     view,
     speaker: createSpeaker(ctx),
     audio,
     button,
+    flip,
     slider,
     drag(name: string, value: number) {
       slider(name).value = String(value);
@@ -35,27 +37,30 @@ function setup() {
 }
 
 describe('the sound view', () => {
-  it('turns sound on and off inside the click and says which', () => {
+  it('turns sound on and off inside the click, with a switch like the bell’s and no seal', () => {
     const t = setup();
-    expect([t.status(), t.settings().muted]).toEqual(['Sound is off', true]);
-    t.button('Turn sound on').click();
-    expect([t.status(), t.settings().muted]).toEqual(['Sound is on', false]);
+    const sounds = t.flip('Garden sounds');
+    const says = () => [sounds.textContent, sounds.getAttribute('aria-checked'), t.settings().muted, t.status()];
+    expect(says()).toEqual(['Off', 'false', true, '']);
+    expect(t.view.el.querySelector('.btn-main')).toBeNull();
+    sounds.click();
+    expect(says()).toEqual(['On', 'true', false, '']);
     expect(t.audio.setMuted).toHaveBeenLastCalledWith(false);
     expect(t.audio.unlock).toHaveBeenCalledOnce();
-    t.button('Turn sound off').click();
-    expect(t.settings().muted).toBe(true);
+    sounds.click();
+    expect(says()).toEqual(['Off', 'false', true, '']);
   });
 
   it('the bell has its own switch at the top: off at first, rings once when turned on, and leaves the garden’s sounds alone (ADR 0453)', () => {
     const t = setup();
-    const bell = t.view.el.querySelector<HTMLButtonElement>('[role="switch"]')!;
+    const bell = t.flip('Bell at breaks and at the end');
     expect(t.view.el.querySelector('button')).toBe(bell);
-    expect([bell.getAttribute('aria-label'), bell.getAttribute('aria-checked')]).toEqual(['Bell at breaks and at the end', 'false']);
+    expect(bell.getAttribute('aria-checked')).toBe('false');
     bell.click();
     expect([bell.getAttribute('aria-checked'), t.settings().bell, t.settings().muted]).toEqual(['true', true, true]);
     expect(t.audio.unlock).toHaveBeenCalledOnce();
     expect(t.audio.playCue).toHaveBeenCalledExactlyOnceWith('rest');
-    expect(t.status()).toBe('Sound is off');
+    expect(t.flip('Garden sounds').getAttribute('aria-checked')).toBe('false');
     bell.click();
     expect([bell.getAttribute('aria-checked'), t.settings().bell]).toEqual(['false', false]);
     expect(t.audio.playCue).toHaveBeenCalledOnce();
@@ -67,7 +72,7 @@ describe('the sound view', () => {
     t.speaker.el.click();
     expect([t.settings().muted, t.speaker.el.getAttribute('aria-label')]).toEqual([false, 'Turn sound off']);
     t.view.render();
-    t.button('Turn sound off').click();
+    t.flip('Garden sounds').click();
     t.speaker.render();
     expect(t.speaker.el.getAttribute('aria-label')).toBe('Turn sound on');
   });
@@ -109,7 +114,7 @@ describe('the sound view', () => {
     expect(t.level('Crickets volume')).toBe('Off');
     t.button('Crickets').click();
     expect(t.level('Crickets volume')).toBe('65');
-    t.button('Turn sound on').click();
+    t.flip('Garden sounds').click();
     t.button('Clear this mix').click();
     expect(t.status()).toBe('Every sound here is off');
   });

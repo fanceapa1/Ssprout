@@ -5,9 +5,9 @@ import { buildApp } from '../server/src/app.ts';
 import { TEST_COST } from '../server/src/auth/testing.ts';
 import type { Db } from '../server/src/db.ts';
 import { adapter } from '../server/src/dev/serve-function.ts';
-import { createHandler, type FetchHandler } from '../server/src/function.ts';
+import { createHandler, type ClientAddress, type FetchHandler } from '../server/src/function.ts';
 import { openTestDb, testConfig } from '../server/src/test/helpers.ts';
-import { parseTarget, preflight, type Result } from './preflight.ts';
+import { parseTarget, preflight, verdict, type Result } from './preflight.ts';
 
 let db: Db;
 const servers: Server[] = [];
@@ -19,8 +19,10 @@ const listen = async (server: Server): Promise<string> => {
 };
 
 interface Faults {
-  /** the host passes on whatever address the caller claims */
-  believesCallers?: boolean;
+  /** what the host does with an address the caller claims (it should overwrite it) */
+  claimed?: 'passed on' | 'added to';
+  /** the server's setting */
+  reads?: ClientAddress;
   /** the site's header file did not arrive */
   noHeaders?: boolean;
   /** something between the browser and the API drops this request header */
@@ -28,13 +30,13 @@ interface Faults {
 }
 
 /** A small deployment: a page with a script, and the API through the function. */
-async function deployment({ believesCallers = false, noHeaders = false, drops }: Faults = {}): Promise<{ site: string; api: string }> {
+async function deployment({ claimed, reads = 'x-forwarded-for', noHeaders = false, drops }: Faults = {}): Promise<{ site: string; api: string }> {
   let handle: FetchHandler = async () => new Response(null, { status: 500 });
   const passing: FetchHandler = async (request) => {
     if (drops) request.headers.delete(drops);
     return handle(request);
   };
-  const api = await listen(createServer((req, res) => void adapter(passing, { keepForwardedFor: believesCallers })(req, res)));
+  const api = await listen(createServer((req, res) => void adapter(passing, { keepForwardedFor: claimed === 'passed on', appendForwardedFor: claimed === 'added to' })(req, res)));
   const site = await listen(
     createServer((req, res) => {
       if (!noHeaders) {
@@ -47,7 +49,7 @@ async function deployment({ believesCallers = false, noHeaders = false, drops }:
     }),
   );
   const app = buildApp({ db, config: testConfig({ ALLOWED_ORIGINS: site }), auth: { cost: TEST_COST } });
-  handle = createHandler(app, { clientAddress: 'x-forwarded-for', upkeep: async () => undefined });
+  handle = createHandler(app, { clientAddress: reads, upkeep: async () => undefined });
   return { site, api };
 }
 
@@ -74,8 +76,26 @@ describe('the preflight', () => {
     expect((await db.query('SELECT id FROM accounts')).rows).toEqual([]);
   });
 
-  it('notices a host that believes made-up addresses', async () => {
-    expect(outcomes(await preflight(await deployment({ believesCallers: true })), 'fail')).toEqual(['API: does not believe a made-up address']);
+  it.each([
+    ['passes on', { claimed: 'passed on' }],
+    ['adds to', { claimed: 'added to' }],
+  ] as const)('notices a host that %s a made-up address, and says that accounts must stay closed', async (_what, faults) => {
+    const results = await preflight(await deployment(faults));
+    expect(outcomes(results, 'fail')).toEqual(['API: does not believe a made-up address']);
+    expect(results.at(-1)?.detail).toContain('CLIENT_ADDRESS');
+    expect(verdict(results)).toMatch(/^DO NOT OPEN ACCOUNTS/m);
+  });
+
+  it('passes with the last entry where the host adds to the list, but not where it passes the list on', async () => {
+    expect(outcomes(await preflight(await deployment({ claimed: 'added to', reads: 'x-forwarded-for-last' })), 'fail')).toEqual([]);
+    expect(outcomes(await preflight(await deployment({ claimed: 'passed on', reads: 'x-forwarded-for-last' })), 'fail')).toEqual(['API: does not believe a made-up address']);
+  });
+
+  it('lets accounts open only when the address check has passed', async () => {
+    const good = await preflight(await deployment());
+    expect(verdict(good)).toBe('All good.');
+    expect(verdict(good.slice(0, -1))).toMatch(/^DO NOT OPEN ACCOUNTS.*did not run/m);
+    expect(verdict(good.map((r, i) => (i === 0 ? { ...r, outcome: 'fail' as const } : r)))).not.toContain('DO NOT OPEN');
   });
 
   it('notices missing site headers', async () => {

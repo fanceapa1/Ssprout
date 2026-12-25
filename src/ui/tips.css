@@ -106,6 +106,20 @@
 .tip.tip-inline .tip-x.tip-x {
   right: -12px;
 }
+/* what the note itself can do, under its words */
+.tip .tip-do {
+  display: flex;
+  width: max-content;
+  margin-bottom: -10px;
+  padding-inline: 0;
+  pointer-events: none;
+}
+.tip .tip-do[hidden] {
+  display: none;
+}
+.tip.is-in .tip-do {
+  pointer-events: auto;
+}
 .tip .tip-x.tip-x {
   position: absolute;
   top: 0;
@@ -123,8 +137,13 @@
   width: 16px;
   height: 16px;
 }
-.ui-root:has(.quiet-line.is-in, .stage-opening:not([hidden])) > .tips .tip-x.tip-x {
+.ui-root:has(.quiet-line.is-in, .stage-opening:not([hidden])) > .tips :is(.tip-x.tip-x, .tip-do) {
   pointer-events: none;
+}
+
+/* the note says what a tooltip would, and lies over it */
+#ui [data-tipped][data-tooltip]::after {
+  display: none;
 }
 
 /* during focus the control a note is about stays while the others fade; on a phone the timer's own go */

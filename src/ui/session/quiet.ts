@@ -102,13 +102,19 @@ export function createQuiet(deps: QuietDeps): Quiet {
     return Math.hypot(at.x - moves[0]!.x, at.y - moves[0]!.y) >= MOVE_PX;
   }
 
+  /** the page can put a control under a still mouse (Begin becomes *Another subject*): nobody pointed at that one */
+  const moved = (e: PointerEvent): boolean => !at || Math.max(Math.abs(e.clientX - at.x), Math.abs(e.clientY - at.y)) >= 1;
+
   function onMove(e: PointerEvent): void {
+    if (e.pointerType !== 'touch' && moved(e)) setOver(controlAt(e.target));
     if (e.pointerType === 'touch' ? pressed.size > 0 : travelled(e)) wake();
   }
   function onDown(e: PointerEvent): void {
     pressed.add(e.pointerId);
-    // a finger that wakes the controls does nothing else: the garden reads `defaultPrevented`
-    eatClick = faded && e.pointerType === 'touch';
+    if (e.pointerType !== 'touch') at = { x: e.clientX, y: e.clientY };
+    // a finger that wakes the controls does nothing else: the garden reads `defaultPrevented`.
+    // a note is there to be read in focus: its own buttons answer the first tap
+    eatClick = faded && e.pointerType === 'touch' && !(e.target instanceof Element && e.target.closest('.tip button'));
     if (eatClick) e.preventDefault();
     wake();
   }
@@ -123,7 +129,7 @@ export function createQuiet(deps: QuietDeps): Quiet {
   }
   function onOver(e: PointerEvent): void {
     if (e.pointerType === 'touch') return;
-    setOver(controlAt(e.target));
+    setOver(moved(e) ? controlAt(e.target) : null);
   }
   function onOut(e: PointerEvent): void {
     if (!e.relatedTarget) setOver(null);

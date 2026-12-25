@@ -75,6 +75,7 @@ export function fakeContext(canvas: FakeCanvas): FakeContext {
         return methods[key]?.(...(args as number[]));
       };
     },
+    has: (t, key) => key in t || key in props,
     set(_t, key, value) {
       props[String(key)] = value;
       return true;

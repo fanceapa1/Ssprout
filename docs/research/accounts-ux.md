@@ -232,6 +232,8 @@ Shown in the menu's header and Settings › Account; `statusLine()` keeps its lo
 | in sync · first sync | *Saved · 2 minutes ago* · *Saving your garden…* |
 | offline | *Offline. Changes are saved in this browser and will sync later.* |
 | error, overflow | *Couldn't sync. Trying again soon.* (*Sync now* tries at once) |
+| server busy | the line stays as it was; after 30 minutes *Our server is busy. Your garden is safe in this browser and will sync by itself.* |
+| garden too large | *Your garden is too big to sync. It is still saved in this browser.* |
 | `client-outdated` | *Update available. Reload to keep syncing.* + *Reload*; mark *!* |
 | `unlinked`, `replaced` | *Sync is paused until you choose a garden.*; mark *!* |
 | clock skew | *Saved, but this device's clock is 12 minutes slow. Correct it to keep your times right.* |

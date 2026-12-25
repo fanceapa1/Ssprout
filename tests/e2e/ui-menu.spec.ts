@@ -2,7 +2,7 @@ import { APP_NAME } from '../../src/core/app-name';
 import { writeFile } from 'node:fs/promises';
 import { expect, test } from './fixtures';
 import type { Page } from '@playwright/test';
-import { openUi, plantSession, reloadUi } from './ui-helpers';
+import { openUi, plantSession, reloadUi, studiedBefore } from './ui-helpers';
 
 const panel = (page: Page, id: string) => page.locator(`section[data-panel-id="${id}"]`);
 async function openPanel(page: Page, id: string): Promise<void> {
@@ -13,8 +13,11 @@ async function openPanel(page: Page, id: string): Promise<void> {
 test.describe('ui · menu, tips and data', () => {
   test('tips show near their control, retire when used, and stay listed in More › Tips', async ({ page }) => {
     await openUi(page);
-    // fresh garden: the one for sound; the browser's question waits until a time is chosen
+    // the first visit is about starting: no note at all, and none about sound until one session is done
     const soundTip = page.locator('.tip[data-tip-id="sound"]');
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    expect((await page.evaluate(() => window.sprout!.ui.state())).tips).toEqual([]);
+    await studiedBefore(page);
     await expect(soundTip).toBeVisible();
     expect((await page.evaluate(() => window.sprout!.ui.state())).tips).toEqual(['sound']);
     // tips never block clicks
@@ -36,7 +39,7 @@ test.describe('ui · menu, tips and data', () => {
 
     // turning sound on retires its tip
     await openPanel(page, 'sound');
-    await panel(page, 'sound').getByRole('button', { name: 'Turn sound on' }).click();
+    await panel(page, 'sound').getByRole('switch', { name: 'Garden sounds' }).click();
     await expect(soundTip).toHaveCount(0);
     expect(await page.evaluate(() => window.sprout!.state().tips.sound)).toBe('seen');
 
@@ -50,16 +53,17 @@ test.describe('ui · menu, tips and data', () => {
 
   test('sound toggle persists across reloads', async ({ page }) => {
     await openUi(page);
-    const status = panel(page, 'sound').locator('.sound-switch .sound-status');
+    const sounds = panel(page, 'sound').getByRole('switch', { name: 'Garden sounds' });
     await openPanel(page, 'sound');
-    await expect(status).toHaveText('Sound is off');
-    await panel(page, 'sound').getByRole('button', { name: 'Turn sound on' }).click();
-    await expect(status).toHaveText('Sound is on');
+    await expect(sounds).toHaveAttribute('aria-checked', 'false');
+    await sounds.click();
+    await expect(sounds).toHaveAttribute('aria-checked', 'true');
     expect(await page.evaluate(() => window.sprout!.state().settings.muted)).toBe(false);
     await page.evaluate(() => window.sprout!.flush());
     await reloadUi(page);
     await openPanel(page, 'sound');
-    await panel(page, 'sound').getByRole('button', { name: 'Turn sound off' }).click();
+    await expect(sounds).toHaveAttribute('aria-checked', 'true');
+    await sounds.click();
     expect(await page.evaluate(() => window.sprout!.state().settings.muted)).toBe(true);
   });
 

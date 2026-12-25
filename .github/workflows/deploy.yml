@@ -64,6 +64,8 @@ jobs:
           SITE_DOMAIN: ${{ vars.SITE_DOMAIN }}
           NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
           API_HOST: ${{ vars.API_HOST }}
+          CLIENT_ADDRESS: ${{ vars.CLIENT_ADDRESS }}
+          BACKUP_PUBLIC_KEY: ${{ vars.BACKUP_PUBLIC_KEY }}
           HAS_NEON_API_KEY: ${{ secrets.NEON_API_KEY != '' }}
           HAS_CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
           HAS_CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
@@ -101,6 +103,7 @@ jobs:
       API_HOST: ${{ needs.settings.outputs.api_host }}
       NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
       ALLOWED_ORIGINS: https://${{ needs.settings.outputs.domain }}
+      CLIENT_ADDRESS: ${{ vars.CLIENT_ADDRESS }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

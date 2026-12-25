@@ -1,5 +1,5 @@
 import { expect, openDev, test } from './fixtures';
-import { act, panel } from './ui-helpers';
+import { act, panel, studiedBefore } from './ui-helpers';
 
 /** Behaviour changed by the polish pass (docs/devlog/14-polish.md, ADRs 0120–0124). */
 test.describe('polish', () => {
@@ -16,12 +16,13 @@ test.describe('polish', () => {
     expect(await page.evaluate(() => window.sprout!.selectableSpecies(180).map((s) => s.id))).not.toContain('placeholder-sprout');
   });
 
-  test('one tip at a time: Start studying first, the start panel’s notes take turns', async ({ page }) => {
+  test('one tip at a time: the garden’s first, then the start panel’s notes take turns', async ({ page }) => {
     await openDev(page, 'uitime=0.02');
     await page.evaluate(() => {
       window.sprout!.reset();
       window.sprout!.ui.refresh();
     });
+    await studiedBefore(page);
     await expect(page.locator('.tip[data-tip-id="sound"]')).toBeVisible();
     await expect(page.locator('.tip')).toHaveCount(1);
 

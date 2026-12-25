@@ -8,14 +8,16 @@ import { Readable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import type { FetchHandler } from '../function.ts';
 
-export function adapter(handle: FetchHandler, { keepForwardedFor = false } = {}) {
+export function adapter(handle: FetchHandler, { keepForwardedFor = false, appendForwardedFor = false } = {}) {
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const headers = new Headers();
     for (let i = 0; i < req.rawHeaders.length; i += 2) {
       const name = req.rawHeaders[i] as string;
       if (!/^x-neon-/i.test(name)) headers.append(name, req.rawHeaders[i + 1] as string);
     }
-    if (!keepForwardedFor || !headers.has('x-forwarded-for')) headers.set('x-forwarded-for', (req.socket.remoteAddress ?? '').replace(/^::ffff:/, ''));
+    const caller = (req.socket.remoteAddress ?? '').replace(/^::ffff:/, '');
+    if (appendForwardedFor) headers.append('x-forwarded-for', caller);
+    else if (!keepForwardedFor || !headers.has('x-forwarded-for')) headers.set('x-forwarded-for', caller);
     const hasBody = req.method !== 'GET' && req.method !== 'HEAD' && (req.headers['transfer-encoding'] !== undefined || Number(req.headers['content-length'] ?? 0) > 0);
     const init = { method: req.method ?? 'GET', headers, ...(hasBody ? { body: Readable.toWeb(req), duplex: 'half' } : {}) };
     const answer = await handle(new Request(`http://${req.headers.host ?? 'localhost'}${req.url ?? '/'}`, init as RequestInit));

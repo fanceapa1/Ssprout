@@ -9,6 +9,10 @@ html,
 body {
   height: 100%;
   margin: 0;
+  /* an iPhone on its side enlarges some texts by itself, and greys the box of whatever is tapped */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
   overflow: hidden;
   overscroll-behavior: none;
   /* the page's paper, before its sheet has come */
@@ -35,4 +39,6 @@ body {
   width: 100%;
   height: 100%;
   touch-action: none;
+  /* a finger held on the painting selects no words round it */
+  user-select: none;
 }

@@ -51,6 +51,17 @@ test.describe('the timer block', () => {
     await expect(timer.locator('.timer-acts')).toHaveCSS('opacity', '1');
   });
 
+  test('the buttons fade though the mouse was left where it pressed: one lies under it now', async ({ page }) => {
+    await openUi(page);
+    await plantSession(page, { task: 'Biology ch. 4', minutes: 50, species: 'fx-iris' });
+    const timer = page.locator('[data-ui="timer"]');
+    await timer.locator('[data-act="pause"]').click();
+    await timer.locator('[data-act="resume"]').click();
+    await expect.poll(() => timer.locator('[data-act="pause"]').evaluate((b) => b.matches(':hover'))).toBe(true);
+    await page.evaluate(() => window.sprout!.ui.quiet('auto'));
+    await expect(page.locator('#ui')).toHaveAttribute('data-quiet', 'faded');
+  });
+
   test('Done stays until it is closed, and is not told again after a reload', async ({ page }) => {
     await openUi(page);
     await plantSession(page, { task: 'Biology ch. 4', minutes: 25, species: 'fx-violet' });

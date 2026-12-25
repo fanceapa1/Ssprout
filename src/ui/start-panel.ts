@@ -5,7 +5,7 @@ import { speciesWords } from '../plants/types';
 import type { UIContext } from './context';
 import { clear, h, setText } from './dom';
 import { createDurationControl } from './duration';
-import { placesPhrase } from './format';
+import { lineOfPlant, placesPhrase } from './format';
 import { cardPreview, PICTURE, previewPixels } from './previews';
 import { createRecentNames } from './recent-names';
 import { guessFrame, heightOf, plantScale, shelfScale, standIn } from './shelf';
@@ -142,7 +142,7 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
   const recent = createRecentNames(task, () => ctx.deps.store.get(), toDuration);
   const duration = createDurationControl(draft.goalMinutes, setMinutes);
   const plans = h('div.start-plans', { role: 'radiogroup', 'aria-labelledby': 'start-breaks', 'data-anchor': 'plan' });
-  const length = h('section', {}, h('h3.t-state', {}, 'How long?'), duration.el);
+  const length = h('section', {}, h('h3.t-question', {}, 'How long?'), duration.el);
   /** the note about notifications waits for a chosen time: picked here, planned, or left as it is */
   const settleLength = (settled = true): void => void (settled ? (length.dataset.anchor = 'length') : delete length.dataset.anchor);
   const what = h(
@@ -150,7 +150,7 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
     {},
     h('div', {}, h('label.field', {}, h('span.field-label', {}, 'What are you studying?'), task), recent.el),
     length,
-    h('section', {}, h('h3#start-breaks.t-state', {}, 'Breaks'), plans),
+    h('section', {}, h('h3#start-breaks.t-question', {}, 'Breaks'), plans),
   );
   const stand = createStartStand(ctx.previews, () => layout.mode() === 'phone' && showPlants());
   what.append(stand.el);
@@ -317,7 +317,7 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
       desc,
       name: def.name,
       size: def.size,
-      description: [words.description, places].filter(Boolean).join(' '),
+      description: [lineOfPlant(words.description), places].filter(Boolean).join(' '),
       required: s.requiredMinutes,
       locked: false,
       full: false,
@@ -328,7 +328,7 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
   function groupFor(required: number): Group {
     let g = groups.get(required);
     if (!g) {
-      const heading = h('h3.t-state');
+      const heading = h('h3.t-question');
       const list = h('ul.start-grid', { role: 'list' });
       g = { el: h('section.start-group', { 'data-minutes': required }, heading, list), heading, list };
       groups.set(required, g);

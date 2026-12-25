@@ -4,7 +4,7 @@ import { createAuth, type Auth, type AuthOptions } from './auth/context.ts';
 import type { Config } from './config.ts';
 import type { Db } from './db.ts';
 import { ApiError, codeForStatus } from './errors.ts';
-import { clientKey, enforce } from './ratelimit.ts';
+import { enforcePerAddress } from './ratelimit.ts';
 import { accountRoutes, type ExportPart } from './routes/accounts.ts';
 import { friendRoutes } from './routes/friends.ts';
 import { gardenRoutes } from './routes/garden.ts';
@@ -106,7 +106,7 @@ export function buildApp({ db, config, auth, logStream }: BuildOptions): Fastify
   healthRoutes(app);
   app.register(async (scope) => {
     scope.removeContentTypeParser('text/plain');
-    scope.addHook('onRequest', (req) => enforce(app.auth.rates, app.auth.now(), [['ip', app.auth.rules.perIp, clientKey(req.ip)]]));
+    scope.addHook('onRequest', (req) => enforcePerAddress(app.auth.rates, app.auth.now(), 'ip', app.auth.rules.perIp, req.ip));
     scope.addHook('onSend', async (_req, reply) => {
       reply.header('cache-control', 'no-store');
     });

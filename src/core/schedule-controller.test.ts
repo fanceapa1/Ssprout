@@ -167,6 +167,54 @@ describe('scheduler', () => {
     expect(scheduler.get(ref)?.status).toBe('ended');
   });
 
+  describe('a session begun by hand with a plan’s name (ADR 0456)', () => {
+    const DAY = '2026-10-23';
+    const byHand = (t: ReturnType<typeof setup>, taskName: string) => {
+      t.controller.start({ taskName, goalMinutes: 25, speciesId: 'violet', slotId: 'meadow-1' });
+      return t.scheduler.linkByName(t.store.get().session!.id);
+    };
+    const plan = (t: ReturnType<typeof setup>, time: string, name = 'Past papers') => ({ scheduleId: t.scheduler.add({ name, date: DAY, time, lengthMinutes: 50 })!.id, date: DAY });
+
+    it('counts as that plan up to two hours ahead: done at the end, and never due', () => {
+      const t = setup();
+      const ref = plan(t, '09:10');
+      expect(byHand(t, ' past  Papers ')).toBe(true);
+      expect(t.scheduler.get(ref)?.status).toBe('started');
+      t.clock.advance(25 * MIN);
+      t.controller.check();
+      t.clock.set(localTime(DAY, '09:15'));
+      t.ticker.tick();
+      expect([t.scheduler.get(ref)?.status, t.due.length]).toEqual(['done', 0]);
+    });
+
+    it('takes the nearest of two, and leaves another name, a later hour and a passed plan alone', () => {
+      const t = setup();
+      const [late, near, far] = [plan(t, '09:50'), plan(t, '08:30'), plan(t, '10:30')];
+      expect(byHand(t, 'Essay')).toBe(false);
+      t.controller.cancel();
+      expect(byHand(t, 'Past papers')).toBe(true);
+      expect([late, near, far].map((r) => t.scheduler.get(r)?.status)).toEqual(['upcoming', 'started', 'upcoming']);
+      const other = setup();
+      plan(other, '10:30');
+      plan(other, '06:00');
+      expect(byHand(other, 'Past papers')).toBe(false);
+    });
+
+    it('given up before its time, the plan waits again; after its time it has ended', () => {
+      const t = setup();
+      const ref = plan(t, '09:00');
+      byHand(t, 'Past papers');
+      t.controller.cancel();
+      expect(t.scheduler.get(ref)?.status).toBe('upcoming');
+      byHand(t, 'Past papers');
+      t.clock.set(localTime(DAY, '09:05'));
+      t.controller.cancel();
+      expect(t.scheduler.get(ref)?.status).toBe('ended');
+      // a second try still counts
+      expect(byHand(t, 'Past papers')).toBe(true);
+    });
+  });
+
   it('edit and remove through occurrence refs', () => {
     const { scheduler, T } = setup();
     const s = scheduler.add({ name: 'Biology', date: '2026-10-23', time: '09:00', repeat: 'daily' })!;

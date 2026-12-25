@@ -22,7 +22,7 @@ import { createPlacement } from './placement';
 import { createPlantCard, type PlantCard } from './plant-card';
 import { createPlantLabels } from './plant-labels';
 import { createPreviewCache } from './previews';
-import { progressPanel, showPlant } from './progress';
+import { prewarmPictures, progressPanel, showPlant } from './progress';
 import { pressedView } from './progress/pressed';
 import { createQuietLine } from './quiet-line';
 import { SPOKEN } from './session/announce';
@@ -34,7 +34,7 @@ import { createGardenName } from './shell/garden-name';
 import { createLayout } from './shell/layout';
 import { createNav, GARDEN, type NavItem } from './shell/nav';
 import { createPanels } from './shell/panels';
-import { createSoundView, createSpeaker, soundPanel } from './sound-mixer';
+import { createSoundView, createSpeaker, soundPanel, toggleBell } from './sound-mixer';
 import './sound-mixer.css';
 import { createStage } from './stage';
 import { createStageCamera } from './stage-camera';
@@ -277,7 +277,12 @@ export function createUI(deps: UIDeps): UI {
   const warmPreviews = () => {
     if (!disposed) start.prewarm();
   };
-  void gardenReady?.then(() => whenIdle(warmPreviews));
+  void gardenReady?.then(() =>
+    whenIdle(() => {
+      warmPreviews();
+      if (!disposed) prewarmPictures(ctx);
+    }),
+  );
   const warmOnIntent = (e: Event) => {
     if (e.target instanceof Element && e.target.closest('[data-act="start"], [data-act="another"]')) warmPreviews();
   };
@@ -299,6 +304,7 @@ export function createUI(deps: UIDeps): UI {
   const gardens = deps.sceneries && deps.sceneries.length > 1 ? createGardensSection(ctx, deps.sceneries) : null;
   if (gardens) {
     panels.add(gardensPanel(gardens));
+    coverListeners.add((covered) => gardens.setCovered(covered));
     if (gardenReady) void gardenReady.then(() => !disposed && gardens.start());
     else gardens.start();
   }
@@ -369,6 +375,12 @@ export function createUI(deps: UIDeps): UI {
       swapAvailable: placement.isOpen() ? placement.firstSwapMarker() !== null : undefined,
     }),
     resolve: resolveAnchor,
+    act: (id) => {
+      if (id !== 'bell') return;
+      toggleBell(ctx);
+      sound.render();
+      ctx.announce('The bell is on.');
+    },
   });
 
   // ── the page, in the tab order ────────────────────────────────────────────────────────────
@@ -478,6 +490,10 @@ export function createUI(deps: UIDeps): UI {
     window.addEventListener('keydown', unlockOnGesture, true);
   }
 
+  // Safari on a phone shows a pressed control as pressed only on a page that listens for touches
+  const heard = () => {};
+  document.addEventListener('touchstart', heard, { passive: true });
+
   renderBars();
   renderTimer();
   line.check();
@@ -529,6 +545,7 @@ export function createUI(deps: UIDeps): UI {
       document.documentElement.classList.remove('has-sheet');
       for (const off of offs) off();
       awake.dispose();
+      document.removeEventListener('touchstart', heard);
       window.removeEventListener('pointerdown', unlockOnGesture, true);
       window.removeEventListener('keydown', unlockOnGesture, true);
       root.removeEventListener('pointerover', warmOnIntent);

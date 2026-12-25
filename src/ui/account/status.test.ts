@@ -7,7 +7,7 @@ const T0 = new Date(2026, 11, 8, 15).getTime();
 const guest: AccountStatus = { signedIn: false, accountId: null, deviceId: null, claimed: false, username: null };
 const silent: AccountStatus = { signedIn: true, accountId: 'a', deviceId: 'd', claimed: false, username: null };
 const named: AccountStatus = { ...silent, claimed: true, username: 'mika.study' };
-const sync = (patch: Partial<SyncStatus> = {}) => ({ state: 'idle', reason: null, leader: true, lastSyncedAt: T0 - 120_000, nextAttemptAt: null, unsynced: false, skewMs: 0, notes: [], ...patch }) as SyncStatus;
+const sync = (patch: Partial<SyncStatus> = {}) => ({ state: 'idle', reason: null, leader: true, lastSyncedAt: T0 - 120_000, nextAttemptAt: null, unsynced: false, skewMs: 0, notes: [], failingSince: null, ...patch }) as SyncStatus;
 const line = (account: AccountStatus, s: SyncStatus | null, localOnly = false) => statusLine({ account, sync: s, localOnly, now: T0 }).text;
 
 describe('the sync line', () => {
@@ -21,6 +21,21 @@ describe('the sync line', () => {
     expect(line(named, sync({ state: 'paused', reason: 'unlinked' }))).toBe('Sync is paused until you choose a garden.');
     expect(line(named, sync({ skewMs: 12 * 60_000 }))).toBe("Saved, but this device's clock is 12 minutes slow. Correct it to keep your times right.");
     expect(line(named, sync({ skewMs: -3 * 3_600_000 }))).toContain('3 hours fast');
+  });
+
+  it('keeps quiet about a busy server at first, and says it kindly when it lasts', () => {
+    const busy = (minutes: number, lastSyncedAt: number | null = T0 - 120_000) => sync({ state: 'error', reason: 'rate-limited', failingSince: T0 - minutes * 60_000, lastSyncedAt });
+    expect(line(named, busy(5))).toBe('Saved · 2 minutes ago');
+    expect(line(named, busy(5, null))).toBe('Saving your garden…');
+    expect(line(silent, busy(5))).toBe('Backed up · only in this browser');
+    expect(line(named, busy(45))).toBe('Our server is busy. Your garden is safe in this browser and will sync by itself.');
+    expect(line(silent, busy(45))).toBe(line(named, busy(45)));
+  });
+
+  it('says what happens when a garden is too big to sync', () => {
+    const big = sync({ state: 'error', reason: 'too-large', failingSince: T0 });
+    expect(line(named, big)).toBe('Your garden is too big to sync. It is still saved in this browser.');
+    expect(line(silent, big)).toBe(line(named, big));
   });
 
   it('calls a guest’s copy a backup, never an account', () => {

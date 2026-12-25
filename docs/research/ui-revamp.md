@@ -492,7 +492,7 @@ Plain and short. Say *session*, *plant*, *break*, *garden*. No exclamation marks
 | switch | *2 waiting* | *Switch any time. The other plant waits for you.* |
 | pressed | *Pressed flowers* | *Plants you replaced are kept here.* |
 | schedule | *Plan a session* | *Plan a time to study. It will wait for you in the garden.* |
-| sound | Sound | *Quiet garden sounds. They start off.* |
+| sound | Sound | *Garden sounds are off at first.* |
 | name-garden | account | unchanged (`accounts-ux.md`) |
 
 ## 13. Contracts (land first, change only by agreement)

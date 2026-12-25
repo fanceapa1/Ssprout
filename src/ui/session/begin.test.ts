@@ -16,6 +16,7 @@ function setup(over: { active?: string | null; canStart?: boolean; refuse?: bool
     return true;
   });
   const link = vi.fn();
+  const linkByName = vi.fn();
   const notifications = {
     supported: true,
     permission: vi.fn((): NotificationAnswer => 'default'),
@@ -30,13 +31,13 @@ function setup(over: { active?: string | null; canStart?: boolean; refuse?: bool
     },
     store: { get: () => ({ session: active ? { id: active } : null, settings }) },
     getSpecies: (id: string) => (id === 'iris' ? { name: 'Japanese Iris' } : undefined),
-    schedules: { link },
+    schedules: { link, linkByName },
     audio: { isMuted: () => over.muted ?? false, unlock: () => calls.push('sound') },
     notifications,
   };
   const draft: PlantingDraft = { taskName: ' Biology ', goalMinutes: 75, planId: 'pomodoro', speciesId: 'iris', slotId: 'shore-1' };
   const flow = createStartFlow(deps as unknown as UIDeps, draft);
-  return { flow, draft, calls, start, link, notifications, settings, switchTo: (id: string) => (active = id) };
+  return { flow, draft, calls, start, link, linkByName, notifications, settings, switchTo: (id: string) => (active = id) };
 }
 
 describe('prepare', () => {
@@ -70,6 +71,7 @@ describe('begin', () => {
     expect(t.start).toHaveBeenCalledWith({ taskName: 'Biology', goalMinutes: 75, planId: 'pomodoro', speciesId: 'iris', slotId: 'shore-1' });
     expect(t.draft).toEqual({ taskName: '', goalMinutes: 75, planId: 'pomodoro', speciesId: null, slotId: null, link: null });
     expect(t.link).not.toHaveBeenCalled();
+    expect(t.linkByName).toHaveBeenCalledExactlyOnceWith('new');
   });
 
   it('an empty name is a Study session; an unknown plant still has words', () => {
@@ -84,6 +86,7 @@ describe('begin', () => {
     Object.assign(t.draft, { link: LINK, chosenPlan: 'unbroken' });
     t.flow.begin();
     expect(t.link).toHaveBeenCalledWith(LINK, 'new');
+    expect(t.linkByName).not.toHaveBeenCalled();
     expect(t.draft.chosenPlan).toBeNull();
   });
 

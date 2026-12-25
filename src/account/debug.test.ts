@@ -78,7 +78,7 @@ describe('sprout.account', () => {
   it('sync() and syncStatus() reach the sync engine (null without one)', async () => {
     const store = createAccountStore(null, { clock: { now: () => 0 } });
     const api = createApi({ base: TEST_API, token: store.token });
-    const status = { state: 'idle', reason: null, leader: true, lastSyncedAt: 5, nextAttemptAt: null, unsynced: false, skewMs: null, notes: [] } as SyncStatus;
+    const status = { state: 'idle', reason: null, leader: true, lastSyncedAt: 5, nextAttemptAt: null, failingSince: null, unsynced: false, skewMs: null, notes: [] } as SyncStatus;
     const sync = { sync: vi.fn(async () => status), status: () => status } as unknown as SyncEngine;
     const sprout: Record<string, unknown> = {};
     vi.stubGlobal('window', { sprout });
@@ -95,7 +95,7 @@ describe('sprout.account', () => {
   it('devices, password, a new key and deleting: thin calls; settled() and link() reach the engine', async () => {
     const store = createAccountStore(null, { clock: { now: () => 0 } });
     const api = createApi({ base: TEST_API, token: store.token, fetch: injectFetch(app) });
-    const status = { state: 'idle', reason: null, leader: true, lastSyncedAt: 5, nextAttemptAt: null, unsynced: false, skewMs: null, notes: [] } as SyncStatus;
+    const status = { state: 'idle', reason: null, leader: true, lastSyncedAt: 5, nextAttemptAt: null, failingSince: null, unsynced: false, skewMs: null, notes: [] } as SyncStatus;
     const sync = { whenIdle: vi.fn(async () => undefined), link: vi.fn(async () => status), status: () => status } as unknown as SyncEngine;
     const sprout: Record<string, unknown> = {};
     vi.stubGlobal('window', { sprout });

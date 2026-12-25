@@ -109,6 +109,28 @@ export async function openGarden(db: Db, viewer: string, owner: string): Promise
   return rows[0] ? { displayName: rows[0].name, snapshot: rows[0].snapshot } : null;
 }
 
+const SNAPSHOT_SIZE = 'octet_length(g.snapshot::text)';
+
+/** Bytes of the snapshots `friendsView` reads for `me`. */
+export async function friendSnapshotsSize(db: Db, me: string): Promise<number> {
+  const { rows } = await db.query<{ size: number | bigint | null }>(
+    `SELECT sum(${SNAPSHOT_SIZE})::bigint AS size FROM gardens g
+      WHERE g.account_id IN (SELECT b_id FROM friendships WHERE a_id = $1 UNION ALL SELECT a_id FROM friendships WHERE b_id = $1)`,
+    [me],
+  );
+  return Number(rows[0]?.size ?? 0);
+}
+
+/** Bytes of the snapshot a visit reads; 0 without one or without the right to see it. */
+export async function openSnapshotSize(db: Db, viewer: string, owner: string): Promise<number> {
+  const { rows } = await db.query<{ size: number | null }>(
+    `SELECT ${SNAPSHOT_SIZE} AS size FROM friendships f JOIN accounts a ON a.id = $1 JOIN gardens g ON g.account_id = a.id
+      WHERE f.a_id = $2 AND f.b_id = $3 AND a.visibility = 'friends'`,
+    [owner, ...pair(viewer, owner)],
+  );
+  return rows[0]?.size ?? 0;
+}
+
 /** Both requests between the two go, and the one friendship row is written (once, whoever wins). */
 export async function makeFriends(t: Db, me: string, other: string, now: number): Promise<Friend> {
   const at = new Date(now);

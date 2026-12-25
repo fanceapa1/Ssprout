@@ -27,6 +27,8 @@ export interface GardensSection {
   setOpening(pending: Opening | null, shown: boolean): void;
   /** take the garden on view's thumbnail soon (once it has settled), then fill the others */
   start(): void;
+  /** a phone's page lies over the garden: nothing is drawn for a card nobody sees until it is gone */
+  setCovered(covered: boolean): void;
   /** where each garden's thumbnail comes from (dev and tests) */
   thumbs(): Array<{ id: SceneryId; source: ThumbSource }>;
   /** resolves once the garden on view has its live thumbnail and the others theirs (dev and tests) */
@@ -260,6 +262,14 @@ export function createGardensSection(ctx: UIContext, choices: readonly GardenCho
   let filling = false;
   let disposed = false;
   let tries = 0;
+  let covered = false;
+  /** a take waits for the page to go, or for a card to be seen */
+  let held = false;
+  const release = (ms?: number) => {
+    if (!held) return;
+    held = false;
+    takeSoon(ms);
+  };
   const takeSoon = (ms = SETTLE_MS) => {
     if (disposed) return;
     if (ms !== RETRY_MS) tries = 0;
@@ -269,6 +279,8 @@ export function createGardensSection(ctx: UIContext, choices: readonly GardenCho
       timer = null;
       const take = () => {
         if (disposed) return;
+        held = covered && inView.size === 0;
+        if (held) return;
         if (thumbs.takeLive()) {
           taken?.();
           taken = null;
@@ -370,6 +382,7 @@ export function createGardensSection(ctx: UIContext, choices: readonly GardenCho
         if (e.isIntersecting) inView.add(idOf(e));
         else inView.delete(idOf(e));
       }
+      if (inView.size) release(0);
     });
     const nearby = new IntersectionObserver(
       (entries) => {
@@ -390,6 +403,10 @@ export function createGardensSection(ctx: UIContext, choices: readonly GardenCho
       refresh();
     },
     start,
+    setCovered(now) {
+      covered = now;
+      if (!now) release();
+    },
     settle,
     prepaint: () => ({ ...pre }),
     async prepaintReady() {

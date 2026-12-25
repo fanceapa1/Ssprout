@@ -130,8 +130,6 @@
   margin-top: 4px;
 }
 .timer-note {
-  width: fit-content;
-  max-width: 100%;
   font-size: var(--t-body);
   line-height: 1.467;
   text-wrap: pretty;
@@ -214,6 +212,11 @@
 .timer-note button {
   transition: opacity var(--m-fade);
 }
+/* back from under a panel at once: with less motion every property eases for 1 ms, and a hidden button takes no focus */
+.timer,
+.timer-acts .btn {
+  transition-property: none;
+}
 [data-quiet='faded'] :is(.timer-acts, .timer-note button) {
   opacity: 0;
 }
@@ -288,10 +291,17 @@
   flex: none;
   flex-wrap: nowrap;
 }
+/* the account's corner stands at the end of the menu */
+#ui[data-layout='desk'][data-account] .timer {
+  --timer-max: calc(var(--foot-w) - var(--menu-w) - var(--account-w, 44px) - 8px);
+}
 /* upright: the menu has a row of its own under it */
 @media (max-width: 899.98px), (max-aspect-ratio: 1/1) {
   [data-layout='desk'] .timer {
     bottom: calc(56px + var(--safe-b));
+  }
+  #ui[data-layout='desk'][data-account] .timer {
+    --timer-max: var(--foot-w);
   }
 }
 @media (max-width: 1099.98px) {
@@ -520,7 +530,7 @@
   [data-layout='phone'] .timer[data-state='done'] :is(.timer-who, .timer-note) {
     font-size: min(1rem, 21px);
   }
-  [data-layout='phone'] .timer[data-state='done'] .btn {
+  [data-layout='phone'] .timer:is([data-state='done'], [data-state='due']) .btn {
     font-size: min(1rem, 24px);
   }
   /* the wide seal's own print */

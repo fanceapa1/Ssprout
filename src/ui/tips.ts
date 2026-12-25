@@ -9,7 +9,7 @@ import { placeTip, type Box, type TipSpot } from './tip-place';
 /**
  * Tips (SPEC §7, docs/systems/ui.md › Tips): one small note at a time beside the control it is
  * about, the most relevant (`TIP_PRIORITY`) whose control is on screen and that has room clear of the
- * bars, the timer and the plant growing in focus; the others wait. Only its × takes the pointer (ADR
+ * bars, the timer and the plant growing in focus; the others wait. Only its × and its action take the pointer (ADR
  * 0211): it, or Esc inside the note, dismisses the tip for good, and the focus goes back to the
  * control. During focus the note and its control stay while the other controls fade
  * (`data-tipped`). A tip for a control in a dialog renders inside it (the top layer).
@@ -40,6 +40,7 @@ interface Shown {
 }
 
 const copyOf = (id: TipId) => getTip(id)?.copy ?? '';
+const actionOf = (id: TipId) => getTip(id)?.action ?? '';
 
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
 
@@ -54,7 +55,7 @@ function focusables(el: HTMLElement | null): HTMLElement[] {
 const focusTarget = (el: HTMLElement | null): HTMLElement | null => focusables(el)[0] ?? null;
 
 function makeHost(): Host {
-  const measure = h('p.tip.tip-measure', { 'aria-hidden': 'true' }, h('span.tip-copy'));
+  const measure = h('p.tip.tip-measure', { 'aria-hidden': 'true' }, h('span.tip-copy'), h('span.btn.tip-do'));
   return { el: h('div.ui.tips'), measure };
 }
 
@@ -74,6 +75,9 @@ export function standing(ctx: UIContext): Box[] {
   return plant ? [...parts, plant] : parts;
 }
 
+const spotsInView = (ctx: UIContext): Box[] =>
+  [...ctx.deps.root.querySelectorAll<HTMLElement>('.marker:not([hidden], [data-away])')].map((n) => n.getBoundingClientRect());
+
 /**
  * `resolve` may return several candidates for one anchor (a control that exists twice, e.g. in a bar
  * and in More): the note goes to the first one that is on screen and has room, in the
@@ -81,7 +85,7 @@ export function standing(ctx: UIContext): Box[] {
  */
 export function createTips(
   ctx: UIContext,
-  opts: { tipContext(): TipContext; resolve(anchor: string, id: string): HTMLElement | readonly HTMLElement[] | null },
+  opts: { tipContext(): TipContext; resolve(anchor: string, id: string): HTMLElement | readonly HTMLElement[] | null; act?(id: TipId): void },
 ): Tips {
   const { store } = ctx.deps;
   const main = makeHost();
@@ -163,7 +167,16 @@ export function createTips(
     schedule();
   }
 
-  /** A note: its words and a small inked × that dismisses it (a real button, ADR 0211). */
+  /** The note's own action: the tip has done its work, and the focus goes back to its control. */
+  function act(id: TipId): void {
+    const t = shown.get(id);
+    const hadFocus = !!t && t.note.contains(document.activeElement);
+    const anchor = t?.anchor ?? null;
+    opts.act?.(id);
+    if (hadFocus) focusTarget(anchor)?.focus({ preventScroll: true });
+  }
+
+  /** A note: its words, what it can do, and a small inked × that dismisses it (real buttons, ADR 0211). */
   function makeNote(id: TipId, cls: string): { note: HTMLElement; copy: HTMLElement } {
     const copy = h('span.tip-copy', {}, copyOf(id));
     const x = h(
@@ -171,7 +184,7 @@ export function createTips(
       { type: 'button', 'aria-label': `Dismiss tip: ${copyOf(id)}`, onclick: () => dismiss(id) },
       fragment(ICONS.close),
     );
-    const note = h(`p.${cls}`, { 'data-tip-id': id, role: 'note' }, copy, x);
+    const note = h(`p.${cls}`, { 'data-tip-id': id, role: 'note' }, copy, actionOf(id) ? h('button.btn.tip-do', { type: 'button', onclick: () => act(id) }, actionOf(id)) : null, x);
     note.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       // the note's own Esc: not the sheet's, the placement's or the plant card's
@@ -192,7 +205,7 @@ export function createTips(
     if (existing) retire(id, true);
     const { note, copy } = makeNote(id, 'tip');
     // reached from its control only (`threaded`): in the page's order it would come after everything, once more
-    note.querySelector<HTMLElement>('.tip-x')!.tabIndex = -1;
+    for (const b of note.querySelectorAll('button')) b.tabIndex = -1;
     host.el.appendChild(note);
     const t: Shown = { note, copy, host, anchor };
     shown.set(id, t);
@@ -217,7 +230,10 @@ export function createTips(
   function measureNote(id: TipId, host: Host): { w: number; h: number } {
     // measured in place for a moment (never left in the page, where it would count as a note); the
     // × is absolutely placed in the note's own padding, so the words alone give the size
-    setText(host.measure.firstElementChild!, copyOf(id));
+    const [words, button] = host.measure.children as unknown as [HTMLElement, HTMLElement];
+    setText(words, copyOf(id));
+    setText(button, actionOf(id));
+    button.hidden = !actionOf(id);
     host.el.appendChild(host.measure);
     const size = { w: host.measure.offsetWidth, h: host.measure.offsetHeight };
     host.measure.remove();
@@ -303,7 +319,8 @@ export function createTips(
           placed.set(id, { anchor: a, spot: null });
           return true;
         }
-        const spot = spotFor(id, a, avoid);
+        // the first note about the spots is read while they are chosen: its × would take the press on one under it
+        const spot = spotFor(id, a, id === 'placement' ? [...avoid, ...spotsInView(ctx)] : avoid);
         if (!spot) continue; // no room around it: try the other copy, else wait
         placed.set(id, { anchor: a, spot });
         avoid.push(spot);
@@ -330,17 +347,17 @@ export function createTips(
 
   /**
    * Keyboard order (ADR 0211): the notes live in their own layer, far from their controls in the
-   * page's order, so Tab is threaded by hand, both ways: control → its note's × → whatever follows
-   * the control. "The control" is its last focusable part. Tab from the × puts focus back on the
-   * control and lets the browser's own Tab move on from there; Shift+Tab from the × goes back to the
-   * control; and a Shift+Tab that lands on the control from what follows it stops at the × first.
+   * page's order, so Tab is threaded by hand, both ways: control → its note's buttons (its action, ×) →
+   * whatever follows the control. "The control" is its last focusable part. Tab from the × puts focus back
+   * on the control and lets the browser's own Tab move on from there; Shift+Tab from the first goes back to
+   * the control; and a Shift+Tab that lands on the control from what follows it stops at the × first.
    */
   const threaded = () =>
     [...shown.values()].flatMap((t) => {
-      const x = t.note.querySelector<HTMLElement>('.tip-x');
+      const stops = [...t.note.querySelectorAll<HTMLElement>('button')];
       const last = focusables(t.anchor).at(-1);
       // an inline note (phones, in a sheet) already follows its control in the page's order
-      return x && last && t.host !== inlineHost && t.note.classList.contains('is-in') ? [{ x, last }] : [];
+      return last && t.host !== inlineHost && t.note.classList.contains('is-in') ? [{ stops, last }] : [];
     });
   /** a Shift+Tab is moving focus backwards from somewhere other than a × */
   let backwards = false;
@@ -348,17 +365,13 @@ export function createTips(
     if (e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey) return;
     const active = document.activeElement as HTMLElement | null;
     if (!active) return;
-    for (const { x, last } of threaded()) {
-      if (active === x) {
-        last.focus({ preventScroll: true });
-        if (e.shiftKey) e.preventDefault(); // else the browser's Tab moves on from the control
-        return;
-      }
-      if (!e.shiftKey && active === last) {
-        e.preventDefault();
-        x.focus({ preventScroll: true });
-        return;
-      }
+    for (const { stops, last } of threaded()) {
+      const at = stops.indexOf(active);
+      if (at < 0 && (e.shiftKey || active !== last)) continue;
+      const to = stops[at + (e.shiftKey ? -1 : 1)];
+      (to ?? last).focus({ preventScroll: true });
+      if (to || e.shiftKey) e.preventDefault(); // else the browser's Tab moves on from the control
+      return;
     }
     if (e.shiftKey) {
       backwards = true;
@@ -369,7 +382,7 @@ export function createTips(
     if (!backwards) return;
     backwards = false;
     const hit = threaded().find((t) => t.last === e.target);
-    if (hit) hit.x.focus({ preventScroll: true });
+    if (hit) hit.stops.at(-1)!.focus({ preventScroll: true });
   };
   document.addEventListener('keydown', onKeydown, { capture: true });
   document.addEventListener('focusin', onFocusin, { capture: true });

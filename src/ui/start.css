@@ -222,7 +222,7 @@
   padding-inline-start: 0.32em;
 }
 .start-plant-name {
-  max-width: 8.5em;
+  max-width: 8.75em;
   margin-top: 9px;
   font: 400 var(--t-label) / 1.25 var(--font-display);
 }

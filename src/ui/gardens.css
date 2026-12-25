@@ -35,6 +35,17 @@
     grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
   }
 }
+/* a low window: smaller paintings, so all four are seen, or the last is cut and says there is more */
+#ui[data-layout='desk'] .gardens {
+  --garden-gap: clamp(16px, (100vh - 620px) * 0.2, 56px);
+  --garden-h: max(104px, (var(--mount-y) + var(--mount-h) - 94px - 3 * var(--garden-gap)) / 4);
+  gap: var(--garden-gap);
+}
+@container (min-width: 21rem) {
+  #ui[data-layout='desk'] .garden-card {
+    grid-template-columns: min(55%, var(--garden-h) * 1.6) minmax(0, 1fr);
+  }
+}
 /* large text: the title goes under its painting */
 @container (max-width: 15.5rem) {
   .garden-card {

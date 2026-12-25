@@ -23,6 +23,8 @@ export interface Config {
   argon2Concurrency: number;
   /** New gardens and big growth are refused above this size; null for no limit. */
   databaseMaxMb: number | null;
+  /** What reading gardens may take of the host's traffic in a day, all clients together; null for no limit. */
+  trafficDayMb: number | null;
 }
 
 export class ConfigError extends Error {}
@@ -150,6 +152,7 @@ export function loadConfig(env: Env = process.env): Config {
   const argon2Concurrency = parseWhole('ARGON2_CONCURRENCY', env.ARGON2_CONCURRENCY, 2);
   if (argon2Concurrency < 1 || argon2Concurrency > 64) throw new ConfigError('ARGON2_CONCURRENCY must be 1 to 64');
   const databaseMaxMb = env.DATABASE_MAX_MB?.trim() ? parseWhole('DATABASE_MAX_MB', env.DATABASE_MAX_MB, 0) : null;
+  const trafficDayMb = env.TRAFFIC_DAY_MB?.trim() ? parseWhole('TRAFFIC_DAY_MB', env.TRAFFIC_DAY_MB, 0) : null;
   const host = env.HOST?.trim() || (production ? '0.0.0.0' : '127.0.0.1');
   return {
     production,
@@ -163,5 +166,6 @@ export function loadConfig(env: Env = process.env): Config {
     argon2: parseArgon2(env),
     argon2Concurrency,
     databaseMaxMb,
+    trafficDayMb,
   };
 }

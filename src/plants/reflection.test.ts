@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { insidePolygon, MAX_SHORE_GAP, mirrorBox, mirrorY, shoreAxis, verticalHits, waverAt } from './reflection';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { insidePolygon, MAX_SHORE_GAP, mirrorBox, mirrorY, reflectionImage, shoreAxis, verticalHits, waverAt } from './reflection';
+import { FakeCanvas } from './test-canvas';
 
 // a pond: a rectangle from y 500 to 600, x 400..800
 const pond = [
@@ -55,5 +56,30 @@ describe('reflection maths', () => {
     }
     expect(far).toBeLessThanOrEqual(1.3 + 1e-9);
     expect(far).toBeGreaterThan(near);
+  });
+});
+
+describe('reflection image', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** the widths of the pictures drawn into a reflection of a 120 × 90 sprite */
+  const drawn = (key: string, canvas: typeof FakeCanvas): number[] => {
+    vi.stubGlobal('OffscreenCanvas', canvas);
+    const sprite = new FakeCanvas(120, 90);
+    const out = reflectionImage(key, sprite as unknown as CanvasImageSource, 120, 90, 1) as unknown as FakeCanvas;
+    return out.ctx.calls.filter((c) => c.name === 'drawImage').map((c) => (c.args[0] as FakeCanvas).width);
+  };
+
+  it('is blurred by the canvas where it can', () => {
+    expect(drawn('blurred', FakeCanvas)).toEqual([120]);
+  });
+
+  it('is drawn small and stretched where the canvas has no filters, though it reads back what is assigned', () => {
+    class Safari extends FakeCanvas {
+      override getContext() {
+        return new Proxy(super.getContext(), { has: (t, key) => key !== 'filter' && key in t });
+      }
+    }
+    expect(drawn('stretched', Safari)).toEqual([20]);
   });
 });

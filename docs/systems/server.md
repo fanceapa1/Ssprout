@@ -33,6 +33,7 @@ instead of connect: `docs/systems/deploy.md`. It alone reads `CLIENT_ADDRESS`. T
 | `DATABASE_CA_CERT` | none | a PEM root certificate, for a database host that signs its own |
 | `DATABASE_POOL_MAX` | `5` | connections per process, 1 to 50 |
 | `DATABASE_MAX_MB` | none | above this size new accounts and gardens answer `503 storage_full` (ADR 0422) |
+| `TRAFFIC_DAY_MB` | none | what reading gardens may take of the host's traffic in a day, all clients together; past it `429` (ADR 0423) |
 | `ALLOWED_ORIGINS` | none (required when `NODE_ENV=production`) | comma-separated origins, each exactly as a browser sends it: `https://<owner>.github.io` (no path, no trailing slash) |
 | `HOST` | `127.0.0.1`; `0.0.0.0` when `NODE_ENV=production` | the address to bind |
 | `NODE_ENV` | unset | `production` turns on the stricter defaults above and drops the loopback CORS origins |
@@ -91,7 +92,8 @@ at most 4 KiB, refuse unknown fields (`400`) and non-JSON bodies (`415`), and an
 
 Every device route can also answer `401 unauthorized` (no or malformed `Authorization`),
 `401 unknown_device` (signed out, deleted, or idle-deleted) and `429` (300 a minute per device). Every
-route but the health check answers `429` past 1,200 requests a minute from one address.
+route but the health check answers `429` past 1,200 requests a minute from one address. An address is an IPv4 address or
+an IPv6 /64; the /48 around it counts too, with 16 times each budget (`perAddress`).
 
 Every answer carries `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none';
 frame-ancestors 'none'`, `Referrer-Policy: no-referrer` and, in production, HSTS for a year.
@@ -118,7 +120,7 @@ parser's, which can quote the body. Every `429` has `Retry-After` in seconds.
 | `resting` | 403 | a friend's garden that is not open to you, whatever the reason |
 | `not_found` / `no_such_device` | 404 | no route / not one of this account's devices |
 | `already_named` / `username_taken` / `not_named` | 409 | claim twice / name in use / needs a named account |
-| `payload_too_large` | 413 | over the route's body limit (4 KiB on auth routes; 4 MiB of raw JSON on the garden) |
+| `payload_too_large` | 413 | over the route's body limit (4 KiB on auth routes; 4 MiB of raw JSON and 1 MiB gzipped on the garden) |
 | `unsupported_media_type` | 415 | not JSON |
 | `bad_username` / `weak_password` | 422 | name or password rules (the message says which) |
 | `no_garden` | 404 | `GET /garden` before the first write |
@@ -150,8 +152,8 @@ One row per account in `gardens` (`002-gardens.sql`): `revision` (starts at 1), 
   first, in an `onRequest` hook, before any body is read or inflated. Then the body (`413`, `415`,
   `400`), `schemaVersion` (`400`, `409 server_outdated`), the document (`422`), then the database.
 - **`GET`:** `200` with the whole document and the revision as a strong `ETag` (`"3"`). `If-None-Match`
-  takes quoted or bare revisions, a list, weak forms or `*`; a match is `304` with no body (a `CASE`
-  keeps the document from being read at all). No row is `404 no_garden`.
+  takes quoted or bare revisions, a list, weak forms or `*`; a match is `304` with no body (the first
+  query reads only revision, version and size; the document is a second one, after its bytes are paid for). No row is `404 no_garden`.
 - **`PUT` compare-and-swap:** `UPDATE gardens SET revision = revision + 1, ... WHERE account_id = $1
   AND revision = $7 AND schema_version <= $8 RETURNING revision`, one statement. The first write
   (`If-Match: *`) is `INSERT ... ON CONFLICT (account_id) DO NOTHING RETURNING revision`. No row
@@ -169,10 +171,14 @@ One row per account in `gardens` (`002-gardens.sql`): `revision` (starts at 1), 
 - **Bodies:** `application/json` only. `Content-Encoding: gzip` is inflated with
   `maxOutputLength` of 4 MiB (an inflation past it is `413`, so a small body cannot grow without
   limit); an unknown encoding is `415`, broken gzip `400`. The wire limit is 4 MiB + 64 KiB; the
-  raw JSON cap is 4 MiB. A response over 1 KiB is gzipped when `Accept-Encoding` allows (`Vary:
+  raw JSON cap is 4 MiB, and what is stored may gzip to 1 MiB (`GARDEN_PACKED_MAX`), however it was sent. A response over 1 KiB is gzipped when `Accept-Encoding` allows (`Vary:
   Accept-Encoding`); the `ETag` names the revision, not the encoding.
-- **Limits:** 300 requests a minute per device, 60 writes a minute per account, and 64 MiB a day by
-  which the gardens of one address may grow (ADR 0422).
+- **Limits:** 300 requests a minute per device, 60 writes a minute per account.
+- **Growth (ADR 0423):** a garden may always grow by 64 KB a day; beyond that by 8 MB a day per account and 128 MB
+  per address. A save that is refused or loses the race gives its share back (`take`).
+- **Bytes read (ADR 0423, `traffic.ts`):** `GET /garden`, the `412`, the export, visits and the friends list pay size × 1.5 (gzipped) or
+  × 2.5 (plain) before the document leaves the database: 20 MB an hour and 40 a day per account, 60 and 100 per address,
+  `TRAFFIC_DAY_MB` a day for all. Past one it is `429`. A `304` and a save pay nothing. A new route that sends a garden calls `spendGarden` first.
 - **Export:** `GET /me/export` has `garden: null` or `{ revision, schemaVersion, updatedAt, doc }`.
 - **Logs:** request logs carry the method and the route pattern only (`/v1/friends/:id/garden`); a document never reaches them
   (`garden.test.ts` logs test).
@@ -203,7 +209,8 @@ server/src/routes/*.ts   one file per area: health, accounts (/accounts, /me), s
 server/src/garden*.ts    garden.ts (limits, checkGardenDoc), garden-http.ts (gzip in and out), garden-snapshot.ts (the visit snapshot of older rows)
 server/src/auth/         hash (Argon2id), secrets (tokens, ids, garden keys), names, passwords, device (requireDevice),
                          context (createAuth), answers (error answers), cleanup (idle accounts), testing + test-app (tests)
-server/src/ratelimit.ts  RateLimitStore, MemoryRateLimitStore, DEFAULT_RULES, enforce()
+server/src/ratelimit.ts  RateLimitStore, MemoryRateLimitStore, DEFAULT_RULES, enforce(), enforcePerAddress(), take()
+server/src/traffic.ts    what reading a garden costs, and its budgets
 server/src/validate.ts   readBody and field readers
 server/src/words.ts      the 1,024 garden words and the friend-code format
 server/src/friends/      names (display names), codes (friend codes, invite tokens), limits, store (SQL, friendTx)

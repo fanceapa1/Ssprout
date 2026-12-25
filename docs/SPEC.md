@@ -329,9 +329,12 @@ watercolour, never neon.
   is open (ADR 0124).
 - A tip stays on its control while the page scrolls, shows only when that control is on screen and
   the note has room (never over other controls), and a faded tip leaves nothing behind (ADR 0181).
-- The tip about breaks shows only while the chosen plan has some (ADR 0450).
+- The tip about breaks shows only while the chosen plan has some (ADR 0450). The tip about sound waits until one session is done:
+  the first visit is about starting.
 - Each tip shows until the user first uses that mechanism, then is retired. The small ⓘ lists
   every tip, the retired ones marked as learned.
+- A tip about something that is one tap away has that tap in the note itself, in its own words
+  (the bell's *Turn it on*).
 - Every tip can be dismissed with a small hand-inked × on its note (the tool icons' ink, not an
   icon font or a red circle), or with Esc while focus is in the note. It is a real button named
   "Dismiss tip: …", reached from the tip's control with Tab, with a touch-sized target (32 px) and
@@ -350,7 +353,8 @@ session that is due a small bell.
 
 **A bell at breaks and at the end** (ADR 0453) has its own switch, at the top of Sound, and rings even
 when the garden's sounds are off: two notes down for a break, two up for back to focus, four up for
-done; short, soft and always the same. Off at first, offered once as a tip in the first session. Phones
+done; short, soft and always the same. Off at first, offered once as a tip in the first session, whose
+*Turn it on* does it in one tap. Phones
 with a motor vibrate too. **Muted by default**, speaker
 toggle in the garden's corner and in the dock's Garden tools (one shared state); setting
 remembered.
@@ -534,7 +538,7 @@ plan sessions ahead. A planned session never starts on its own: at its time it w
 |---|---|
 | Views | **Daily / Weekly / Monthly**, **Daily by default**; the last choice is remembered on this device. Previous / next and **Today**. |
 | Daily | A 24-hour timeline of the day by the wall clock in a scrolling window, opened an hour and a half before now (today, from 6:00), else half an hour before the first entry, else at 8:00. On a daylight-saving day the hours stay where the clock says: the skipped spring hour is absent and the repeated autumn hour folds onto one band (ADR 0210). Today's window keeps up with now while the tab stays open (a gentle glide), unless the gardener scrolled it; past midnight it turns to the new day (ADR 0191). |
-| Weekly | Seven columns starting on the locale's first day, on purpose (Sunday in en-US, Monday in en-GB; Monday when unknown); tapping a day's head opens it. Blocks that look concurrent share the column; each keeps its short time ("4:10") and the start of its title, and a hovered or focused block grows to be read whole (ADR 0183). |
+| Weekly | Opens on the week's earliest work, or around now when that would leave now out of sight. Seven columns starting on the locale's first day, on purpose (Sunday in en-US, Monday in en-GB; Monday when unknown); tapping a day's head opens it. Blocks that look concurrent share the column; each keeps its short time ("4:10") and the start of its title, and a hovered or focused block grows to be read whole (ADR 0183). |
 | Monthly | A month grid with quiet marks per day: a small picture of each plant grown (then one and a number), the minutes studied on a desk, a sprout for what grows now, an empty square for plans to come. Tapping a day opens its daily view. |
 | Past sessions | From the session log: completed ones show the task, the plant, the minutes and the time, beside an ink stroke as long as the session; the stroke of one that ended early is grey. |
 | In progress | Sessions growing (or waiting) appear in their place, the active one marked. |
@@ -554,7 +558,7 @@ plan sessions ahead. A planned session never starts on its own: at its time it w
 | Limit of three | With three sessions in progress the card says so gently and offers to go to them (switch, or let one bloom first). |
 | Missed | If not started within **its length (30 min when open) plus 30 minutes**, it quietly passes: shown faintly in the calendar as "passed". No guilt copy, no streaks. Opened, it offers **Start now** if it was today's, and **Move to tomorrow** at its hour (of a repeat only this one, and not when tomorrow has its own) (ADR 0450). |
 | What is next | With nothing running, waiting or due, the timer block names the next plan in one line when it is within a day: "Next: Past papers, 20:00", "Next: Statistics ch. 5, tomorrow 9:00". Nothing to press (ADR 0450). |
-| Done | A session started from a plan is linked to it; when it blooms the calendar shows the plan done. |
+| Done | A session started from a plan is linked to it; when it blooms the calendar shows the plan done. One begun by hand with the plan's name counts as that plan, from two hours before its time until it passes. Given up before the plan's time, the plan waits again (ADR 0456). |
 | Closed tab | Nothing is sent. On return, what is due waits and what passed is shown as passed. |
 | Tip | One quiet tip by **Schedule a session** after the first bloom, until a session is planned. |
 

@@ -7,12 +7,14 @@ const FULL = {
   HAS_NEON_API_KEY: 'true',
   HAS_CLOUDFLARE_API_TOKEN: 'true',
   HAS_CLOUDFLARE_ACCOUNT_ID: 'true',
+  BACKUP_PUBLIC_KEY: 'age1abc',
 };
 
 describe('the deploy workflow’s inputs', () => {
   it('needs nothing more once all are set, and derives both addresses from the domain', () => {
     expect(readInputs(FULL)).toEqual({
       problems: [],
+      warnings: [],
       untouched: false,
       outputs: { domain: 'garden.example', site_url: 'https://garden.example/', api_url: 'https://api.garden.example', api_host: 'neon' },
     });
@@ -37,6 +39,20 @@ describe('the deploy workflow’s inputs', () => {
 
   it.each(['https://garden.example', 'garden.example/', 'Garden.example', 'garden', 'garden .example', '$(id).example'])('refuses %s as a domain', (domain) => {
     expect(readInputs({ ...FULL, SITE_DOMAIN: domain }).problems[0]).toContain('bare domain');
+  });
+
+  it('warns, and goes on, when nobody will be able to make a backup', () => {
+    const { problems, warnings } = readInputs({ ...FULL, BACKUP_PUBLIC_KEY: ' ' });
+    expect(problems).toEqual([]);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatch(/BACKUP_PUBLIC_KEY.*NOT backed up.*backup:keys/);
+    expect(readInputs({}).warnings).toEqual([]);
+  });
+
+  it('takes only the ways of finding a visitor’s address that the server knows', () => {
+    for (const CLIENT_ADDRESS of ['', 'x-forwarded-for', 'x-forwarded-for-last']) expect(readInputs({ ...FULL, CLIENT_ADDRESS })).toMatchObject({ problems: [], warnings: [] });
+    expect(readInputs({ ...FULL, CLIENT_ADDRESS: 'last' }).problems[0]).toContain('CLIENT_ADDRESS');
+    expect(readInputs({ ...FULL, CLIENT_ADDRESS: 'none' }).warnings[0]).toMatch(/one visitor.*Do not open accounts/);
   });
 
   it('asks for the deploy hook only when the API is on Render', () => {

@@ -134,6 +134,20 @@ describe('what holds them', () => {
     expect(q.state()).toBe('faded');
   });
 
+  it('not a control the page puts under a mouse that lies still, until it moves there', () => {
+    const { q, pause, end } = setup();
+    pointer(end, 'pointermove', { clientX: 100, clientY: 100 });
+    pointer(end, 'pointerdown', { clientX: 100, clientY: 100 });
+    pointer(end, 'pointerup', { clientX: 100, clientY: 100 });
+    end.remove();
+    pointer(pause, 'pointerover', { clientX: 100, clientY: 100 });
+    wait(6000);
+    expect(q.state()).toBe('faded');
+    pointer(pause, 'pointermove', { clientX: 110, clientY: 100 });
+    wait(60_000);
+    expect(q.state()).toBe('shown');
+  });
+
   it('a control under the pointer that goes away lets go', () => {
     const { q, pause } = setup();
     pointer(pause, 'pointerover');
@@ -229,6 +243,18 @@ describe('what brings them back', () => {
     expect(tap(pause)).toEqual([false, false]);
     expect(pressed).toHaveBeenCalledOnce();
     expect(tap(canvas)).toEqual([false, false]);
+  });
+
+  it('but a note’s own button answers the first tap: the note is there to be read in focus', () => {
+    const { q, root } = faded();
+    root.insertAdjacentHTML('beforeend', '<p class="tip"><button>Turn it on</button></p>');
+    const button = root.querySelector('.tip button')!;
+    const pressed = vi.fn();
+    button.addEventListener('click', pressed);
+    expect(pointer(button, 'pointerdown', { pointerType: 'touch' }).defaultPrevented).toBe(false);
+    pointer(button, 'pointerup', { pointerType: 'touch' });
+    button.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect([pressed.mock.calls.length, q.state()]).toEqual([1, 'shown']);
   });
 
   it('a finger that wakes and then drags does not cost the next key press', () => {

@@ -24,7 +24,7 @@ version rules. What the client engine can rely on:
    A `schemaVersion` below the server's is accepted and stored migrated: the answer's
    `schemaVersion` is the server's, so the client treats itself as outdated from then on.
 5. **Other answers:** `422 invalid` with `path` is a bug in the client's document, not a conflict;
-   `413` over 4 MiB raw; `428` a missing `If-Match`; `401 unknown_device` signed out; `429`
+   `413` over 4 MiB raw or 1 MiB gzipped; `428` a missing `If-Match`; `401 unknown_device` signed out; `429`
    `Retry-After`.
 6. **Size:** a heavy garden (2,000 log entries, 1,000 pressed flowers) is 887 KiB raw and 69 KiB
    gzipped (devlog 247), against the plan's 512 KB gzipped stop line.
@@ -177,12 +177,12 @@ server when the device is signed in.
 ```ts
 createSyncEngine({ store, clock, api, accounts, meta, world, storage, apiBase, timers?, locks?, visible?, send? }): SyncEngine
 // start() stop() status() subscribe(fn) sync() link('combine' | 'remote') whenIdle()
-// onVisible() onOnline() onStorage(key, newValue) onPageHide() noteServerDate(header)
+// onVisible() onTouch() onHide() onOnline() onStorage(key, newValue) onPageHide() noteServerDate(header)
 ```
 
 `start()` in `src/account/index.ts` makes it with the IndexedDB record store, the merge world of
 the app's species and spots (`?fixtures` included), `localStorage`, `navigator.locks` and the
-`Date` header observer, wires `storage`, `online`, `visibilitychange` and `pagehide`, and returns
+`Date` header observer, wires `storage`, `online`, `visibilitychange`, `pagehide`, `pointerdown`, `keydown` and `focus`, and returns
 `{ api, accounts, sync }`.
 
 ### One sync
@@ -220,9 +220,11 @@ saved before the base moves, the base before the push, the push's answer last.
 | boot | at `start()`, which `main.ts` calls after the garden has painted (once this tab holds the lock) |
 | a store change | 5 s after the first change; later changes do not move it, so a busy garden still syncs |
 | visible | at once (not during a backoff) |
+| hidden (a locked phone, another app) | at once if something waits: the `keepalive` push, or a normal sync when the garden is too big for it; not when the server asked to wait (ADR 0423) |
+| a tap, a key, the window's focus | at once if the last sync is over 5 minutes old (not during a backoff) |
 | `online` | at once, and the backoff is cleared |
 | while visible | every 30 minutes after a sync (ADR 0420) |
-| failure | 5 s, 10 s, 20 s … 5 min, or `Retry-After`; changes do not shorten the wait |
+| failure | 5 s, 10 s, 20 s … 5 min; after a `429` its `Retry-After`, but 15 minutes at most; 30 minutes when the garden is too large. Changes do not shorten the wait |
 | `sync()` / `link()` | at once, also during a backoff (a run in progress finishes first) |
 
 Server merges (`sync/apply` from the engine) are not changes; a merge taken in from another tab is
@@ -231,8 +233,8 @@ on a manual clock: nothing sleeps).
 
 ### Status
 
-`status()` and `subscribe(fn)`: `{ state, reason, leader, lastSyncedAt, nextAttemptAt, unsynced,
-skewMs, notes }`, with no token and no document.
+`status()` and `subscribe(fn)`: `{ state, reason, leader, lastSyncedAt, nextAttemptAt, failingSince,
+unsynced, skewMs, notes }`, with no token and no document.
 
 | `state` | `reason` | Meaning, and what resumes it |
 |---|---|---|
@@ -241,13 +243,15 @@ skewMs, notes }`, with no token and no document.
 | `offline` | `network`, `timeout`, `server`, `bad-answer` | the API cannot be reached; backoff |
 | `error` | `overflow` | over nine sessions in progress: local kept, nothing pushed; retried with the backoff until sessions end |
 | `error` | `conflict` | four lost races in a row; backoff |
-| `error` | `server-outdated`, `rate-limited`, `rejected`, `bad-remote` | `409 server_outdated`; `429`; `422`, `413` or another refusal; a pulled garden that does not read. Backoff |
+| `error` | `server-outdated`, `rate-limited`, `rejected`, `bad-remote` | `409 server_outdated`; `429`; `422` or another refusal; a pulled garden that does not read. Backoff |
+| `error` | `too-large` | `413`: this garden is not taken; others' changes still come in; tried again every 30 minutes |
 | `paused` | `signed-out` | no account record; resumes on sign-in |
 | `paused` | `device-removed` | `401 unknown_device` (or `unauthorized` with a token): the record is cleared, the garden stays; resumes on sign-in |
 | `paused` | `client-outdated` | the server's garden is newer than this app: no more requests until a reload |
 | `paused` | `replaced` | an import or reset replaced the garden (below); `link()` |
 | `paused` | `unlinked` | no base and another garden on the server (a device signing in with its own garden); `link()` |
 
+`failingSince` is when the present row of failures began; the sync line mentions a busy server only after 30 minutes of it.
 `leader` is true in the tab that syncs. `unsynced` is true after a change until a sync finds the
 server holding it (a change to a device-local field counts until then); it only means something in
 the syncing tab. `skewMs` is the server's `Date` minus this device's clock (1 s resolution; the API exposes `Date` to other
@@ -279,6 +283,8 @@ another tab's garden keeps one only when a plant or a session in progress would 
 (a whole-garden replacement), since ordinary adoptions change sessions all the time.
 
 ### The `pagehide` push
+
+Also tried when the page is only hidden (`onHide`): a phone often ends a hidden page without `pagehide`.
 
 Only in the syncing tab, not during a run, not paused, with a base and a local change: `PUT` with
 `keepalive: true` over the base's revision (the local garden descends from it), uncompressed (the
@@ -319,6 +325,7 @@ page lives on (the back/forward cache), the answer moves the base like any push.
   order instead of by the base.
 - **Imports, resets and other gardens are never merged by guess.** The person decides in the sheet
   (U11, ADR 0411) with `link()`.
+- **Several tabs:** a touch in a tab that does not hold the lock asks nobody; the syncing tab does so when it is seen or after its 30 minutes.
 - **No IndexedDB** (some private modes): the base lasts for the page; after a reload the same garden
   merges with no base, so a schedule removed on another device can come back.
 

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { act, openUi, panel, setMinutes, timer } from './ui-helpers';
+import { act, openUi, panel, plantSession, setMinutes, timer } from './ui-helpers';
 
 /**
  * Planning ahead and starting without thinking about it (ADR 0450): Return never saves a plan, Today and
@@ -55,6 +55,33 @@ test.describe('planning', () => {
     await expect(again.getByLabel('What will you study?')).toHaveValue('Statistics ch. 5');
   });
 
+  test('what is chosen has one ring in every row of the form, and the questions are lighter than their answers', async ({ page }) => {
+    await open(page);
+    const sheet = await planForm(page);
+    await sheet.locator('[data-length="50"]').click();
+    const look = await sheet.evaluate((el) => {
+      const mark = (n: Element) => getComputedStyle(n, '::after');
+      // the build puts the small picture into the stylesheet, so its file name is gone
+      const probe = el.appendChild(document.createElement('i'));
+      probe.style.maskImage = 'var(--ring)';
+      const ring = getComputedStyle(probe).maskImage;
+      probe.remove();
+      const answers = [...el.querySelectorAll('.sched-form :is([role="radio"], .sched-days button)')];
+      const on = (n: Element) => n.matches('[aria-checked="true"], [aria-pressed="true"]');
+      return {
+        rows: answers.filter(on).length,
+        marks: [...new Set(answers.map((n) => `${on(n)} ${mark(n).opacity} ${ring !== 'none' && mark(n).maskImage === ring}`))].sort(),
+        inks: [...new Set([el.querySelector('.field-label')!, answers.find(on)!].map((n) => getComputedStyle(n).color))].length,
+      };
+    });
+    expect(look).toEqual({ rows: 4, marks: ['false 0 true', 'true 1 true'], inks: 2 });
+    // a length of one's own takes the ring from the others
+    await sheet.getByLabel('Another length, in minutes').fill('70');
+    await sheet.getByLabel('Another length, in minutes').press('Enter');
+    await expect(sheet.locator('[data-length][aria-checked="true"]')).toHaveCount(0);
+    await expect.poll(() => sheet.locator('.sched-other').evaluate((n) => getComputedStyle(n, '::after').opacity)).toBe('1');
+  });
+
   test('a passed plan starts now, or moves to tomorrow at its hour', async ({ page }) => {
     await open(page);
     await page.evaluate((date) => window.sprout!.schedule.add({ name: 'Past papers', date, time: '10:00', lengthMinutes: 50 }), await day(page));
@@ -74,6 +101,18 @@ test.describe('planning', () => {
 });
 
 test.describe('starting', () => {
+  test('a session begun by hand counts as the plan of its name, and the plan never asks again (ADR 0456)', async ({ page }) => {
+    await open(page);
+    await page.evaluate((date) => window.sprout!.schedule.add({ name: 'Past papers', date, time: '15:00', lengthMinutes: 50 }), await day(page));
+    const status = () => page.evaluate(() => window.sprout!.schedule.occurrences().map((o) => o.status));
+    await plantSession(page, { task: 'past papers', minutes: 80, species: 'fx-violet' });
+    expect(await status()).toEqual(['started']);
+    await page.evaluate(() => window.sprout!.advance(80 * 60_000 + 1000));
+    await expect(timer(page)).toHaveAttribute('data-state', 'done');
+    await expect(timer(page)).not.toContainText('was planned for');
+    expect(await status()).toEqual(['done']);
+  });
+
   test('minus and plus; breaks from 50 minutes on, with their tip, until Unbroken is chosen', async ({ page }) => {
     await open(page);
     await act(page, 'start').click();

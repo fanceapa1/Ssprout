@@ -115,6 +115,13 @@ describe('the client’s address', () => {
     expect(clientAddress(new Headers(), 'x-forwarded-for')).toBe(NO_ADDRESS);
   });
 
+  it('is the last entry where the host adds to what the caller sent', () => {
+    expect(parseClientAddress('x-forwarded-for-last')).toBe('x-forwarded-for-last');
+    expect(clientAddress(from('198.51.100.1, 203.0.113.9'), 'x-forwarded-for-last')).toBe('203.0.113.9');
+    expect(clientAddress(from('203.0.113.9'), 'x-forwarded-for-last')).toBe('203.0.113.9');
+    expect(clientAddress(from('203.0.113.9, unknown'), 'x-forwarded-for-last')).toBe(NO_ADDRESS);
+  });
+
   it('is what the limits count', async () => {
     const guess = (address: string): Promise<Response> => call('/v1/me', { headers: { ...bearer('A'.repeat(43)), 'x-forwarded-for': address } });
     const seen: number[] = [];

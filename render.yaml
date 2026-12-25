@@ -25,3 +25,5 @@ services:
         value: '1'
       - key: DATABASE_MAX_MB
         value: '800'
+      - key: TRAFFIC_DAY_MB
+        value: '140'

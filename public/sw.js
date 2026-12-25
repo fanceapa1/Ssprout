@@ -102,17 +102,32 @@ async function prune() {
   await Promise.all(stale.map((name) => caches.delete(name)));
 }
 
-/** The page: network first (through navigation preload), the cached page when that fails. */
+/** Settles as `promise` does, or fails after `ms`. */
+function within(promise, ms) {
+  return new Promise((resolve, reject) => {
+    setTimeout(() => reject(new Error('timeout')), ms);
+    promise.then(resolve, reject);
+  });
+}
+
+async function cachedPage(url) {
+  if (!isAppPage(url)) return undefined;
+  return (await caches.match(BASE, { ...ANY, cacheName: CACHE })) || (await caches.match(BASE, ANY));
+}
+
+/** The page: network first (through navigation preload), the cached page when that fails or stays silent. */
 async function page(event) {
+  const url = new URL(event.request.url);
   try {
     // the app may still be in the browser's HTTP cache, for the ten minutes Pages allows
     if (MOVED) return await fetch(event.request, { cache: 'no-cache' });
-    const preloaded = await event.preloadResponse;
+    // a preload can stay unanswered when the worker is replaced during the load
+    const preloaded = await within(Promise.resolve(event.preloadResponse), 3000).catch(() => undefined);
     if (preloaded) return preloaded;
-    return await fetch(event.request);
+    const network = fetch(event.request);
+    return await ((await cachedPage(url)) ? within(network, 5000) : network);
   } catch (error) {
-    if (!isAppPage(new URL(event.request.url))) throw error;
-    const cached = (await caches.match(BASE, { ...ANY, cacheName: CACHE })) || (await caches.match(BASE, ANY));
+    const cached = await cachedPage(url);
     if (cached) return cached;
     throw error;
   }

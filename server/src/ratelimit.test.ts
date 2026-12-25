@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { authApp, namedAccount } from './auth/test-app.ts';
 import type { Db } from './db.ts';
-import { clientKey, DbRateLimitStore, DEFAULT_RULES, deleteEndedWindows, enforce, MemoryRateLimitStore, RateLimitedError } from './ratelimit.ts';
+import { clientKey, DbRateLimitStore, DEFAULT_RULES, deleteEndedWindows, enforce, enforcePerAddress, MemoryRateLimitStore, perAddress, RateLimitedError, take, WIDE, wideKey, type RateLimitStore } from './ratelimit.ts';
 import { openTestDb } from './test/helpers.ts';
 
 describe('memory store', () => {
@@ -25,6 +25,50 @@ describe('memory store', () => {
     expect(store.size).toBe(3);
     expect((await store.hit('a', 1000, 50)).count).toBe(1);
     expect(store.size).toBe(3);
+  });
+});
+
+/** A budget of 10: what does not fit is refused and costs nothing, on every key that was asked. */
+async function takesBack(store: RateLimitStore): Promise<void> {
+  const rule = { limit: 10, windowMs: 60_000 };
+  const spend = (n: number) => take(store, 0, [['mine', rule, 'a', n], ['ours', { ...rule, limit: 12 }, 'b', n]]);
+  await spend(6);
+  await expect(spend(5)).rejects.toMatchObject({ status: 429, retryAfterSeconds: 60 });
+  const undo = await spend(4);
+  await expect(spend(1)).rejects.toBeInstanceOf(RateLimitedError);
+  await undo();
+  await spend(3);
+  await expect(take(store, 0, [['mine', rule, 'other', 4], ['ours', { ...rule, limit: 12 }, 'b', 4]])).rejects.toBeInstanceOf(RateLimitedError);
+  await take(store, 0, [['mine', rule, 'other', 10]]);
+}
+
+describe('take', () => {
+  it('spends only what fits, so asking again and again does not use up a budget', () => takesBack(new MemoryRateLimitStore()));
+});
+
+describe('one address and the network around it', () => {
+  const rule = { limit: 2, windowMs: 60_000 };
+
+  it('names the /48 of an IPv6 client, and nothing for IPv4', () => {
+    expect(wideKey('2001:db8:1:2::9')).toBe('2001:db8:1::/48');
+    expect(wideKey('2001:DB8:0001:ffff::9')).toBe('2001:db8:1::/48');
+    expect(wideKey('203.0.113.9')).toBeNull();
+    expect(wideKey('::ffff:203.0.113.9')).toBeNull();
+    expect(perAddress('x', rule, '2001:db8:1:2::9', 7)).toEqual([['x', rule, '2001:db8:1:2::/64', 7], ['x', { limit: 2 * WIDE, windowMs: 60_000 }, '2001:db8:1::/48', 7]]);
+  });
+
+  it('a /48 cannot have a fresh budget for each of its 65,536 networks', async () => {
+    const store = new MemoryRateLimitStore();
+    let through = 0;
+    for (let i = 0; i < 200; i++) await enforcePerAddress(store, 0, 'x', rule, `2001:db8:1:${i.toString(16)}::1`).then(() => (through += 1), () => undefined);
+    expect(through).toBe(2 * WIDE);
+    await enforcePerAddress(store, 0, 'x', rule, '2001:db8:2:1::1');
+  });
+
+  it('one network over its own limit does not use up the others’', async () => {
+    const store = new MemoryRateLimitStore();
+    for (let i = 0; i < 5 * WIDE; i++) await enforcePerAddress(store, 0, 'x', rule, '2001:db8:1:1::1').catch(() => undefined);
+    await enforcePerAddress(store, 0, 'x', rule, '2001:db8:1:2::1');
   });
 });
 
@@ -71,6 +115,17 @@ describe('database store', () => {
     expect(await b.hit('k', 1000, 999)).toEqual({ count: 2, resetAt: 1000 });
     expect(await a.hit('k', 1000, 1000)).toEqual({ count: 1, resetAt: 2000 });
     expect(await b.hit('other', 1000, 1000)).toEqual({ count: 1, resetAt: 2000 });
+  });
+
+  it('takes back what was refused, and never below nothing or in a later window', async () => {
+    const store = new DbRateLimitStore(db, 's');
+    await takesBack(store);
+    await store.hit('back', 1000, 0, 5);
+    await store.giveBack('back', 50, 10);
+    expect((await store.hit('back', 1000, 20, 5)).count).toBe(5);
+    await store.giveBack('back', 5, 3500); // that window has ended
+    expect((await store.hit('back', 9000, 30, 1)).count).toBe(6);
+    await db.query('DELETE FROM rate_windows');
   });
 
   it('loses no hit when many arrive at once', async () => {

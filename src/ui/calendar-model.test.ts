@@ -23,6 +23,7 @@ import {
   monthGrid,
   noonOf,
   openingMinute,
+  weekOpeningMinute,
   shiftAnchor,
   viewRange,
   wallMinute,
@@ -248,6 +249,20 @@ describe('timeline layout', () => {
     // a week opens at its earliest item
     const week = [{ start: local(2026, 10, 20, 9), end: local(2026, 10, 20, 10) }, { start: at(13), end: at(14) }] as never[];
     expect(openingMinute(week, ['2026-10-20', '2026-10-21', '2026-10-22'], local(2026, 10, 30))).toBe(8 * 60 + 30);
+  });
+
+  it('a week opens at its earliest item while now is in sight there, else an hour and a half before now', () => {
+    const days = ['2026-10-20', '2026-10-21', '2026-10-22'];
+    const week = [{ start: local(2026, 10, 20, 10), end: local(2026, 10, 20, 11) }] as never[];
+    const opens = (now: number, hours = 10) => weekOpeningMinute(week, days, now, hours * 60) / 60;
+    expect(opens(at(15))).toBe(9.5);
+    expect(opens(at(18, 30))).toBe(9.5); // the last hour of the window is still below it
+    expect(opens(at(18, 31))).toBeCloseTo(14); // 17:01 would run past midnight: the evening to its end
+    expect(opens(at(21, 50))).toBe(14);
+    expect(opens(at(21, 50), 6)).toBe(18);
+    expect(opens(at(8))).toBe(6.5); // before the first work too
+    expect(opens(at(2, 30))).toBe(9.5); // not an empty night
+    expect(opens(local(2026, 10, 30, 21))).toBe(9.5); // another week
   });
 
   it('a tap snaps to the half hour', () => {

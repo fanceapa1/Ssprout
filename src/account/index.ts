@@ -108,12 +108,13 @@ export function start({ store, clock, dev, stage }: StartDeps): AccountLayer {
     friends.onVisible();
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible') return;
+    if (document.visibilityState !== 'visible') return engine.onHide();
     engine.onVisible();
     lifecycle.onVisible();
     friends.onVisible();
   });
   addEventListener('pagehide', () => void engine.onPageHide());
+  for (const touch of ['pointerdown', 'keydown', 'focus']) addEventListener(touch, () => engine.onTouch(), { capture: true, passive: true });
   let localOnlyMemory = false;
   const deviceName = deviceLabel(navigator.userAgent);
   const layer: AccountLayer = {

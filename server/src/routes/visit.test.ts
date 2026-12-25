@@ -217,3 +217,23 @@ describe('gardens saved before snapshots', () => {
     expect(await storedSnapshot(b)).toBeNull();
   });
 });
+
+describe('the bytes a visit sends out', () => {
+  it('count against the visitor, for a visit and for the friends list, and a garden that rests costs nothing', async () => {
+    const { app: tight } = await authApp(db, 'visit-bytes', { rules: { trafficPerAccountHour: { limit: 9000, windowMs: 3_600_000 } } });
+    const own = friendsKit(tight, 'vbytes');
+    const [a, b] = [await own.person('Aki'), await own.person('Bea')];
+    await befriend(a, b);
+    const doc = garden(30);
+    expect((await tight.inject({ method: 'PUT', url: '/v1/garden', headers: { ...bearer(b.token), 'if-match': '*' }, payload: { schemaVersion: STATE_VERSION, doc }, remoteAddress: b.addr })).statusCode).toBe(200);
+    for (let i = 0; i < 30; i++) isResting(await visit(b, NO_ID));
+    const seen: number[] = [];
+    for (let i = 0; i < 6; i++) seen.push((await visit(a, b.accountId)).statusCode);
+    expect(seen[0]).toBe(200);
+    expect(seen.at(-1)).toBe(429);
+    for (let i = 0; i < 6 && seen.at(-1) !== 200; i++) seen.push((await a.call('GET', '/v1/friends')).statusCode);
+    expect(seen.at(-1)).toBe(429);
+    expect((await list(b)).friends).toHaveLength(1);
+    await tight.close();
+  });
+});

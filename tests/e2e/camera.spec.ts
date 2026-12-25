@@ -300,7 +300,8 @@ test.describe('camera', () => {
     await expect(page.getByRole('dialog', { name: 'White Clover' })).toBeVisible();
     await expect(card).toContainText('Shirotsumekusa');
     await expect(card).toContainText('packing grass'); // its place in Japanese gardens
-    await expect(card).toContainText('three leaves for patience'); // its poetic line
+    // its poetic line, without the name that stands above it
+    await expect(card.locator('.plant-story-line')).toHaveText('Three leaves for patience, a fourth for luck.');
     await expect(card).toContainText('Kanji');
     await expect(card).toContainText('25 min');
     await expect(card).toContainText('Planted');

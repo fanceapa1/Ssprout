@@ -338,6 +338,17 @@ export function openingMinute(items: readonly CalendarItem[], dates: string | re
 }
 
 /**
+ * Where a week opens: on its earliest work, unless that would leave now out of sight (today, from 6:00 on, with an
+ * hour to spare below it). Then as the day does, an hour and a half before now.
+ */
+export function weekOpeningMinute(items: readonly CalendarItem[], dates: readonly string[], now: number, windowMinutes = 8 * 60): number {
+  const start = openingMinute(items, dates, NaN, windowMinutes);
+  const m = wallMinute(now);
+  if (!dates.includes(dayKey(now)) || m < 6 * 60) return start;
+  return m >= start && Math.min(1440, m + 60) <= start + windowMinutes ? start : openingMinute(items, dates, now, windowMinutes);
+}
+
+/**
  * The comfortable band of a following day window (ADR 0191), as fractions of the window's height:
  * while "now" stays between `from` and `to` the window rests; when it drifts out (time passing, a
  * long-open tab, the dev clock), the window glides so now sits `lead` minutes below its top again
