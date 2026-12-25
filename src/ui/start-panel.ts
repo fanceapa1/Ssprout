@@ -347,7 +347,6 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
       const most = SHELF.h * (Math.max(...own.map(([, f]) => heightOf(f))) / tallest) ** 0.35;
       const scale = shelfScale(own.map(([, f]) => f), { w: SHELF.w, h: most });
       for (const [c, f] of own) standIn(c.art, c.canvas, f, plantScale(f, scale, dpr));
-      g.list.style.setProperty('--shelf-h', `${Math.max(...own.map(([c]) => parseFloat(c.art.style.height)))}px`);
     }
   }
 

@@ -171,14 +171,12 @@
 .start-grid {
   display: flex;
   flex-wrap: wrap;
+  /* a row is as high as its tallest plant, and all stand on one line: the foot of a picture is its button's baseline */
+  align-items: baseline;
   row-gap: 14px;
   margin: 0;
   padding: 0;
   list-style: none;
-}
-.start-grid > li,
-.start-grid::after {
-  background: var(--rule) 0 calc(var(--shelf-h) - 2px) / 100% 3px no-repeat;
 }
 .start-grid > li {
   display: flex;
@@ -189,15 +187,27 @@
 .start-grid::after {
   content: '';
   flex: 40 0 0;
+  height: 3px;
+  background: var(--rule) 0 0 / 100% 3px no-repeat;
 }
 .ui .start-plant {
   display: grid;
-  grid-template-rows: var(--shelf-h) auto 1fr;
+  grid-template-rows: auto auto 1fr;
   justify-items: center;
   width: 100%;
   padding: 0 4px 6px;
 }
+.ui .start-plant::before {
+  content: '';
+  grid-area: 1 / 1;
+  align-self: end;
+  justify-self: stretch;
+  height: 3px;
+  margin: 0 -4px -1px;
+  background: var(--rule) 0 0 / 100% 3px no-repeat;
+}
 .ui .start-art {
+  grid-area: 1 / 1;
   align-self: end;
 }
 .start-plant-name,

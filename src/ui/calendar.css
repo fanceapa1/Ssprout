@@ -736,10 +736,10 @@ td[aria-selected='true'] > .pick-day::after {
   display: flex;
   grid-column: 1 / -1;
   gap: 4px;
-  margin-left: -12px;
+  margin-left: -0.75rem;
 }
 .ui .sched-days > .shortcut {
-  padding-inline: 12px;
+  padding-inline: 0.75rem;
 }
 .sched-when > .field {
   container: sched-when / inline-size;
@@ -770,10 +770,10 @@ td[aria-selected='true'] > .pick-day::after {
 }
 /* the words stand on the page's margin, the ring goes round them outside it */
 .ui .sched-choices > .shortcut {
-  padding-inline: 12px;
+  padding-inline: 0.75rem;
 }
 .sched-choices[role='radiogroup'] {
-  margin-left: -12px;
+  margin-left: -0.75rem;
 }
 /* round two words the brush goes wider */
 .ui .sched-choices > .shortcut:first-child::after {
