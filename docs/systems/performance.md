@@ -11,6 +11,8 @@ npx tsx scripts/perf/startup.ts --dist dist --runs 3 --profiles <scratch dir>
 It serves the build itself (`--dist old,new` alternates builds in one session) and opens every garden
 (`--scenery coast,…`) in the installed Chrome, 1470 × 757 at DPR 2, twice per fresh temporary profile:
 **cold** (nothing stored) and **warm** (15 plants, the paint cache filled, the browser started again).
+`--screen phone,desktop` picks the window (phone: 390 × 844, DPR 3, a 4× slower CPU); **first paint** and the **KB** asked for (text gzipped)
+are printed too. Compare `visible` and `whole` only between builds with the same layout: they are shares of what changes on screen.
 - **visible**: half of the finished picture's contrast is on screen over the garden, read from a
   screencast, so nothing in the page is asked to draw or read back for it. **whole**: 95 %.
 - **usable**: the *Start studying* button is there; the UI is wired by the same task. The warm visit then
@@ -63,6 +65,8 @@ garden first, then opens it again and records, per garden and plant count: `idle
 `phase` (16:00 to 18:00 in 6 s, through the sunset) and `switch`. `--only` picks some; `--memory` adds
 the canvases and the heap before and after three rounds of a minute of wildlife, the clock at 60× and a
 zoom, with the line that made each big canvas; `--profile` adds the main thread's largest functions.
+`--screen phone` with `--only idle,focus,break,drag,pinch` records what a person does on a phone. `rendererCpu` says nothing there: the
+slowed CPU is a spinning one. Read `busy`.
 
 - **`busy`** is the main thread's share of the wall time (CDP `TaskDuration`), `rendererCpu` and `gpuCpu` the
   two processes' CPU time (`SystemInfo.getProcessInfo`), `gpu` the machine's GPU use (`ioreg`). A blank page
@@ -124,7 +128,7 @@ npx tsx scripts/perf/ui.ts --dist dist --profiles <scratch dir> --trace    # who
 ```
 
 Drives the page with real mouse, wheel, touch and keyboard input at 1470 × 752 (`desktop`) and at
-390 × 844 with a 4× slower CPU (`phone`): scrolling, hover, every sheet, the calendar, a plant's card, a
+390 × 844 at DPR 3 with a 4× slower CPU (`phone`): scrolling, hover, every sheet, the calendar, a plant's card, a
 session from the sheet to its tick, resizing. The garden has 15 plants, 35 days of history and two
 schedules. Per interaction: the slowest input event to its next paint (Event Timing, 16 ms at least,
 in steps of 8), the worst and p95 frame, long tasks, and the layouts, style passes, script and task
