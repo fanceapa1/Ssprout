@@ -43,7 +43,7 @@ import {
 } from './background';
 import { drawSlotOverlay } from './overlay';
 import { PaintJobCancelled, URGENCY, paintWorkers, type PaintTask, type PaintWorkers } from './paint-workers';
-import { drawRunOn, drawSkyOn } from './run-on';
+import { drawRunOn, drawSkyOn, lastRow, pastWorld } from './run-on';
 import type { Sprite } from './sprites';
 import { createWaterSurface, type WaterSurface } from './water';
 import { pinnedSource, type DaylightSource } from '../ambience/daylight-source';
@@ -683,13 +683,17 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
     return !!inWorld && covers(detail.view.rect, inWorld);
   };
 
-  const drawPainting = (ctx: CanvasRenderingContext2D, res: Painting, alpha: number, op: GlobalCompositeOperation = 'source-over') => {
+  const drawPainting = (ctx: CanvasRenderingContext2D, res: Painting, alpha: number, op: GlobalCompositeOperation = 'source-over', visible?: Rect) => {
     if (alpha <= 0) return;
     const { rect } = res.view;
+    const { width, height } = res.canvas;
+    // past its bottom the wash runs on from its last whole row (ADR 0432)
+    const end = visible && pastWorld(visible).below ? lastRow(res) : { rows: height, y: rect.y + rect.h };
     ctx.globalAlpha = alpha;
     ctx.globalCompositeOperation = op;
     ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(res.canvas as CanvasImageSource, rect.x, rect.y, rect.w, rect.h);
+    if (end.rows === height) ctx.drawImage(res.canvas as CanvasImageSource, rect.x, rect.y, rect.w, rect.h);
+    else ctx.drawImage(res.canvas as CanvasImageSource, 0, 0, width, end.rows, rect.x, rect.y, rect.w, end.y - rect.y);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
   };
@@ -699,10 +703,10 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
    * plain fade of one over the other would let the paper through mid-way (a pale pulse). The
    * background layer starts empty, so the second image is added with `lighter` (ADR 0185).
    */
-  const crossFade = (ctx: CanvasRenderingContext2D, a: Painting | null, b: Painting, e: number) => {
-    if (e >= 1 || !a) return drawPainting(ctx, b, a ? 1 : e);
-    drawPainting(ctx, a, 1 - e);
-    drawPainting(ctx, b, e, 'lighter');
+  const crossFade = (ctx: CanvasRenderingContext2D, a: Painting | null, b: Painting, e: number, visible?: Rect) => {
+    if (e >= 1 || !a) return drawPainting(ctx, b, a ? 1 : e, 'source-over', visible);
+    drawPainting(ctx, a, 1 - e, 'source-over', visible);
+    drawPainting(ctx, b, e, 'lighter', visible);
   };
 
   /** another scenery: drop every painting, job and the sky; the next init paints it from scratch */
@@ -869,11 +873,13 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
       if (layer === 'background') {
         if (detailCovers(f.view) && detail) {
           // the detail painting cross-fades in over the overview painting
-          crossFade(ctx, current, detail, easeInOut(detailFade));
-          if (current && f.view) drawRunOn(ctx, current, f.view.visible, 1);
+          const e = easeInOut(detailFade);
+          crossFade(ctx, current, detail, e, f.view?.visible);
+          if (current && f.view) drawRunOn(ctx, current, f.view.visible, 1 - e);
+          if (current && f.view) drawRunOn(ctx, current, f.view.visible, e, detail);
         } else if (current) {
           const e = easeInOut(fade);
-          crossFade(ctx, previous, current, e);
+          crossFade(ctx, previous, current, e, f.view?.visible);
           if (f.view && previous) drawRunOn(ctx, previous, f.view.visible, 1 - e);
           if (f.view) drawRunOn(ctx, current, f.view.visible, e);
         }

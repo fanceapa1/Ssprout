@@ -11,20 +11,34 @@ import type { PaintView } from './background';
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
-/** How far a wash runs on past the world's top and bottom before it is paper (world units). */
-export const RUN_ON = { above: 150, below: 120 } as const;
+/** World units a wash sways aside, and spreads, for each unit it runs on. */
+const SWAY = 0.7;
+const SPREADING = 0.8;
+
+export type Side = 'above' | 'below';
+
+/** How far a wash runs on past its painting's top and bottom before it is paper (world units). */
+export const RUN_ON = { above: 150, below: 320 } as const;
 /** The painting's last rows whose colour runs on (world units). */
 const TAKEN = 4;
-/** Strip pixels per world unit: a wash this soft needs no more. */
-const RUN_ON_SCALE = 0.5;
+/** Strip pixels per world unit, across and outward: a wash this soft needs no more. */
+const RUN_ON_SCALE = { x: 0.5, y: { above: 0.5, below: 0.25 } } as const;
 
 const smooth = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
 export const runOnNoise = (): Noise2D => createSimplex2D(createRng('run-on'));
 
-/** What is left of a wash `d` units past the edge at `x`: 1 at the edge, 0 from `reach` on, a front that wanders. */
-export function runOnFade(noise: Noise2D, x: number, d: number, reach: number): number {
-  return 1 - smooth((d / reach) * (1.4 + 0.26 * noise(x / 150, 4.5) + 0.12 * noise(x / 34, d / 40)));
+/**
+ * What is left of a wash `d` units past the edge at `x`: 1 at the edge, 0 from its reach on. Above, a
+ * front that wanders a little; below, tongues that stop early or late, crisp here and soft there.
+ */
+export function runOnFade(noise: Noise2D, x: number, d: number, side: Side): number {
+  const reach = RUN_ON[side];
+  if (side === 'above') return 1 - smooth((d / reach) * (1.4 + 0.26 * noise(x / 150, 4.5) + 0.12 * noise(x / 34, d / 40)));
+  const front = reach * (0.6 + 0.26 * noise(x / 330, 4.5) + 0.13 * noise(x / 95, 9.5));
+  const soft = 0.72 + 0.2 * noise(x / 210, 17.5);
+  const at = d + 26 * smooth(d / 60) * noise(x / 70, d / 45);
+  return (1 - smooth((at - front * (1 - soft)) / (front * soft))) * (1 - 0.3 * smooth(d / reach));
 }
 
 /** Whether a view shows anything above or below the world. */
@@ -39,11 +53,18 @@ export function onPixelRows(ctx: Ctx, r: Rect): Rect {
   return { ...r, y, h: at(r.y + r.h) - y };
 }
 
+/** Where the colour `d` rows past the edge at `x` came from (`from`, px), how wide it has spread (`r`, px) and what is `left` of it. */
+export interface Flow {
+  from(x: number, d: number): number;
+  r(d: number): number;
+  left(x: number, d: number): number;
+}
+
 /**
  * `h` rows of a wash that runs on from `edge` (one RGBA row, `w` px): the further out, the wider
- * the colours have spread into each other; `left(x, d)` is how much pigment is left. Row 0 is at the edge.
+ * the colours have spread into each other. Row 0 is at the edge.
  */
-export function runOnPixels(edge: ArrayLike<number>, w: number, h: number, left: (x: number, d: number) => number): Uint8ClampedArray {
+export function runOnPixels(edge: ArrayLike<number>, w: number, h: number, { from, r: spread, left }: Flow): Uint8ClampedArray {
   // running sums of the premultiplied colour, so any spread costs the same
   const sums = new Float64Array((w + 1) * 4);
   for (let x = 0; x < w; x++) {
@@ -52,10 +73,11 @@ export function runOnPixels(edge: ArrayLike<number>, w: number, h: number, left:
   }
   const out = new Uint8ClampedArray(w * h * 4);
   for (let d = 0; d < h; d++) {
-    const r = Math.round(1 + d * 0.4);
+    const r = Math.round(spread(d));
     for (let x = 0; x < w; x++) {
-      const x0 = Math.max(0, x - r);
-      const x1 = Math.min(w, x + r + 1);
+      const at = Math.min(w - 1, Math.max(0, Math.round(from(x, d))));
+      const x0 = Math.max(0, at - r);
+      const x1 = Math.min(w, at + r + 1);
       const a = sums[x1 * 4 + 3]! - sums[x0 * 4 + 3]!;
       if (a <= 0) continue;
       const i = (d * w + x) * 4;
@@ -66,27 +88,40 @@ export function runOnPixels(edge: ArrayLike<number>, w: number, h: number, left:
   return out;
 }
 
-type Side = 'above' | 'below';
 /** A painting as the scene draws it. */
 interface Shown {
   canvas: PaintImage;
   view: PaintView;
 }
 
+/**
+ * The painting's last whole pixel row, and the world y where it ends: the row after it is only partly
+ * covered, and enlarged it would show as a pale line (seam 11 in docs/devlog/291).
+ */
+export function lastRow({ canvas, view: { rect, scale } }: Shown): { rows: number; y: number } {
+  const rows = Math.max(1, Math.min(canvas.height, Math.floor(rect.h * scale + 1e-6)));
+  return { rows, y: rect.y + (rows / canvas.height) * rect.h };
+}
+
 /** The wash past one end of a painting; null when the painting stops short of that end. */
 export function runOnStrip({ canvas, view }: Shown, side: Side): Picture | null {
   const { rect, scale } = view;
   if (side === 'above' ? rect.y > 0.5 : rect.y + rect.h < WORLD_H - 0.5) return null;
-  const w = Math.max(1, Math.round(rect.w * RUN_ON_SCALE));
-  const h = RUN_ON[side] * RUN_ON_SCALE;
+  const [kx, ky] = [RUN_ON_SCALE.x, RUN_ON_SCALE.y[side]];
+  const w = Math.max(1, Math.round(rect.w * kx));
+  const h = RUN_ON[side] * ky;
   const strip = makeCanvas(w, h);
   const ctx = strip.getContext('2d', PAINTED_ON) as Ctx | null;
   if (!ctx) return null;
   const taken = TAKEN * scale;
-  ctx.drawImage(canvas as CanvasImageSource, 0, side === 'above' ? 0 : rect.h * scale - taken, rect.w * scale, taken, 0, 0, w, 1);
+  ctx.drawImage(canvas as CanvasImageSource, 0, side === 'above' ? 0 : lastRow({ canvas, view }).rows - taken, rect.w * scale, taken, 0, 0, w, 1);
   const edge = ctx.getImageData(0, 0, w, 1).data;
   const noise = runOnNoise();
-  const px = runOnPixels(edge, w, h, (x, d) => runOnFade(noise, rect.x + x / RUN_ON_SCALE, d / RUN_ON_SCALE, RUN_ON[side]));
+  const px = runOnPixels(edge, w, h, {
+    from: (x, d) => x + SWAY * (d / ky) * kx * noise((rect.x + x / kx) / 90, d / ky / 60 + 31.5),
+    r: (d) => 1 + SPREADING * (d / ky) * kx,
+    left: (x, d) => runOnFade(noise, rect.x + x / kx, d / ky, side),
+  });
   const img = ctx.createImageData(w, h);
   for (let y = 0; y < h; y++) img.data.set(px.subarray(y * w * 4, (y + 1) * w * 4), (side === 'above' ? h - 1 - y : y) * w * 4);
   ctx.putImageData(img, 0, 0);
@@ -96,14 +131,15 @@ export function runOnStrip({ canvas, view }: Shown, side: Side): Picture | null 
 const strips = new WeakMap<object, Partial<Record<Side, Picture | null>>>();
 
 /**
- * Draw what runs on past the world in `visible` (nothing for a view inside it). Added with `lighter`:
- * a painting's last device row covers only a part of it, and this covers exactly the rest.
+ * Draw what runs on past `painting` in `visible` (nothing for a view inside it), from the ends of `at`
+ * (another painting of the same garden laid over it). Added with `lighter`: a painting's last device
+ * row covers only a part of it, and this covers exactly the rest.
  */
-export function drawRunOn(ctx: Ctx, painting: Shown, visible: Rect, alpha: number): void {
-  const past = pastWorld(visible);
+export function drawRunOn(ctx: Ctx, painting: Shown, visible: Rect, alpha: number, at: Shown = painting): void {
+  const past = { above: visible.y < at.view.rect.y - 0.01, below: pastWorld(visible).below };
   if (alpha <= 0 || (!past.above && !past.below)) return;
-  let made = strips.get(painting.canvas);
-  if (!made) strips.set(painting.canvas, (made = {}));
+  let ends = strips.get(painting.canvas);
+  if (!ends) strips.set(painting.canvas, (ends = {}));
   const { x, w } = painting.view.rect;
   ctx.save();
   ctx.globalAlpha = alpha;
@@ -111,8 +147,8 @@ export function drawRunOn(ctx: Ctx, painting: Shown, visible: Rect, alpha: numbe
   ctx.imageSmoothingEnabled = true;
   for (const side of ['above', 'below'] as const) {
     if (!past[side]) continue;
-    const strip = (made[side] ??= runOnStrip(painting, side));
-    if (strip) ctx.drawImage(strip as CanvasImageSource, x, side === 'above' ? -RUN_ON.above : WORLD_H, w, RUN_ON[side]);
+    const strip = (ends[side] ??= runOnStrip(painting, side));
+    if (strip) ctx.drawImage(strip as CanvasImageSource, x, side === 'above' ? at.view.rect.y - RUN_ON.above : lastRow(at).y, w, RUN_ON[side]);
   }
   ctx.restore();
 }
