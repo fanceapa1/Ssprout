@@ -18,7 +18,7 @@ the card laid that strip in a wide picture with bare paper on both sides.
 
 ## Consequences
 - A still does not follow its painters. When a garden's overview changes, `npm run stills -- <garden>` takes it
-  again: the garden's own card at noon, without plants or creatures, at a device pixel ratio of 2, in the size of
-  the file it replaces. The same painting gives the same file. This replaces the steps by hand in ADR 0399.
-- `garden-stills.spec.ts` compares each still with the card the app paints and fails, naming the script, once a
+  again: what the app draws for the garden's card, before its torn edge, at noon, without plants or creatures,
+  painted at a device pixel ratio of 2, in the size of the file it replaces. The same painting gives the same file. This replaces the steps by hand in ADR 0399.
+- `garden-stills.spec.ts` compares each still with the picture the app draws for the card and fails, naming the script, once a
   part of the garden looks different. So a repaint of any garden's overview now includes its still.

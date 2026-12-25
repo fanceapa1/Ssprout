@@ -243,7 +243,7 @@ async function boot(): Promise<void> {
     installWidgetDebug({ surfaces, controller, store, bus });
     installServiceWorkerDebug(sw);
     installSceneDebug(sceneSystem, { ...scene, get slots() { return viewedSlots(); } });
-    installSceneryDebug({ store, view, host: sceneryHost, available, fade: () => renderer.sceneryFade() });
+    installSceneryDebug({ store, view, host: sceneryHost, available, fade: () => renderer.sceneryFade(), draw: (target) => sceneSystem.detailStats().world && renderer.drawOverview(target) });
     installPlantsDebug(plants);
     installFaunaDebug(fauna);
     installPaintCacheDebug();

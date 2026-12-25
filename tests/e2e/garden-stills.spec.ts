@@ -1,11 +1,11 @@
 import { readFile } from 'node:fs/promises';
 import { SCENERY_IDS } from '../../src/core/sceneries';
-import { cardCanvas, gardenCard, openForCards } from '../../scripts/garden-card';
+import { openForPictures, showGarden } from '../../scripts/garden-picture';
 import { expect, test } from './fixtures';
 
 /**
  * The pictures the garden cards ship (ADR 0446) still look like the gardens. Both are averaged over
- * squares of 10 × 10 card pixels; the furthest square counts, so a small part repainted is seen too.
+ * 32 × 20 squares; the furthest square counts, so a small part repainted is seen too.
  */
 const COLUMNS = 32;
 const ROWS = 20;
@@ -17,12 +17,15 @@ test.describe('gardens · the shipped card pictures (ADR 0446)', () => {
 
   for (const id of SCENERY_IDS) {
     test(`${id}: the shipped picture looks like the garden`, async ({ page }) => {
-      await openForCards(page, `./?dev&scenery=${id}`);
-      await gardenCard(page, id);
-      await page.evaluate(() => window.sprout!.ui.openPanel('gardens'));
+      await openForPictures(page, `./?dev&scenery=${id}`);
+      await showGarden(page, id);
       const shipped = (await readFile(new URL(`../../src/scenery/${id}/thumb.webp`, import.meta.url))).toString('base64');
-      const furthest = await page.locator(cardCanvas(id)).evaluate(
-        async (card: HTMLCanvasElement, { shipped, columns, rows }) => {
+      const furthest = await page.evaluate(
+        async ({ shipped, columns, rows }) => {
+          const card = document.createElement('canvas');
+          card.width = 640;
+          card.height = 400;
+          if (!window.sprout!.drawGarden(card)) throw new Error('the garden cannot be drawn');
           const still = await createImageBitmap(await (await fetch(`data:image/webp;base64,${shipped}`)).blob());
           const [a, b] = [card, still].map((picture) => {
             const c = document.createElement('canvas');
