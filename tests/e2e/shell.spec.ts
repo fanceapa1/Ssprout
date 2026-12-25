@@ -29,12 +29,22 @@ for (const mode of MODES) {
   test.describe(`shell · ${mode}`, () => {
     test.use({ viewport: SIZES[mode] });
 
-    test('the garden fills the window and the page does not scroll', async ({ page }) => {
+    test('the painting hangs inside the window, nothing of the page lies on it, and nothing scrolls', async ({ page }) => {
       await openUi(page);
       const { width, height } = SIZES[mode];
       expect(await page.evaluate(() => window.sprout!.ui.layout())).toBe(mode);
       await expect(page.locator('#ui')).toHaveAttribute('data-layout', mode);
-      expect((await canvas(page)).box).toEqual([0, 0, width, height]);
+      const [x, y, w, h] = (await canvas(page)).box as [number, number, number, number];
+      expect(x).toBeGreaterThanOrEqual(11.9);
+      expect(y).toBeGreaterThanOrEqual(11.9);
+      expect(x + w).toBeLessThanOrEqual(width - 11.9);
+      expect(y + h).toBeLessThan(height);
+      // generous: a good part of the window
+      expect((w * h) / (width * height)).toBeGreaterThan(0.4);
+      for (const part of ['.timer-block', '.timer-acts', '[data-ui="garden-name"]', '[data-ui="nav"]']) {
+        const r = (await page.locator(part).filter({ visible: true }).first().boundingBox())!;
+        expect(r.x >= x + w - 1 || r.x + r.width <= x + 1 || r.y >= y + h - 1 || r.y + r.height <= y + 1, part).toBe(true);
+      }
       await page.mouse.move(width / 2, height / 3);
       await page.mouse.wheel(0, 600);
       await page.keyboard.press('End');
@@ -318,7 +328,7 @@ test.describe('shell · the garden under it', () => {
     await expect(page.locator('.plant-label')).toContainText('Hovered · 25 min');
   });
 
-  test('the timer’s words read over the painting in four lights, measured from the pixels', async ({ page }) => {
+  test('the timer’s words read on the paper in four lights, measured from the pixels', async ({ page }) => {
     await page.setViewportSize(SIZES.desk);
     await openUi(page);
     await page.evaluate(async () => {
