@@ -49,11 +49,17 @@ test.describe('tips · dismiss with the ×', () => {
     await expect(note).toHaveCSS('pointer-events', 'none');
     await expect(x).toHaveCSS('pointer-events', 'auto');
     // the × sits beside the words, not over them
-    const words = (await note.locator('.tip-copy').boundingBox())!;
-    expect(box.x).toBeGreaterThanOrEqual(words.x + words.width - 2);
+    // (both read at once: the note moves with its button)
+    const over = await note.evaluate((el) => el.querySelector('.tip-copy')!.getBoundingClientRect().right - el.querySelector('.tip-x')!.getBoundingClientRect().left);
+    expect(over).toBeLessThanOrEqual(2);
+
+    // the note says what the button's tooltip would: not both, one over the other
+    const tooltip = () => act(page, 'widget').evaluate((b) => getComputedStyle(b, '::after').display);
+    expect(await tooltip()).toBe('none');
 
     await x.click();
     await expect(note).toBeHidden();
+    expect(await tooltip()).not.toBe('none');
     expect(await retired(page, 'widget')).toBe('seen');
     // the next waiting tip takes its turn, alone (ADR 0124)
     await expect.poll(() => shownTips(page)).toEqual(['sound']);

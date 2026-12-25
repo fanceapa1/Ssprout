@@ -34,10 +34,9 @@ describe('mount.css', () => {
   it('changes the mount where the layout changes', () => {
     const css = readFileSync(resolve(import.meta.dirname, 'mount.css'), 'utf8');
     const queries = [...css.matchAll(/@media ([^{]+) \{/g)].map((m) => m[1]!);
-    // the desk's own steps are all inside the desk
-    const desk = queries.filter((q) => q.split(', ').every((part) => part.startsWith('(min-width: 720px)')));
-    expect(desk).toHaveLength(2);
-    expect(queries.filter((q) => !desk.includes(q))).toEqual(['(max-width: 719.98px)', '(max-height: 499.98px) and (min-width: 560px)']);
+    expect(queries.slice(-2)).toEqual(['(max-width: 719.98px)', '(max-height: 499.98px) and (min-width: 560px)']);
+    // the others make room on a desk; a phone never matches them, and a phone on its side is set after them
+    for (const q of queries.slice(0, -2).flatMap((all) => all.split(', '))) expect(q).toMatch(/^\(min-width: 720px\) and /);
     expect([layoutModeFor(719, 900), layoutModeFor(720, 900), layoutModeFor(560, 499), layoutModeFor(560, 500), layoutModeFor(559, 499)]).toEqual(['phone', 'desk', 'rail', 'phone', 'phone']);
   });
 });
