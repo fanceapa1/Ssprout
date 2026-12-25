@@ -110,8 +110,8 @@ test.describe('plant pictures', () => {
     await page.locator('[data-ui="timer"] [data-act="start"]').click();
     const next = page.getByRole('button', { name: 'Choose a plant' });
     if (await next.isVisible()) await next.click();
-    // cards out of sight are laid out too
-    await page.addStyleTag({ content: '.start-grid > li { content-visibility: visible !important; }' });
+    // shelves out of sight are laid out too
+    await page.addStyleTag({ content: '.start-group { content-visibility: visible !important; }' });
     for (const width of [320, 340, 359, 360, 372, 373, 375, 384, 390, 393, 402, 412, 430, 440]) {
       await page.setViewportSize({ width, height: 740 });
       const { least, smallest, words } = await page.evaluate(() => {
