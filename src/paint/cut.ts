@@ -3,7 +3,7 @@
  * clip has no antialiasing, so close up its edge is a staircase. docs/systems/paint.md › Smooth cuts.
  */
 import { acquireWork, releaseWork, type Ctx2D } from './canvas';
-import type { Pt, Rect } from './geometry';
+import { bounds, type Pt, type Rect } from './geometry';
 import { DRY_BAND, drain, type PaintParts } from './wet';
 
 export interface HoldOptions {
@@ -30,19 +30,9 @@ function fillShapes(ctx: Ctx2D, op: GlobalCompositeOperation, shapes: Shapes, ru
   ctx.fill(rule);
 }
 
-function deviceBox(m: Matrix, shapes: Shapes): { x0: number; y0: number; x1: number; y1: number } {
-  const b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
-  for (const s of shapes) {
-    for (const q of s) {
-      const x = m.a * q.x + m.c * q.y + m.e;
-      const y = m.b * q.x + m.d * q.y + m.f;
-      b.x0 = Math.min(b.x0, x);
-      b.y0 = Math.min(b.y0, y);
-      b.x1 = Math.max(b.x1, x);
-      b.y1 = Math.max(b.y1, y);
-    }
-  }
-  return b;
+/** The shapes' box on the canvas. Not `{ x0, y0, x1, y1 }`: fractions in that shape slow every drying pass (devlog 297). */
+function deviceBox(m: Matrix, shapes: Shapes): Rect {
+  return bounds(shapes.flatMap((s) => s.map((q) => ({ x: m.a * q.x + m.c * q.y + m.e, y: m.b * q.x + m.d * q.y + m.f }))));
 }
 
 /** Clip to whole device pixels, then paint in the units of `m`. */
@@ -84,11 +74,11 @@ export function* holdParts(ctx: Ctx2D, shapes: Shapes, { outside = false, rule =
     const { x, y, w, h } = within;
     boxes.push(deviceBox(m, [[{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }]]));
   }
-  const x0 = Math.max(0, ...boxes.map((b) => Math.floor(b.x0) - 1));
-  const y0 = Math.max(0, ...boxes.map((b) => Math.floor(b.y0) - 1));
-  const w = Math.max(0, Math.min(ctx.canvas.width, ...boxes.map((b) => Math.ceil(b.x1) + 1)) - x0);
-  const h = Math.max(0, Math.min(ctx.canvas.height, ...boxes.map((b) => Math.ceil(b.y1) + 1)) - y0);
-  const seen = w > 0 && h > 0;
+  const x0 = Math.max(0, ...boxes.map((b) => Math.floor(b.x) - 1));
+  const y0 = Math.max(0, ...boxes.map((b) => Math.floor(b.y) - 1));
+  const w = Math.max(0, Math.min(ctx.canvas.width, ...boxes.map((b) => Math.ceil(b.x + b.w) + 1)) - x0);
+  const h = Math.max(0, Math.min(ctx.canvas.height, ...boxes.map((b) => Math.ceil(b.y + b.h) + 1)) - y0);
+  const seen = w > 0 && h > 0 && shapes.some((s) => s.length);
   ctx.save();
   // whole device pixels: a box, not an edge
   if (!outside) clipBox(ctx, m, x0, y0, seen ? w : 0, seen ? h : 0);
