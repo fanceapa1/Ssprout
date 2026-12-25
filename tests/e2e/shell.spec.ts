@@ -310,7 +310,7 @@ test.describe('shell · the fade while studying', () => {
       window.sprout!.pause();
       window.sprout!.ui.refresh();
     });
-    await expect(page.locator('.stage-veil')).toHaveCSS('opacity', '0.7');
+    await expect(page.locator('.stage-veil')).toHaveCSS('opacity', '0.48');
   });
 });
 

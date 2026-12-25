@@ -286,6 +286,7 @@ Hooks for tests: `section[data-panel-id="start"]`, `[data-species-id]` (with `da
 ## Choosing a spot (`placement.ts`)
 A circle for each free spot, a blue square for a taken one, larger and filled when chosen. The target is 44 px. The bar (`[data-ui="placement"]`) stands on the paper in the timer's place and
 says where the plant goes or what it replaces. *Begin* is `aria-disabled` until a spot is chosen; pressing a spot twice begins.
+With a mouse a spot out of view is not shown (`data-unseen`): a drag shows it, or Tab, which brings it in.
 Esc and *Back* go one step back. While `#ui[data-mode="placement"]`, the bars and the timer are hidden.
 
 **With a finger** (phone, rail, or a coarse pointer; `placement-view.ts`, pure; ADR 0449) no two targets stand closer than 36 px:
@@ -306,7 +307,7 @@ plant in every garden, in eight sizes. In a spec, choose a spot with `pickSpot(p
 ## Page layout
 ```
 #ui (.ui-root) ─ section#stage (fixed, the mount) ─ canvas#garden
-               │        ├ .stage-veil (paused: the paper colour at 0.7)
+               │        ├ .stage-veil (paused: the paper colour at 0.48)
                │        ├ .stage-edge (the page's paper, torn, over the canvas's straight edge)
                │        └ .stage-ui: quiet line · plant label · markers · placement bar · opening notice · plant card
                ├ button.shell-name
