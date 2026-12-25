@@ -20,13 +20,13 @@ export interface Space {
 
 export const SPACES: Readonly<Record<SoundSceneryId, Space>> = {
   /** hedges, a bank and a wooden wall: soft and short */
-  pond: { decay: 1.3, early: [[17, 0.4], [29, 0.32], [43, 0.26], [61, 0.2]], dull: 0.6, level: 0.6 },
+  pond: { decay: 1.1, early: [[17, 0.4], [29, 0.32], [43, 0.26], [61, 0.2]], dull: 0.6, level: 0.6 },
   /** rock on both sides: long and even */
-  waterfall: { decay: 2.1, early: [[23, 0.45], [38, 0.42], [57, 0.36], [83, 0.3], [112, 0.22]], dull: 0.45, level: 0.6 },
+  waterfall: { decay: 1.5, early: [[23, 0.45], [38, 0.42], [57, 0.36], [83, 0.3], [112, 0.22]], dull: 0.45, level: 0.6 },
   /** a court of rammed earth: close early walls, a dry tail */
-  oasis: { decay: 0.9, early: [[9, 0.6], [15, 0.5], [22, 0.42], [34, 0.3]], dull: 0.7, level: 0.7 },
+  oasis: { decay: 0.8, early: [[9, 0.6], [15, 0.5], [22, 0.42], [34, 0.3]], dull: 0.7, level: 0.7 },
   /** an open cove: little but the cliff's answer */
-  coast: { decay: 1.1, early: [[48, 0.35], [96, 0.3], [141, 0.2]], dull: 0.65, level: 0.5 },
+  coast: { decay: 1, early: [[48, 0.35], [96, 0.3], [141, 0.2]], dull: 0.65, level: 0.5 },
 };
 
 /** The space's stereo impulse: a few early reflections, then a tail that thickens in, darkens and dies away. */

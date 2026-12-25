@@ -87,10 +87,10 @@ as measured for running water.
 ## Space and distance (ADR 0452)
 | Garden | Space | |
 |---|---|---|
-| pond | 1.3 s, soft early reflections | hedges, a bank, a wooden wall |
-| waterfall | 2.1 s | rock on both sides |
-| oasis | 0.9 s, close early walls | a court of rammed earth |
-| coast | 1.1 s, late answers | open water and a cliff |
+| pond | 1.1 s, soft early reflections | hedges, a bank, a wooden wall |
+| waterfall | 1.5 s | rock on both sides |
+| oasis | 0.8 s, close early walls | a court of rammed earth |
+| coast | 1 s, late answers | open water and a cliff |
 
 The planner gives birds, frogs and insects a distance (`DISTANCE`); `atDistance` makes a far voice up
 to 9 dB quieter, duller, more reverberant and nearer the middle.
