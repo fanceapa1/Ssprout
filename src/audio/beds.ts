@@ -76,6 +76,8 @@ export interface Beds {
 
 export function createBeds(ctx: BaseAudioContext, out: AudioNode, rng: Rng, textures: TextureSource): Beds {
   const buffers = new Map<TextureId, AudioBuffer[] | null>();
+  /** beds awake on each texture; one that no bed plays is let go (several MB each) */
+  const players = new Map<TextureId, number>();
   /** every windy part, moved by the one breeze */
   const windy: { gain: GainNode; power: number }[] = [];
   const breezeRng = rng.fork('breeze');
@@ -94,6 +96,7 @@ export function createBeds(ctx: BaseAudioContext, out: AudioNode, rng: Rng, text
     if (known !== undefined) return known;
     buffers.set(id, null);
     textures.get(id, (texture: Texture) => {
+      if (!players.get(id)) return void buffers.delete(id);
       buffers.set(id, texture.clips.map((pair) => {
         const b = ctx.createBuffer(2, pair[0].length, texture.rate);
         pair.forEach((data, i) => b.getChannelData(i).set(data));
@@ -101,6 +104,14 @@ export function createBeds(ctx: BaseAudioContext, out: AudioNode, rng: Rng, text
       }));
     });
     return buffers.get(id) ?? null;
+  }
+
+  function hold(ids: readonly TextureId[], by: 1 | -1): void {
+    for (const id of ids) {
+      const n = (players.get(id) ?? 0) + by;
+      players.set(id, n);
+      if (n === 0 && buffers.get(id)) buffers.delete(id);
+    }
   }
 
   function part(p: Part, r: Rng, into: AudioNode) {
@@ -196,6 +207,7 @@ export function createBeds(ctx: BaseAudioContext, out: AudioNode, rng: Rng, text
     wander.connect(level).connect(out);
     const parts = bed.parts.map((p, i) => part(p, r.fork(`part-${i}`), wander));
     const waves = bed.waves ? surfOf(bed.waves, r.fork('waves'), wander) : null;
+    const ids = [...bed.parts.map((p) => p.texture), ...(bed.waves ? [bed.waves] : [])];
     const full = db(bed.lufs - TEXTURE_LUFS);
     let target = 0, silentSince = -Infinity, wanderAt = 0, awake = false;
     return {
@@ -207,10 +219,11 @@ export function createBeds(ctx: BaseAudioContext, out: AudioNode, rng: Rng, text
       },
       advance(t: number) {
         if (target === 0 && t - silentSince > REST_S) {
-          if (awake) { for (const p of parts) p.rest(); waves?.rest(); }
+          if (awake) { for (const p of parts) p.rest(); waves?.rest(); hold(ids, -1); }
           awake = false;
           return;
         }
+        if (!awake) hold(ids, 1);
         awake = true;
         for (const p of parts) p.advance(t);
         waves?.advance(t);

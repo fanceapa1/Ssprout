@@ -86,6 +86,17 @@ describe('choosing a spot', () => {
     expect(p.draft.slotId).toBe('low');
   });
 
+  it('a spot keeps the focus while the view moves: it is never hidden on the way', async () => {
+    const p = setup();
+    const hidden: string[] = [];
+    const watch = new MutationObserver((all) => hidden.push(...all.map((m) => (m.target as HTMLElement).dataset.slotId!)));
+    watch.observe(p.placement.layer, { attributes: true, attributeFilter: ['hidden'], subtree: true });
+    p.camera.glideTo({ zoom: 1.6, x: 700, y: 600 }, { animate: false });
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    expect(hidden).toEqual([]);
+    watch.disconnect();
+  });
+
   it('Esc goes one step back and keeps the draft', () => {
     const p = setup();
     p.spot('free').click();

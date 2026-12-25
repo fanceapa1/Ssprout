@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { SCENERY_IDS } from '../../src/core/sceneries';
-import { openForPictures, showGarden } from '../../scripts/garden-picture';
+import { PICTURE_WINDOW, openForPictures, showGarden } from '../../scripts/garden-picture';
 import { expect, test } from './fixtures';
 
 /**
@@ -9,24 +9,26 @@ import { expect, test } from './fixtures';
  */
 const COLUMNS = 32;
 const ROWS = 20;
-/** levels of 255: unchanged gardens stay under 5 at any pixel ratio (devlog 317) */
-const TOLERANCE = 10;
+/** levels of 255 (devlog 317 has what was measured) */
+const TOLERANCE = 5;
 
 test.describe('gardens · the shipped card pictures (ADR 0446)', () => {
-  test.use({ viewport: { width: 960, height: 600 } });
+  test.use(PICTURE_WINDOW);
 
   for (const id of SCENERY_IDS) {
     test(`${id}: the shipped picture looks like the garden`, async ({ page }) => {
+      // painted at twice the pixels, as the stills are: slow without a GPU
+      test.setTimeout(150_000);
       await openForPictures(page, `./?dev&scenery=${id}`);
       await showGarden(page, id);
       const shipped = (await readFile(new URL(`../../src/scenery/${id}/thumb.webp`, import.meta.url))).toString('base64');
       const furthest = await page.evaluate(
         async ({ shipped, columns, rows }) => {
-          const card = document.createElement('canvas');
-          card.width = 640;
-          card.height = 400;
-          if (!window.sprout!.drawGarden(card)) throw new Error('the garden cannot be drawn');
           const still = await createImageBitmap(await (await fetch(`data:image/webp;base64,${shipped}`)).blob());
+          const card = document.createElement('canvas');
+          card.width = still.width;
+          card.height = still.height;
+          if (!window.sprout!.drawGarden(card)) throw new Error('the garden cannot be drawn');
           const [a, b] = [card, still].map((picture) => {
             const c = document.createElement('canvas');
             c.width = columns * 10;
@@ -53,7 +55,6 @@ test.describe('gardens · the shipped card pictures (ADR 0446)', () => {
         },
         { shipped, columns: COLUMNS, rows: ROWS },
       );
-      console.log(id, furthest);
       expect(
         furthest.off,
         `src/scenery/${id}/thumb.webp no longer looks like the garden (most at column ${furthest.column} of ${COLUMNS}, row ${furthest.row} of ${ROWS}). If the garden was meant to change: npm run stills -- ${id}, look at the picture, commit it.`,

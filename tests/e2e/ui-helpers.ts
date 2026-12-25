@@ -111,7 +111,13 @@ export async function pickSpot(page: Page, slotId: string): Promise<void> {
     const group = page.locator(`button.marker-group[data-spots~="${slotId}"]`);
     // on a desk a spot out of view is reached with Tab, which brings it in
     if ((await marker.getAttribute('data-unseen')) !== null) await marker.focus();
-    else await ((await group.count()) > 0 ? group : marker).click();
+    else {
+      const target = (await group.count()) > 0 ? group : marker;
+      // under another mark at the edge: a finger presses the one it sees there, then the keyboard would bring it in
+      const under = (await target.getAttribute('data-under')) !== null;
+      if (under && i > 1) await target.focus();
+      else await target.click({ force: under });
+    }
   }
   await expect(marker).toHaveAttribute('aria-pressed', 'true');
 }

@@ -6,16 +6,17 @@
  * It serves each `--dist` (a comma list alternates builds) and, per run and scenery, opens a fresh
  * temporary profile twice: cold (nothing stored) and warm (15 plants, paint cache filled). It reports
  * the first visible landscape (a screencast: half of the finished picture's contrast), usable (Start
- * studying is there and a click opens the sheet), fully painted, and the long tasks with their scripts.
- * Options: --scenery a,b (default all), --at HH:MM, --visits cold,warm, --plants, --port, --headed,
+ * studying is there and a click opens the panel), fully painted, the bytes loaded (text gzipped, as the
+ * host sends it), and the long tasks with their scripts.
+ * Options: --screen desktop,phone (390×844 at DPR 3, a 4× slower CPU), --scenery a,b (default all), --at HH:MM, --visits cold,warm, --plants, --port, --headed,
  * --background (the tab opens behind another one, with Chrome's timer throttling), --profiles <dir>,
  * --json <file>, --verbose (every long animation frame), --frames <dir> (the screencast's frames).
  */
-import { createReadStream } from 'node:fs';
-import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import { loadavg, tmpdir } from 'node:os';
 import { extname, join, resolve } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { parseArgs } from 'node:util';
 import { chromium, type BrowserContext, type Page } from '@playwright/test';
 import { openAt, sourceMapper, viewScenery, type Script } from './chrome';
@@ -23,6 +24,7 @@ import { openAt, sourceMapper, viewScenery, type Script } from './chrome';
 const { values } = parseArgs({
   options: {
     dist: { type: 'string', default: 'dist' },
+    screen: { type: 'string', default: 'desktop' },
     scenery: { type: 'string', default: 'japanese-garden,waterfall,oasis,coast' },
     runs: { type: 'string', default: '1' },
     visits: { type: 'string', default: 'cold,warm' },
@@ -40,15 +42,23 @@ const { values } = parseArgs({
 
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp' };
 
+/** Bytes the visit has asked for, by file type; text at its gzipped size. */
+let loaded: Record<string, number> = {};
+const sizes = new Map<string, number>();
+
 /** The built app under /Ssprout/, as GitHub Pages serves it (hashed assets revalidated after 10 minutes). */
 function serve(dist: string, port: number): Promise<Server> {
   const server = createServer((req, res) => {
     const path = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname).replace(/^\/Ssprout\//, '/');
     const file = join(dist, path === '/' ? 'index.html' : path.replace(/\.\./g, ''));
-    void stat(file).then(
-      (s) => {
-        res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'content-length': s.size, 'cache-control': 'max-age=600' });
-        createReadStream(file).pipe(res);
+    void readFile(file).then(
+      (body) => {
+        const type = TYPES[extname(file)] ?? 'application/octet-stream';
+        const kind = extname(file).slice(1);
+        const size = /text|json|svg/.test(type) ? (sizes.get(file) ?? gzipSync(body).length) : body.length;
+        sizes.set(file, size);
+        loaded[kind] = (loaded[kind] ?? 0) + size;
+        res.writeHead(200, { 'content-type': type, 'content-length': body.length, 'cache-control': 'max-age=600' }).end(body);
       },
       () => res.writeHead(404).end(),
     );
@@ -167,7 +177,7 @@ async function progress(ctx: BrowserContext, shots: Shot[]): Promise<number[]> {
 
 const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? -1;
 
-async function visit(ctx: BrowserContext, url: string, where: (s: Script) => Promise<string | undefined>, tag: string) {
+async function visit(ctx: BrowserContext, url: string, where: (s: Script) => Promise<string | undefined>, tag: string, phone: boolean) {
   const page = await ctx.newPage();
   await page.addInitScript(probe);
   const cdp = await ctx.newCDPSession(page);
@@ -182,11 +192,16 @@ async function visit(ctx: BrowserContext, url: string, where: (s: Script) => Pro
     cover = await ctx.newPage();
     await cover.bringToFront();
   } else await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 60, maxWidth: 490, maxHeight: 260, everyNthFrame: 2 });
+  if (phone) await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  loaded = {};
   await page.goto(url, { waitUntil: 'commit' });
   await page.waitForFunction(() => (globalThis as unknown as { __probe: Probe }).__probe.done, undefined, { timeout: 120_000, polling: 250 });
   const hidden = await page.evaluate(() => document.visibilityState);
   await page.waitForTimeout(values.background ? 200 : 2500);
   const p = await page.evaluate(() => (globalThis as unknown as { __probe: Probe }).__probe);
+  const first = await page.evaluate(() => Math.round(performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? -1));
+  const kb = Object.fromEntries(Object.entries(loaded).map(([k, n]) => [k, Math.round(n / 1000)]));
+  if (phone) await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
   if (!values.background) await cdp.send('Page.stopScreencast');
   let visible = -1;
   let whole = -1;
@@ -208,12 +223,13 @@ async function visit(ctx: BrowserContext, url: string, where: (s: Script) => Pro
   const tasks = p.tasks.filter((t) => t.start < until);
   const loafs = p.loafs.filter((l) => l.start < until && (l.ms >= 50 || l.blocking > 0));
   for (const l of loafs) for (const sc of l.scripts) sc.at = await where(sc);
-  return { page, r: { hidden, visible, whole, usable: p.usable, api: p.api, painted: p.painted, marks: p.marks, longTasks: tasks, longest: Math.max(0, ...tasks.map((t) => t.ms)), blocking: tasks.reduce((n, t) => n + t.ms - 50, 0), loafs } };
+  return { page, r: { hidden, first, kb, kbAll: Object.values(kb).reduce((n, x) => n + x, 0), visible, whole, usable: p.usable, api: p.api, painted: p.painted, marks: p.marks, longTasks: tasks, longest: Math.max(0, ...tasks.map((t) => t.ms)), blocking: tasks.reduce((n, t) => n + t.ms - 50, 0), loafs } };
 }
-type Result = Awaited<ReturnType<typeof visit>>['r'] & { build: string; scenery: string; visit: string; run: number; load: number };
+type Result = Awaited<ReturnType<typeof visit>>['r'] & { build: string; screen: string; scenery: string; visit: string; run: number; load: number };
 
-async function run(dist: string, port: number, scenery: string, i: number): Promise<Result[]> {
+async function run(dist: string, port: number, screen: string, scenery: string, i: number): Promise<Result[]> {
   const dir = await mkdtemp(join(resolve(values.profiles), 'chrome-'));
+  const phone = screen === 'phone';
   const out: Result[] = [];
   const where = sourceMapper(dist);
   const url = `http://127.0.0.1:${port}/Ssprout/?dev&scenery=${scenery}`;
@@ -222,8 +238,10 @@ async function run(dist: string, port: number, scenery: string, i: number): Prom
     chromium.launchPersistentContext(dir, {
       channel: 'chrome',
       headless: !values.headed,
-      viewport: { width: 1470, height: 757 },
-      deviceScaleFactor: 2,
+      viewport: phone ? { width: 390, height: 844 } : { width: 1470, height: 757 },
+      deviceScaleFactor: phone ? 3 : 2,
+      isMobile: phone,
+      hasTouch: phone,
       serviceWorkers: 'block',
       ignoreDefaultArgs: values.background ? ['--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'] : [],
     });
@@ -236,8 +254,8 @@ async function run(dist: string, port: number, scenery: string, i: number): Prom
   };
   try {
     let ctx = await ready(await launch());
-    const base = { build: dist.split('/').pop()!, scenery, run: i };
-    const cold = await visit(ctx, url, where, `${base.build}-${scenery}-cold-${i}`);
+    const base = { build: dist.split('/').pop()!, screen, scenery, run: i };
+    const cold = await visit(ctx, url, where, `${base.build}-${screen}-${scenery}-cold-${i}`, phone);
     out.push({ ...base, visit: 'cold', load: Math.round(loadavg()[0]! * 10) / 10, ...cold.r });
     if (visits.includes('warm')) {
       await cold.page.bringToFront();
@@ -251,12 +269,12 @@ async function run(dist: string, port: number, scenery: string, i: number): Prom
       // a new browser on the same profile: nothing held in memory, as the next morning
       await ctx.close();
       ctx = await ready(await launch());
-      const warm = await visit(ctx, url, where, `${base.build}-${scenery}-warm-${i}`);
+      const warm = await visit(ctx, url, where, `${base.build}-${screen}-${scenery}-warm-${i}`, phone);
       const t0 = Date.now();
       await warm.page.bringToFront();
       await warm.page.locator('button[data-anchor="start"]').first().click();
-      await warm.page.locator('dialog[open]').first().waitFor();
-      console.error(`  click to sheet ${Date.now() - t0} ms`);
+      await warm.page.locator('section[data-panel-id]:not([hidden])').first().waitFor();
+      console.error(`  click to panel ${Date.now() - t0} ms`);
       out.push({ ...base, visit: 'warm', load: Math.round(loadavg()[0]! * 10) / 10, ...warm.r });
     }
     await ctx.close();
@@ -268,12 +286,13 @@ async function run(dist: string, port: number, scenery: string, i: number): Prom
 
 const dists = values.dist.split(',').map((d) => resolve(d));
 const servers = await Promise.all(dists.map((d, i) => serve(d, Number(values.port) + i)));
+const cases = values.screen.split(',').flatMap((s) => values.scenery.split(',').map((id) => [s, id]));
 const all: Result[] = [];
 try {
   for (let i = 0; i < Number(values.runs); i++)
-    for (const scenery of values.scenery.split(','))
+    for (const [screen, scenery] of cases)
       for (const [k, d] of dists.entries()) {
-        for (const r of await run(d, Number(values.port) + k, scenery, i)) {
+        for (const r of await run(d, Number(values.port) + k, screen!, scenery!, i)) {
           all.push(r);
           const { loafs, longTasks, marks, ...line } = r;
           console.log(JSON.stringify(line), '\n  marks', JSON.stringify(marks), '\n  tasks', longTasks.map((t) => `${t.start}+${t.ms}`).join(' '));
@@ -283,13 +302,13 @@ try {
 } finally {
   for (const s of servers) s.close();
 }
-console.log('\nmedians (ms)\nbuild | scenery | visit | visible | whole | usable | api | painted | longest task | blocking | tasks');
+console.log('\nmedians (ms)\nbuild | screen | scenery | visit | KB | first paint | visible | whole | usable | api | painted | longest task | blocking | tasks');
 for (const build of new Set(all.map((r) => r.build)))
-  for (const scenery of values.scenery.split(','))
+  for (const [screen, scenery] of cases)
     for (const v of values.visits.split(',')) {
-      const rs = all.filter((r) => r.build === build && r.scenery === scenery && r.visit === v);
+      const rs = all.filter((r) => r.build === build && r.screen === screen && r.scenery === scenery && r.visit === v);
       if (!rs.length) continue;
       const m = (f: (r: Result) => number) => median(rs.map(f));
-      console.log([build, scenery, v, m((r) => r.visible), m((r) => r.whole), m((r) => r.usable), m((r) => r.api), m((r) => r.painted), m((r) => r.longest), m((r) => r.blocking), m((r) => r.longTasks.length)].join(' | '));
+      console.log([build, screen, scenery, v, m((r) => r.kbAll), m((r) => r.first), m((r) => r.visible), m((r) => r.whole), m((r) => r.usable), m((r) => r.api), m((r) => r.painted), m((r) => r.longest), m((r) => r.blocking), m((r) => r.longTasks.length)].join(' | '));
     }
 if (values.json) await writeFile(values.json, JSON.stringify(all, null, 1));
