@@ -94,7 +94,7 @@ export function createSoundView(ctx: UIContext): SoundView {
     return b;
   });
 
-  const follow = h('button.shortcut', { type: 'button', 'aria-pressed': 'true' }, 'Follow the garden');
+  const follow = h('button.choice', { type: 'button', 'aria-pressed': 'true' }, 'Follow the garden');
   follow.addEventListener('click', () => {
     const next = settings();
     const current = sceneryMix(next, scenery());
@@ -103,7 +103,7 @@ export function createSoundView(ctx: UIContext): SoundView {
   });
   const presetButtons = SOUND_PRESETS.map((preset) => ({
     preset,
-    button: h('button.shortcut', { type: 'button', onclick: () => setLevels(preset.levels) }, preset.name),
+    button: h('button.choice', { type: 'button', onclick: () => setLevels(preset.levels) }, preset.name),
   }));
   const presets = h('div.sound-presets', { role: 'group', 'aria-label': 'Starting mixes' }, follow, ...presetButtons.map((p) => p.button));
 

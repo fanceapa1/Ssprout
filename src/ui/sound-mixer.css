@@ -16,12 +16,9 @@
   line-height: 1.333;
 }
 .sound-presets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.ui .sound-presets .shortcut {
-  font-size: var(--t-label);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.25rem), 1fr));
+  gap: 0 18px;
 }
 .sound-view > .sound-layer {
   margin-bottom: -12px;
@@ -72,7 +69,7 @@ button.sound-name {
 }
 .ui .sound-clear {
   justify-self: start;
-  margin-left: -16px;
+  margin-left: -4px;
 }
 #ui:not([data-layout='phone']) .sound-speaker {
   display: none;

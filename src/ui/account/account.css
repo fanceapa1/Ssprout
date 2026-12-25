@@ -38,6 +38,9 @@
   right: -3px;
 }
 @media (min-width: 1100px) {
+  .account[data-state='guest'] {
+    margin-right: -12px; /* the last word ends with the painting, not its press area */
+  }
   .account[data-state='guest'] .account-log-in,
   .account[data-state='guest'] .account-sign-up,
   .account[data-state='guest'] .account-slip:not([hidden]) {
@@ -292,7 +295,8 @@
 .kit-dialog .data-row p {
   margin: 0;
 }
-.data-rows + .data-row {
+.data-rows + .data-row,
+.data-row.account-backup {
   border-top: 1px solid var(--line);
 }
 
