@@ -58,7 +58,7 @@ export interface Ok<T> {
   value: T;
 }
 
-type Plain = Exclude<ApiErrorCode, 'precondition_failed' | 'invalid' | 'too_many_requests' | 'client_outdated' | 'server_outdated' | 'internal'>;
+type Plain = Exclude<ApiErrorCode, 'precondition_failed' | 'invalid' | 'too_many_requests' | 'client_outdated' | 'server_outdated' | 'busy' | 'storage_full' | 'unavailable' | 'internal'>;
 interface RejectedBase {
   kind: 'error';
   status: number;
@@ -147,6 +147,9 @@ function rejected(res: Response, json: unknown): Rejected | Outdated {
       return { kind: 'error', status, message, code: body.code, path: readProblemPath(json) ?? '' };
     case 'too_many_requests':
       return { kind: 'error', status, message, code: body.code, retryAfterSeconds: retryAfter(res) };
+    case 'busy':
+    case 'storage_full':
+    case 'unavailable':
     case 'internal':
       return { kind: 'error', status, message, code: 'unknown' };
     default:

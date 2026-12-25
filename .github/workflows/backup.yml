@@ -1,0 +1,87 @@
+name: Backup
+
+# Every night: a copy of the database, tried out, encrypted for the owner's key and kept for 30 days
+# (docs/systems/deploy.md > Backups). The repository is public, so only encrypted copies leave the job.
+on:
+  schedule:
+    - cron: '37 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+      BACKUP_PUBLIC_KEY: ${{ vars.BACKUP_PUBLIC_KEY }}
+    steps:
+      - name: Are the settings there?
+        id: inputs
+        env:
+          HAS_KEY: ${{ secrets.NEON_API_KEY != '' }}
+        run: |
+          if [ "$HAS_KEY" != true ] || [ -z "$NEON_PROJECT_ID" ]; then
+            echo "Hosting is not set up yet, so there is nothing to back up." | tee -a "$GITHUB_STEP_SUMMARY"
+          elif [ -z "$BACKUP_PUBLIC_KEY" ]; then
+            echo "::error::The database is NOT backed up: the variable BACKUP_PUBLIC_KEY is missing. Run \"npm run backup:keys\" on your computer and add the line that starts with age1."
+            exit 1
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.inputs.outputs.ready == 'true'
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.inputs.outputs.ready == 'true'
+        with:
+          node-version: 24
+      - name: Install
+        if: steps.inputs.outputs.ready == 'true'
+        run: npm ci && npm ci --prefix deploy
+      - name: Copy the database
+        if: steps.inputs.outputs.ready == 'true'
+        run: deploy/with-database.sh deploy/dump.sh "$RUNNER_TEMP/dump.sql"
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+      - name: Try the copy in an empty database
+        if: steps.inputs.outputs.ready == 'true'
+        run: deploy/try-dump.sh "$RUNNER_TEMP/dump.sql"
+      - name: Encrypt it
+        if: steps.inputs.outputs.ready == 'true'
+        id: seal
+        run: |
+          name="garden-$(date -u +%Y-%m-%d)"
+          npx tsx deploy/seal.ts "$RUNNER_TEMP/dump.sql" "$RUNNER_TEMP/$name.sql.gz.age"
+          rm "$RUNNER_TEMP/dump.sql"
+          head -c 21 "$RUNNER_TEMP/$name.sql.gz.age" | grep -q '^age-encryption.org/v1' || { echo "::error::The backup is not encrypted; it was not stored."; exit 1; }
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.inputs.outputs.ready == 'true'
+        with:
+          name: ${{ steps.seal.outputs.name }}
+          path: ${{ runner.temp }}/${{ steps.seal.outputs.name }}.sql.gz.age
+          retention-days: 30
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+      # After 60 days without a commit GitHub stops schedules in public repositories. A failed run
+      # sends the owner an e-mail, so from day 45 this fails on purpose, after the copy is stored.
+      - name: Will GitHub stop this soon?
+        if: steps.inputs.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last="$(gh api "repos/$GITHUB_REPOSITORY/commits?per_page=1" --jq '.[0].commit.committer.date')"
+          days=$(( ( $(date +%s) - $(date -d "$last" +%s) ) / 86400 ))
+          if [ "$days" -ge 45 ]; then
+            echo "::error::Tonight's backup is stored, but the last commit is $days days old. After 60 days GitHub turns the nightly backup off. Push any commit to main, or turn it on again under Actions > Backup."
+            exit 1
+          fi

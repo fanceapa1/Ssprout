@@ -1,9 +1,10 @@
+import { APP_NAME } from '../core/app-name';
 import { formatClock } from '../core/session';
 import type { WidgetPhase, WidgetTimeline } from './contract';
 
 /** The tab's title in every state (docs/research/ui-revamp.md §11). Pure. */
 
-export const APP_TITLE = 'Study Sprout';
+export const APP_TITLE = APP_NAME;
 export const TITLE_SEPARATOR = ' · ';
 
 export interface TitleInput {

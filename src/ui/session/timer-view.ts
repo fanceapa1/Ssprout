@@ -1,3 +1,4 @@
+import { APP_NAME } from '../../core/app-name';
 import { planMinutes, findPlan } from '../../core/plans';
 import type { OccurrenceView } from '../../core/schedule';
 import { MINUTE_MS } from '../../core/session';
@@ -310,7 +311,7 @@ export function timerView(i: TimerInput): TimerView {
   }
 
   if (state === 'first') {
-    return { ...resting, total: 'Study Sprout', note: 'Start a session and put this aside. A plant grows here while you study.', actions: [start] };
+    return { ...resting, total: APP_NAME, note: 'Start a session and put this aside. A plant grows here while you study.', actions: [start] };
   }
   if (Math.round(i.today.minutes) > 0) {
     const grown = i.today.plants > 0 ? `, ${plantCount(i.today.plants)} grown` : '';
@@ -318,5 +319,5 @@ export function timerView(i: TimerInput): TimerView {
   }
   if (i.plants > 0) return { ...resting, total: plantCount(i.plants), note: 'grown in this garden', actions: [start] };
   // nothing today and nothing here: a zero would read as a reproach
-  return { ...resting, total: 'Study Sprout', note: 'A plant grows here while you study.', actions: [start] };
+  return { ...resting, total: APP_NAME, note: 'A plant grows here while you study.', actions: [start] };
 }

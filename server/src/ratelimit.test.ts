@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { DEFAULT_RULES, enforce, MemoryRateLimitStore, RateLimitedError } from './ratelimit.ts';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { authApp, namedAccount } from './auth/test-app.ts';
+import type { Db } from './db.ts';
+import { clientKey, DbRateLimitStore, DEFAULT_RULES, deleteEndedWindows, enforce, MemoryRateLimitStore, RateLimitedError } from './ratelimit.ts';
+import { openTestDb } from './test/helpers.ts';
 
 describe('memory store', () => {
   it('counts hits in a fixed window and starts again after it', async () => {
@@ -46,8 +49,75 @@ describe('enforce', () => {
 
   it('carries the plan table', () => {
     expect(DEFAULT_RULES.createAccount).toEqual({ limit: 60, windowMs: 3_600_000 });
-    expect(DEFAULT_RULES.signInPerName).toEqual({ limit: 10, windowMs: 900_000 });
+    expect(DEFAULT_RULES.signInPerName).toEqual({ limit: 50, windowMs: 900_000 });
+    expect(DEFAULT_RULES.signInPerNameAndIp).toEqual({ limit: 10, windowMs: 900_000 });
     expect(DEFAULT_RULES.signInPerIp).toEqual({ limit: 30, windowMs: 900_000 });
     expect(DEFAULT_RULES.perDevice).toEqual({ limit: 300, windowMs: 60_000 });
+  });
+});
+
+describe('database store', () => {
+  let db: Db;
+  beforeAll(async () => {
+    db = await openTestDb();
+  }, 60_000);
+  afterAll(async () => {
+    await db.close();
+  });
+
+  it('counts like the memory store, and across two copies of the server', async () => {
+    const [a, b] = [new DbRateLimitStore(db, 's'), new DbRateLimitStore(db, 's')];
+    expect(await a.hit('k', 1000, 0)).toEqual({ count: 1, resetAt: 1000 });
+    expect(await b.hit('k', 1000, 999)).toEqual({ count: 2, resetAt: 1000 });
+    expect(await a.hit('k', 1000, 1000)).toEqual({ count: 1, resetAt: 2000 });
+    expect(await b.hit('other', 1000, 1000)).toEqual({ count: 1, resetAt: 2000 });
+  });
+
+  it('loses no hit when many arrive at once', async () => {
+    const store = new DbRateLimitStore(db, 's');
+    const counts = (await Promise.all(Array.from({ length: 20 }, () => store.hit('burst', 1000, 0)))).map((w) => w.count);
+    expect(counts.sort((x, y) => x - y)).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
+  });
+
+  it('keeps no address, name or id, and forgets ended windows', async () => {
+    const store = new DbRateLimitStore(db, 'one secret');
+    await store.hit('sign-in-ip:203.0.113.9', 1000, 5000);
+    const rows = async () => (await db.query<{ key: string }>('SELECT key FROM rate_windows')).rows.map((r) => r.key);
+    const before = await rows();
+    expect(before.every((k) => /^[0-9a-f]{64}$/.test(k))).toBe(true);
+    await new DbRateLimitStore(db, 'another secret').hit('sign-in-ip:203.0.113.9', 1000, 5000);
+    expect(await rows()).toHaveLength(before.length + 1);
+    await deleteEndedWindows(db, 6000);
+    expect(await rows()).toEqual([]);
+  });
+
+  it('holds sign-in, creation and lookup limits over a restart and across copies', async () => {
+    const one = await authApp(db, 'copy-one', { copyOf: 'one server' });
+    const two = await authApp(db, 'copy-two', { copyOf: 'one server' });
+    await namedAccount(one.app, 'two.copies', 'lanterns over the pond');
+    const tryOn = (app: typeof one.app, i: number) =>
+      app.inject({ method: 'POST', url: '/v1/sessions', payload: { username: 'two.copies', password: `wrong ${i} attempt`, deviceName: 'x' }, remoteAddress: '192.0.2.7' });
+    for (let i = 0; i < 10; i++) expect((await tryOn(i % 2 ? one.app : two.app, i)).statusCode).toBe(401);
+    await one.app.close();
+    const restarted = await authApp(db, 'copy-three', { copyOf: 'one server' });
+    expect((await tryOn(restarted.app, 11)).statusCode).toBe(429);
+    expect((await tryOn(two.app, 12)).statusCode).toBe(429);
+    await two.app.close();
+    await restarted.app.close();
+  });
+});
+
+describe('clientKey', () => {
+  it.each([
+    ['203.0.113.9', '203.0.113.9'],
+    ['::ffff:203.0.113.9', '203.0.113.9'],
+    ['2001:db8:1:2:3:4:5:6', '2001:db8:1:2::/64'],
+    ['2001:DB8:1:2::ffff', '2001:db8:1:2::/64'],
+    ['2001:0db8:0001:0002:ffff:ffff:ffff:ffff', '2001:db8:1:2::/64'],
+    ['2001:db8::1', '2001:db8:0:0::/64'],
+    ['::1', '0:0:0:0::/64'],
+    ['fe80::1%en0', 'fe80:0:0:0::/64'],
+  ])('counts %s as %s', (ip, key) => {
+    expect(clientKey(ip)).toBe(key);
   });
 });

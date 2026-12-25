@@ -20,7 +20,7 @@ import {
   profileOf,
   type Visibility,
 } from '../friends/store.ts';
-import { enforce } from '../ratelimit.ts';
+import { clientKey, enforce } from '../ratelimit.ts';
 import { readBody, readOptionalBoolean, readOptionalString, readString } from '../validate.ts';
 import { canonicalFriendCode } from '../words.ts';
 import type { ExportPart } from './accounts.ts';
@@ -80,7 +80,7 @@ export function friendRoutes(app: FastifyInstance, exportParts: Map<string, Expo
   const lookups = (req: FastifyRequest, accountId: string) =>
     enforce(auth.rates, auth.now(), [
       ['friend-code-account', FRIEND_RULES.codeLookupPerAccount, accountId],
-      ['friend-code-ip', FRIEND_RULES.codeLookupPerIp, req.ip],
+      ['friend-code-ip', FRIEND_RULES.codeLookupPerIp, clientKey(req.ip)],
     ]);
 
   exportParts.set('friends', (t, accountId) => exportFriends(t, accountId, auth.now()));

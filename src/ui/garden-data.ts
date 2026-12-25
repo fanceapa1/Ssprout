@@ -1,3 +1,4 @@
+import { APP_NAME } from '../core/app-name';
 import { exportFileName, exportState, importState, type PersistError } from '../core/persistence';
 import type { GardenState } from '../core/state';
 import type { TipContext } from '../core/tips';
@@ -25,9 +26,9 @@ export function importErrorText(e: PersistError): string {
     case 'invalid-json':
       return 'That file could not be read as a garden — it isn’t valid JSON.';
     case 'not-a-garden':
-      return 'That file doesn’t look like a Study Sprout garden.';
+      return `That file doesn’t look like a ${APP_NAME} garden.`;
     case 'unsupported-version':
-      return 'That garden was kept by a newer version of Study Sprout than this one.';
+      return `That garden was kept by a newer version of ${APP_NAME} than this one.`;
     case 'migration-failed':
       return 'That garden is from an older version and could not be brought up to date.';
     case 'invalid-state':
@@ -139,7 +140,9 @@ export function createGardenDataView(ctx: UIContext): GardenDataView {
   const rows = createDataRows(ctx, imported);
   // for the account's Settings (ADR 0425); gone from the default build
   if (import.meta.env.VITE_API_URL) dataRowsCopy = () => h('div.data-rows.ui', {}, ...createDataRows(ctx, imported).nodes);
-  return { el: h('div.data-view.ui', {}, ...rows.nodes), reset: () => rows.reset() };
+  // after the move (docs/systems/move.md): the old address hands its garden over when asked
+  const old = __TAKES_GARDENS__ && __MOVED__ ? h('section.data-row', { 'data-part': 'old-address' }, h('a.btn', { href: `${__OLD_URL__}#again` }, 'Bring it from the old address'), h('p', {}, 'If you studied there before, in this browser.')) : null;
+  return { el: h('div.data-view.ui', {}, ...rows.nodes, old), reset: () => rows.reset() };
 }
 
 // ── the host seam of the account UI (docs/research/accounts-ux.md §10, ADR 0425) ──────────────────

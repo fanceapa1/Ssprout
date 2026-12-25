@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { APP_NAME } from '../../core/app-name';
 import { describe, expect, it, vi } from 'vitest';
 import { createAccountStore } from '../../account/account-store';
 import type { Api, ApiResult } from '../../account/api';
@@ -202,7 +203,7 @@ describe('signing up', () => {
     [{ kind: 'unreachable', reason: 'network' } as never, "Can't connect. Check your internet connection and try again."],
     [err('too_many_requests', 429, { retryAfterSeconds: 200 }), 'Too many attempts. Try again in 4 minutes.'],
     [err('too_many_requests', 429, { retryAfterSeconds: null }), 'Too many attempts. Try again in a few minutes.'],
-    [{ kind: 'outdated', side: 'client', message: '' } as never, 'Study Sprout has been updated. Reload the page to continue. Reload'],
+    [{ kind: 'outdated', side: 'client', message: '' } as never, `${APP_NAME} has been updated. Reload the page to continue. Reload`],
     [err('conflict', 409), 'Something went wrong. Please try again.'],
   ])('says anything else above the button (%#)', async (answer, text) => {
     const t = setup();
@@ -348,16 +349,15 @@ describe('two gardens', () => {
 });
 
 describe('settings', () => {
-  it('asks for the current password only when the server wants it, and says who was logged out', async () => {
+  it('asks for the current password, and says who was logged out', async () => {
     const t = setup({ signedIn: 'named' });
-    t.api.changePassword.mockResolvedValueOnce(err('current_password_required', 401));
     t.shell.openSettings();
     const s = t.dialog('settings');
     t.button(s, 'Change password').click();
     const current = () => s.querySelector<HTMLElement>('form [data-field="current-password"]')!;
-    expect(current().hidden).toBe(true);
-    await t.submit('password', { 'new-password': 'a brand new phrase' });
     expect(current().hidden).toBe(false);
+    await t.submit('password', { 'new-password': 'a brand new phrase' });
+    expect(t.api.changePassword).not.toHaveBeenCalled();
     expect(t.errorAt('password', 'current-password')).toBe('Enter your current password to continue.');
     await t.submit('password', { 'current-password': 'lantern pond willow' });
     expect(t.api.changePassword).toHaveBeenLastCalledWith({ next: 'a brand new phrase', current: 'lantern pond willow', signOutOthers: true });

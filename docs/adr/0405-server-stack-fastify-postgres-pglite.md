@@ -1,6 +1,6 @@
 # ADR 0405: Server stack: Fastify, hand-written SQL, Postgres in production, PGlite in tests
 
-- Status: accepted
+- Status: accepted; amended by ADR 0420
 - Date: 2026-12-08
 - Builds on: ADR 0401
 

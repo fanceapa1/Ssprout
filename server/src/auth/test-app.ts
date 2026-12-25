@@ -1,15 +1,23 @@
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../app.ts';
 import type { Db } from '../db.ts';
+import { DbRateLimitStore, MemoryRateLimitStore, SplitRateLimitStore } from '../ratelimit.ts';
 import { testConfig } from '../test/helpers.ts';
 import type { AuthOptions } from './context.ts';
 import { fakeClock, seededRandom, TEST_COST } from './testing.ts';
 
-/** An app on `db` with a fake clock, a seeded source and the test cost. */
-export async function authApp(db: Db, seed: string, options: AuthOptions & { env?: Record<string, string> } = {}) {
+const NO_LIMIT = { limit: Number.MAX_SAFE_INTEGER, windowMs: 60_000 };
+let apps = 0;
+
+/**
+ * An app on `db` with a fake clock, a seeded source and the test cost. Its limits are its own unless
+ * `copyOf` names a group; the ones that only shed load are off (a fake clock can stand still) unless given.
+ */
+export async function authApp(db: Db, seed: string, options: AuthOptions & { env?: Record<string, string>; copyOf?: string } = {}) {
   const clock = fakeClock();
-  const { env, ...auth } = options;
-  const app: FastifyInstance = buildApp({ db, config: testConfig(env), auth: { now: clock.now, randomBytes: seededRandom(seed), cost: TEST_COST, ...auth } });
+  const { env, copyOf, rules, ...auth } = options;
+  const rateStore = new SplitRateLimitStore(new MemoryRateLimitStore(), new DbRateLimitStore(db, copyOf ?? `${seed} ${apps++}`));
+  const app: FastifyInstance = buildApp({ db, config: testConfig(env), auth: { now: clock.now, randomBytes: seededRandom(seed), cost: TEST_COST, rateStore, rules: { perIp: NO_LIMIT, gardenWrite: NO_LIMIT, gardenGrowthPerIp: NO_LIMIT, ...rules }, ...auth } });
   await app.ready();
   return { app, clock };
 }

@@ -6,12 +6,11 @@ import { normalisePassword, passwordProblem } from '../auth/passwords.ts';
 import { canonicalGardenKey, newGardenKey, newId, newToken, tokenHash } from '../auth/secrets.ts';
 import type { Db } from '../db.ts';
 import { ApiError } from '../errors.ts';
-import { enforce } from '../ratelimit.ts';
+import { clientKey, enforce } from '../ratelimit.ts';
 import { readBody, readDeviceName, readOptionalBoolean, readOptionalString, readString } from '../validate.ts';
 
 export const AUTH_BODY_LIMIT = 4096;
 export const SECRET_MAX = 1024;
-export const FRESH_SIGN_IN_MS = 24 * 60 * 60_000;
 
 /** A section of `GET /v1/me/export` added by another area (the garden, friends). */
 export type ExportPart = (db: Db, accountId: string) => Promise<unknown>;
@@ -39,16 +38,13 @@ async function accountOf(db: Db, device: Device): Promise<AccountRow> {
 }
 
 /**
- * Checks the password or garden key a named account's risky actions need. Without either, a
- * device that signed in within a day may go ahead when `freshAllowed` (plan §2.9).
+ * Checks the password or garden key a named account's risky actions need (never a signed-in device
+ * alone, ADR 0422). Leaves in `account` the hashes that are stored once it returns.
  */
-async function proveOwner(app: FastifyInstance, device: Device, account: AccountRow, fields: { password?: string; gardenKey?: string }, freshAllowed: boolean): Promise<boolean> {
+async function proveOwner(app: FastifyInstance, account: AccountRow, fields: { password?: string; gardenKey?: string }): Promise<void> {
   const { auth } = app;
   const now = auth.now();
-  if (fields.password === undefined && fields.gardenKey === undefined) {
-    if (freshAllowed && device.signedInAt !== null && now - device.signedInAt < FRESH_SIGN_IN_MS) return false;
-    throw currentPasswordRequired();
-  }
+  if (fields.password === undefined && fields.gardenKey === undefined) throw currentPasswordRequired();
   if (fields.password !== undefined && fields.gardenKey !== undefined) throw new ApiError(400, 'bad_request', 'Send a password or a garden key, not both.');
   await enforce(auth.rates, now, [['credentials-account', auth.rules.credentialsPerAccount, account.id]]);
   const usePassword = fields.password !== undefined;
@@ -56,11 +52,11 @@ async function proveOwner(app: FastifyInstance, device: Device, account: Account
   const secret = usePassword ? normalisePassword(fields.password as string) : canonicalGardenKey(fields.gardenKey as string);
   const { ok, rehash } = await auth.hasher.verify(stored, secret);
   if (!ok) throw wrongSecret(usePassword ? 'password' : 'gardenKey');
-  if (rehash) {
-    const sql = usePassword ? 'UPDATE accounts SET password_hash = $2 WHERE id = $1' : 'UPDATE accounts SET key_hash = $2 WHERE id = $1';
-    await app.db.query(sql, [account.id, await auth.hasher.hash(secret)]);
-  }
-  return true;
+  if (!rehash) return;
+  const column = usePassword ? 'password_hash' : 'key_hash';
+  const next = await auth.hasher.hash(secret);
+  const { rows } = await app.db.query(`UPDATE accounts SET ${column} = $2 WHERE id = $1 AND ${column} = $3 RETURNING id`, [account.id, next, stored]);
+  if (rows.length > 0) account[column] = next;
 }
 
 export function accountRoutes(app: FastifyInstance, exportParts: Map<string, ExportPart>): void {
@@ -71,7 +67,8 @@ export function accountRoutes(app: FastifyInstance, exportParts: Map<string, Exp
     const fields = readBody(req.body, ['deviceName']);
     const deviceName = readDeviceName(fields);
     const now = auth.now();
-    await enforce(auth.rates, now, [['create-ip', auth.rules.createAccount, req.ip]]);
+    await enforce(auth.rates, now, [['create-ip', auth.rules.createAccount, clientKey(req.ip)]]);
+    await app.storage.assertRoom(now);
     const accountId = newId(auth.random);
     const deviceId = newId(auth.random);
     const token = newToken(auth.random);
@@ -99,7 +96,7 @@ export function accountRoutes(app: FastifyInstance, exportParts: Map<string, Exp
     const now = auth.now();
     await enforce(auth.rates, now, [
       ['claim-account', auth.rules.claimPerAccount, device.accountId],
-      ['sign-in-ip', auth.rules.signInPerIp, req.ip],
+      ['sign-in-ip', auth.rules.signInPerIp, clientKey(req.ip)],
     ]);
     const taken = () => new ApiError(409, 'username_taken', 'That name is already taken. Try another.');
     if ((await db.query('SELECT 1 FROM accounts WHERE username = $1', [name.name])).rows.length > 0) throw taken();
@@ -141,12 +138,13 @@ export function accountRoutes(app: FastifyInstance, exportParts: Map<string, Exp
     const account = await accountOf(db, device);
     const problem = passwordProblem(next, account.username as string);
     if (problem !== null) throw weakPassword(problem);
-    const proved = await proveOwner(app, device, account, { password: current }, true);
+    await proveOwner(app, account, { password: current });
     const passwordHash = await auth.hasher.hash(next);
     const at = new Date(auth.now()).toISOString();
     const signedOut = await db.tx(async (t) => {
-      await t.query('UPDATE accounts SET password_hash = $2 WHERE id = $1', [account.id, passwordHash]);
-      if (proved) await t.query('UPDATE devices SET signed_in_at = $2 WHERE id = $1', [device.id, at]);
+      const changed = await t.query('UPDATE accounts SET password_hash = $2 WHERE id = $1 AND password_hash = $3 RETURNING id', [account.id, passwordHash, account.password_hash]);
+      if (changed.rows.length === 0) throw wrongSecret('password');
+      await t.query('UPDATE devices SET signed_in_at = $2 WHERE id = $1', [device.id, at]);
       if (!signOutOthers) return 0;
       const { rows } = await t.query('DELETE FROM devices WHERE account_id = $1 AND id <> $2 RETURNING id', [account.id, device.id]);
       return rows.length;
@@ -160,9 +158,14 @@ export function accountRoutes(app: FastifyInstance, exportParts: Map<string, Exp
     const password = readString(fields, 'password', SECRET_MAX);
     if (!device.named) throw notNamed();
     const account = await accountOf(db, device);
-    await proveOwner(app, device, account, { password }, false);
+    await proveOwner(app, account, { password });
     const gardenKey = newGardenKey(auth.random);
-    await db.query('UPDATE accounts SET key_hash = $2 WHERE id = $1', [account.id, await auth.hasher.hash(gardenKey)]);
+    const { rows } = await db.query('UPDATE accounts SET key_hash = $2 WHERE id = $1 AND password_hash = $3 RETURNING id', [
+      account.id,
+      await auth.hasher.hash(gardenKey),
+      account.password_hash,
+    ]);
+    if (rows.length === 0) throw wrongSecret('password');
     return { gardenKey };
   });
 
@@ -171,7 +174,7 @@ export function accountRoutes(app: FastifyInstance, exportParts: Map<string, Exp
     const fields = readBody(req.body, ['password', 'gardenKey']);
     const password = readOptionalString(fields, 'password', SECRET_MAX);
     const gardenKey = readOptionalString(fields, 'gardenKey', SECRET_MAX);
-    if (device.named) await proveOwner(app, device, await accountOf(db, device), { password, gardenKey }, false);
+    if (device.named) await proveOwner(app, await accountOf(db, device), { password, gardenKey });
     await db.query('DELETE FROM accounts WHERE id = $1', [device.accountId]);
     return reply.code(204).send();
   });

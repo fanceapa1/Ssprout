@@ -1,3 +1,4 @@
+import { APP_NAME } from '../../src/core/app-name';
 import { writeFile } from 'node:fs/promises';
 import { expect, test } from './fixtures';
 import type { Page } from '@playwright/test';
@@ -132,7 +133,7 @@ test.describe('ui · menu, tips and data', () => {
     await writeFile(bad, '{"nope": true}');
     let chooser = await Promise.all([page.waitForEvent('filechooser'), sheet.getByRole('button', { name: 'Bring one back' }).click()]);
     await chooser[0].setFiles(bad);
-    await expect(sheet.locator('.data-error')).toContainText('doesn’t look like a Study Sprout garden');
+    await expect(sheet.locator('.data-error')).toContainText(`doesn’t look like a ${APP_NAME} garden`);
     expect(await page.evaluate(() => window.sprout!.state().plants)).toEqual([]);
 
     chooser = await Promise.all([page.waitForEvent('filechooser'), sheet.getByRole('button', { name: 'Bring one back' }).click()]);

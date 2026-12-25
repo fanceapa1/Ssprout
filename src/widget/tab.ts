@@ -1,3 +1,4 @@
+import { APP_NAME } from '../core/app-name';
 import type { Ticker } from '../core/controller';
 import type { WidgetBus, WidgetController } from './contract';
 import { faviconDataUrl, faviconKey, faviconModel, type FaviconModel } from './favicon';
@@ -41,7 +42,7 @@ export interface TabSurfacesDeps {
 export function createTabSurfaces(deps: TabSurfacesDeps): TabSurfaces {
   const win = deps.win ?? window;
   const doc = win.document;
-  const baseTitle = deps.baseTitle ?? (doc.title || 'Study Sprout');
+  const baseTitle = deps.baseTitle ?? (doc.title || APP_NAME);
   const renderIcon = deps.renderIcon ?? ((m: FaviconModel) => faviconDataUrl(doc, m));
 
   // remember the original icon links so dispose can put them back

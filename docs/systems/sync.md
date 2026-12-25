@@ -221,7 +221,7 @@ saved before the base moves, the base before the push, the push's answer last.
 | a store change | 5 s after the first change; later changes do not move it, so a busy garden still syncs |
 | visible | at once (not during a backoff) |
 | `online` | at once, and the backoff is cleared |
-| while visible | every 2 minutes after a sync |
+| while visible | every 30 minutes after a sync (ADR 0420) |
 | failure | 5 s, 10 s, 20 s … 5 min, or `Retry-After`; changes do not shorten the wait |
 | `sync()` / `link()` | at once, also during a backoff (a run in progress finishes first) |
 

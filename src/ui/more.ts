@@ -28,6 +28,10 @@ export interface More {
   dispose(): void;
 }
 
+/** Privacy and terms, in a tab of their own: a session may be running here. None while the pages have blanks. */
+export const legalLinks = (published = __LEGAL_PAGES__): HTMLElement[] =>
+  (published ? [['privacy.html', 'Privacy'], ['terms.html', 'Terms']] : []).map(([file, text]) => h('a', { href: `${import.meta.env.BASE_URL}${file}`, target: '_blank', rel: 'noopener' }, text!));
+
 interface Row {
   id: MoreRowId;
   name: string;
@@ -154,7 +158,8 @@ export function createMore(ctx: UIContext, parts: MoreParts): More {
       size: 'narrow',
       mount(body, p) {
         panel = p;
-        body.append(list, lives);
+        const legal = legalLinks();
+        body.append(list, lives, ...(legal.length ? [h('p.more-legal', {}, ...legal)] : []));
       },
       onOpen(id) {
         render();

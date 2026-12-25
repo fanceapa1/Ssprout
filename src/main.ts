@@ -34,6 +34,7 @@ import { gardenScene } from './scene/geometry';
 import { createUI } from './ui';
 import { prepaintThumbnail } from './scenery/thumbnail';
 import { applyUiLight } from './ui/ambient-light';
+import { followPaper } from './ui/theme-colour';
 import { createTimerSurfaces } from './widget';
 import { installServiceWorkerDebug, installWidgetDebug } from './widget/dev';
 import { installServiceWorker } from './widget/service-worker';
@@ -42,6 +43,8 @@ import { installPaintCacheDebug } from './paint/debug';
 import { paintCache } from './paint/persist';
 import { checkPictures } from './paint/sound';
 import { nextTask } from './paint/task';
+import { onArrival } from './move/channel';
+import { ARRIVING } from './move/protocol';
 import { startPaintWorkers } from './scene/paint-workers';
 import { createPaperSystem, createSceneSystem } from './scene/system';
 
@@ -112,6 +115,7 @@ async function boot(): Promise<void> {
   const saver = storage
     ? createSaver(storage, { onError: (e) => console.warn('[persistence] save failed', e) })
     : null;
+  if (__TAKES_GARDENS__) onArrival(() => (saver?.cancel(), location.reload()));
   addEventListener('pagehide', () => saver?.flush());
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') saver?.flush();
@@ -282,7 +286,7 @@ async function boot(): Promise<void> {
   // the time-of-day wash eases in once the landscape is painted (never on bare paper), and the
   // DOM slips and paper dabs follow the garden's light from then on (ADR 0121)
   ambience.revealLightAfter(landscape);
-  void landscape.then(() => ambience.onLight((grade) => applyUiLight(uiRoot, grade)));
+  void landscape.then(() => ambience.onLight((grade) => (applyUiLight(uiRoot, grade), followPaper(uiRoot))));
   mark('done');
   // the account layer (ADR 0408); the env test lets the bundler drop the import without an API URL
   if (import.meta.env.VITE_API_URL && accountsOn(location)) {
@@ -291,5 +295,9 @@ async function boot(): Promise<void> {
   }
 }
 
-// a task of its own: the modules' evaluation and the boot's first stage do not add up
-void nextTask().then(boot);
+// a task of its own: the modules' evaluation and the boot's first stage do not add up;
+// a garden on its way from the old address comes in before anything reads the storage (docs/systems/move.md)
+void nextTask()
+  .then(() => (__TAKES_GARDENS__ && ARRIVING.test(location.hash) ? import('./move/arrive-page').then((m) => m.receive()) : undefined))
+  .catch((error: unknown) => console.warn('[move] nothing was taken in', error))
+  .then(boot);

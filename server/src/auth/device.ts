@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { ApiError } from '../errors.ts';
-import { enforce } from '../ratelimit.ts';
+import { clientKey, enforce } from '../ratelimit.ts';
 import { readBearer, tokenHash } from './secrets.ts';
 
 /** The signed-in device behind a request's bearer token. */
@@ -8,8 +8,6 @@ export interface Device {
   id: string;
   accountId: string;
   named: boolean;
-  /** When this device last proved the password or garden key (sign-in, claim, recovery, a checked password change). */
-  signedInAt: number | null;
 }
 
 export const TOUCH_EVERY_MS = 60 * 60_000;
@@ -20,7 +18,6 @@ interface Row {
   id: string;
   account_id: string;
   last_seen_at: Date;
-  signed_in_at: Date | null;
   claimed_at: Date | null;
 }
 
@@ -34,14 +31,14 @@ export async function requireDevice(app: FastifyInstance, req: FastifyRequest): 
   if (token === null) throw new ApiError(401, 'unauthorized', 'Sign in first.');
   const now = auth.now();
   const { rows } = await db.query<Row>(
-    `SELECT d.id, d.account_id, d.last_seen_at, d.signed_in_at, a.claimed_at
+    `SELECT d.id, d.account_id, d.last_seen_at, a.claimed_at
        FROM devices d JOIN accounts a ON a.id = d.account_id
       WHERE d.token_hash = $1`,
     [tokenHash(token)],
   );
   const row = rows[0];
   if (row === undefined) {
-    await enforce(auth.rates, now, [['unknown-token-ip', auth.rules.unknownTokenPerIp, req.ip]]);
+    await enforce(auth.rates, now, [['unknown-token-ip', auth.rules.unknownTokenPerIp, clientKey(req.ip)]]);
     throw unknownDevice();
   }
   await enforce(auth.rates, now, [['device', auth.rules.perDevice, row.id]]);
@@ -52,5 +49,5 @@ export async function requireDevice(app: FastifyInstance, req: FastifyRequest): 
       await t.query('UPDATE accounts SET last_seen_at = greatest(last_seen_at, $2::timestamptz) WHERE id = $1', [row.account_id, at]);
     });
   }
-  return { id: row.id, accountId: row.account_id, named: row.claimed_at !== null, signedInAt: row.signed_in_at?.getTime() ?? null };
+  return { id: row.id, accountId: row.account_id, named: row.claimed_at !== null };
 }

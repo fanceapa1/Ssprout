@@ -1,3 +1,4 @@
+import { APP_NAME } from '../../core/app-name';
 import type { ApiFailure } from '../../account/api';
 import type { Choice, GardenCounts, Meeting } from '../../account/lifecycle';
 import type { MergeNote } from '../../core/merge';
@@ -82,7 +83,7 @@ export interface Problem {
 
 export const UNREACHABLE = "Can't connect. Check your internet connection and try again.";
 export const WENT_WRONG = 'Something went wrong. Please try again.';
-export const OUTDATED = 'Study Sprout has been updated. Reload the page to continue.';
+export const OUTDATED = `${APP_NAME} has been updated. Reload the page to continue.`;
 export const LOGGED_OUT = 'You were logged out on this device. Log in again.';
 
 /** "Too many attempts. Try again in 4 minutes.", rounded up. */
@@ -226,7 +227,7 @@ export const CODE_FILE_NAME = 'study-sprout-recovery-code.txt';
 
 export function codeFileText(username: string | null, code: string): string {
   return [
-    'Study Sprout recovery code',
+    `${APP_NAME} recovery code`,
     '',
     ...(username ? [`Username: ${username}`] : []),
     `Recovery code: ${code}`,

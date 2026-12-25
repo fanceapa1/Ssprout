@@ -1,0 +1,221 @@
+name: Deploy
+
+# The app's own domain: database and API on Neon, site on Cloudflare (docs/systems/deploy.md). Runs by
+# hand, or after CI has passed on main. Until the settings exist it says so and does nothing.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      what:
+        description: What to deploy ("check" changes nothing)
+        type: choice
+        options: [everything, api, site, check]
+        default: everything
+      commit:
+        description: A commit on main to go back to (empty is the newest)
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+# One at a time, and never stopped halfway: a migration may be running.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  WHAT: ${{ inputs.what || 'everything' }}
+  WRANGLER_SEND_METRICS: 'false'
+
+jobs:
+  settings:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      ready: ${{ steps.inputs.outputs.ready }}
+      domain: ${{ steps.inputs.outputs.domain }}
+      site_url: ${{ steps.inputs.outputs.site_url }}
+      api_url: ${{ steps.inputs.outputs.api_url }}
+      api_host: ${{ steps.inputs.outputs.api_host }}
+      commit: ${{ steps.commit.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Are the settings there?
+        id: inputs
+        run: node deploy/inputs.ts
+        env:
+          SITE_DOMAIN: ${{ vars.SITE_DOMAIN }}
+          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+          API_HOST: ${{ vars.API_HOST }}
+          HAS_NEON_API_KEY: ${{ secrets.NEON_API_KEY != '' }}
+          HAS_CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+          HAS_CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+          HAS_RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL != '' }}
+      - name: Which commit?
+        id: commit
+        if: steps.inputs.outputs.ready == 'true'
+        env:
+          ASKED: ${{ inputs.commit }}
+          TESTED: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          want="${ASKED:-${TESTED:-origin/main}}"
+          commit="$(git rev-parse --verify --quiet --end-of-options "$want^{commit}")" || { echo "::error::There is no commit \"$want\"."; exit 1; }
+          git merge-base --is-ancestor "$commit" origin/main || { echo "::error::$commit is not on main. Only commits that were on main can be deployed."; exit 1; }
+          git cat-file -e "$commit:deploy/neon.ts" 2>/dev/null || { echo "::error::$commit is older than this way of deploying."; exit 1; }
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "Deploying \`$commit\` ($WHAT)." >> "$GITHUB_STEP_SUMMARY"
+      - name: Are the nightly backups still on?
+        if: steps.inputs.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          state="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/backup.yml" --jq .state || echo unknown)"
+          if [ "$state" != active ]; then
+            echo "::warning::The nightly backup is off (GitHub says: $state). Turn it on under Actions > Backup > Enable workflow."
+          fi
+
+  api:
+    needs: settings
+    if: needs.settings.outputs.ready == 'true' && inputs.what != 'site'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      COMMIT: ${{ needs.settings.outputs.commit }}
+      API_HOST: ${{ needs.settings.outputs.api_host }}
+      NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+      ALLOWED_ORIGINS: https://${{ needs.settings.outputs.domain }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.settings.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm ci --prefix deploy
+      - name: Build the API
+        run: npm run server:build
+        env:
+          BUILD_COMMIT: ${{ needs.settings.outputs.commit }}
+      - name: Try the migrations and undo them
+        run: deploy/with-database.sh npm run -s db:migrate -- --dry-run
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+      - name: What would change on Neon
+        if: env.API_HOST == 'neon'
+        run: deploy/node_modules/.bin/neon config plan --config deploy/neon.ts --project-id "$NEON_PROJECT_ID" --no-analytics
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+      - name: Migrate the database
+        if: env.WHAT != 'check'
+        run: deploy/with-database.sh npm run -s db:migrate
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+      - name: Deploy the API to Neon
+        if: env.WHAT != 'check' && env.API_HOST == 'neon'
+        run: deploy/node_modules/.bin/neon deploy --config deploy/neon.ts --project-id "$NEON_PROJECT_ID" --no-env-pull --yes --no-analytics
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+      - name: Is the new API healthy?
+        if: env.WHAT != 'check' && env.API_HOST == 'neon'
+        run: |
+          url="$(deploy/node_modules/.bin/neon functions get api --project-id "$NEON_PROJECT_ID" --output json --no-analytics | jq -r '.invocation_url // .function.invocation_url // empty')"
+          [ -n "$url" ] || { echo "::error::Neon did not say where the API answers."; exit 1; }
+          node deploy/health.ts "$url" "$COMMIT" || { echo "::error::The new API does not answer as it should. The site was not touched. To go back: run this workflow with an earlier commit."; exit 1; }
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+      - name: Deploy the API to Render
+        if: env.WHAT != 'check' && env.API_HOST == 'render'
+        run: |
+          curl --fail --silent --show-error --max-time 60 --output /dev/null "$HOOK&ref=$COMMIT"
+          node deploy/health.ts "$API_URL" "$COMMIT" 90 || { echo "::error::Render does not answer with the new version. The site was not touched."; exit 1; }
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          API_URL: ${{ needs.settings.outputs.api_url }}
+      # the same call again changes nothing; it needs one DNS record from the owner, once
+      - name: Connect the API's domain
+        id: domain
+        if: env.WHAT != 'check' && env.API_HOST == 'neon'
+        run: |
+          host="${API_URL#https://}"
+          target="$(deploy/node_modules/.bin/neon functions domains register "$host" --slug api --project-id "$NEON_PROJECT_ID" --output json --no-analytics | jq -r '.cname_target // empty')" || true
+          if [ -n "$target" ]; then
+            record="In Cloudflare > your domain > DNS > Records there must be this record: type CNAME, name api, target $target, proxy status \"DNS only\" (grey cloud)."
+          else
+            record="Connect it by hand: Neon > Settings > Functions > Custom domains > $host > function api, then add the CNAME record it shows in Cloudflare, \"DNS only\"."
+          fi
+          echo "record=$record" >> "$GITHUB_OUTPUT"
+        env:
+          API_URL: ${{ needs.settings.outputs.api_url }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+      - name: Does the API answer on its own domain?
+        if: env.WHAT != 'check' && env.API_HOST == 'neon'
+        run: |
+          if ! node deploy/health.ts "$API_URL" "$COMMIT" 6; then
+            echo "::warning::$API_URL does not answer yet, so nobody can sign in. On the first deploy this is expected. $RECORD"
+            echo "**One thing left for you.** $RECORD" >> "$GITHUB_STEP_SUMMARY"
+          fi
+        env:
+          API_URL: ${{ needs.settings.outputs.api_url }}
+          RECORD: ${{ steps.domain.outputs.record }}
+
+  site:
+    needs: [settings, api]
+    # after the API, or alone when only the site was asked for
+    if: >-
+      !cancelled() && needs.settings.outputs.ready == 'true' && inputs.what != 'api' &&
+      (needs.api.result == 'success' || inputs.what == 'site')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SITE_DOMAIN: ${{ needs.settings.outputs.domain }}
+      SITE_URL: ${{ needs.settings.outputs.site_url }}
+      VITE_API_URL: ${{ needs.settings.outputs.api_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.settings.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm ci --prefix deploy
+      - name: Build the site
+        run: |
+          npm run build:own
+          node deploy/site.ts
+      - name: Try the upload
+        run: deploy/node_modules/.bin/wrangler deploy --dry-run --config deploy/out/wrangler.json
+      - name: Deploy the site to Cloudflare
+        if: env.WHAT != 'check'
+        run: deploy/node_modules/.bin/wrangler deploy --config deploy/out/wrangler.json
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Does the site open?
+        if: env.WHAT != 'check'
+        run: |
+          if curl --fail --silent --show-error --output /dev/null --retry 12 --retry-delay 10 --retry-all-errors --max-time 20 "$SITE_URL"; then
+            echo "The site is up: $SITE_URL" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::$SITE_URL does not open yet. A new domain can need up to an hour for its address and certificate."
+          fi

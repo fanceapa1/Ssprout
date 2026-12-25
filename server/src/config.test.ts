@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ConfigError, loadConfig } from './config.ts';
+import { ConfigError, loadConfig, requireProxyChoice } from './config.ts';
 
 describe('loadConfig', () => {
   it('defaults to a loopback in-memory development server', () => {
@@ -49,9 +49,40 @@ describe('loadConfig', () => {
     ['ARGON2_PASSES', { ARGON2_PASSES: '1' }],
     ['ARGON2_MEMORY_KIB', { ARGON2_MEMORY_KIB: '2000000' }],
     ['ARGON2_PASSES', { ARGON2_PASSES: 'two' }],
+    ['ARGON2_CONCURRENCY', { ARGON2_CONCURRENCY: '0' }],
+    ['DATABASE_POOL_MAX', { DATABASE_URL: 'postgres://u@db/app', DATABASE_POOL_MAX: '0' }],
+    ['DATABASE_MAX_MB', { DATABASE_MAX_MB: 'lots' }],
   ])('fails fast naming %s', (name, env) => {
     expect(() => loadConfig(env)).toThrow(ConfigError);
     expect(() => loadConfig(env)).toThrow(name);
+  });
+
+  it.each([
+    ['postgres://u:p@db.example/app?sslmode=require', true],
+    ['postgres://u:p@db.example/app?sslmode=verify-full&channel_binding=require', true],
+    ['postgres://u:p@db.example/app?uselibpqcompat=true&sslmode=require', true],
+    ['postgres://u@db/app', false],
+    ['postgres://u@10.1.2.3/app?sslmode=disable', false],
+    ['postgres://u@db.internal/app', false],
+  ])('reads TLS from %s in production, always verified', (url, tls) => {
+    const { database } = loadConfig({ NODE_ENV: 'production', ALLOWED_ORIGINS: 'https://a.example', DATABASE_URL: url });
+    expect(database).toMatchObject({ kind: 'postgres', tls, poolMax: 5 });
+    expect((database as { url: string }).url).not.toMatch(/sslmode|uselibpqcompat/);
+  });
+
+  it.each(['postgres://u:secret@db.example/app', 'postgres://u:secret@db.example/app?sslmode=disable', 'postgres://u:secret@db.example/app?sslmode=no-verify', 'postgres://u:secret@db.example/app?sslmode=prefer'])(
+    'refuses an unprotected database over the internet: %s',
+    (url) => {
+      const run = () => loadConfig({ NODE_ENV: 'production', ALLOWED_ORIGINS: 'https://a.example', DATABASE_URL: url });
+      expect(run).toThrow(/sslmode/);
+      expect(run).not.toThrow(/secret/);
+    },
+  );
+
+  it('makes a production server say what stands in front of it', () => {
+    expect(() => requireProxyChoice({ NODE_ENV: 'production' })).toThrow('TRUST_PROXY');
+    for (const TRUST_PROXY of ['1', 'false']) expect(() => requireProxyChoice({ NODE_ENV: 'production', TRUST_PROXY })).not.toThrow();
+    expect(() => requireProxyChoice({})).not.toThrow();
   });
 
   it('trusts no proxy by default, or a hop count, or listed addresses', () => {

@@ -1,3 +1,4 @@
+import { Writable } from 'node:stream';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from './app.ts';
@@ -69,6 +70,57 @@ describe('errors', () => {
     expect(res.statusCode).toBe(500);
     expect(res.json()).toEqual({ error: 'internal', message: 'Something went wrong.' });
     await local.close();
+  });
+});
+
+describe('every answer', () => {
+  it('carries the security headers, errors and refusals too; HSTS only in production', async () => {
+    const prod = await appFor({ NODE_ENV: 'production', DATABASE_URL: 'postgres://u@db/app', ALLOWED_ORIGINS: PAGES });
+    for (const [url, origin] of [['/v1/health', PAGES], ['/v1/nothing', PAGES], ['/v1/me', PAGES], ['/v1/me', 'https://evil.example']] as const) {
+      const res = await prod.inject({ method: 'GET', url, headers: { origin } });
+      expect(res.headers, url).toMatchObject({
+        'x-content-type-options': 'nosniff',
+        'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
+        'referrer-policy': 'no-referrer',
+        'strict-transport-security': 'max-age=31536000',
+      });
+    }
+    await prod.close();
+    expect((await app.inject({ method: 'GET', url: '/v1/health' })).headers['strict-transport-security']).toBeUndefined();
+  });
+
+  it('counts requests per address before anything else, health aside', async () => {
+    const tight = buildApp({ db, config: testConfig(), auth: { rules: { perIp: { limit: 2, windowMs: 60_000 } } } });
+    const get = (url: string, remoteAddress: string) => tight.inject({ method: 'GET', url, remoteAddress });
+    expect([(await get('/v1/me', '192.0.2.1')).statusCode, (await get('/v1/garden', '192.0.2.1')).statusCode, (await get('/v1/me', '192.0.2.1')).statusCode]).toEqual([401, 401, 429]);
+    expect((await get('/v1/me', '192.0.2.2')).statusCode).toBe(401);
+    expect((await get('/v1/health', '192.0.2.1')).statusCode).toBe(200);
+    await tight.close();
+  });
+
+  it('says busy with Retry-After when too many passwords are being hashed', async () => {
+    const small = buildApp({ db, config: testConfig({ ARGON2_CONCURRENCY: '1' }) });
+    const tries = await Promise.all(
+      Array.from({ length: 40 }, (_, i) => small.inject({ method: 'POST', url: '/v1/sessions', payload: { username: `crowd.${i}`, password: 'quiet moss under stones', deviceName: 'x' }, remoteAddress: `192.0.2.${i}` })),
+    );
+    const busy = tries.filter((r) => r.statusCode === 503);
+    expect(busy.length).toBeGreaterThan(0);
+    expect(busy[0]?.json().error).toBe('busy');
+    expect(busy[0]?.headers['retry-after']).toBe('5');
+    expect(tries.filter((r) => r.statusCode === 401).length).toBeGreaterThanOrEqual(33);
+    await small.close();
+  });
+
+  it('logs the route, never the ids, codes or query in the address', async () => {
+    const lines: string[] = [];
+    const logStream = new Writable({ write: (chunk, _enc, done) => (lines.push(String(chunk)), done()) });
+    const logged = buildApp({ db, config: testConfig({ LOG_LEVEL: 'info' }), logStream });
+    await logged.inject({ method: 'GET', url: '/v1/friends/5f0c1a52-0000-4000-8000-000000000000/garden?token=oops' });
+    await logged.inject({ method: 'GET', url: '/v1/plum-wren-moss-73' });
+    await logged.close();
+    const log = lines.join('');
+    expect(log).toContain('"url":"/v1/friends/:id/garden"');
+    for (const word of ['5f0c1a52', 'oops', 'plum-wren']) expect(log).not.toContain(word);
   });
 });
 

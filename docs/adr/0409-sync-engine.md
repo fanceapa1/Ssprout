@@ -1,6 +1,6 @@
 # ADR 0409: The sync engine: triggers, one syncing tab, the base in IndexedDB, backups before risky merges, the crash-safe order
 
-- Status: accepted
+- Status: accepted; amended by ADR 0420
 - Date: 2026-12-08
 - Builds on: ADR 0401, ADR 0403, ADR 0404, ADR 0408, ADR 0410
 
@@ -45,7 +45,7 @@ garden on both sides (same `createdAt`) it merges with `base` null, which keeps 
 
 **When:** at `start()` (which `main.ts` calls once the garden has painted); 5 s after a store
 change (the first change sets the time; later ones do not push it back, so a busy garden still
-syncs); when the tab becomes visible; on `online` (which also clears the backoff); every 2 minutes
+syncs); when the tab becomes visible; on `online` (which also clears the backoff); every 30 minutes (2 until ADR 0420)
 while visible. Failures back off 5 s, 10 s … 5 min, or the server's `Retry-After`; changes during a
 backoff do not shorten it. Time comes from the app's `Clock` and timers are injected.
 

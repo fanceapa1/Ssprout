@@ -1,3 +1,4 @@
+import { APP_NAME } from '../../core/app-name';
 import type { ApiFailure } from '../../account/api';
 import { inSentence } from '../format';
 
@@ -25,7 +26,7 @@ export const plantCount = (n: number): string => (n === 1 ? '1 plant' : `${n} pl
 /** Why a garden did not open, for the friend's row. Private and no longer friends are one answer. */
 export function loadProblem(f: VisitFriend, failure: ApiFailure): string {
   if (failure.kind === 'unreachable') return `Can't load ${gardenIn(f)}. Check your internet connection and try again.`;
-  if (failure.kind === 'outdated') return 'Study Sprout has been updated. Reload the page to continue.';
+  if (failure.kind === 'outdated') return `${APP_NAME} has been updated. Reload the page to continue.`;
   if (failure.code === 'resting' || failure.code === 'no_such_friend') return `${gardenTitle(f)} is private right now.`;
   if (failure.code === 'too_many_requests') {
     const minutes = failure.retryAfterSeconds === null ? null : Math.max(1, Math.ceil(failure.retryAfterSeconds / 60));

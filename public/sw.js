@@ -6,16 +6,19 @@
  *   The page itself is network-first, falling back to the cached page offline. Hashed files under
  *   `assets/` are cache-first. Everything else goes to the network untouched.
  *
- * The production build writes a precache manifest into the two lines below (ADR 0229,
+ * The production build writes a precache manifest into the lines below (ADR 0229,
  * src/build/sw-manifest.ts): the URLs the garden needs and a version that changes with them.
  * The dev server keeps the empty list and version 'dev', and then this worker caches nothing
  * and has no fetch handler, so live reload works as usual.
  */
 self.__SW_VERSION__ = 'dev';
 self.__PRECACHE__ = [];
+self.__MOVED__ = false;
 
 const VERSION = self.__SW_VERSION__;
 const LIVE = VERSION !== 'dev';
+/** The worker of the page that hands gardens over to the new address (ADR 0421, docs/systems/move.md). */
+const MOVED = self.__MOVED__;
 const PREFIX = 'sprout-';
 const CACHE = PREFIX + VERSION;
 /** Remembers which version was active before this one (see `prune`). */
@@ -102,6 +105,8 @@ async function prune() {
 /** The page: network first (through navigation preload), the cached page when that fails. */
 async function page(event) {
   try {
+    // the app may still be in the browser's HTTP cache, for the ten minutes Pages allows
+    if (MOVED) return await fetch(event.request, { cache: 'no-cache' });
     const preloaded = await event.preloadResponse;
     if (preloaded) return preloaded;
     return await fetch(event.request);
@@ -126,6 +131,30 @@ async function asset(event) {
   return response;
 }
 
+/** True when the page answers: only the move page does (src/move/leave-page.ts). */
+function isMovePage(client) {
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => resolve(true);
+    setTimeout(() => resolve(false), 2000);
+    client.postMessage('move page?', [port2]);
+  });
+}
+
+/** The app still open in a tab, or just opened from the HTTP cache, is loaded again and becomes the move page. */
+async function reloadOldApps() {
+  const windows = await self.clients.matchAll({ type: 'window' });
+  await Promise.all(
+    windows
+      .filter((client) => isAppPage(new URL(client.url)))
+      .map(async (client) => {
+        if (await isMovePage(client)) return;
+        // not awaited: the load waits for this worker's activation, which waits for us
+        client.navigate(client.url).catch(() => {});
+      }),
+  );
+}
+
 self.addEventListener('install', (event) => {
   // Hashed files never change, and the previous version's cache survives activation, so a new
   // worker can take over open tabs at once (ADR 0230).
@@ -138,8 +167,9 @@ self.addEventListener('activate', (event) => {
     (async () => {
       if (LIVE) await prune();
       const preload = self.registration.navigationPreload;
-      if (preload) await (LIVE ? preload.enable() : preload.disable());
+      if (preload) await (LIVE && !MOVED ? preload.enable() : preload.disable());
       await self.clients.claim();
+      if (MOVED) await reloadOldApps();
     })(),
   );
 });

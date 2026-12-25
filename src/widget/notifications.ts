@@ -1,3 +1,4 @@
+import { APP_NAME } from '../core/app-name';
 import type { Clock } from '../core/clock';
 import { MINUTE_MS } from '../core/session';
 import type { Settings, Store } from '../core/state';
@@ -46,7 +47,7 @@ export interface NotificationFacts {
 export function notificationText(kind: NotifyKind, f: NotificationFacts): { title: string; body: string } {
   switch (kind) {
     case 'scheduled':
-      return { title: `Time for ${f.task}.`, body: 'Open Study Sprout to start it.' };
+      return { title: `Time for ${f.task}.`, body: `Open ${APP_NAME} to start it.` };
     case 'break':
       return { title: 'Your break has started.', body: f.resumesAt ? `Focus resumes at ${f.resumesAt}.` : 'Focus resumes by itself.' };
     case 'focus':

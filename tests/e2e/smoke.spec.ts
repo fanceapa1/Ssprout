@@ -1,9 +1,10 @@
+import { APP_NAME } from '../../src/core/app-name';
 import { canvasStats, expect, openDev, test } from './fixtures';
 
 test.describe('smoke', () => {
   test('app loads with a visible, painted garden canvas', async ({ page, errors }) => {
     await page.goto('./');
-    await expect(page).toHaveTitle('Study Sprout');
+    await expect(page).toHaveTitle(APP_NAME);
     const canvas = page.locator('canvas#garden');
     await expect(canvas).toBeVisible();
     await expect(page.locator('#ui')).toBeAttached();

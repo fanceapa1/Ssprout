@@ -1,6 +1,7 @@
 import type { ApiFailure } from '../../account/api';
 import { h } from '../dom';
 import { checkOnLeave, createDialog, createField, createForm, type Dialog, type Field, type Form } from '../kit';
+import { legalLinks } from '../more';
 import type { ChooseGarden } from './choose';
 import type { RecoveryCode } from './code';
 import {
@@ -90,6 +91,8 @@ export function createAuth(shell: AccountShell, deps: AccountDeps, parts: { code
   const keeps = h('p.account-note', {}, 'Your garden is saved to your new account as it is.');
   const signUp = createDialog(shell.host, { name: 'sign-up', title: 'Create your account', width: 460, onClose: () => wipe() });
   upForm.foot.append(h('p', {}, 'Already have an account? ', link('Log in', () => open('log-in', upName.value))), keeps);
+  const [privacy, terms] = legalLinks();
+  if (privacy && terms) upForm.foot.append(h('p.account-note.sign-up-terms', {}, 'Signing up means you accept the ', terms, '. What we keep, and why: ', privacy, '.'));
   signUp.body.append(h('p', {}, 'Save your garden, open it on any device and visit your friends.'), upForm.el);
 
   // ── log in ──────────────────────────────────────────────────────────────────────────────────

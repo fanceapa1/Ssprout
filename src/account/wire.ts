@@ -50,6 +50,9 @@ export const API_ERROR_CODES = [
   'request_limit',
   'invite_limit',
   'too_many_requests',
+  'busy',
+  'storage_full',
+  'unavailable',
   'internal',
 ] as const;
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];

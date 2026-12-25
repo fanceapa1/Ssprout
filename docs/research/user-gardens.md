@@ -504,7 +504,7 @@ The storage key stays `studysprout:v1`.
 - at boot, once the garden has painted;
 - 5 s after any store change (debounced);
 - when the tab becomes visible, and on the `online` event;
-- every 2 minutes while visible.
+- every 2 minutes while visible (30 since ADR 0420).
 Failures back off exponentially from 5 s to 5 min. A push on `pagehide` is tried with `fetch(…,
 { keepalive: true })` only if the body is under 60 KB, the keepalive limit. Otherwise the next
 open pushes; the local copy is already saved.

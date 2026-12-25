@@ -1,6 +1,6 @@
 # ADR 0417: The visit snapshot: derived on the server, an allow-list, month precision
 
-- Status: accepted (core and server, U14; the client half is U15 and U16)
+- Status: accepted; amended by ADR 0422 (seeds of older plants) (core and server, U14; the client half is U15 and U16)
 - Date: 2026-12-23
 - Builds on: ADR 0402, ADR 0410, ADR 0415, ADR 0416
 

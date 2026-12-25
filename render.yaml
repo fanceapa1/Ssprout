@@ -1,0 +1,27 @@
+# The fallback home of the API (docs/systems/deploy.md > Fallback: Render). It does nothing until
+# someone makes a Blueprint from it on Render.
+services:
+  - type: web
+    name: study-sprout-api
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    autoDeployTrigger: 'off'
+    buildCommand: npm ci --include=dev && npm run server:build
+    startCommand: node server/dist/server.mjs
+    healthCheckPath: /v1/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 24.24.0
+      - key: DATABASE_URL
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
+      # proxies in front of the server: to be measured with the preflight
+      - key: TRUST_PROXY
+        value: '1'
+      - key: DATABASE_MAX_MB
+        value: '800'

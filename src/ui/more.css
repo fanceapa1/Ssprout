@@ -26,6 +26,20 @@
   font-size: var(--t-small);
 }
 
+.more-legal {
+  display: flex;
+  gap: 20px;
+  margin: 12px 0 0;
+  font-size: var(--t-small);
+}
+.more-legal a,
+.sign-up-terms a {
+  color: var(--ink-2);
+}
+.more-legal a {
+  padding-block: 12px;
+}
+
 /* notifications */
 .notifications-view {
   display: grid;
@@ -56,6 +70,9 @@
   padding: 10px 0 16px;
 }
 .data-row + .data-row {
+  border-top: 1px solid var(--line);
+}
+.data-row[data-part='old-address'] {
   border-top: 1px solid var(--line);
 }
 .data-view > .data-row:first-child {

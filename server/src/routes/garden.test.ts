@@ -5,7 +5,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import fixture from '../../../src/core/fixtures/garden-v4-export.json';
 import { parseGarden } from '../../../src/core/persistence.ts';
 import { createRng } from '../../../src/core/rng.ts';
-import { visitSnapshot } from '../../../src/core/visit.ts';
 import type { GardenState, PressedFlower } from '../../../src/core/state.ts';
 import { buildHistory, withHistory } from '../../../src/dev/fill-history.ts';
 import { buildApp } from '../app.ts';
@@ -13,6 +12,7 @@ import { authApp, bearer, namedAccount, newAccount, type NewDevice } from '../au
 import { fakeClock, seededRandom, TEST_COST } from '../auth/testing.ts';
 import type { Db } from '../db.ts';
 import { GARDEN_RAW_MAX } from '../garden.ts';
+import { gardenSnapshot } from '../garden-snapshot.ts';
 import { openTestDb, testConfig } from '../test/helpers.ts';
 
 const NOW = Date.UTC(2026, 11, 8, 9, 0, 0);
@@ -40,7 +40,7 @@ const put = (d: NewDevice, ifMatch: string | undefined, payload: unknown, header
 const get = (d: NewDevice, headers: Record<string, string> = {}) => app.inject({ method: 'GET', url: '/v1/garden', headers: { ...bearer(d.token), ...headers } });
 const body = (doc: unknown, schemaVersion = 5) => ({ schemaVersion, doc });
 const stored = async (d: NewDevice) =>
-  (await db.query<{ revision: number | bigint; schema_version: number; doc: GardenState; snapshot: unknown; size_bytes: number }>('SELECT * FROM gardens WHERE account_id = $1', [d.accountId])).rows;
+  (await db.query<{ revision: number | bigint; schema_version: number; doc: GardenState; snapshot: unknown; size_bytes: number; visit_salt: string }>('SELECT * FROM gardens WHERE account_id = $1', [d.accountId])).rows;
 const withCreatedAt = (createdAt: number): GardenState => ({ ...V5, createdAt });
 
 describe('the first write and reading back', () => {
@@ -56,7 +56,7 @@ describe('the first write and reading back', () => {
     expect(read.headers.etag).toBe('"1"');
     expect(read.json()).toEqual({ revision: 1, schemaVersion: 5, doc: V5 });
     const [row] = await stored(d);
-    expect(row).toMatchObject({ revision: 1, schema_version: 5, snapshot: visitSnapshot(V5) });
+    expect(row).toMatchObject({ revision: 1, schema_version: 5, snapshot: gardenSnapshot(V5, row!.visit_salt) });
     expect(row?.size_bytes).toBe(Buffer.byteLength(JSON.stringify(V5)));
   });
 
@@ -249,6 +249,17 @@ describe('invalid documents', () => {
     expect(res.json().error).toBe('bad_request');
   });
 
+  it('is not upset by nesting a million deep or by prototype keys', async () => {
+    const d = await newAccount(app);
+    const headers = { 'content-type': 'application/json' };
+    const deep = '['.repeat(1_000_000) + ']'.repeat(1_000_000);
+    expect((await put(d, '*', `{"schemaVersion":5,"doc":${deep}}`, headers)).statusCode).toBe(422);
+    expect((await put(d, '*', `{"schemaVersion":5,"doc":{"version":5,"__proto__":{"plants":[]}}}`, headers)).statusCode).toBe(400);
+    expect(await stored(d)).toEqual([]);
+    expect((await put(d, '*', `{"schemaVersion":5,"doc":{"version":5,"extra":${deep}}}`, headers)).statusCode).toBe(200);
+    expect((await stored(d))[0]?.doc).not.toHaveProperty('extra');
+  });
+
   it('answers 415 to a body that is not JSON', async () => {
     const d = await newAccount(app);
     expect((await put(d, '*', 'x', { 'content-type': 'text/plain' })).statusCode).toBe(415);
@@ -366,9 +377,9 @@ describe('the visit snapshot column', () => {
     await put(d, '*', body(V5));
     const bare = { ...V5, plants: V5.plants.slice(0, 1) };
     await put(d, '1', body(bare));
-    expect((await stored(d))[0]?.snapshot).toEqual(visitSnapshot(bare));
+    expect((await stored(d))[0]?.snapshot).toEqual(gardenSnapshot(bare, (await stored(d))[0]!.visit_salt));
     await put(d, '1', body(V5));
-    expect((await stored(d))[0]?.snapshot).toEqual(visitSnapshot(bare));
+    expect((await stored(d))[0]?.snapshot).toEqual(gardenSnapshot(bare, (await stored(d))[0]!.visit_salt));
   });
 });
 
@@ -400,6 +411,48 @@ describe('rate limit', () => {
     expect(over.statusCode).toBe(429);
     expect(over.headers['retry-after']).toBe('60');
     await limited.close();
+  });
+});
+
+describe('a small database', () => {
+  const save = (a: FastifyInstance, d: NewDevice, ifMatch: string, doc: unknown, remoteAddress = '192.0.2.1') =>
+    a.inject({ method: 'PUT', url: '/v1/garden', headers: { ...bearer(d.token), 'if-match': ifMatch }, payload: body(doc) as object, remoteAddress });
+  const bytes = Buffer.byteLength(JSON.stringify(V5));
+
+  it('counts what gardens grow by per address, not what they hold, and forgets it after a day', async () => {
+    const { app: tight, clock } = await authApp(db, 'growth', { rules: { gardenGrowthPerIp: { limit: Math.floor(bytes * 1.5), windowMs: 86_400_000 } } });
+    const [a, b] = [await newAccount(tight), await newAccount(tight)];
+    expect((await save(tight, a, '*', V5)).statusCode).toBe(200);
+    for (let i = 1; i <= 5; i++) expect((await save(tight, a, String(i), V5)).statusCode).toBe(200);
+    const over = await save(tight, b, '*', V5);
+    expect([over.statusCode, over.headers['retry-after']]).toEqual([429, '86400']);
+    expect(await stored(b)).toEqual([]);
+    expect((await save(tight, b, '*', V5, '192.0.2.2')).statusCode).toBe(200);
+    clock.advance(86_400_000);
+    expect((await save(tight, await newAccount(tight), '*', V5)).statusCode).toBe(200);
+    await tight.close();
+  });
+
+  it('limits writes per account', async () => {
+    const { app: tight } = await authApp(db, 'writes', { rules: { gardenWrite: { limit: 2, windowMs: 60_000 } } });
+    const d = await newAccount(tight);
+    expect((await save(tight, d, '*', V5)).statusCode).toBe(200);
+    expect((await save(tight, d, '1', V5)).statusCode).toBe(200);
+    expect((await save(tight, d, '2', V5)).statusCode).toBe(429);
+    await tight.close();
+  });
+
+  it('refuses new accounts and gardens when it is over its limit, and keeps the gardens it has in step', async () => {
+    const d = await newAccount(app);
+    const e = await newAccount(app);
+    await put(d, '*', body(V5));
+    const { app: full } = await authApp(db, 'full', { env: { DATABASE_MAX_MB: '0' } });
+    const create = await full.inject({ method: 'POST', url: '/v1/accounts', payload: { deviceName: 'Phone' } });
+    expect([create.statusCode, create.json().error, create.headers['retry-after']]).toEqual([503, 'storage_full', '3600']);
+    expect((await save(full, e, '*', V5)).json().error).toBe('storage_full');
+    expect((await save(full, d, '1', withCreatedAt(5))).statusCode).toBe(200);
+    expect((await full.inject({ method: 'GET', url: '/v1/garden', headers: bearer(d.token) })).statusCode).toBe(200);
+    await full.close();
   });
 });
 

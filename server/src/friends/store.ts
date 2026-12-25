@@ -196,7 +196,7 @@ export async function exportFriends(db: Db, accountId: string, now: number) {
   return { ...profile, ...view, friends, reportsMade: reports };
 }
 
-/** Removes invites past their 7 days; a nightly job calls it (nothing schedules it yet). */
+/** Removes invites past their 7 days; part of `runUpkeep`. */
 export async function deleteExpiredInvites(db: Db, now: number): Promise<number> {
   const { rows } = await db.query('DELETE FROM invites WHERE expires_at <= $1 RETURNING id', [new Date(now).toISOString()]);
   return rows.length;

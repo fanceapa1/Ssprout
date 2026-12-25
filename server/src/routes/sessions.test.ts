@@ -40,6 +40,7 @@ const seen = (res: LightMyRequestResponse) => {
 describe('POST /v1/sessions', () => {
   it('signs a new device in with the name and password, whatever the name case', async () => {
     const d = await namedAccount(app, 'river.stone', PW);
+    clock.advance(1000);
     const res = await signIn({ username: 'River.Stone', password: PW });
     expect(res.statusCode).toBe(201);
     expect(res.headers['cache-control']).toBe('no-store');
@@ -84,22 +85,58 @@ describe('POST /v1/sessions', () => {
     expect(answers[2]).toEqual(answers[0]);
   });
 
-  it('locks a name out after 10 tries in 15 minutes, the same way whether it exists or not, then lets it in', async () => {
+  it('locks a name for one address after 10 tries in 15 minutes, the same way whether it exists or not', async () => {
     await namedAccount(app, 'locked.out', PW);
-    const run = async (username: string) => {
+    const run = async (username: string, ip: string) => {
       const out = [];
-      for (let i = 0; i < 10; i++) out.push(seen(await signIn({ username, password: `wrong ${i} attempt` })));
-      out.push(seen(await signIn({ username, password: PW })));
+      for (let i = 0; i < 10; i++) out.push(seen(await signIn({ username, password: `wrong ${i} attempt` }, ip)));
+      out.push(seen(await signIn({ username, password: PW }, ip)));
       return out;
     };
-    const real = await run('locked.out');
-    const ghost = await run('ghost.name');
+    const real = await run('locked.out', '198.51.100.40');
+    const ghost = await run('ghost.name', '198.51.100.41');
     expect(real.slice(0, 10).every((a) => a.status === 401)).toBe(true);
     expect(real[10]?.status).toBe(429);
     expect(real[10]?.headers['retry-after']).toBe('900');
     expect(ghost).toEqual(real);
-    clock.advance(QUARTER);
     expect((await signIn({ username: 'locked.out', password: PW })).statusCode).toBe(201);
+    clock.advance(QUARTER);
+    expect((await signIn({ username: 'locked.out', password: PW }, '198.51.100.40')).statusCode).toBe(201);
+  });
+
+  it('stops guesses from many addresses at 50, and the garden key still opens the garden', async () => {
+    const d = await namedAccount(app, 'mobbed.name', PW);
+    for (let i = 0; i < 50; i++) expect((await signIn({ username: 'mobbed.name', password: `wrong ${i} attempt` })).statusCode).toBe(401);
+    expect((await signIn({ username: 'mobbed.name', password: PW })).statusCode).toBe(429);
+    expect((await signIn({ username: 'mobbed.name', gardenKey: d.gardenKey })).statusCode).toBe(201);
+    expect((await recover({ username: 'mobbed.name', gardenKey: d.gardenKey, newPassword: 'back in my garden' })).statusCode).toBe(201);
+  });
+
+  it('counts an IPv6 client by its /64', async () => {
+    for (let i = 0; i < 30; i++) await signIn({ username: `six.${i}`, password: PW }, `2001:db8:7:7::${i + 1}`);
+    expect((await signIn({ username: 'six.x', password: PW }, '2001:db8:7:7:abcd::1')).statusCode).toBe(429);
+    expect((await signIn({ username: 'six.x', password: PW }, '2001:db8:7:8::1')).statusCode).toBe(401);
+  });
+
+  it('lets no old password in once it has been changed, however the two requests interleave', async () => {
+    const d = await namedAccount(app, 'raced.name', PW);
+    const real = app.auth.hasher.verify.bind(app.auth.hasher);
+    const verify = vi.spyOn(app.auth.hasher, 'verify').mockImplementationOnce(async (stored, secret) => {
+      const answer = await real(stored, secret);
+      const res = await app.inject({ method: 'PUT', url: '/v1/me/password', headers: bearer(d.token), payload: { current: PW, next: 'changed in between' } });
+      expect(res.statusCode).toBe(200);
+      return answer;
+    });
+    const late = await signIn({ username: 'raced.name', password: PW });
+    verify.mockRestore();
+    expect(late.statusCode).toBe(401);
+    expect((await devices(d.token)).json().devices).toHaveLength(1);
+  });
+
+  it('uses a garden key once when two recoveries race', async () => {
+    const d = await namedAccount(app, 'raced.key', PW);
+    const both = await Promise.all(['first new password', 'second new password'].map((newPassword) => recover({ username: 'raced.key', gardenKey: d.gardenKey, newPassword })));
+    expect(both.map((r) => r.statusCode).sort()).toEqual([201, 401]);
   });
 
   it('limits one address to 30 tries in 15 minutes across names', async () => {
@@ -160,9 +197,10 @@ describe('POST /v1/sessions/recover', () => {
     expect(res.json().error).toBe('weak_password');
   });
 
-  it('shares the sign-in limits', async () => {
-    for (let i = 0; i < 10; i++) await signIn({ username: 'shared.limit', password: `try ${i} again` });
-    expect((await recover({ username: 'shared.limit', gardenKey: 'moss wren plum stone kite river', newPassword: 'a fresh password' })).statusCode).toBe(429);
+  it('shares the address limit with sign-in', async () => {
+    const ip = '198.51.100.50';
+    for (let i = 0; i < 30; i++) await signIn({ username: `shared.${i}`, password: PW }, ip);
+    expect((await recover({ username: 'shared.limit', gardenKey: 'moss wren plum stone kite river', newPassword: 'a fresh password' }, ip)).statusCode).toBe(429);
   });
 });
 

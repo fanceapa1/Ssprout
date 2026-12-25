@@ -64,13 +64,16 @@ const monthOf = (at: number): string => new Date(Math.min(Math.max(at, 0), LAST_
 const timeIn = (month: string): number => Date.parse(`${month}-15T12:00:00Z`);
 const bySlot = (a: VisitPlant, b: VisitPlant): number => (a.slotId < b.slotId ? -1 : a.slotId > b.slotId ? 1 : 0);
 
-/** What friends may see of `state`. Ids that are not plain words with dashes (never the app's) are left out. */
-export function visitSnapshot(state: Pick<GardenState, 'plants'>): VisitSnapshot {
+/**
+ * What friends may see of `state`. Ids that are not plain words with dashes (never the app's) are left
+ * out. The server passes `seedOf` to hide seeds that came from a clock (ADR 0422).
+ */
+export function visitSnapshot(state: Pick<GardenState, 'plants'>, seedOf: (plant: PlantInstance) => number = (p) => p.seed): VisitSnapshot {
   const gardens = SCENERY_IDS.map((sceneryId): VisitGarden => ({
     sceneryId,
     plants: plantsIn(state, sceneryId)
       .filter((p) => isPlainId(p.speciesId) && isPlainId(p.slotId))
-      .map((p): VisitPlant => ({ speciesId: p.speciesId, slotId: p.slotId, seed: p.seed, bloomed: monthOf(p.completedAt) }))
+      .map((p): VisitPlant => ({ speciesId: p.speciesId, slotId: p.slotId, seed: seedOf(p), bloomed: monthOf(p.completedAt) }))
       .sort(bySlot)
       .slice(0, VISIT_PLANTS_MAX),
   }));

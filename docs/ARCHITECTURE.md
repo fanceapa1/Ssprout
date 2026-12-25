@@ -8,7 +8,9 @@
   test:watch | e2e | shots | stills`. Testing layers and conventions: `docs/TESTING.md`.
 - Canvas 2D for the garden; plain DOM (+ CSS) for UI overlays.
 - Vitest (`src/**/*.test.ts`, jsdom where DOM needed), Playwright (`tests/e2e/*.spec.ts`, Chromium).
-- Vite `base: '/Ssprout/'` for GitHub Pages.
+- Vite `base`: `/Ssprout/` for GitHub Pages, `/` with `SITE_BUILD=own` for the app's own domain. The domain is in
+  `site.config.ts`, the visible name in `src/core/app-name.ts` (`docs/systems/site.md`). Before the app reads its storage,
+  `main.ts` lets a garden from the old address in (`src/move/`, ADR 0421, `docs/systems/move.md`).
 
 ## Directory layout
 ```
@@ -1023,7 +1025,8 @@ Picture-in-Picture card.
 `self.__SW_VERSION__ = 'dev';` and `self.__PRECACHE__ = [];`. The production build
 (`swManifest` in `vite.config.ts`, `src/build/sw-manifest.ts`) replaces them in `dist/sw.js` with
 a 12-hex version and the list of absolute URLs the main entry needs (`/Ssprout/` first). The dev
-server keeps `'dev'` and `[]`. Keep both lines exactly as written: the build fails without them.
+server keeps `'dev'` and `[]`. A third line, `self.__MOVED__ = false;`, is true only in the move page's worker
+(`docs/systems/move.md`). Keep the lines exactly as written: the build fails without them.
 **Caching (ADR 0230):** caches are `sprout-<version>` and `sprout-meta` (the active and previous
 version); activation keeps those two versions and never touches other names. Navigations are
 network-first with the cached `/Ssprout/` as the offline fallback, `/Ssprout/assets/*` is

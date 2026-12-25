@@ -15,10 +15,12 @@ export function accountsOn(location: { search: string }): boolean {
 
 const trimmed = (url: string): string => url.replace(/\/+$/, '');
 
-/** The API's origin; `?dev&api=<url>` overrides it for tests. Empty when not built. */
+const LOOPBACK = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/*$/;
+
+/** The API's origin; `?dev&api=<url>` overrides it for tests, on this machine only: a link must not send the token elsewhere. */
 export function apiBase(location: { search: string }): string {
   if (!accountsBuilt) return '';
   const params = new URLSearchParams(location.search);
   const override = params.has('dev') ? params.get('api') : null;
-  return trimmed(override || import.meta.env.VITE_API_URL || '');
+  return trimmed((override !== null && LOOPBACK.test(override) && override) || import.meta.env.VITE_API_URL || '');
 }

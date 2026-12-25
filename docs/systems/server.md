@@ -21,17 +21,24 @@ The bundle needs only Node 24 and its environment: the migrations are inside it,
 are bundled. `@electric-sql/pglite` is a dev dependency, kept out of the bundle and loaded only for
 a `pglite:` URL, so a production install never needs it.
 
+The other entry, `server/dist/function/index.mjs` (`server/src/neon.ts`), answers one `fetch(request)` for hosts that call
+instead of connect: `docs/systems/deploy.md`. It alone reads `CLIENT_ADDRESS`. The version ends in the build's commit (`0.1.0+abc1234`).
+
 ## Environment
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `PORT` | `8787` | 1 to 65535 |
-| `DATABASE_URL` | `pglite:memory` (required when `NODE_ENV=production`) | `pglite:memory`, `pglite:<folder>` or `postgres://user:password@host/db` (`postgresql://` too; `?sslmode=require` is read by `pg`) |
+| `DATABASE_URL` | `pglite:memory` (required when `NODE_ENV=production`) | `pglite:memory`, `pglite:<folder>` or `postgres://user:password@host/db` (`postgresql://` too). `?sslmode=require` turns TLS on, always with the certificate checked; production refuses a public host without it, and `no-verify` or `prefer` anywhere |
+| `DATABASE_CA_CERT` | none | a PEM root certificate, for a database host that signs its own |
+| `DATABASE_POOL_MAX` | `5` | connections per process, 1 to 50 |
+| `DATABASE_MAX_MB` | none | above this size new accounts and gardens answer `503 storage_full` (ADR 0422) |
 | `ALLOWED_ORIGINS` | none (required when `NODE_ENV=production`) | comma-separated origins, each exactly as a browser sends it: `https://<owner>.github.io` (no path, no trailing slash) |
 | `HOST` | `127.0.0.1`; `0.0.0.0` when `NODE_ENV=production` | the address to bind |
 | `NODE_ENV` | unset | `production` turns on the stricter defaults above and drops the loopback CORS origins |
 | `LOG_LEVEL` | `info` | `fatal` to `trace`, or `silent` |
-| `TRUST_PROXY` | off | how to find the client address behind a proxy: a hop count (`1` to `10`) or comma-separated proxy IPs/CIDRs. Never `true` (refused). Off means the socket address and `X-Forwarded-For` ignored (ADR 0407) |
+| `TRUST_PROXY` | off | how to find the client address behind a proxy: a hop count (`1` to `10`) or comma-separated proxy IPs/CIDRs. Never `true` (refused). Off means the socket address and `X-Forwarded-For` ignored (ADR 0407). `main.ts` in production wants it said: a hop count, or `false` |
+| `ARGON2_CONCURRENCY` | `2` | hashes at once in one process, 1 to 64; each takes `ARGON2_MEMORY_KIB` |
 | `ARGON2_MEMORY_KIB`, `ARGON2_PASSES`, `ARGON2_PARALLELISM` | `19456`, `2`, `1` (OWASP's floor) | Argon2id cost for new hashes; may only be raised (at most 1048576 KiB, 20, 16). Older hashes upgrade at the next sign-in (ADR 0406) |
 
 A bad value stops the process before it listens, with a message that names the variable and never
@@ -58,7 +65,7 @@ at most 4 KiB, refuse unknown fields (`400`) and non-JSON bodies (`415`), and an
 | `POST /accounts` | — | `{ deviceName }` → `201 { accountId, deviceId, token }` (unnamed) | 400, 429 |
 | `POST /accounts/claim` | device | `{ username, password }` → `{ username, gardenKey }` | 409 `already_named`, 409 `username_taken`, 422 `bad_username`, 422 `weak_password`, 429 |
 | `GET /me` | device | → `{ accountId, named, username, createdAt, claimedAt }` | — |
-| `PUT /me/password` | device (named) | `{ current?, next, signOutOthers? = true }` → `{ signedOut }` | 401 `current_password_required` (no `current` and this device did not sign in within 24 h), 401 `bad_credentials`, 409 `not_named`, 422 `weak_password`, 429 |
+| `PUT /me/password` | device (named) | `{ current?, next, signOutOthers? = true }` → `{ signedOut }` | 401 `current_password_required` (no `current`), 401 `bad_credentials`, 409 `not_named`, 422 `weak_password`, 429 |
 | `POST /me/garden-key` | device (named) | `{ password }` → `{ gardenKey }` (replaces the old key) | 401 `bad_credentials`, 409 `not_named`, 429 |
 | `DELETE /me` | device | named: `{ password }` or `{ gardenKey }`; unnamed: no body → `204` | 401 `current_password_required`, 401 `bad_credentials`, 429 |
 | `GET /me/export` | device | → `{ exportedAt, account, devices, …parts }` (no hashes; other areas add parts) | — |
@@ -83,7 +90,11 @@ at most 4 KiB, refuse unknown fields (`400`) and non-JSON bodies (`415`), and an
 | `POST /friends/reports` | device (named) | `{ accountId }` → `204` (the name as it was is kept for the owner) | 404 `no_such_person` |
 
 Every device route can also answer `401 unauthorized` (no or malformed `Authorization`),
-`401 unknown_device` (signed out, deleted, or idle-deleted) and `429` (300 a minute per device).
+`401 unknown_device` (signed out, deleted, or idle-deleted) and `429` (300 a minute per device). Every
+route but the health check answers `429` past 1,200 requests a minute from one address.
+
+Every answer carries `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none';
+frame-ancestors 'none'`, `Referrer-Policy: no-referrer` and, in production, HSTS for a year.
 
 ## Errors
 
@@ -124,6 +135,9 @@ parser's, which can quote the body. Every `429` has `Retry-After` in seconds.
 | `no_such_code` / `no_such_request` / `no_such_friend` / `no_such_person` / `no_such_block` / `no_such_invite` | 404 | the friends routes' unknowns (one answer each, whatever the reason) |
 | `invite_gone` | 410 | an invite unknown, used, withdrawn, expired or across a block (one answer) |
 | `too_many_requests` | 429 | a rate limit (ADR 0407) |
+| `busy` | 503 | too many passwords are being checked; `Retry-After: 5` |
+| `unavailable` | 503 | the database is asleep, full or out of its hours (ADR 0420); `Retry-After: 30` |
+| `storage_full` | 503 | the database is over `DATABASE_MAX_MB`; `Retry-After: 3600` |
 | `internal` | 500 | anything else; logged, no detail answered |
 
 ## The garden routes (U5, ADR 0410)
@@ -157,11 +171,12 @@ One row per account in `gardens` (`002-gardens.sql`): `revision` (starts at 1), 
   limit); an unknown encoding is `415`, broken gzip `400`. The wire limit is 4 MiB + 64 KiB; the
   raw JSON cap is 4 MiB. A response over 1 KiB is gzipped when `Accept-Encoding` allows (`Vary:
   Accept-Encoding`); the `ETag` names the revision, not the encoding.
-- **Rate limit:** the general 300 a minute per device, from `requireDevice`.
+- **Limits:** 300 requests a minute per device, 60 writes a minute per account, and 64 MiB a day by
+  which the gardens of one address may grow (ADR 0422).
 - **Export:** `GET /me/export` has `garden: null` or `{ revision, schemaVersion, updatedAt, doc }`.
-- **Logs:** request logs carry method and URL only; a document never reaches them
+- **Logs:** request logs carry the method and the route pattern only (`/v1/friends/:id/garden`); a document never reaches them
   (`garden.test.ts` logs test).
-- **Visit snapshot (ADR 0417):** each write stores `visitSnapshot(state)` (`src/core/visit.ts`) in
+- **Visit snapshot (ADR 0417):** each write stores `gardenSnapshot(state, visit_salt)` (`garden-snapshot.ts`) in
   `snapshot`. A row saved before that has `null`: `storedOrDerived` (`garden-snapshot.ts`) derives it from
   the document on the first visit or friends list and stores it over that revision only.
 - **Concurrency:** under Postgres the second of two writers over one revision waits on the row lock
@@ -225,8 +240,8 @@ interface Db {
   a `bigint` otherwise (PGlite's behaviour; the `pg` adapter is set to match), `numeric` is a
   string, `timestamptz` a `Date`, `jsonb` a parsed value. Binary columns differ (`Buffer` and
   `Uint8Array`): keep bytes in `text` (hex or base64) or convert.
-- `pgDb(url)`: a `pg` `Pool` of 10, 10 s to connect, idle clients dropped after 30 s. It connects
-  on first use.
+- `pgDb(url, { tls, ca, max })`: a `pg` `Pool` (5 from the configuration), 5 s to connect, 30 s for a
+  statement, idle clients dropped after 30 s. It connects on first use.
 - `pgliteDb(dir?)`: PGlite, Postgres compiled to WASM, in-process: in memory without `dir`, in a
   folder with it. One connection: transactions and queries queue behind each other, which is fine
   for tests and local work, not for production load. Starting a fresh instance takes about 1.5 s
@@ -261,8 +276,11 @@ The bundle carries the migrations: `server/build.mjs` reads the folder and embed
 - Routes are tested through `app.inject()` with `buildApp({ db, config: testConfig({ … }) })`.
 - A test that takes more than about 5 s on the laptop gets a `60_000` ms timeout (the CI runner is
   about twice as slow); hooks that start PGlite have it too.
-- The `pg` adapter is only constructed and closed in tests (no Postgres in CI). Its SQL is the same
-  as PGlite's, and the adapter itself is type-checked.
+- **On a real Postgres:** with `DATABASE_URL=postgres://…` the same tests use the `pg` adapter, each file in
+  a schema of its own that is dropped at the end. The CI job `postgres` runs them on every push, so row locks,
+  races and the adapter are proven there.
+- `authApp` gives each app its own limits (`copyOf` makes two apps share them, as copies of one server do), and
+  turns off the ones that only shed load, because a fake clock can stand still.
 
 ## `src/core` in the server
 

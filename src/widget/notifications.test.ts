@@ -1,3 +1,4 @@
+import { APP_NAME } from '../core/app-name';
 import { describe, expect, it, vi } from 'vitest';
 import { createManualClock } from '../core/clock';
 import type { GardenState, Settings } from '../core/state';
@@ -77,7 +78,7 @@ describe('notificationText', () => {
     });
     // a plant with no spot in the garden went straight to the pressed flowers (ADR 0424)
     expect(notificationText('complete', { task: 'Biology', plant: 'Japanese Iris', pressed: true }).body).toBe('Your Japanese Iris was pressed and kept.');
-    expect(notificationText('scheduled', { task: 'Organic chemistry' })).toEqual({ title: 'Time for Organic chemistry.', body: 'Open Study Sprout to start it.' });
+    expect(notificationText('scheduled', { task: 'Organic chemistry' })).toEqual({ title: 'Time for Organic chemistry.', body: `Open ${APP_NAME} to start it.` });
   });
 });
 
@@ -356,7 +357,7 @@ describe('createNotifier · scheduled sessions (ADR 0174)', () => {
     expect(env.shown).toEqual([
       {
         title: 'Time for Biology ch. 4.',
-        body: 'Open Study Sprout to start it.',
+        body: `Open ${APP_NAME} to start it.`,
         tag: NOTIFICATION_TAG,
         icon: 'icon:scheduled',
         timestamp: clock.now(),

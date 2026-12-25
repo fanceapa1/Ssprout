@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f1e8d4" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#1d2535" media="(prefers-color-scheme: dark)" />
+    <meta name="description" content="What %APP_NAME% keeps about you, where, why and for how long, and how to get it or delete it." />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/ui/fonts.css" />
+    <link rel="stylesheet" href="/src/site/page.css" />
+    <title>Privacy · %APP_NAME%</title>
+  </head>
+  <body class="page">
+    <main>
+      <a class="page-home" href="%BASE_URL%">← %APP_NAME%</a>
+      <h1>Privacy</h1>
+      <p>
+        %APP_NAME% is run by <mark>owner's name</mark>. Questions and requests about your data:
+        <mark>contact address</mark>. Last changed: <mark>date of release</mark>.
+      </p>
+      <p>
+        In short: no ads, no tracking, no analytics in the app, no cookies, and nothing is sold or shared for
+        marketing. <!-- if:no-accounts -->Your garden stays in your browser. This version has no accounts and
+        sends your garden nowhere.<!-- end --><!-- if:accounts -->Your garden is kept in your browser, and a copy
+        is saved on our server after your first finished session. You can turn that copy off.<!-- end -->
+      </p>
+
+      <h2>In your browser</h2>
+      <p>
+        Your garden is saved in this browser's own storage: the names you give your sessions, when and how long
+        you studied, your plants, your planned sessions, and your settings. Beside it are a few notes the app
+        needs (such as the last calendar view) and finished paintings, so that the garden opens faster.
+      </p>
+      <ul>
+        <li>It stays until you clear this site's data in the browser. Some browsers clear it themselves after a while without a visit.</li>
+        <li>To take it with you: More › Garden data › Save a copy.</li>
+        <li>The light in the garden follows your device's clock and time zone. Your location is never asked for.</li>
+        <li>Notifications are made by your own browser. They don't pass through us.</li>
+      </ul>
+
+<!-- if:accounts -->      <h2>The automatic backup</h2>
+      <p>
+        When you finish your first session, the app saves a copy of your garden on our server without asking for
+        a name. Only this browser can open it. It is there so that you can sign up later and have your garden on
+        your other devices. It does not replace a copy of your own: if you clear this browser before signing up,
+        nobody can open the backup any more.
+      </p>
+      <p>
+        To turn it off: More › Garden data › Automatic backup. The copy on the server is then deleted at once.
+        If you turn it off before your first finished session, no copy is ever made.
+      </p>
+
+      <h2>On our server</h2>
+      <table>
+        <tr><th scope="row">Your garden</th><td>Session names and times, plants, plans and settings, to back it up and show it on your other devices.</td></tr>
+        <tr><th scope="row">Your devices</th><td>A general label such as “Safari on iPhone”, when each was added and last used, and a scrambled form of its sign-in token, so that you stay logged in and can log a device out.</td></tr>
+        <tr><th scope="row">If you sign up</th><td>Your username, and your password and recovery code only as hashes: we can check them but not read them. We don't ask for your email address or your real name.</td></tr>
+        <tr><th scope="row">If you add friends</th><td>The display name you choose, your friend code, your friends, requests, invites and blocks, and any reports you send.</td></tr>
+        <tr><th scope="row">Your internet address</th><td>Used to stop too many tries at a password or a code, and to keep one visitor from filling the server. For that we keep a scrambled form that doesn't show the address, normally for about a day. It is not kept with your account and not in the app's logs, which name no account either.</td></tr>
+      </table>
+
+      <h2>What friends see</h2>
+      <p>
+        Your display name and your garden: which plants grow where, and the month each one bloomed. They never see
+        session names, times, how long you studied, or your username. Settings › Profile can close your garden to
+        everyone.
+      </p>
+
+      <h2>For how long</h2>
+      <!-- check: true only while the host runs the server's upkeep every night (ADR 0422) -->
+      <ul>
+        <li>An account with a username: until you delete it.</li>
+        <li>A backup without one: until you turn it off, or 13 months after this browser last used it.</li>
+        <li>A device you no longer use: until you log it out, or 13 months after its last visit.</li>
+        <li>Invite links: 7 days, or until they are used.</li>
+        <li>Safety copies of the whole server: <mark>how many days</mark>. Deleted data disappears from them after that.</li>
+      </ul>
+
+      <h2>Where</h2>
+      <p>
+        The server and its database are with Neon in Frankfurt, Germany. The pages themselves come from
+        Cloudflare's network. Both companies work for us under their own data protection terms, and both see your
+        internet address when your browser connects, as any website does.
+      </p>
+
+      <h2>Get it, or delete it</h2>
+      <ul>
+        <li>Everything we hold about your account: Settings › Data › Download my account data.</li>
+        <li>Delete it: Settings › Account › Delete account. Your account, saved garden and friends list go at once. Reports you sent about someone's name stay, without a link to you.</li>
+        <li>You may also ask us to do either, to correct something, or to stop using your data. If you think we handle it wrongly, you can complain to the data protection authority where you live.</li>
+      </ul>
+
+      <h2>Age</h2>
+      <p>
+        You can use the timer at any age. To sign up you must be at least 16, or have a parent or guardian who
+        agrees to it. Children under 13 may not sign up.
+      </p>
+<!-- end --><!-- if:no-accounts -->      <h2>Where the pages come from</h2>
+      <p>
+        The company that hosts these pages sees your internet address when your browser loads them, as any website
+        does. We don't receive a list of visitors.
+      </p>
+<!-- end -->
+      <h2>Changes</h2>
+      <p>When this page changes, the date at the top changes with it.</p>
+      <p class="page-soft"><a href="%BASE_URL%terms.html">Terms</a></p>
+    </main>
+  </body>
+</html>

@@ -81,6 +81,15 @@ describe('passwords', () => {
   });
 });
 
+describe('common passwords in disguise', () => {
+  it.each(['p@ssw0rd!', 'P4ssw0rd2024', '2024dragon', '!!sunsh1ne!!', '1loveyou', 'parola123', 'Bucuresti1', 'M0nk3y123'])('refuses %s', (password) => {
+    expect(passwordProblem(password)).toBe('common');
+  });
+  it.each(['dragon under the pond', '7 herons at dusk', 'sunshinegrove', 'moss4stone'])('takes %s', (password) => {
+    expect(passwordProblem(password)).toBeNull();
+  });
+});
+
 describe('tokens and ids', () => {
   it('makes 256-bit base64url tokens and hashes them with SHA-256', () => {
     const token = newToken(seededRandom('t'));

@@ -109,7 +109,7 @@ describe('sprout.account', () => {
     await account.create('Chrome on Mac');
     await account.claim('debug.more', 'three quiet cranes');
     expect(await account.devices()).toMatchObject({ kind: 'ok', value: [{ name: 'Chrome on Mac', current: true }] });
-    expect(await account.changePassword('four quiet cranes now')).toMatchObject({ kind: 'ok', value: { signedOut: 0 } });
+    expect(await account.changePassword('four quiet cranes now', 'three quiet cranes')).toMatchObject({ kind: 'ok', value: { signedOut: 0 } });
     const key = await account.newGardenKey('four quiet cranes now');
     expect(key).toMatchObject({ kind: 'ok' });
     expect(await account.deleteAccount({ password: 'three quiet cranes' })).toMatchObject({ kind: 'error', code: 'bad_credentials' });

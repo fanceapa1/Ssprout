@@ -33,6 +33,7 @@ Helpers:
 npm run typecheck                      # also type-checks tests/, scripts/ and server/
 npm test                               # Vitest, all unit tests, server/ included (a few seconds)
 VITEST_WORKERS=1 npx vitest run server  # only the server
+DATABASE_URL=postgres://… npx vitest run server/src   # the same on a real Postgres, a schema per file
 npx vitest run src/core                # one folder
 npm run e2e                            # build + preview on :4173 + Playwright
 E2E_PORT=4187 npm run e2e              # another port (several checkouts at once)
@@ -205,13 +206,14 @@ The `E2E_CLOCK` runs, a loaded run and runs that began after 23:00 found four mo
 ## CI
 
 `.github/workflows/ci.yml` (push to main, pull requests, or by hand on any branch:
-`gh workflow run ci.yml --ref <branch>`) runs ten jobs side by side, none waiting for another:
+`gh workflow run ci.yml --ref <branch>`) runs eleven jobs side by side, none waiting for another:
 
 | Job | Runs | Expected | Timeout |
 |---|---|---|---|
 | `check` | typecheck → unit → build → server build | 4–6 min | 15 min |
+| `postgres` | the server tests on a Postgres 17 service (`DATABASE_URL`) | not measured | 15 min |
 | `e2e` (1–8) | the default e2e run, `--shard=i/8` (`CI=true`: retries 1, 2 workers) | 4–7 min each | 20 min |
-| `accounts` | `npm run e2e:accounts` (Account specs below) | 5–8 min | 20 min |
+| `accounts` (2) | `npm run e2e:accounts` (Account specs below), once with the listening server and once with the function production runs (`E2E_API=function`, ADR 0420) | 5–8 min | 20 min |
 
 The times come from the step timings of six runs of the earlier layout (2026-12-23), with the
 shards modelled from their per-test durations (devlog 274). Runners differ by about 1.4× in speed.
@@ -230,12 +232,21 @@ shards modelled from their per-test durations (devlog 274). Runners differ by ab
   (`playwright-traces-<i>`, `-accounts`) on failure.
 - **The deploy gate.** `.github/workflows/pages.yml` deploys to GitHub Pages **only after CI
   succeeded** for a push to `main` (`workflow_run`), building exactly that commit. One failed,
-  timed-out or cancelled job of the ten keeps the run from concluding `success`, so nothing is
+  timed-out or cancelled job of the eleven keeps the run from concluding `success`, so nothing is
   deployed. Do not add `continue-on-error` to a CI job. It can also be run by hand
   (`workflow_dispatch`, deploys the current `main`, whatever CI said).
 - **Pushes in quick succession.** On `main` a started run is not cancelled by the next push, so
   it finishes and deploys; only the newest push waits for it, and the ones between are skipped.
   On other refs a new push cancels the run.
+
+## The move
+
+`npm run e2e:move` (`E2E_MOVE=1`) runs `move.spec.ts` alone, with three builds in `dist-move/`: today's app and the
+move page for the old address, and the app for its own domain. `tests/e2e/move-server.ts` serves them on two
+origins, `127.0.0.1:$E2E_OLD_PORT` (4175) and `localhost:$E2E_NEW_PORT` (4176), the second with the headers of the
+build. `/__show?app|move` sets what the old address shows and `/__seen` lists what the servers were asked for.
+`E2E_BROWSER=webkit` runs it in WebKit. The old address answers with Pages' ten minutes of cache. Before switch day run it
+once from the build that is live: check that commit out elsewhere, build it, and set `E2E_OLD_APP=<its dist>`. In CI it is a step of the accounts job.
 
 ## Account specs
 
@@ -1064,6 +1075,20 @@ Legend: unit tests as `folder/file › test`, under `src/` (`.test.ts` omitted).
 | SV2.5 | Sessions: sign-in by password or key (any case, loose key), 400 for neither or both; **a wrong password, an unknown name and an impossible name give the same status, body and headers and one Argon2id run each**; **a name locked out after 10 tries answers exactly like an unknown name locked out**, then lets in after 15 min; 30 tries per address; a hash at a lower cost upgrades on sign-in (password and key); recovery (new password and key, every other device out, old key dead), a wrong key and an unknown name alike, `weak_password` first, shared limits; sign-out (an unnamed account with no device left is deleted), signing another device out stops its token at once, 404 for unknown, malformed or foreign ids, sign out others, the device list | server/routes/sessions | — | ✔ |
 | SV2.6 | **The lifecycle as one story**: silent account → claim → two more devices → list → sign one out → password change signs the others out → recovery with the key → delete → every token dead and **no row in any table mentions the account or its devices** → the name is free again; logs at `trace` carry no password, key, token, header, address or database parameter; the idle job removes only unnamed accounts unseen for 13 calendar months; production refuses a cost below the floor; per-address limits ignore `X-Forwarded-For` unless `TRUST_PROXY` says so | server/auth/lifecycle | — | ✔ |
 | SV2.7 | Config: `TRUST_PROXY` off by default, hops or addresses, `true` refused; `ARGON2_*` default to the floor and may only rise | server/config | — | ✔ |
+| SV2.8 | Shared limits (ADR 0422): counted across two copies and a restart, no hit lost in a burst, keys that name nothing, ended windows deleted; IPv6 by /64; 10 tries for a name from one address, 50 from all, the garden key free of both; requests per address before everything but health | server/ratelimit, routes/sessions, app (every answer) | — | ✔ |
+| SV2.9 | A sign-in overtaken by a password change is refused; a garden key works once when two recoveries race; a password change always takes the current one | server/routes/sessions, routes/accounts, ui/account/dialogs | accounts-settings | ✔ |
+| SV2.10 | Hashing: a few at once, a short line, then `503 busy` with `Retry-After`, and it recovers | server/auth/gate, app | — | ✔ |
+| SV2.11 | TLS to the database verified, unprotected public hosts refused, `TRUST_PROXY` said in production; security headers on every answer; logs carry the route pattern, no id or query | server/config, app | — | ✔ |
+| SV2.12 | The upkeep deletes idle unnamed accounts, idle devices of named ones, expired invites and ended windows, and nothing twice | server/auth/lifecycle | — | ✔ |
+| SV3.8 | A small database: growth per address and day, writes per account, `storage_full` for new accounts and gardens while the held ones still save; deep nesting and prototype keys | server/routes/garden | — | ✔ |
+| SV4.7 | Seeds of older plants never reach a visitor: others, steady over visits and saves, different per garden, the salt in no answer; later plants keep theirs | server/routes/visit | — | ✔ |
+| SV5.1 | **The API as a function** (ADR 0420): headers kept both ways, no body on 204/304, gzip untouched, a body over the limit stops being read and is 413; the client's address is the first `X-Forwarded-For` entry only when the setting says so; the nightly call runs for the host's trigger only; one build per copy, tried again after a failed start | server/function | — | ✔ |
+| SV5.2 | The server's route, account and app tests hold over HTTP through the function (`npm run test:function`) | server/routes, server/auth, server/app | accounts-* with `E2E_API=function` | ✔ |
+| SV5.3 | A database that is away, full or out of its hours answers 503 with `Retry-After`; a dead pooled connection is replaced once for reads and unbegun transactions, a write is never sent twice | server/db-down, server/function | — | ✔ |
+| SV5.4 | Migrations: the dry run applies what is pending and undoes it, fails where the real run would | server/migrate-cli | — | ✔ |
+| SV5.5 | Deploy inputs named in plain words when missing or malformed, silent when nothing is set up; the health wait expects this commit's version; the site is files only and must be a build for the own domain | deploy/inputs, health, site | — | ✔ |
+| SV5.6 | A backup opens with the owner's key only; a real `pg_dump` file restores whole into an empty database and nowhere else | deploy/backup | — (nightly, on Postgres, in backup.yml) | ✔ |
+| SV5.7 | The preflight passes a working deployment, leaves no account, and notices believed addresses, missing site headers, a lost request header, another version | scripts/preflight | — | ✔ |
 | SV3.1 | Garden API: a first write (`If-Match: *`) stores revision 1 and reads back with a strong `ETag`; `404 no_garden` before it; each write over the right revision bumps it; the stored document is the core's normalised one (unknown keys dropped, a valid one unchanged); `304` for a matching `If-None-Match` (quoted, bare, weak, listed, `*`) | server/routes/garden (first write, If-None-Match) | — | ✔ |
 | SV3.2 | **Compare-and-swap:** a stale `If-Match` answers `412` with the current document and revision and writes nothing; `*` over an existing garden is `412`; a missing `If-Match` is `428` (after `401`), an unreadable one `400`; **five writers over one revision at once, six rounds: exactly one `200`, four `412`, the winner's document stored**; three first writes at once: exactly one wins | server/routes/garden (PUT preconditions, compare-and-swap under concurrency) | — | ✔ (PGlite serialises statements; the single-statement `UPDATE ... WHERE revision` is what Postgres's row lock relies on) |
 | SV3.3 | Ownership: no token is `401` before the body is touched (a 10 MB gzip bomb included); another account's token neither reads nor changes this garden; two devices of one account share it; garden requests count against the 300 a minute per device | server/routes/garden (authentication and ownership, rate limit) | — | ✔ |
@@ -1098,7 +1123,7 @@ Legend: unit tests as `folder/file › test`, under `src/` (`.test.ts` omitted).
 | AC6.1 | Sync loop (ADR 0409) against the real server: the first write with `*`, pull, merge, push; two devices converge; both studied offline then sync in either order (every minute once, re-homed seedling); a lost race (`412`) merges and pushes again; a `412` after `*` merges the same garden; four lost races then `error: conflict` and the 5 s retry; device-local fields never pushed nor taken; `sync/apply` replaces the state like `state/replace` and reaches listeners as its own action | account/sync (the loop; device-local fields); core/state (sync/apply) | — (U8) | ✔ |
 | AC6.2 | Crash safety: the engine killed after `pulled`, `applied`, `based` and `pushed` and a new tab opened on the same storage gives the same garden as an uninterrupted sync: no log entry, minute, name or session lost, stats not doubled, a landed push not pushed again | account/sync (crash safety) | — | ✔ |
 | AC6.3 | What the engine does not guess: over nine in progress (`error: overflow`, local kept, nothing pushed, retried after sessions end); a newer garden on the server, a push answered with a newer schema, `server_outdated`, `429` with its wait; a revoked device (record cleared, garden kept, silent until sign-in); signed out; an import or reset (`paused: replaced`, nothing sent) and `link('remote' / 'combine')`; another garden with no base (`paused: unlinked`) | account/sync (what the engine refuses to guess) | — | ✔ |
-| AC6.4 | Timing with a fake clock: the boot sync; 5 s after a change, not moved by later changes; every 2 min only while visible; visible and `online` at once; the backoff 5 s → 5 min, not shortened by changes; the clock skew from `Date`; the `pagehide` push with `keepalive`, uncompressed, only under 60 KB, its answer moving the base | account/sync (the loop; triggers and timing; the pagehide push) | — | ✔ |
+| AC6.4 | Timing with a fake clock: the boot sync; 5 s after a change, not moved by later changes; every 30 min only while visible; visible and `online` at once; the backoff 5 s → 5 min, not shortened by changes; the clock skew from `Date`; the `pagehide` push with `keepalive`, uncompressed, only under 60 KB, its answer moving the base | account/sync (the loop; triggers and timing; the pagehide push) | — | ✔ |
 | AC6.5 | Backups: kept before a merge that changes sessions in progress or removes a plant, not otherwise, holding the previous garden, the last 3 only, the oldest dropped to make room | account/sync (backups; helpers) | — | ✔ |
 | AC6.6 | Tabs: only the Web Lock holder talks to the server and the lock passes on when it closes; the other tab takes in saves (`storage` event) after merging them, a field changed in two tabs at once ends the same in both, three tabs keep each other's settings and records, keeping its newer unsaved work and its device-local fields, with no back and forth; a reset in another tab is followed with a backup | account/sync (several tabs) | — (U8) | ✔ (a field changed in two tabs at once ends the same in both, three tabs keep each other's changes; ADR 0409 amendment) |
 | AC6.7 | End to end, 120 seeded scenarios of two or three devices (sometimes a second and a third tab, all holding the server's garden at the end) with random actions, syncs, races, lost connections, crashes and timers: every device converges on the server's garden, nothing seen anywhere is lost, minutes never shrink, stats equal the log | account/sync.property | — | ✔ |
@@ -1118,6 +1143,16 @@ Legend: unit tests as `folder/file › test`, under `src/` (`.test.ts` omitted).
 | FC1.4 | Loads on visible only, one read at a time, again only after 5 minutes or a failure; log out empties the store, the sent codes and the waiting invite, and drops an answer in flight | account/friends | — | ✔ |
 | FC2.1 | `?friend=` leaves the address bar with the other parameters as typed; the invite is kept in memory across sign-up and log-in; redeemed, spent (`invite_gone`, `own_invite`) and dismissed invites go, an unreachable one stays | account/friends (invite links) | accounts-friends-store | ✔ |
 | FC3.1 | Against the real route: the list's summary; a friend's garden asked at every visit, shared in flight; `resting` at once when it goes private or the friendship ends; another shape is unreachable | account/friends (a friend's garden) | — | ✔ |
+
+### The move and the site (ADR 0421)
+| ID | Behaviour | Unit | E2E | Status |
+|---|---|---|---|---|
+| MV1.1 | The old address with the switch on: the app's own service worker lets the move page through; it says what is in the garden; the button hands it over with a running session unchanged; the old copy stays; the next visit leads straight on | move | move | ✔ |
+| MV1.2 | In one tab, through the fragment: a year of study arrives whole, the address is clean, no server saw it, the sign-in is left out; cut, changed or foreign texts are refused; three years fit | move | move | ✔ |
+| MV1.3 | A garden already at the new address: nothing is written before the answer; *Keep*, *Put them together* (a backup kept), *Use the other*; a second time asks nothing; a plan deleted here does not return; no room changes nothing | move | move | ✔ |
+| MV1.4 | Another origin's page, and a made-up address, put nothing in | move | move | ✔ |
+| MV1.5 | An Apple home-screen app gets the file and three steps; the new address reads the file | move | move | ✔ |
+| ST1.1 | The builds: bases, the switch only in the Pages build, bad addresses refused; head tags, manifest (none at the old address), robots.txt, sitemap; pages whole with and without accounts; `_headers` without joined values | site, more, theme-colour | move | ✔ |
 
 ### Account harness (phase 16, U8, `tests/e2e/accounts-harness.spec.ts`, § Account specs)
 | ID | Behaviour | Unit | E2E | Status |

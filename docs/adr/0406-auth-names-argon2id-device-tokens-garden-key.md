@@ -1,6 +1,6 @@
 # ADR 0406: Auth: sign-in names, Argon2id, per-device bearer tokens, the garden key, no email
 
-- Status: accepted
+- Status: accepted; amended by ADR 0422 (password change, name limits)
 - Date: 2026-12-08
 - Builds on: ADR 0400 (the silent device account), ADR 0405 (server stack)
 

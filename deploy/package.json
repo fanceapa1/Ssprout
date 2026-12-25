@@ -1,0 +1,11 @@
+{
+  "name": "study-sprout-deploy",
+  "private": true,
+  "type": "module",
+  "description": "Tools the deploy and backup jobs use. Kept apart so that working on the app does not install them.",
+  "dependencies": {
+    "@neon/config": "1.19.0",
+    "neon": "9.23.0",
+    "wrangler": "4.177.0"
+  }
+}

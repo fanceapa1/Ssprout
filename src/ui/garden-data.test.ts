@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { APP_NAME } from '../core/app-name';
 import { describe, expect, it, vi } from 'vitest';
 import { createManualClock } from '../core/clock';
 import { exportState } from '../core/persistence';
@@ -44,7 +45,7 @@ describe('More › Garden data', () => {
   it('refuses a file that is no garden and changes nothing; opening again starts clean', async () => {
     const t = setup(1);
     await t.bring('{"nope": true}');
-    expect(t.text('.data-error')).toBe('That file doesn’t look like a Study Sprout garden.');
+    expect(t.text('.data-error')).toBe(`That file doesn’t look like a ${APP_NAME} garden.`);
     expect([t.confirm.hidden, t.store.get().plants.length]).toEqual([true, 1]);
     t.view.reset();
     expect(t.text('.data-error')).toBe('');

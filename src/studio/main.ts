@@ -1,3 +1,4 @@
+import { APP_NAME } from '../core/app-name';
 import '../ui/fonts.css';
 import './studio.css';
 import { createRng } from '../core/rng';
@@ -276,7 +277,7 @@ function controls(): HTMLElement {
     renderAll();
   });
   return el('header', { class: 'controls' }, [
-    el('h1', {}, ['Study Sprout · Studio']),
+    el('h1', {}, [`${APP_NAME} · Studio`]),
     el('label', {}, ['Seed ', seed]),
     reseed,
     play,

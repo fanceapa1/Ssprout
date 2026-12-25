@@ -39,11 +39,21 @@ function lastRows(result: pg.QueryResult | pg.QueryResult[]): unknown[] {
   return last?.rows ?? [];
 }
 
-export function pgDb(url: string): Db {
+export interface PgOptions {
+  /** TLS with the certificate checked. */
+  tls?: boolean;
+  /** A PEM root for a host that signs its own certificates. */
+  ca?: string;
+  max?: number;
+}
+
+export function pgDb(url: string, { tls = false, ca, max = 10 }: PgOptions = {}): Db {
   const pool = new pg.Pool({
     connectionString: url,
-    max: 10,
-    connectionTimeoutMillis: 10_000,
+    max,
+    ...(tls ? { ssl: { rejectUnauthorized: true, ...(ca ? { ca } : {}) } } : {}),
+    connectionTimeoutMillis: 5_000,
+    query_timeout: 30_000,
     idleTimeoutMillis: 30_000,
     types: {
       getTypeParser: (oid, format) => (oid === 20 ? bigintOrNumber : pg.types.getTypeParser(oid, format)),
@@ -96,5 +106,5 @@ export function wrapPglite(pglite: PGlite): Db {
 }
 
 export function openDb(target: DatabaseTarget): Promise<Db> {
-  return target.kind === 'pglite' ? pgliteDb(target.dir) : Promise.resolve(pgDb(target.url));
+  return target.kind === 'pglite' ? pgliteDb(target.dir) : Promise.resolve(pgDb(target.url, { tls: target.tls, ca: target.ca, max: target.poolMax }));
 }

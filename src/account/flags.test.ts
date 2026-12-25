@@ -44,6 +44,11 @@ describe('apiBase', () => {
     expect(f.apiBase({ search: '?dev&accounts&api=http://127.0.0.1:8794/' })).toBe('http://127.0.0.1:8794');
     expect(f.apiBase({ search: '?accounts&api=http://127.0.0.1:8794' })).toBe('https://api.example.org');
   });
+  it('is never moved to another machine by a link', async () => {
+    const f = await flags('https://api.example.org');
+    for (const api of ['https://evil.example', 'http://127.0.0.1.evil.example', 'http://localhost@evil.example', 'http://192.168.1.5:8787', '//evil.example', ''])
+      expect(f.apiBase({ search: `?dev&accounts&api=${encodeURIComponent(api)}` }), api).toBe('https://api.example.org');
+  });
   it('is empty when not built', async () => {
     expect((await flags(undefined)).apiBase({ search: '?dev&api=http://127.0.0.1:8794' })).toBe('');
   });

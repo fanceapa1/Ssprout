@@ -1,6 +1,6 @@
 # ADR 0407: CORS, CSP and rate limits
 
-- Status: accepted (server half from U4, the CSP `<meta>` from U6)
+- Status: accepted; amended by ADR 0422 (limits in Postgres) (server half from U4, the CSP `<meta>` from U6)
 - Date: 2026-12-08
 - Builds on: ADR 0405, ADR 0406
 

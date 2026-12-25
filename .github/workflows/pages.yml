@@ -33,7 +33,11 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run build
+      # the app, or once `moved` is on in site.config.ts the page that hands gardens over (docs/systems/move.md)
+      - run: npm run build:pages
+        env:
+          # the domain the deploy workflow uses; site.config.ts when the variable is not set
+          SITE_URL: ${{ vars.SITE_DOMAIN && format('https://{0}/', vars.SITE_DOMAIN) || '' }}
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

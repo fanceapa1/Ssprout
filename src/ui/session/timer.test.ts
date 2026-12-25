@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { APP_NAME } from '../../core/app-name';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dayKey } from '../../core/session-log';
 import { MINUTE_MS } from '../../core/session';
@@ -62,7 +63,7 @@ describe('the next plan', () => {
 describe('the states', () => {
   it('first visit, focus, break, paused, a long pause and done, each in its words', () => {
     const p = open();
-    expect([p.timer.state(), p.timer.el.dataset.kind, words()]).toEqual(['first', 'home', 'Study Sprout | Start a session and put this aside. A plant grows here while you study.']);
+    expect([p.timer.state(), p.timer.el.dataset.kind, words()]).toEqual(['first', 'home', `${APP_NAME} | Start a session and put this aside. A plant grows here while you study.`]);
     expect(acts()).toEqual(['Start studying']);
 
     p.begin();

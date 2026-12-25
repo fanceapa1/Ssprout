@@ -3,7 +3,7 @@ import { OWASP_FLOOR, meetsFloor, type HashCost } from './auth/hash.ts';
 
 export type DatabaseTarget =
   | { kind: 'pglite'; dir: string | undefined }
-  | { kind: 'postgres'; url: string };
+  | { kind: 'postgres'; url: string; tls: boolean; ca?: string; poolMax?: number };
 
 export const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
 export type LogLevel = (typeof LOG_LEVELS)[number];
@@ -19,28 +19,47 @@ export interface Config {
   /** Fastify's `trustProxy`: off, a number of proxy hops, or the proxies' addresses (ADR 0407). */
   trustProxy: false | number | string[];
   argon2: HashCost;
+  /** Hashes computed at once in one process; each takes `argon2.memoryKiB`. */
+  argon2Concurrency: number;
+  /** New gardens and big growth are refused above this size; null for no limit. */
+  databaseMaxMb: number | null;
 }
 
 export class ConfigError extends Error {}
 
 type Env = Record<string, string | undefined>;
 
-export function parseDatabaseUrl(url: string): DatabaseTarget {
+const VERIFIED = new Set(['require', 'verify-ca', 'verify-full']);
+const PRIVATE_HOST = /^(\/.*|[^.:]+|.+\.internal|\[::1\]|127\..+|10\..+|192\.168\..+|172\.(1[6-9]|2\d|3[01])\..+)$/;
+
+/** TLS as the URL's `sslmode` asks, always with the certificate checked; the parameter itself is taken out. */
+function databaseTls(u: URL, host: string, production: boolean): boolean {
+  const mode = u.searchParams.get('sslmode');
+  u.searchParams.delete('sslmode');
+  u.searchParams.delete('uselibpqcompat');
+  if (mode !== null && VERIFIED.has(mode)) return true;
+  if (mode !== null && mode !== 'disable') throw new ConfigError(`DATABASE_URL: sslmode=${mode.slice(0, 20)} does not check the server; use sslmode=require (always verified here) or disable`);
+  if (production && !PRIVATE_HOST.test(host)) throw new ConfigError('DATABASE_URL must have ?sslmode=require when the database is not on a private network');
+  return false;
+}
+
+export function parseDatabaseUrl(url: string, production = false): DatabaseTarget {
   if (url.startsWith('pglite:')) {
     const dir = url.slice('pglite:'.length);
     if (dir === '') throw new ConfigError('DATABASE_URL "pglite:" needs "memory" or a folder, e.g. pglite:memory or pglite:./.data/dev');
     return { kind: 'pglite', dir: dir === 'memory' ? undefined : dir };
   }
   if (/^postgres(ql)?:\/\//.test(url)) {
-    let host = '';
+    let u: URL | null = null;
     try {
-      const u = new URL(url);
-      host = u.hostname || u.searchParams.get('host') || '';
+      u = new URL(url);
     } catch {
       // reported below
     }
-    if (host === '') throw new ConfigError('DATABASE_URL is not a valid postgres://user:password@host/database URL');
-    return { kind: 'postgres', url };
+    const host = u?.hostname || u?.searchParams.get('host') || '';
+    if (u === null || host === '') throw new ConfigError('DATABASE_URL is not a valid postgres://user:password@host/database URL');
+    const tls = databaseTls(u, host, production);
+    return { kind: 'postgres', url: u.href, tls };
   }
   throw new ConfigError('DATABASE_URL must start with pglite:memory, pglite:<folder> or postgres://');
 }
@@ -107,6 +126,19 @@ export function parseArgon2(env: Env): HashCost {
   return cost;
 }
 
+function withPool(target: DatabaseTarget, env: Env): DatabaseTarget {
+  if (target.kind === 'pglite') return target;
+  const poolMax = parseWhole('DATABASE_POOL_MAX', env.DATABASE_POOL_MAX, 5);
+  if (poolMax < 1 || poolMax > 50) throw new ConfigError('DATABASE_POOL_MAX must be 1 to 50');
+  const ca = env.DATABASE_CA_CERT?.trim();
+  return { ...target, poolMax, ...(ca ? { ca } : {}) };
+}
+
+/** A long-lived server behind a proxy that nobody named would count every visitor as one address. */
+export function requireProxyChoice(env: Env = process.env): void {
+  if (env.NODE_ENV === 'production' && !env.TRUST_PROXY?.trim()) throw new ConfigError('TRUST_PROXY is required when NODE_ENV=production: the number of proxies in front, or "false"');
+}
+
 export function loadConfig(env: Env = process.env): Config {
   const production = env.NODE_ENV === 'production';
   const databaseUrl = env.DATABASE_URL?.trim() || (production ? '' : 'pglite:memory');
@@ -115,16 +147,21 @@ export function loadConfig(env: Env = process.env): Config {
   if (production && allowedOrigins.length === 0) throw new ConfigError('ALLOWED_ORIGINS is required when NODE_ENV=production');
   const logLevel = (env.LOG_LEVEL?.trim() || 'info') as LogLevel;
   if (!LOG_LEVELS.includes(logLevel)) throw new ConfigError(`LOG_LEVEL must be one of ${LOG_LEVELS.join(', ')}, got "${logLevel}"`);
+  const argon2Concurrency = parseWhole('ARGON2_CONCURRENCY', env.ARGON2_CONCURRENCY, 2);
+  if (argon2Concurrency < 1 || argon2Concurrency > 64) throw new ConfigError('ARGON2_CONCURRENCY must be 1 to 64');
+  const databaseMaxMb = env.DATABASE_MAX_MB?.trim() ? parseWhole('DATABASE_MAX_MB', env.DATABASE_MAX_MB, 0) : null;
   const host = env.HOST?.trim() || (production ? '0.0.0.0' : '127.0.0.1');
   return {
     production,
     host,
     port: parsePort(env.PORT?.trim() || '8787'),
     databaseUrl,
-    database: parseDatabaseUrl(databaseUrl),
+    database: withPool(parseDatabaseUrl(databaseUrl, production), env),
     allowedOrigins,
     logLevel,
     trustProxy: parseTrustProxy(env.TRUST_PROXY?.trim() ?? ''),
     argon2: parseArgon2(env),
+    argon2Concurrency,
+    databaseMaxMb,
   };
 }

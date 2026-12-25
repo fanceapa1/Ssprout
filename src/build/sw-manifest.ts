@@ -11,7 +11,8 @@
  *   name appears in an HTML, JS or CSS file's text (modulepreloads, worker URLs, `url()` in CSS,
  *   the preload helper's dependency lists). `studio.html` is never reached from it.
  * - **What is left out:** sourcemaps, `.woff` fallbacks, woff2 fonts outside the `latin` and
- *   `latin-ext` subsets (cyrillic, vietnamese), `sw.js` itself and anything named `studio*`.
+ *   `latin-ext` subsets (cyrillic, vietnamese), `sw.js` itself, other pages, the web app manifest
+ *   and anything named `studio*`.
  *   A left-out file is not followed further.
  * - **URLs** carry the base (`/Ssprout/`). The entry HTML is listed as the base itself, the URL a
  *   visitor navigates to.
@@ -55,7 +56,7 @@ const basename = (fileName: string): string => fileName.slice(fileName.lastIndex
 export function isPrecached(fileName: string): boolean {
   const name = basename(fileName);
   if (name.endsWith('.map')) return false;
-  if (name === 'sw.js') return false;
+  if (name === 'sw.js' || name.endsWith('.html') || name.endsWith('.webmanifest')) return false;
   if (/^studio[-.]/.test(name)) return false;
   if (name.endsWith('.woff')) return false;
   if (name.endsWith('.woff2')) return /-latin(-ext)?-\d{3}-/.test(name);
@@ -112,13 +113,15 @@ export function buildPrecacheManifest(bundle: readonly BundleFile[], opts: Manif
 /** The placeholder lines in `public/sw.js` that the build replaces. */
 export const PRECACHE_PLACEHOLDER = 'self.__PRECACHE__ = [];';
 export const VERSION_PLACEHOLDER = "self.__SW_VERSION__ = 'dev';";
+export const MOVED_PLACEHOLDER = 'self.__MOVED__ = false;';
 
-/** `sw.js` with the manifest written in place of its placeholders; throws if one is missing. */
-export function injectPrecache(swSource: string, manifest: PrecacheManifest): string {
-  for (const p of [PRECACHE_PLACEHOLDER, VERSION_PLACEHOLDER]) {
+/** `sw.js` with the manifest written in place of its placeholders; throws if one is missing. `moved`: the move page's worker. */
+export function injectPrecache(swSource: string, manifest: PrecacheManifest, moved = false): string {
+  for (const p of [PRECACHE_PLACEHOLDER, VERSION_PLACEHOLDER, MOVED_PLACEHOLDER]) {
     if (!swSource.includes(p)) throw new Error(`sw manifest: placeholder \`${p}\` not found in sw.js`);
   }
   return swSource
+    .replace(MOVED_PLACEHOLDER, () => `self.__MOVED__ = ${moved};`)
     .replace(PRECACHE_PLACEHOLDER, () => `self.__PRECACHE__ = ${JSON.stringify(manifest.urls)};`)
     .replace(VERSION_PLACEHOLDER, () => `self.__SW_VERSION__ = ${JSON.stringify(manifest.version)};`);
 }

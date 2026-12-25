@@ -135,11 +135,13 @@ describe('isPrecached', () => {
 });
 
 describe('injectPrecache', () => {
-  const sw = "/* sw */\nself.__SW_VERSION__ = 'dev';\nself.__PRECACHE__ = [];\nself.addEventListener('install', () => {});\n";
+  const sw = "/* sw */\nself.__SW_VERSION__ = 'dev';\nself.__PRECACHE__ = [];\nself.__MOVED__ = false;\nself.addEventListener('install', () => {});\n";
 
   it('writes the list and the version in place of the placeholders', () => {
     const out = injectPrecache(sw, { urls: ['/Ssprout/', '/Ssprout/assets/a-$&.js'], version: 'abc123', bytes: 0 });
     expect(out).toContain('self.__SW_VERSION__ = "abc123";');
+    expect(out).toContain('self.__MOVED__ = false;');
+    expect(injectPrecache(sw, { urls: [], version: 'x', bytes: 0 }, true)).toContain('self.__MOVED__ = true;');
     expect(out).toContain('self.__PRECACHE__ = ["/Ssprout/","/Ssprout/assets/a-$&.js"];');
     expect(out).toContain("self.addEventListener('install'");
   });

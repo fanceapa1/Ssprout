@@ -6,7 +6,7 @@ import { normalisePassword, passwordProblem } from '../auth/passwords.ts';
 import { canonicalGardenKey, newGardenKey, newId, newToken, tokenHash, UUID } from '../auth/secrets.ts';
 import type { Db } from '../db.ts';
 import { ApiError } from '../errors.ts';
-import { enforce } from '../ratelimit.ts';
+import { clientKey, enforce } from '../ratelimit.ts';
 import { readBody, readDeviceName, readOptionalString, readString } from '../validate.ts';
 import { AUTH_BODY_LIMIT, iso, SECRET_MAX } from './accounts.ts';
 
@@ -29,20 +29,30 @@ export function sessionRoutes(app: FastifyInstance): void {
   const { db, auth } = app;
   const opts = { bodyLimit: AUTH_BODY_LIMIT };
 
+  /** The account still has the secret that was checked: a change made while Argon2id ran wins. */
+  async function lockWith(t: Db, row: Credentials, usedPassword: boolean): Promise<void> {
+    const column = usedPassword ? 'password_hash' : 'key_hash';
+    const { rows } = await t.query(`SELECT 1 FROM accounts WHERE id = $1 AND ${column} = $2 FOR UPDATE`, [row.id, row[column]]);
+    if (rows.length === 0) throw badCredentials(usedPassword ? 'password' : 'gardenKey');
+  }
+
   /**
    * Counts the attempt, finds the account and verifies the secret. An unknown or invalid name
    * verifies against a dummy hash, so every failure costs one Argon2id run and reads the same.
+   * A garden key (60 bits) has no per-name limit: guessing at a name cannot lock its owner out.
    */
   async function signInCheck(req: FastifyRequest, rawName: string, secret: { password: string } | { gardenKey: string }) {
-    await enforce(auth.rates, auth.now(), [
-      ['sign-in-ip', auth.rules.signInPerIp, req.ip],
-      ['sign-in-name', auth.rules.signInPerName, nameLimitKey(rawName)],
-    ]);
+    const usePassword = 'password' in secret;
+    const [who, from] = [nameLimitKey(rawName), clientKey(req.ip)];
+    await enforce(auth.rates, auth.now(), [['sign-in-ip', auth.rules.signInPerIp, from]]);
+    if (usePassword) {
+      await enforce(auth.rates, auth.now(), [['sign-in-name-ip', auth.rules.signInPerNameAndIp, `${from} ${who}`]]);
+      await enforce(auth.rates, auth.now(), [['sign-in-name', auth.rules.signInPerName, who]]);
+    }
     const name = checkName(rawName);
     const row = name.ok
       ? (await db.query<Credentials>('SELECT id, username, password_hash, key_hash FROM accounts WHERE username = $1', [name.name])).rows[0]
       : undefined;
-    const usePassword = 'password' in secret;
     const plain = usePassword ? normalisePassword(secret.password) : canonicalGardenKey(secret.gardenKey);
     const { ok, rehash } = await auth.hasher.verify(row === undefined ? null : usePassword ? row.password_hash : row.key_hash, plain);
     if (!ok || row === undefined) throw badCredentials(usePassword ? 'password' : 'gardenKey');
@@ -70,6 +80,7 @@ export function sessionRoutes(app: FastifyInstance): void {
     const { row, rehashed } = await signInCheck(req, rawName, password !== undefined ? { password } : { gardenKey: gardenKey as string });
     const at = new Date(auth.now()).toISOString();
     const device = await db.tx(async (t) => {
+      await lockWith(t, row, password !== undefined);
       if (rehashed?.column === 'password') await t.query('UPDATE accounts SET password_hash = $2 WHERE id = $1', [row.id, rehashed.hash]);
       if (rehashed?.column === 'key') await t.query('UPDATE accounts SET key_hash = $2 WHERE id = $1', [row.id, rehashed.hash]);
       return addDevice(t, row.id, deviceName, at);
@@ -91,6 +102,7 @@ export function sessionRoutes(app: FastifyInstance): void {
     const [passwordHash, keyHash] = [await auth.hasher.hash(newPassword), await auth.hasher.hash(nextKey)];
     const at = new Date(auth.now()).toISOString();
     const device = await db.tx(async (t) => {
+      await lockWith(t, row, false);
       await t.query('UPDATE accounts SET password_hash = $2, key_hash = $3 WHERE id = $1', [row.id, passwordHash, keyHash]);
       await t.query('DELETE FROM devices WHERE account_id = $1', [row.id]);
       return addDevice(t, row.id, deviceName, at);

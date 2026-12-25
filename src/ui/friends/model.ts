@@ -1,3 +1,4 @@
+import { APP_NAME } from '../../core/app-name';
 import type { ApiFailure } from '../../account/api';
 import type { FriendsState, OutgoingRequest } from '../../account/friends';
 
@@ -31,7 +32,7 @@ export const COPY_FAILED = "Couldn't copy. Select the text and copy it yourself.
 
 export const CANT_CONNECT = "Can't connect. Check your internet connection and try again.";
 export const WENT_WRONG = 'Something went wrong. Please try again.';
-export const UPDATED = 'Study Sprout has been updated. Reload the page to continue.';
+export const UPDATED = `${APP_NAME} has been updated. Reload the page to continue.`;
 
 export const INVITE_GUEST = 'A friend invited you. Sign up or log in to accept.';
 export const INVITE_ASK = "Accept this invite? You'll be friends and can visit each other's gardens. Only accept invites from people you know.";

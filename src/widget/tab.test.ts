@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { APP_NAME } from '../core/app-name';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTabSurfaces, type TabSurfacesDeps } from './tab';
 import { fakeBus, fakeController, fakeStore, status } from './test-helpers';
@@ -18,7 +19,7 @@ function setup(initial = status(), patch: Partial<TabSurfacesDeps> = {}) {
 describe('createTabSurfaces', () => {
   beforeEach(() => {
     document.head.innerHTML = `<link rel="icon" href="${ORIGINAL_ICON}" />`;
-    document.title = 'Study Sprout';
+    document.title = APP_NAME;
   });
   afterEach(() => {
     document.head.innerHTML = '';
@@ -28,23 +29,23 @@ describe('createTabSurfaces', () => {
 
   it('counts down the focus block in the title and paints the favicon on ticks', () => {
     const { controller, tab } = setup(status('focus', { blockRemainingMs: 25 * 60_000 }));
-    expect(document.title).toBe('25:00 · Study Sprout');
+    expect(document.title).toBe(`25:00 · ${APP_NAME}`);
     expect(icon()).toBe('icon:{"kind":"focus","step":0}');
 
     controller.set(status('focus', { blockRemainingMs: (24 * 60 + 13) * 1000, progress: 0.5 }));
     controller.tick();
-    expect(document.title).toBe('24:13 · Study Sprout');
+    expect(document.title).toBe(`24:13 · ${APP_NAME}`);
     expect(icon()).toContain('"step":24');
     expect(tab.faviconHref()).toBe(icon());
   });
 
   it('shows breaks and pauses', () => {
     const { controller } = setup(status('break', { blockRemainingMs: (4 * 60 + 12) * 1000, progress: 0.4 }));
-    expect(document.title).toBe('Break 4:12 · Study Sprout');
+    expect(document.title).toBe(`Break 4:12 · ${APP_NAME}`);
     expect(icon()).toContain('"break"');
     controller.set(status('paused', { progress: 0.4 }));
     controller.tick();
-    expect(document.title).toBe('Paused · Study Sprout');
+    expect(document.title).toBe(`Paused · ${APP_NAME}`);
     expect(icon()).toContain('"paused"');
   });
 
@@ -66,12 +67,12 @@ describe('createTabSurfaces', () => {
     controller.set(status());
     bus.emit('session:complete', { sessionId: 'session-test' });
     expect(tab.bloomed()).toBe(true);
-    expect(document.title).toBe('Done · Study Sprout');
+    expect(document.title).toBe(`Done · ${APP_NAME}`);
     expect(icon()).toBe('icon:{"kind":"done"}');
     setAttended(true);
     window.dispatchEvent(new Event('focus'));
     expect(tab.bloomed()).toBe(false);
-    expect(document.title).toBe('Study Sprout');
+    expect(document.title).toBe(APP_NAME);
     expect(icon()).toBe('icon:{"kind":"idle"}');
   });
 
@@ -85,23 +86,23 @@ describe('createTabSurfaces', () => {
       },
     };
     const { controller, bus, store } = setup(status(), { due: () => due, ticker });
-    expect(document.title).toBe('Study Sprout');
+    expect(document.title).toBe(APP_NAME);
     expect(tick).toBeNull();
     due = true;
     bus.emit('schedule:due', {});
-    expect(document.title).toBe('Time to study · Study Sprout');
+    expect(document.title).toBe(`Time to study · ${APP_NAME}`);
     expect(icon()).toBe('icon:{"kind":"due"}');
     // its time passes with nothing else happening
     due = false;
     tick!();
-    expect(document.title).toBe('Study Sprout');
+    expect(document.title).toBe(APP_NAME);
     expect(tick).toBeNull();
     // a running session hides it
     due = true;
     store.emit();
     controller.set(status('focus', { blockRemainingMs: 60_000 }));
     store.emit();
-    expect(document.title).toBe('1:00 · Study Sprout');
+    expect(document.title).toBe(`1:00 · ${APP_NAME}`);
     expect(tick).toBeNull();
   });
 
@@ -110,7 +111,7 @@ describe('createTabSurfaces', () => {
     setAttended(true);
     controller.set(status());
     bus.emit('session:complete', {});
-    expect(document.title).toBe('Study Sprout');
+    expect(document.title).toBe(APP_NAME);
   });
 
   it('a new session clears an unseen bloom', () => {
@@ -120,14 +121,14 @@ describe('createTabSurfaces', () => {
     controller.set(status('focus', { blockRemainingMs: 60_000 }));
     bus.emit('session:start', {});
     expect(tab.bloomed()).toBe(false);
-    expect(document.title).toBe('1:00 · Study Sprout');
+    expect(document.title).toBe(`1:00 · ${APP_NAME}`);
   });
 
   it('store changes drive updates when there are no ticks', () => {
     const { controller, store } = setup(status('paused'));
     controller.set(status());
     store.emit();
-    expect(document.title).toBe('Study Sprout');
+    expect(document.title).toBe(APP_NAME);
     expect(icon()).toBe('icon:{"kind":"idle"}');
   });
 
@@ -135,13 +136,13 @@ describe('createTabSurfaces', () => {
     const { controller, store, bus, tab } = setup(status('focus', { blockRemainingMs: 5000, progress: 0.9 }));
     expect(icon()).not.toBe(ORIGINAL_ICON);
     tab.dispose();
-    expect(document.title).toBe('Study Sprout');
+    expect(document.title).toBe(APP_NAME);
     expect(icon()).toBe(ORIGINAL_ICON);
     expect(controller.listeners()).toBe(0);
     expect(store.listeners()).toBe(0);
     expect(bus.count()).toBe(0);
     tab.update(); // no-op after dispose
-    expect(document.title).toBe('Study Sprout');
+    expect(document.title).toBe(APP_NAME);
   });
 
   it('creates an icon link when the page has none, and removes it on dispose', () => {

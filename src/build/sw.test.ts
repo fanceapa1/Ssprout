@@ -42,19 +42,25 @@ function fakeCaches() {
 
 type Listener = (event: unknown) => void;
 
-function boot(manifest?: { urls: string[]; version: string }, fetchImpl?: (r: Request) => Promise<Response>) {
+interface FakeClient {
+  url: string;
+  postMessage(message: unknown, ports: MessagePort[]): void;
+  navigate(url: string): Promise<unknown>;
+}
+
+function boot(manifest?: { urls: string[]; version: string }, fetchImpl?: (r: Request) => Promise<Response>, moved = false, windows: FakeClient[] = []) {
   const listeners = new Map<string, Listener>();
   const preload = { enable: vi.fn(async () => {}), disable: vi.fn(async () => {}) };
   const self = {
     location: new URL(SW_URL),
     registration: { scope: `${ORIGIN}/Ssprout/`, navigationPreload: preload },
-    clients: { claim: vi.fn(async () => {}) },
+    clients: { claim: vi.fn(async () => {}), matchAll: vi.fn(async () => windows) },
     skipWaiting: vi.fn(),
     addEventListener: (type: string, fn: Listener) => listeners.set(type, fn),
   };
   const caches = fakeCaches();
   const fetch = vi.fn(fetchImpl ?? (async () => new Response('ok')));
-  const text = manifest ? injectPrecache(SOURCE, { ...manifest, bytes: 0 }) : SOURCE;
+  const text = manifest ? injectPrecache(SOURCE, { ...manifest, bytes: 0 }, moved) : SOURCE;
   new Function('self', 'caches', 'fetch', text)(self, caches, fetch);
   /** Dispatch an extendable event and wait for what it extended. */
   const dispatch = async (type: string, extra: object = {}) => {
@@ -66,6 +72,41 @@ function boot(manifest?: { urls: string[]; version: string }, fetchImpl?: (r: Re
 }
 
 const live = (fetchImpl?: (r: Request) => Promise<Response>) => boot({ urls: URLS, version: 'v2' }, fetchImpl);
+
+describe('the move page’s worker (ADR 0421)', () => {
+  const client = (path: string, answers: boolean) => ({
+    url: ORIGIN + path,
+    postMessage: vi.fn((_m: unknown, [port]: MessagePort[]) => void (answers && port!.postMessage(true))),
+    // the load of the page waits for the activation, so activation must not wait for it
+    navigate: vi.fn(() => new Promise(() => {})),
+  });
+
+  it('loads an old app again, once it is in charge, and leaves the move page and other pages alone', async () => {
+    const [old, move, studio] = [client('/Ssprout/?dev', false), client('/Ssprout/', true), client('/Ssprout/studio.html', false)];
+    const sw = boot({ urls: URLS, version: 'v3' }, undefined, true, [old, move, studio]);
+    await sw.dispatch('activate');
+    expect(sw.self.clients.claim).toHaveBeenCalled();
+    expect(old.navigate).toHaveBeenCalledWith(old.url);
+    expect([move.navigate, studio.navigate].map((f) => f.mock.calls.length)).toEqual([0, 0]);
+  });
+
+  it('fetches the page past the HTTP cache', async () => {
+    const sw = boot({ urls: URLS, version: 'v3' }, undefined, true);
+    await sw.dispatch('activate');
+    expect(sw.preload.enable).not.toHaveBeenCalled();
+    const respondWith = vi.fn();
+    const request = { url: `${ORIGIN}/Ssprout/`, method: 'GET', mode: 'navigate' };
+    sw.listeners.get('fetch')!({ request, respondWith, waitUntil: () => {} });
+    await respondWith.mock.calls[0]![0];
+    expect(sw.fetch).toHaveBeenCalledWith(request, { cache: 'no-cache' });
+  });
+
+  it('an ordinary worker reloads nobody', async () => {
+    const old = client('/Ssprout/', false);
+    await boot({ urls: URLS, version: 'v2' }, undefined, false, [old]).dispatch('activate');
+    expect([old.postMessage, old.navigate].map((f) => f.mock.calls.length)).toEqual([0, 0]);
+  });
+});
 
 describe('service worker', () => {
   it('on the dev server caches nothing and has no fetch handler', async () => {

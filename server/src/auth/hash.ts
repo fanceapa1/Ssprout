@@ -1,4 +1,5 @@
 import * as crypto from 'node:crypto';
+import type { Gate } from './gate.ts';
 
 export interface HashCost {
   memoryKiB: number;
@@ -69,18 +70,18 @@ export interface Verified {
 export interface Hasher {
   readonly cost: HashCost;
   hash(secret: string): Promise<string>;
-  /** `stored` null verifies against a dummy hash of the same cost, so a missing account takes as long. */
+  /** `stored` null verifies against a dummy of the same cost, so a missing account takes as long. */
   verify(stored: string | null, secret: string): Promise<Verified>;
 }
 
-export function createHasher(cost: HashCost, randomBytes: RandomBytes): Hasher {
-  let dummy: Promise<string> | undefined;
+export function createHasher(cost: HashCost, randomBytes: RandomBytes, gate: Gate = (work) => work()): Hasher {
+  const dummy: Decoded = { cost, salt: randomBytes(SALT_BYTES), hash: randomBytes(TAG_BYTES) };
   const hash = async (secret: string): Promise<string> => {
     const salt = randomBytes(SALT_BYTES);
-    return encodePhc({ cost, salt, hash: await derive(secret, salt, cost, TAG_BYTES) });
+    return encodePhc({ cost, salt, hash: await gate(() => derive(secret, salt, cost, TAG_BYTES)) });
   };
   const check = async (decoded: Decoded, secret: string): Promise<boolean> => {
-    const derived = await derive(secret, decoded.salt, decoded.cost, decoded.hash.length);
+    const derived = await gate(() => derive(secret, decoded.salt, decoded.cost, decoded.hash.length));
     return crypto.timingSafeEqual(derived, decoded.hash);
   };
   return {
@@ -89,8 +90,7 @@ export function createHasher(cost: HashCost, randomBytes: RandomBytes): Hasher {
     async verify(stored, secret) {
       const decoded = stored === null ? null : decodePhc(stored);
       if (decoded === null) {
-        dummy ??= hash('a garden that is not there');
-        await check(decodePhc(await dummy) as Decoded, secret);
+        await check(dummy, secret);
         return { ok: false, rehash: false };
       }
       const ok = await check(decoded, secret);

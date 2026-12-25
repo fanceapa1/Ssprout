@@ -30,10 +30,50 @@ jobs:
         run: npm run typecheck
       - name: Unit tests
         run: npm test
+      - name: Server tests through the function entry
+        run: npm run test:function
       - name: Build
         run: npm run build
       - name: Build server
         run: npm run server:build
+
+  # The server tests again, on a real Postgres: row locks and the pg adapter (docs/TESTING.md > CI).
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Server tests on Postgres
+        run: npx vitest run server/src
+        env:
+          DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+      # what backup.yml does every night, on a database made by the deploy's own migration step
+      - name: Migrate, back up and restore
+        run: |
+          psql postgres://postgres:postgres@127.0.0.1:5432/postgres --quiet --command 'CREATE DATABASE backup'
+          npm run -s db:migrate -- --dry-run
+          npm run -s db:migrate
+          deploy/dump.sh "$RUNNER_TEMP/dump.sql"
+          deploy/try-dump.sh "$RUNNER_TEMP/dump.sql"
+        env:
+          DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/backup
 
   # Eight shards: the split is by test count, and fewer shards balance badly (docs/TESTING.md > CI).
   e2e:
@@ -71,10 +111,15 @@ jobs:
           path: test-results/
           retention-days: 7
 
-  # The account specs, against their own API and site build (docs/TESTING.md > Account specs).
+  # The account specs, against their own API and site build (docs/TESTING.md > Account specs): once with
+  # the listening server, once with the function that production runs (docs/systems/deploy.md).
   accounts:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [server, function]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -86,17 +131,22 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Account specs
         run: npm run e2e:accounts
+        env:
+          E2E_API: ${{ matrix.api }}
+      - name: The move between two addresses
+        if: ${{ !cancelled() }}
+        run: npm run e2e:move
       - name: Upload Playwright report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report-accounts
+          name: playwright-report-accounts-${{ matrix.api }}
           path: playwright-report-accounts/
           retention-days: 7
       - name: Upload traces of failed tests
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-traces-accounts
+          name: playwright-traces-accounts-${{ matrix.api }}
           path: test-results-accounts/
           retention-days: 7

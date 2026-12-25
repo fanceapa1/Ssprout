@@ -1,3 +1,4 @@
+import { APP_NAME } from '../../core/app-name';
 import { describe, expect, it } from 'vitest';
 import type { ApiFailure } from '../../account/api';
 import { bloomedText, finishedText, gardenIn, gardenTitle, loadProblem, plantCount } from './model';
@@ -21,7 +22,7 @@ describe('a garden that does not open', () => {
     [refused('resting'), "Mika's garden is private right now."],
     [refused('no_such_friend'), "Mika's garden is private right now."],
     [{ kind: 'unreachable', reason: 'network' } as ApiFailure, "Can't load Mika's garden. Check your internet connection and try again."],
-    [{ kind: 'outdated', side: 'client', message: 'raw' } as ApiFailure, 'Study Sprout has been updated. Reload the page to continue.'],
+    [{ kind: 'outdated', side: 'client', message: 'raw' } as ApiFailure, `${APP_NAME} has been updated. Reload the page to continue.`],
     [refused('too_many_requests', { retryAfterSeconds: 61 }), 'Too many attempts. Try again in 2 minutes.'],
     [refused('too_many_requests', { retryAfterSeconds: null }), 'Too many attempts. Try again in a few minutes.'],
     [refused('unknown'), 'Something went wrong. Please try again.'],

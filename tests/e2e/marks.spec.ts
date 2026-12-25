@@ -1,3 +1,4 @@
+import { APP_NAME } from '../../src/core/app-name';
 import type { Page } from '@playwright/test';
 import { expect, openDev, test } from './fixtures';
 import { openNav, openSessions, openUi, panel, timer } from './ui-helpers';
@@ -90,7 +91,7 @@ test.describe('marks, not dots: the favicon', () => {
       (window as Window & { __away?: boolean }).__away = true;
       window.sprout!.completeSession();
     });
-    await expect(page).toHaveTitle('Done · Study Sprout');
+    await expect(page).toHaveTitle(`Done · ${APP_NAME}`);
     const href = await page.locator('link[rel~="icon"]').getAttribute('href');
     expect(href).toMatch(/^data:image\/png;base64,/);
     expect(await page.evaluate(() => window.sprout!.widget.favicon())).toBe(href);

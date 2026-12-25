@@ -1,3 +1,4 @@
+import { APP_NAME } from '../core/app-name';
 import { PAINTED_ON } from '../paint/canvas';
 import { watchGpu } from '../paint/gpu-loss';
 import type { PlantViewDraw } from '../plants/view';
@@ -80,7 +81,7 @@ const setText = (el: Element, text: string): void => {
 export function fillCard(p: CardParts, view: WidgetView, prev: WidgetView | null): void {
   const { root, make } = p;
   root.dataset.mode = view.mode;
-  root.setAttribute('aria-label', view.task || 'Study Sprout timer');
+  root.setAttribute('aria-label', view.task || `${APP_NAME} timer`);
   if (!prev || prev.icon !== view.icon) {
     if (!view.icon) p.head.replaceChildren();
     else {
@@ -248,7 +249,7 @@ export function mountCard(win: Window, deps: CardDeps): CardHandle {
       const prev = view;
       view = next;
       fillCard(parts, next, prev);
-      const title = next.task || 'Study Sprout';
+      const title = next.task || APP_NAME;
       if (doc.title !== title) doc.title = title;
       // a new plant (another session) starts from seed again
       if (prev && (prev.seed !== next.seed || prev.speciesId !== next.speciesId) && !deps.reducedMotion) shownGrowth = 0;

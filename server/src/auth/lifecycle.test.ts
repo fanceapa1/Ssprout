@@ -6,6 +6,7 @@ import { buildApp } from '../app.ts';
 import type { Db } from '../db.ts';
 import { befriend, friendsKit, PW, request } from '../routes/friends-kit.ts';
 import { openTestDb, testConfig } from '../test/helpers.ts';
+import { runUpkeep } from '../upkeep.ts';
 import { deleteIdleUnnamedAccounts } from './cleanup.ts';
 import { authApp, bearer, namedAccount, newAccount } from './test-app.ts';
 import { fakeClock, seededRandom, TEST_COST } from './testing.ts';
@@ -25,7 +26,7 @@ afterAll(async () => {
 /** Every row of every table, as text, that mentions `id`. */
 async function rowsMentioning(id: string): Promise<string[]> {
   const { rows: tables } = await db.query<{ name: string }>(
-    "SELECT quote_ident(table_name) AS name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'",
+    "SELECT quote_ident(table_name) AS name FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'",
   );
   expect(tables.map((t) => t.name)).toEqual(expect.arrayContaining(['accounts', 'devices']));
   const found: string[] = [];
@@ -64,7 +65,7 @@ describe('the account lifecycle', () => {
     expect((await call('GET', '/v1/me', tablet.token)).statusCode).toBe(401);
 
     // 5. The phone changes the password (it signed in today): the laptop is signed out.
-    expect((await call('PUT', '/v1/me/password', phone.token, { next: 'second quiet password' })).json()).toEqual({ signedOut: 1 });
+    expect((await call('PUT', '/v1/me/password', phone.token, { current: 'first quiet password', next: 'second quiet password' })).json()).toEqual({ signedOut: 1 });
     expect((await call('GET', '/v1/me', laptop.token)).json().error).toBe('unknown_device');
 
     // 6. Later the password is forgotten: the garden key opens the garden on the laptop again.
@@ -145,15 +146,15 @@ describe('logs', () => {
     const clock = fakeClock();
     const app = buildApp({ db, config: testConfig({ LOG_LEVEL: 'trace' }), logStream: stream, auth: { now: clock.now, randomBytes: seededRandom('logs'), cost: TEST_COST } });
     app.get('/boom/sql', () => {
-      throw Object.assign(new Error('duplicate key'), { params: ['param secret value'], detail: 'Key (x)=(detail secret value)' });
+      throw Object.assign(new Error('duplicate key'), { params: ['param secret value'], detail: 'Key (x)=(detail secret value)', where: 'JSON data, line 1: where secret value' });
     });
     await app.ready();
-    const secrets: string[] = ['param secret value', 'detail secret value', 'log secret password', 'log second password', 'log third password', 'broken body password'];
+    const secrets: string[] = ['param secret value', 'detail secret value', 'where secret value', 'log secret password', 'log second password', 'log third password', 'broken body password'];
     const d = await namedAccount(app, 'logged', 'log secret password');
     secrets.push(d.token, d.gardenKey);
     const s = (await app.inject({ method: 'POST', url: '/v1/sessions', payload: { username: 'logged', password: 'log secret password', deviceName: 'Phone' } })).json();
     secrets.push(s.token);
-    await app.inject({ method: 'PUT', url: '/v1/me/password', headers: bearer(s.token), payload: { next: 'log second password' } });
+    await app.inject({ method: 'PUT', url: '/v1/me/password', headers: bearer(s.token), payload: { current: 'log secret password', next: 'log second password' } });
     const r = (await app.inject({ method: 'POST', url: '/v1/sessions/recover', payload: { username: 'logged', gardenKey: d.gardenKey, newPassword: 'log third password', deviceName: 'Laptop' } })).json();
     secrets.push(r.token, r.gardenKey);
     await app.inject({ method: 'POST', url: '/v1/sessions', headers: { 'content-type': 'application/json' }, payload: '{"username":"logged","password":"broken body password' });
@@ -193,6 +194,28 @@ describe('idle unnamed accounts', () => {
     expect(await rowsMentioning(idle.accountId)).toEqual([]);
     expect(await deleteIdleUnnamedAccounts(db, Date.UTC(2030, 0, 1), 1)).toBe(2);
     expect((await db.query('SELECT 1 FROM accounts WHERE id = $1', [named.accountId])).rows).toHaveLength(1);
+  });
+});
+
+describe('the upkeep', () => {
+  it('signs out devices of named accounts after 13 months, and drops ended invites and windows', async () => {
+    const { app, clock } = await authApp(db, 'upkeep');
+    clock.set(Date.UTC(2025, 0, 15, 12));
+    const d = await namedAccount(app, 'upkeep.named', 'dozing in the shade');
+    clock.set(Date.UTC(2025, 11, 1));
+    const phone = (await app.inject({ method: 'POST', url: '/v1/sessions', payload: { username: 'upkeep.named', password: 'dozing in the shade', deviceName: 'Phone' } })).json();
+    await app.inject({ method: 'PATCH', url: '/v1/friends/me', headers: bearer(phone.token), payload: { displayName: 'Una' } });
+    expect((await app.inject({ method: 'POST', url: '/v1/friends/invites', headers: bearer(phone.token) })).statusCode).toBe(201);
+    const later = Date.UTC(2026, 1, 16);
+    const deleted = await runUpkeep(db, later);
+    expect(deleted.invites).toBe(1);
+    expect(deleted.devices).toBeGreaterThanOrEqual(1);
+    clock.set(later);
+    expect((await app.inject({ method: 'GET', url: '/v1/me', headers: bearer(d.token) })).json().error).toBe('unknown_device');
+    expect((await app.inject({ method: 'GET', url: '/v1/me', headers: bearer(phone.token) })).statusCode).toBe(200);
+    expect((await db.query('SELECT 1 FROM rate_windows WHERE reset_at <= $1', [new Date(later).toISOString()])).rows).toEqual([]);
+    expect(await runUpkeep(db, later)).toEqual({ accounts: 0, devices: 0, invites: 0, windows: 0 });
+    await app.close();
   });
 });
 

@@ -17,5 +17,6 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "tests", "scripts", "vite.config.ts", "playwright.config.ts"]
+  "include": ["src", "tests", "scripts", "deploy", "vite.config.ts", "playwright.config.ts"],
+  "exclude": ["deploy/neon.ts", "deploy/node_modules", "deploy/out"]
 }

@@ -4,7 +4,7 @@ import { createDefaultState, createStore, reducer, type GardenState } from '../c
 import { T0 } from '../core/testing';
 import type { UIContext } from './context';
 import { offerTipFacts } from './garden-data';
-import { createMore, type MoreParts } from './more';
+import { createMore, legalLinks, type MoreParts } from './more';
 import { createPanels } from './shell/panels';
 import type { WidgetIntegration } from './types';
 
@@ -40,6 +40,12 @@ describe('More', () => {
     expect(setup().ids()).toEqual(['gardens', 'sound', 'notifications', 'pressed', 'data', 'tips']);
     cleanup();
     expect(setup({ gardens: null, widget: { supported: true, isOpen: () => false } }).ids()).toEqual(['sound', 'widget', 'notifications', 'pressed', 'data', 'tips']);
+  });
+
+  it('links privacy and terms in a tab of their own', () => {
+    const links = legalLinks(true) as HTMLAnchorElement[];
+    expect(setup().root.querySelectorAll('.more-legal a')).toHaveLength(__LEGAL_PAGES__ ? 2 : 0);
+    expect(links.map((a) => [a.textContent, a.getAttribute('href'), a.target])).toEqual([['Privacy', `${import.meta.env.BASE_URL}privacy.html`, '_blank'], ['Terms', `${import.meta.env.BASE_URL}terms.html`, '_blank']]);
   });
 
   it('marks as phone only what the bars show elsewhere', () => {

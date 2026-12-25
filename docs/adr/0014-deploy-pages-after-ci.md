@@ -1,6 +1,6 @@
 # ADR 0014 — Deploy to GitHub Pages only after CI has passed
 
-- Status: accepted
+- Status: accepted; amended by ADR 0420
 - Date: 2026-10-22
 
 ## Context

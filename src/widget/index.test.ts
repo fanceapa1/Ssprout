@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { APP_NAME } from '../core/app-name';
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import type { SessionController } from '../core/controller';
 import type { WidgetController } from './contract';
@@ -11,7 +12,7 @@ import { fakeBus, fakeController, fakeStore, status } from './test-helpers';
 beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   document.head.innerHTML = '<link rel="icon" href="data:,orig">';
-  document.title = 'Study Sprout';
+  document.title = APP_NAME;
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -49,7 +50,7 @@ describe('createTimerSurfaces', () => {
   it('installs the worker ticker, the tab countdown and the widget', () => {
     const { setTicker, surfaces } = setup();
     expect(setTicker).toHaveBeenCalledWith(surfaces.internals.ticker);
-    expect(document.title).toBe('1:30 · Study Sprout');
+    expect(document.title).toBe(`1:30 · ${APP_NAME}`);
     expect(surfaces.widget.supported).toBe(false); // jsdom has no Document PiP
     expect(typeof surfaces.widget.open).toBe('function');
     expect(surfaces.widget.isOpen()).toBe(false);
@@ -65,7 +66,7 @@ describe('createTimerSurfaces', () => {
     surfaces.dispose();
     expect(setTicker).toHaveBeenCalledTimes(2);
     expect(setTicker.mock.calls[1]![0]).not.toBe(surfaces.internals.ticker);
-    expect(document.title).toBe('Study Sprout');
+    expect(document.title).toBe(APP_NAME);
     expect(document.querySelector('link[rel="icon"]')!.getAttribute('href')).toBe('data:,orig');
     expect(bus.count()).toBe(0);
     surfaces.dispose(); // idempotent

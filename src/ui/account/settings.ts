@@ -96,7 +96,6 @@ export function createSettings(
   function changePassword(): void {
     const current = createField({ label: 'Current password', name: 'current-password', type: 'password', autocomplete: 'current-password', reveal: true });
     const next = createField({ label: 'New password', name: 'new-password', type: 'password', autocomplete: 'new-password', hint: PASSWORD_HINT, reveal: true });
-    current.el.hidden = true;
     const problem = (): string | null => {
       const p = passwordProblem(next.value, shell.user().username ?? undefined);
       return p && PASSWORD_TEXT[p];

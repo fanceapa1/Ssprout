@@ -16,7 +16,7 @@ afterAll(async () => {
   await db.close();
 });
 
-describe('pglite adapter', () => {
+describe('the adapter (PGlite, or pg with DATABASE_URL)', () => {
   it('runs parameterised queries', async () => {
     await db.query('INSERT INTO thing (id, name) VALUES ($1, $2)', [1, 'moss']);
     const { rows } = await db.query<{ id: number; name: string }>('SELECT * FROM thing WHERE id = $1', [1]);
@@ -80,13 +80,13 @@ describe('pglite adapter', () => {
     await expect(db.tx((t) => t.close())).rejects.toThrow('not available');
   });
 
-  it('serialises concurrent transactions', async () => {
+  it('makes concurrent transactions wait on a locked row', async () => {
     await db.query('CREATE TABLE counter (n int)');
     await db.query('INSERT INTO counter VALUES (0)');
     await Promise.all(
       Array.from({ length: 5 }, () =>
         db.tx(async (t) => {
-          const { rows } = await t.query<{ n: number }>('SELECT n FROM counter');
+          const { rows } = await t.query<{ n: number }>('SELECT n FROM counter FOR UPDATE');
           await t.query('UPDATE counter SET n = $1', [(rows[0]?.n ?? 0) + 1]);
         }),
       ),

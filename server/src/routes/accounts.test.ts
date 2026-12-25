@@ -205,10 +205,10 @@ describe('PUT /v1/me/password', () => {
   const put = (token: string, payload: object) => app.inject({ method: 'PUT', url: '/v1/me/password', headers: bearer(token), payload });
   const signIn = (username: string, password: string) => app.inject({ method: 'POST', url: '/v1/sessions', payload: { username, password, deviceName: 'Other' } });
 
-  it('needs no current password on a device that signed in within a day, and signs the others out', async () => {
+  it('signs the other devices out', async () => {
     const d = await namedAccount(app, 'fresh.change', PW);
     const other = (await signIn('fresh.change', PW)).json();
-    const res = await put(d.token, { next: 'a brand new password' });
+    const res = await put(d.token, { current: PW, next: 'a brand new password' });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ signedOut: 1 });
     expect((await me(other.token)).json().error).toBe('unknown_device');
@@ -217,9 +217,8 @@ describe('PUT /v1/me/password', () => {
     expect((await signIn('fresh.change', 'a brand new password')).statusCode).toBe(201);
   });
 
-  it('needs the current password after a day, and checks it', async () => {
+  it('needs the current password, on a device that signed in just now too, and checks it', async () => {
     const d = await namedAccount(app, 'stale.change', PW);
-    clock.advance(25 * HOUR);
     const missing = await put(d.token, { next: 'another new password' });
     expect(missing.statusCode).toBe(401);
     expect(missing.json().error).toBe('current_password_required');

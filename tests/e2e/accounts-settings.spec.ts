@@ -24,6 +24,7 @@ test.describe('settings', () => {
     await look(a, 'settings-account');
     await settings.getByRole('button', { name: 'Change password' }).click();
     await expect(settings.getByRole('heading', { name: 'Change password' })).toBeFocused();
+    await settings.getByLabel('Current password', { exact: true }).fill(user.password);
     await settings.getByLabel('New password', { exact: true }).fill('a fresh lantern phrase');
     await look(a, 'settings-password');
     await settings.getByRole('button', { name: 'Change password' }).click();

@@ -97,6 +97,8 @@ caller nothing they do not already know.
 - **On the card:** `garden` is `{ gardens, plants, mostPlanted }` (`mostPlanted` is null without plants, and may
   be a garden an older build lacks), or `null` while the garden rests. It comes from the same snapshot.
 - Neither says when the garden was saved.
+- **Seeds:** a plant started before 2027 gets another seed in the snapshot, mixed with the garden's secret
+  `visit_salt` (`gardenSnapshot`, ADR 0422), because the old ones tell when the page was opened.
 
 ## Privacy properties (each has a test, `docs/TESTING.md` SV4)
 - **A request shows the receiver only the sender's display name** (and an opaque account id to
@@ -136,8 +138,7 @@ caller nothing they do not already know.
 
   A hit is worth little: it lets the attacker send one request, which shows the victim the name the
   attacker chose and waits for acceptance. The attacker learns nothing about the victim. *New code*,
-  declining and blocking end it. Many addresses (a botnet) divide the times; U19 should look at a
-  global lookup budget if the service grows.
+  declining and blocking end it. Many addresses (a botnet) divide the times; accepted in ADR 0422.
 - **Invite tokens:** 128 random bits, kept as SHA-256, 7 days, single use: not guessable.
 - **Limits:** 50 friends (both sides; also when accepting), 20 outgoing requests (hidden ones
   included), 10 waiting invites and 10 new invites a day, 10 name or code changes an hour.
@@ -194,7 +195,7 @@ COMMIT;
 UPDATE reports SET resolved_at = now() WHERE reported_id = '<reported_id>' AND resolved_at IS NULL;
 ```
 `deleteExpiredInvites(db, now)` (`server/src/friends/store.ts`) is for the nightly job with
-`deleteIdleUnnamedAccounts`; nothing schedules it yet (U20). Expired invites are also purged when
+`deleteIdleUnnamedAccounts` (`runUpkeep`, docs/systems/accounts.md). Expired invites are also purged when
 their owner makes a new one, and never answer.
 
 ## Client

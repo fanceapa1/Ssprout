@@ -530,7 +530,7 @@ describe('what the engine refuses to guess', () => {
 });
 
 describe('triggers and timing (a fake clock; nothing sleeps)', () => {
-  it('boot syncs at once; a change syncs 5 s later, not reset by further changes; every 2 min while visible', async () => {
+  it('boot syncs at once; a change syncs 5 s later, not reset by further changes; every 30 min while visible', async () => {
     let shown = true;
     const w = await syncWorld(db, 'triggers');
     const a = w.device({ name: 'a', initial: GARDEN, visible: () => shown });
@@ -545,6 +545,7 @@ describe('triggers and timing (a fake clock; nothing sleeps)', () => {
     await w.advance(1);
     expect(puts(a).at(-1)).toMatchObject({ status: 200 });
     const n1 = requests(a);
+    expect(PERIOD_MS).toBe(30 * 60_000);
     await w.advance(PERIOD_MS - 1);
     expect(requests(a)).toBe(n1);
     await w.advance(1);

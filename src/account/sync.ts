@@ -1,6 +1,7 @@
 import type { Clock } from '../core/clock';
+import { keepBackup, type BackupStorage } from '../core/backup';
 import { deepEqual, mergeGardens, MergeOverflowError, withoutDeviceLocal, type MergeNote, type MergeWorld } from '../core/merge';
-import { parseGarden, saveState, STORAGE_KEY, type StorageLike } from '../core/persistence';
+import { parseGarden, saveState, STORAGE_KEY } from '../core/persistence';
 import { DEFAULT_SCENERY } from '../core/sceneries';
 import { inProgressSessions, STATE_VERSION, type GardenState, type Store } from '../core/state';
 import type { AccountStore } from './account-store';
@@ -15,10 +16,10 @@ import { readSaved } from './wire';
  */
 
 export const SYNC_LOCK = 'studysprout-sync';
-export const BACKUP_PREFIX = 'studysprout:backup:';
-export const BACKUPS_KEPT = 3;
+export { backupKeys, BACKUP_PREFIX, BACKUPS_KEPT, keepBackup } from '../core/backup';
 export const CHANGE_DELAY_MS = 5_000;
-export const PERIOD_MS = 2 * 60_000;
+/** A page that just sits open. Changes, opening and coming back sync at once; each sync wakes the database (ADR 0420). */
+export const PERIOD_MS = 30 * 60_000;
 export const BACKOFF_FIRST_MS = 5_000;
 export const BACKOFF_MAX_MS = 5 * 60_000;
 export const KEEPALIVE_MAX_BYTES = 60 * 1024;
@@ -63,11 +64,7 @@ export interface Locks {
 }
 
 /** `localStorage`: the garden (saved before the base moves) and the backups. */
-export interface SyncStorage extends StorageLike {
-  removeItem(key: string): void;
-  key(index: number): string | null;
-  readonly length: number;
-}
+export type SyncStorage = BackupStorage;
 
 export interface SyncDeps {
   store: Store;
@@ -185,40 +182,6 @@ export function losesWork(local: GardenState, next: GardenState): boolean {
   const live = new Set(inProgressSessions(next).map((s) => s.id));
   const ended = endedIds(next);
   return inProgressSessions(local).some((s) => !live.has(s.id) && !ended.has(s.id));
-}
-
-/** Backup keys, oldest first. */
-export function backupKeys(storage: SyncStorage): string[] {
-  const keys: string[] = [];
-  for (let i = 0; i < storage.length; i++) {
-    const k = storage.key(i);
-    if (k !== null && k.startsWith(BACKUP_PREFIX)) keys.push(k);
-  }
-  return keys.sort((a, b) => Number(a.slice(BACKUP_PREFIX.length)) - Number(b.slice(BACKUP_PREFIX.length)));
-}
-
-/** Keeps `state` as `studysprout:backup:<now>` and the last `BACKUPS_KEPT` only. Returns the key, or null. */
-export function keepBackup(storage: SyncStorage, state: GardenState, now: number): string | null {
-  let at = now;
-  while (storage.getItem(`${BACKUP_PREFIX}${at}`) !== null) at++;
-  const key = `${BACKUP_PREFIX}${at}`;
-  const json = JSON.stringify(state);
-  const prune = (keep: number): void => {
-    const keys = backupKeys(storage);
-    for (const k of keys.slice(0, Math.max(0, keys.length - keep))) storage.removeItem(k);
-  };
-  try {
-    storage.setItem(key, json);
-  } catch {
-    try {
-      prune(BACKUPS_KEPT - 1); // make room, then try once more
-      storage.setItem(key, json);
-    } catch {
-      return null;
-    }
-  }
-  prune(BACKUPS_KEPT);
-  return key;
 }
 
 /** Wraps `fetch` to hand each answer's `Date` header to `onDate` (the clock skew). */

@@ -1,3 +1,4 @@
+import { APP_NAME } from '../../src/core/app-name';
 import type { Page } from '@playwright/test';
 import { expect, openDev, test } from './fixtures';
 
@@ -103,10 +104,10 @@ test.describe('timer surfaces', () => {
     const icon = () => page.evaluate(() => document.querySelector<HTMLLinkElement>('link[rel~="icon"]')!.getAttribute('href'));
     const idle = await icon();
     expect(idle).toMatch(/^data:image\/png;base64,/);
-    expect(await page.title()).toBe('Study Sprout');
+    expect(await page.title()).toBe(APP_NAME);
 
     await start(page);
-    await expect(page).toHaveTitle(/^\d+:\d\d(:\d\d)? · Study Sprout$/);
+    await expect(page).toHaveTitle(new RegExp(`^\\d+:\\d\\d(:\\d\\d)? · ${APP_NAME}$`));
     const first = await page.title();
     await expect.poll(() => page.title()).not.toBe(first); // 1 s real = 1 min at speed 60
     const painted = await icon();
@@ -115,15 +116,15 @@ test.describe('timer surfaces', () => {
     await expect.poll(icon).not.toBe(painted); // the clock fills
 
     await page.evaluate(() => window.sprout!.pause());
-    await expect(page).toHaveTitle('Paused · Study Sprout');
+    await expect(page).toHaveTitle(`Paused · ${APP_NAME}`);
     await page.evaluate(() => window.sprout!.resume());
 
     await away(page);
     await page.evaluate(() => window.sprout!.completeSession());
-    await expect(page).toHaveTitle('Done · Study Sprout');
+    await expect(page).toHaveTitle(`Done · ${APP_NAME}`);
     expect(await page.evaluate(() => window.sprout!.widget.bloomed())).toBe(true);
     await back(page);
-    await expect(page).toHaveTitle('Study Sprout');
+    await expect(page).toHaveTitle(APP_NAME);
     expect(await icon()).toBe(idle);
   });
 
@@ -136,11 +137,11 @@ test.describe('timer surfaces', () => {
       const id = s.schedule.add({ name: 'Organic chemistry' })!.id;
       return s.schedule.jumpToDue(id)!.key;
     });
-    await expect(page).toHaveTitle('Time to study · Study Sprout');
+    await expect(page).toHaveTitle(`Time to study · ${APP_NAME}`);
     expect(await page.evaluate(() => window.sprout!.widget.favicon())).not.toBe(idle);
     // nobody starts it: its time passes without another event
     await page.evaluate((k) => window.sprout!.schedule.jumpPast(k), key);
-    await expect(page).toHaveTitle('Study Sprout');
+    await expect(page).toHaveTitle(APP_NAME);
     expect(await page.evaluate(() => window.sprout!.widget.favicon())).toBe(idle);
   });
 
@@ -148,10 +149,10 @@ test.describe('timer surfaces', () => {
     await stubPageAndNotifications(page);
     await openWidgetDev(page);
     await startWithBreak(page);
-    await expect(page).toHaveTitle(/^\d+:\d\d · Study Sprout$/);
+    await expect(page).toHaveTitle(new RegExp(`^\\d+:\\d\\d · ${APP_NAME}$`));
     const focusIcon = await page.evaluate(() => window.sprout!.widget.favicon());
     expect(await page.evaluate(() => window.sprout!.toBreak())).toBeGreaterThan(0);
-    await expect(page).toHaveTitle(/^Break \d+:\d\d · Study Sprout$/);
+    await expect(page).toHaveTitle(new RegExp(`^Break \\d+:\\d\\d · ${APP_NAME}$`));
     await expect.poll(() => page.evaluate(() => window.sprout!.widget.favicon())).not.toBe(focusIcon);
   });
 

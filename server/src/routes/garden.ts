@@ -1,10 +1,13 @@
+import { APP_NAME } from '../../../src/core/app-name.ts';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { requireDevice, type Device } from '../auth/device.ts';
 import { ApiError } from '../errors.ts';
 import { checkGardenDoc, GARDEN_WIRE_MAX } from '../garden.ts';
+import { gardenSnapshot } from '../garden-snapshot.ts';
+import { clientKey, enforce } from '../ratelimit.ts';
+import { newId } from '../auth/secrets.ts';
 import { addGardenBodyParser, sendJson } from '../garden-http.ts';
 import { STATE_VERSION } from '../../../src/core/state.ts';
-import { visitSnapshot } from '../../../src/core/visit.ts';
 import { readBody } from '../validate.ts';
 import { iso, type ExportPart } from './accounts.ts';
 
@@ -13,6 +16,9 @@ interface GardenRow {
   schema_version: number;
   doc: unknown;
 }
+
+/** Growth a full database still takes for a garden it already holds. */
+const SMALL_GROWTH = 256 * 1024;
 
 const REVISION = /^"?(\d{1,15})"?$/;
 const etag = (revision: number): string => `"${revision}"`;
@@ -69,7 +75,7 @@ export function gardenRoutes(app: FastifyInstance, exportParts: Map<string, Expo
       return sendJson(req, reply, 200, { revision, schemaVersion: row.schema_version, doc: row.doc });
     });
 
-    scope.put('/v1/garden', { bodyLimit: GARDEN_WIRE_MAX, onRequest: [authenticate, async (req) => void readIfMatch(req)] }, async (req, reply) => {
+    scope.put('/v1/garden', { bodyLimit: GARDEN_WIRE_MAX, onRequest: [authenticate, async (req) => enforce(auth.rates, auth.now(), [['garden-write', auth.rules.gardenWrite, accountOf(req)]]), async (req) => void readIfMatch(req)] }, async (req, reply) => {
       const condition = readIfMatch(req);
       const fields = readBody(req.body, ['schemaVersion', 'doc']);
       const declared = fields.schemaVersion;
@@ -81,13 +87,19 @@ export function gardenRoutes(app: FastifyInstance, exportParts: Map<string, Expo
       if (!checked.ok) return sendJson(req, reply, 422, { error: 'invalid', message: checked.message, path: checked.path });
 
       const accountId = accountOf(req);
-      const values = [accountId, STATE_VERSION, checked.json, JSON.stringify(visitSnapshot(checked.state)), Buffer.byteLength(checked.json), new Date(now).toISOString()];
+      const held = (await db.query<{ size_bytes: number; visit_salt: string }>('SELECT size_bytes, visit_salt FROM gardens WHERE account_id = $1', [accountId])).rows[0];
+      const size = Buffer.byteLength(checked.json);
+      const growth = size - (held?.size_bytes ?? 0);
+      if (growth > 0) await enforce(auth.rates, now, [['garden-growth-ip', auth.rules.gardenGrowthPerIp, clientKey(req.ip), growth]]);
+      if (held === undefined || growth > SMALL_GROWTH) await app.storage.assertRoom(now);
+      const salt = held?.visit_salt ?? newId(auth.random);
+      const values = [accountId, STATE_VERSION, checked.json, JSON.stringify(gardenSnapshot(checked.state, salt)), size, new Date(now).toISOString()];
       const { rows } =
         condition === '*'
           ? await db.query<GardenRow>(
-              `INSERT INTO gardens (account_id, revision, schema_version, doc, snapshot, size_bytes, updated_at)
-               VALUES ($1, 1, $2, $3::jsonb, $4::jsonb, $5, $6) ON CONFLICT (account_id) DO NOTHING RETURNING revision`,
-              values,
+              `INSERT INTO gardens (account_id, revision, schema_version, doc, snapshot, size_bytes, updated_at, visit_salt)
+               VALUES ($1, 1, $2, $3::jsonb, $4::jsonb, $5, $6, $7) ON CONFLICT (account_id) DO NOTHING RETURNING revision`,
+              [...values, salt],
             )
           : await db.query<GardenRow>(
               `UPDATE gardens SET revision = revision + 1, schema_version = $2, doc = $3::jsonb, snapshot = $4::jsonb, size_bytes = $5, updated_at = $6
@@ -102,7 +114,7 @@ export function gardenRoutes(app: FastifyInstance, exportParts: Map<string, Expo
 
       const current = (await db.query<GardenRow>('SELECT revision, schema_version, doc FROM gardens WHERE account_id = $1', [accountId])).rows[0];
       if (current !== undefined && current.schema_version > declared) {
-        throw new ApiError(409, 'client_outdated', 'A newer Study Sprout is needed to keep this garden in step.');
+        throw new ApiError(409, 'client_outdated', `A newer ${APP_NAME} is needed to keep this garden in step.`);
       }
       const lost = { error: 'precondition_failed', message: 'Someone saved first. Merge and try again.' };
       if (current === undefined) return sendJson(req, reply, 412, { ...lost, revision: null, schemaVersion: null, doc: null });

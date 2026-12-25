@@ -1,10 +1,10 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { loadConfig, type Config } from '../config.ts';
-import { wrapPglite, type Db } from '../db.ts';
+import { pgDb, wrapPglite, type Db } from '../db.ts';
 import { loadMigrations, migrate, type Migration } from '../migrate.ts';
 
 export function testConfig(env: Record<string, string> = {}): Config {
@@ -30,11 +30,34 @@ async function template(migrations: Migration[]): Promise<Blob> {
   return dump;
 }
 
+/** A new schema of its own on a real server, dropped on close. */
+async function postgresTestDb(url: string, migrations: Migration[]): Promise<Db> {
+  const schema = `t_${randomBytes(8).toString('hex')}`;
+  const admin = pgDb(url);
+  await admin.query(`CREATE SCHEMA ${schema}`);
+  const own = new URL(url);
+  own.searchParams.set('options', `-c search_path=${schema}`);
+  const db = pgDb(own.href);
+  await migrate(db, migrations);
+  return {
+    ...db,
+    async close() {
+      await db.close();
+      await admin.query(`DROP SCHEMA ${schema} CASCADE`);
+      await admin.close();
+    },
+  };
+}
+
+/** The Postgres named by `DATABASE_URL` when there is one (the CI job "postgres"), else PGlite. */
+export const realPostgres = /^postgres(ql)?:/.test(process.env.DATABASE_URL ?? '');
+
 /**
- * One in-memory PGlite per test file, started from a cached copy of an initialised data directory
- * (about 0.4 s instead of 1.5 s). `migrations` defaults to every file in server/migrations.
+ * One database per test file: an in-memory PGlite, started from a cached copy of an initialised data
+ * directory, or a schema on a real Postgres. `migrations` defaults to every file in server/migrations.
  */
 export async function openTestDb(migrations?: Migration[]): Promise<Db> {
-  const dump = await template(migrations ?? (await loadMigrations()));
-  return wrapPglite(await PGlite.create({ loadDataDir: dump }));
+  const all = migrations ?? (await loadMigrations());
+  if (realPostgres) return postgresTestDb(process.env.DATABASE_URL as string, all);
+  return wrapPglite(await PGlite.create({ loadDataDir: await template(all) }));
 }

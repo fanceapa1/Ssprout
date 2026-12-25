@@ -2,10 +2,11 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import fixture from '../../../src/core/fixtures/garden-v4-export.json';
 import { createDefaultState, STATE_VERSION, type GardenState, type PlantInstance } from '../../../src/core/state.ts';
-import { readSnapshot, visitSnapshot, visitSummary } from '../../../src/core/visit.ts';
+import { readSnapshot, visitSnapshot, visitSummary, type VisitSnapshot } from '../../../src/core/visit.ts';
 import { makePlant, makePressed, makeSession, T0 } from '../../../src/core/testing.ts';
 import { authApp, bearer } from '../auth/test-app.ts';
 import type { Db } from '../db.ts';
+import { gardenSnapshot, SEEDS_ARE_RANDOM_FROM } from '../garden-snapshot.ts';
 import { openTestDb } from '../test/helpers.ts';
 import { befriend, friendsKit, list, type Person } from './friends-kit.ts';
 
@@ -34,6 +35,9 @@ const save = async (p: Person, ifMatch: string, doc: unknown): Promise<void> => 
 };
 const visit = (from: Person, id: string) => from.call('GET', `/v1/friends/${id}/garden`);
 const storedSnapshot = async (p: Person): Promise<unknown> => (await db.query<{ snapshot: unknown }>('SELECT snapshot FROM gardens WHERE account_id = $1', [p.accountId])).rows[0]?.snapshot;
+const saltOf = async (p: Person): Promise<string> => (await db.query<{ visit_salt: string }>('SELECT visit_salt FROM gardens WHERE account_id = $1', [p.accountId])).rows[0]!.visit_salt;
+/** What a visitor of `p` gets when `p` has `garden(n)`. */
+const shown = async (p: Person, n: number) => gardenSnapshot(garden(n), await saltOf(p));
 const card = async (viewer: Person, owner: Person): Promise<unknown> => (await list(viewer)).friends.find((f: { id: string }) => f.id === owner.accountId)?.garden;
 const isResting = (res: LightMyRequestResponse) => expect([res.statusCode, res.json()]).toEqual([403, { error: 'resting', message: expect.any(String) }]);
 
@@ -52,11 +56,11 @@ describe('visiting a friend', () => {
     const res = await visit(a, b.accountId);
     expect(res.statusCode).toBe(200);
     expect(res.headers['cache-control']).toBe('no-store');
-    expect(res.json()).toEqual({ displayName: 'Bea', snapshot: visitSnapshot(garden(3)) });
-    expect(readSnapshot(res.json().snapshot)).toEqual(visitSnapshot(garden(3)));
+    expect(res.json()).toEqual({ displayName: 'Bea', snapshot: await shown(b, 3) });
+    expect(readSnapshot(res.json().snapshot)).toEqual(await shown(b, 3));
     expect(await card(a, b)).toEqual({ gardens: 2, plants: 3, mostPlanted: 'oasis' });
     await save(b, '1', garden(5));
-    expect((await visit(a, b.accountId)).json().snapshot).toEqual(visitSnapshot(garden(5)));
+    expect((await visit(a, b.accountId)).json().snapshot).toEqual(await shown(b, 5));
     expect(await card(a, b)).toEqual({ gardens: 2, plants: 5, mostPlanted: 'oasis' });
   });
 
@@ -89,6 +93,43 @@ describe('visiting a friend', () => {
     await save(b, '*', garden(1));
     await a.call('POST', '/v1/friends/reports', { accountId: b.accountId });
     expect((await visit(a, b.accountId)).json()).toMatchObject({ displayName: null, snapshot: { gardens: [{ sceneryId: 'waterfall' }] } });
+  });
+});
+
+describe('seeds that came from a clock (ADR 0422)', () => {
+  const seeds = async (from: Person, owner: Person): Promise<number[]> =>
+    ((await visit(from, owner.accountId)).json().snapshot as VisitSnapshot).gardens.flatMap((g) => g.plants.map((p) => p.seed));
+
+  it('are never sent; the visitor gets others, the same on every visit and after every save', async () => {
+    const { a, b } = await friends();
+    const own = garden(3).plants.map((p) => p.seed);
+    await save(b, '*', garden(3));
+    const first = await seeds(a, b);
+    for (const s of first) {
+      expect(own).not.toContain(s);
+      expect(Number.isInteger(s) && s >= 0 && s < 2 ** 32).toBe(true);
+    }
+    await save(b, '1', { ...garden(3), createdAt: T0 + 1 });
+    expect(await seeds(a, b)).toEqual(first);
+    expect(((await b.call('GET', '/v1/garden')).json().doc as GardenState).plants.map((p) => p.seed)).toEqual(own);
+  });
+
+  it('cannot be worked out from another garden: each has a secret salt that no answer carries', async () => {
+    const { a, b } = await friends();
+    const c = await kit.person('Cleo');
+    await befriend(a, c);
+    await save(b, '*', garden(3));
+    await save(c, '*', garden(3));
+    expect(await seeds(a, b)).not.toEqual(await seeds(a, c));
+    const salt = await saltOf(b);
+    for (const url of ['/v1/garden', '/v1/friends', '/v1/me/export']) expect((await b.call('GET', url)).body, url).not.toContain(salt);
+    expect((await visit(a, b.accountId)).body).not.toContain(salt);
+  });
+
+  it('are left alone in plants from after the change, which look the same to a friend', () => {
+    const later = garden(2);
+    later.plants = later.plants.map((p) => ({ ...p, plantedAt: SEEDS_ARE_RANDOM_FROM }));
+    expect(gardenSnapshot(later, 'salt')).toEqual(visitSnapshot(later));
   });
 });
 
@@ -153,9 +194,9 @@ describe('gardens saved before snapshots', () => {
       await insertOld(b, 5, garden(3));
       expect(await storedSnapshot(b)).toBeNull();
       await first(a, b);
-      expect(await storedSnapshot(b)).toEqual(visitSnapshot(garden(3)));
+      expect(await storedSnapshot(b)).toEqual(await shown(b, 3));
       expect((await db.query('SELECT revision FROM gardens WHERE account_id = $1', [b.accountId])).rows).toEqual([{ revision: 4 }]);
-      expect((await visit(a, b.accountId)).json().snapshot).toEqual(visitSnapshot(garden(3)));
+      expect((await visit(a, b.accountId)).json().snapshot).toEqual(await shown(b, 3));
     }
   });
 

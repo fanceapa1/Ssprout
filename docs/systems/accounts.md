@@ -29,9 +29,10 @@ POST /v1/accounts/claim {username, password} ──► named; garden key shown o
   it; the device then gets `401 unknown_device` and creates a new account (plan §2.11).
 - **Named account:** `username`, `password_hash`, `key_hash` and `claimed_at` are set together (a
   check constraint). Never deleted for inactivity.
-- **Fresh device:** `devices.signed_in_at` is when this device last proved the password or the key
-  (claim, sign-in, recovery, a password change that gave the current password). Within 24 hours it
-  may change the password without the current one.
+- **`devices.signed_in_at`** is when this device last proved the password or the key. It is shown in the
+  export and allows nothing: a password change always takes the current password (ADR 0422).
+- **Changes that meet:** sign-in, recovery, a new key and a password change write only while the hash they
+  checked is still the stored one, so an old password or key cannot slip in beside a change.
 
 ## Data (`server/migrations/001-accounts.sql`)
 
@@ -87,7 +88,7 @@ U13 draws friend codes from the same list.
 ```ts
 import { requireDevice } from '../auth/device.ts';
 app.get('/v1/garden', async (req) => {
-  const device = await requireDevice(app, req); // { id, accountId, named, signedInAt }
+  const device = await requireDevice(app, req); // { id, accountId, named }
   …
 });
 ```
@@ -105,12 +106,13 @@ app.get('/v1/garden', async (req) => {
   `newId`, `newToken`, `tokenHash` (`server/src/auth/secrets.ts`) inside a `tx`, set `signed_in_at`
   only if the approval proved a secret (it does not: leave it null).
 
-## The idle job
+## The upkeep
 
 `deleteIdleUnnamedAccounts(db, now, batch = 500)` (`server/src/auth/cleanup.ts`) deletes unnamed
 accounts whose `last_seen_at` is more than 13 calendar months before `now` (Postgres interval
-arithmetic), in batches, and returns the count. Nothing schedules it yet: the deploy task (U20)
-runs it nightly, or a later task adds a timer to `main.ts`.
+arithmetic), in batches, and returns the count. `deleteIdleDevices` does the same for devices of named
+accounts. `runUpkeep(db, now)` (`server/src/upkeep.ts`) runs both, with `deleteExpiredInvites` and
+`deleteEndedWindows`; `main.ts` calls it at the start and every 12 hours.
 
 # Client (`src/account/`, phase 16, U6)
 
@@ -127,7 +129,7 @@ the engine syncs the garden by itself (see Syncing).
 |---|---|---|
 | Build | `VITE_API_URL` non-empty: the layer is built (its own chunk) and the CSP `<meta>` is added. Without it the dynamic import is dropped and the site is the same as before | `flags.ts › accountsBuilt`, `vite.config.ts` |
 | Run | `?accounts` (until released). `ACCOUNTS_RELEASED = true` is the release | `flags.ts › accountsOn(location)` |
-| Dev | `?dev&api=<url>` overrides the API origin (not under the CSP of a build for another origin) | `flags.ts › apiBase(location)` |
+| Dev | `?dev&api=<url>` overrides the API origin, with a loopback address only (not under the CSP of a build for another origin) | `flags.ts › apiBase(location)` |
 
 `main.ts` has one import (`flags.ts`) and one line: `if (accountsOn(location)) void
 import('./account').then((m) => m.start({ store, clock, dev }))`. `start` makes the client, the
@@ -263,7 +265,7 @@ the working copy: nothing in the app waits for the network, and a signed-out dev
 **When.** The tab holding the Web Lock `studysprout-sync` syncs (the others take in what it saves);
 without Web Locks every tab syncs. A sync starts: at `start()` (once the garden has painted), 5 s
 after the first local change (later changes do not move it), when the page becomes visible, on
-`online`, every 2 minutes while visible, and after a failure on the backoff (5 s, 10 s … 5 min, or
+`online`, every 30 minutes while visible, and after a failure on the backoff (5 s, 10 s … 5 min, or
 the server's `Retry-After`). On `pagehide` a changed garden under 60 KB is sent with `keepalive`.
 A sync pulls (`If-None-Match`), merges with the garden as it is after the answer, applies the result
 (`sync/apply`, saved at once), saves its base and pushes with `If-Match`; a lost race merges again.

@@ -1,3 +1,4 @@
+import { APP_NAME } from './app-name';
 import { planProblem, type StudyPlan } from './plans';
 import { noteProblem, scheduleProblem, type OccurrenceNote, type Schedule } from './schedule';
 import { clampGoalMinutes, DEFAULT_TASK_NAME, MINUTE_MS, normalizeTaskName } from './session';
@@ -819,7 +820,7 @@ export function importState(json: string, opts: ValidateOptions & MigrateOptions
     return { ok: false, error: { code: 'invalid-json', message: 'not valid JSON' } };
   }
   if (isObject(raw) && 'format' in raw) {
-    if (raw.format !== EXPORT_FORMAT) return { ok: false, error: { code: 'not-a-garden', message: 'not a Study Sprout garden file' } };
+    if (raw.format !== EXPORT_FORMAT) return { ok: false, error: { code: 'not-a-garden', message: `not a ${APP_NAME} garden file` } };
     if (!isObject(raw.state)) return { ok: false, error: { code: 'not-a-garden', message: 'file has no garden', path: 'state' } };
     raw = raw.state;
   }

@@ -1,3 +1,4 @@
+import { APP_NAME } from '../../core/app-name';
 import './friends.css';
 import type { FriendsState } from '../../account/friends';
 import type { AccountDeps, AccountShell } from '../account/shell';
@@ -8,7 +9,7 @@ import { mountProfile } from './profile';
 /** Friends plug into the account shell here (docs/systems/friends.md › The dialogs). */
 export function attachFriends(shell: AccountShell, deps: AccountDeps): void {
   const { friends, clock } = deps;
-  const share = typeof navigator.share === 'function' ? (url: string) => navigator.share({ title: 'Study Sprout', url }) : null;
+  const share = typeof navigator.share === 'function' ? (url: string) => navigator.share({ title: APP_NAME, url }) : null;
   const ui: FriendsUiDeps = { shell, friends, clock, copy: deps.copy, reload: deps.reload, share };
   let profile: { render(state: FriendsState): void } | null = null;
   const dialog = createFriendsDialog({ ...ui, editProfile: (opener) => shell.openSettings('profile', opener) });

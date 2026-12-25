@@ -1,3 +1,4 @@
+import { APP_NAME } from '../../core/app-name';
 import { describe, expect, it } from 'vitest';
 import { MINUTE_MS } from '../../core/session';
 import { POMODORO, viewAt } from './testing';
@@ -52,7 +53,7 @@ describe('without a session', () => {
   it('first visit: one sentence and Start studying', () => {
     const v = view({ firstVisit: true, plants: 0 });
     expect(v.state).toBe('first');
-    expect(said(v)).toEqual(['', null, 'Study Sprout', 'Start a session and put this aside. A plant grows here while you study.']);
+    expect(said(v)).toEqual(['', null, APP_NAME, 'Start a session and put this aside. A plant grows here while you study.']);
     expect(labels(v)).toEqual(['*Start studying']);
     expect([v.icon, v.digits, v.segments]).toEqual([null, null, null]);
   });
