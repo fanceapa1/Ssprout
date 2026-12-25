@@ -65,7 +65,8 @@ session discards its draft, so it cannot rename another session.
 | `duration.ts` | numeral + slider 10–180/5 + chips 25/50/90 + tier words |
 | `session/timer-view.ts` · `quiet.ts` · `announce.ts` · `begin.ts` | behaviour without views: the revamp's timer block in words, the fade, the spoken lines, starting a session (below, › The timer's seams) |
 | `start-panel.ts` | starting a session: name, time, breaks, plants, a fixed footer (below, › Starting a session); `applyPrefill` / `clearPrefill` for a planned start (ADR 0173) |
-| `duration.ts` | the number, the shortcuts 25/50/90 and a slider 10–180 in steps of 5 |
+| `duration.ts` | the number between minus and plus, the shortcuts 25/50/90 and a slider 10–180 in steps of 5 |
+| `recent-names.ts` | the last three names under an empty name field, in the start and the plan form (ADR 0450) |
 | `start.studio.ts` | studio section `ui-start`: the panel and the spots in every layout, day and night; `demoStart` mounts them by hand |
 | `plan-line.ts` | plan as a segmented brush line (focus strokes, water-drop breaks); pure geometry `planSegments`, `xAtMinutes`, `planSummary` |
 | `placement.ts` | choosing a spot: markers `button[data-slot-id]` for `controller.placementOptions(speciesId)`, the bar with Back and Begin, `highlight` observable (below, › Choosing a spot) |
@@ -140,7 +141,7 @@ room, a fine rule or a brushed line. By night the paper is dyed indigo and the i
 | Second action | `button.btn`: a word with a brushed line. Gap between two: 20 px |
 | … that deletes · without a line | add `.btn-danger` · `.btn-bare` |
 | Icon button | `button.btn.btn-icon[aria-label]`, 44 × 44 |
-| Inside a sentence | `button.btn.btn-text`: the text's own face, underlined |
+| Inside a sentence, or one of a few names | `button.btn.btn-text`: the text's own face, underlined |
 | Tooltip | `data-tooltip="Pause"` on a button with the same `aria-label`; `data-tooltip-side="top"` or `"start"`. After 500 ms, mouse only |
 | Field | `label.field` > `.field-label`, `input.field-input` (`aria-invalid`), `.field-hint` or `.field-error` |
 | Tabs | `.seg` > `button` with `aria-selected`, `aria-checked` or `aria-pressed` |
@@ -268,6 +269,10 @@ shared `PlantingDraft`, so *Back* from the garden finds every choice.
 - **phone**: the first page has the name, the time and the breaks. *Choose a plant* pushes the view `plant` (`PLANT_VIEW`), which holds
   the same plants element while it is open. Turning the phone pops the view, so rail shows both columns. `open('start', { view: PLANT_VIEW })` is for coming back from
   the garden: it focuses the chosen plant.
+- **The breaks** follow the time until a plan is pressed: `planToOffer` (core/plans) has breaks from 50 min on. `draft.chosenPlan` is what was
+  pressed; it wins wherever it is offered, and is forgotten after a planned session, whose breaks were its own.
+- **The last names** (`createRecentNames(field, state, onPick)`) stand under the field while it is empty. The row keeps its room once a name
+  is typed, so nothing moves; opened with a name, it is not there.
 - **Focus** goes to the name on opening, unless the main pointer is a finger, where it would raise the keyboard.
 - **Plants** stand in groups by the time they need. A card never leaves its group: a change of time reorders the groups and renames
   their headings (*50 min or more*, *Needs 90 min or more*).
@@ -345,6 +350,8 @@ Design: docs/research/ui-revamp.md §6, §7, §9.1.
   the text) or `session` (buttons beside it, under it on a phone and a rail), `data-look` is `plain`, `break` or `paused` and picks the colours.
   Every button has `data-act`. One element per action is kept, so a button that stays keeps the focus; if the focused one goes,
   the main button gets it.
+- **The next plan** (`nextLine`) stands under the note at rest (`first` and `idle`) when it is within a day. The scheduler's tick redraws it
+  when it comes within reach or its day begins.
 - **Its place** is the paper beside the painting: under it on a desk and a phone, in the column of a rail, in the middle of the
   height that is free. A break has its colour on the words, the digits and the line; paused is grey, and the painting pales.
 - **Fading** takes the buttons, the menu, the name and the zoom by opacity; the block, its line and the painting stay where they are.
@@ -605,6 +612,8 @@ goes and comes with the buttons.
 **The note about notifications** (ADR 0455) is anchored at `length`, which the start panel sets on *How long?* once a time is
 picked, a plant is chosen or a plan brought one, and on the plants of a phone's second page. It goes before the panel's
 other notes, because the browser asks at Begin. Without notifications (`canNotify`) `keep-open` stands in its place.
+
+**The breaks tip** needs `TipContext.breaks`: the draft's plan has some.
 
 **Dismissing** (ADR 0211): a note is `p.tip > span.tip-copy + button.tip-x`; only the ×, 44 px, takes the pointer. It, or
 Esc in the note (stopped there), calls `controller.retireTip(id, 'dismissed')`, and focus goes back to the control. No

@@ -538,7 +538,8 @@ export function createSkyLight(opts: SkyLightOptions): SkyLight {
  */
 function punchSun(ctx: Ctx, sun: Disc, clip: Path2D | null): void {
   ctx.save();
-  if (clip) ctx.clip(clip);
+  // filled, not clipped: a clip's edge is a staircase along the ridge at the plate's scale
+  const lay = () => (clip ? ctx.fill(clip) : ctx.fillRect(sun.x - sun.r * 2, sun.y - sun.r * 2, sun.r * 4, sun.r * 4));
   const g = ctx.createRadialGradient(sun.x, sun.y, 0, sun.x, sun.y, sun.r * 1.9);
   g.addColorStop(0, `rgba(0,0,0,${sun.alpha})`);
   g.addColorStop(0.5, `rgba(0,0,0,${sun.alpha})`);
@@ -546,13 +547,14 @@ function punchSun(ctx: Ctx, sun: Disc, clip: Path2D | null): void {
   g.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.globalCompositeOperation = 'destination-out';
   ctx.fillStyle = g;
-  ctx.fillRect(sun.x - sun.r * 2, sun.y - sun.r * 2, sun.r * 4, sun.r * 4);
+  lay();
   ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = 0.22 * sun.alpha;
-  ctx.fillStyle = 'rgb(244,206,140)';
-  ctx.beginPath();
-  ctx.arc(sun.x, sun.y, sun.r * 0.95, 0, Math.PI * 2);
-  ctx.fill();
+  const warm = ctx.createRadialGradient(sun.x, sun.y, sun.r * 0.92, sun.x, sun.y, sun.r * 0.98);
+  warm.addColorStop(0, 'rgb(244,206,140)');
+  warm.addColorStop(1, 'rgba(244,206,140,0)');
+  ctx.fillStyle = warm;
+  lay();
   ctx.restore();
 }
 
