@@ -37,12 +37,26 @@ function holdFrames(): void {
 declare const __hold: () => Promise<void>;
 declare const __tick: () => void;
 
+/** Moments looked at, and the creature's flight: world units a second, straight on. */
+const LOOKS = 12;
+const FLIGHT = { from: { x: 500, y: 450 }, speed: { x: 300, y: -60 } };
+/** The same plants every time, under that flight. */
+const PLANTS = 3;
+
+/** What the test reaches in the creatures' simulation, and in the one it steers. */
+interface Steered {
+  auto: boolean;
+  world: { art: { stagger: boolean } };
+  spawn(kind: string): Record<string, unknown>[];
+}
+
 /**
- * Fly `kind` over the garden. Over the frames drawn in part: the pixels that changed since the whole frame
- * before (`moved`), and those that differ from the same moment drawn whole (`off`).
+ * Fly one `kind` along `FLIGHT`, alone: the test moves it, so every run is the same. Of each frame drawn
+ * in part: the pixels changed since the whole frame before (`moved`), those that differ from the same
+ * moment drawn whole (`off`), and whether it was over a plant (`over`).
  */
-async function fly(page: Page, kind: string): Promise<{ parts: number; moved: number; off: number }> {
-  return page.evaluate(async (kind) => {
+async function fly(page: Page, kind: string): Promise<{ moved: number; off: number; over: boolean }[]> {
+  return page.evaluate(async ({ kind, looks, from, speed }) => {
     const s = window.sprout!;
     const c = document.querySelector<HTMLCanvasElement>('#garden')!;
     const g = c.getContext('2d')!;
@@ -52,38 +66,41 @@ async function fly(page: Page, kind: string): Promise<{ parts: number; moved: nu
       for (let p = 0; p < a.length; p += 4) if (Math.abs(a[p]! - b[p]!) + Math.abs(a[p + 1]! - b[p + 1]!) + Math.abs(a[p + 2]! - b[p + 2]!) > 30) n++;
       return n;
     };
+    const sim = (s.system('fauna') as unknown as { sim: Steered }).sim;
+    // no residents, no visits: a slow one waits up to a frame for its part of a pixel (ADR 0427)
+    sim.auto = false;
+    sim.world.art.stagger = false;
     s.fauna.clear();
-    let [parts, moved, off] = [0, 0, 0];
-    for (let i = 0; i < 300 && parts < 10; i++) {
-      const v = s.camera.state().view.visible;
-      const here = s.fauna.list().filter((f) => f.kind === kind);
-      if (!here.length) s.fauna.spawn(kind);
-      if (!here.some((f) => f.x > v.x + 60 && f.x < v.x + v.w - 60 && f.y > v.y + 30 && f.y < v.y + v.h - 30)) {
-        s.fauna.step(0.2);
-        s.fauna.settleArt();
-        continue;
-      }
-      __tick();
-      __tick();
+    const flyer = sim.spawn(kind)[0]!;
+    let [at, beat] = [from, 0.003]; // off the moment a wing changes
+    const place = (dt: number) => {
+      at = { x: at.x + speed.x * dt, y: at.y + speed.y * dt };
+      beat += dt;
+      Object.assign(flyer, { ...at, pos: at, id: 1, body: 0, state: 'fly', flutter: beat * 31, flapT: beat, heading: Math.atan2(speed.y, speed.x) });
+    };
+    place(0);
+    flyer.update = place;
+    await s.freeze();
+    s.fauna.settleArt();
+    const plants = s.system('plants') as unknown as { plantBounds(id: string): { x: number; y: number; w: number; h: number } | null };
+    const boxes = s.state().plants.flatMap((p) => plants.plantBounds(p.id) ?? []);
+    const out: { moved: number; off: number; over: boolean }[] = [];
+    for (let i = 0; i < looks; i++) {
+      s.unfreeze();
+      __tick(); // a whole frame
       const whole = pixels();
       const before = s.frameStats().patches;
-      __tick();
-      if (s.frameStats().patches === before) {
-        // it sits on a flower: on to its next flight
-        s.fauna.step(0.5);
-        continue;
-      }
+      __tick(); // and one in part
+      if (s.frameStats().patches === before) throw new Error(`look ${i}: drawn whole, ${JSON.stringify(s.frameStats().why)}`);
       const part = pixels();
       await s.freeze(); // the same moment, drawn whole
       const now = pixels();
-      s.unfreeze();
-      parts++;
-      moved += differ(whole, now);
-      off += differ(part, now);
+      const over = boxes.some((b) => at.x > b.x && at.x < b.x + b.w && at.y > b.y && at.y < b.y + b.h);
+      out.push({ moved: differ(whole, now), off: differ(part, now), over });
       s.fauna.step(0.1);
     }
-    return { parts, moved, off };
-  }, kind);
+    return out;
+  }, { kind, looks: LOOKS, ...FLIGHT });
 }
 
 test.describe('a frame drawn in part (ADR 0427)', () => {
@@ -91,16 +108,16 @@ test.describe('a frame drawn in part (ADR 0427)', () => {
   test.use({ viewport: { width: 1470, height: 752 }, deviceScaleFactor: 2 });
 
   // the whole garden, and closer, as in focus: the parts are cut out in the view on screen
-  // (a swallow flies above the closer one; a dragonfly is thin and hovers, so it changes fewer pixels)
-  for (const [zoom, kind, least] of [[1, 'swallow', 500], [1.6, 'dragonfly', 200]] as const) {
+  for (const [zoom, kind] of [[1, 'swallow'], [1.6, 'dragonfly']] as const) {
     test(`looks like the whole stage while a ${kind} crosses the plants, at ${zoom}×`, async ({ page }) => {
       test.slow();
       // plants, water and air hold still: what differs is the creature
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.addInitScript(holdFrames);
       await openDev(page);
-      await page.evaluate(async (zoom) => {
+      await page.evaluate(async ({ zoom, seed }) => {
         const s = window.sprout!;
+        s.seed(seed);
         s.addPlants(30);
         s.setTime('sunset'); // long shadows
         s.camera.autoFocus(false);
@@ -111,13 +128,16 @@ test.describe('a frame drawn in part (ADR 0427)', () => {
         s.plants.settle();
         s.settleAmbience();
         await __hold();
-      }, zoom);
+      }, { zoom, seed: PLANTS });
       const r = await fly(page, kind);
-      expect(r.parts, 'frames drawn in part').toBeGreaterThan(4);
-      expect(r.moved, 'pixels it changed').toBeGreaterThan(least);
-      // residents moving less than a pixel wait for the next whole frame: 60 px at most, where a part left out is 200 and more
-      expect(r.off, 'pixels off').toBeLessThan(Math.max(r.moved * 0.05, 60));
-      console.log(`parts at ${zoom}×: ${r.parts} frames, ${r.off} px off of ${r.moved}`);
+      console.log(`${kind} at ${zoom}×, px off of px changed: ${r.map((f) => `${f.off}/${f.moved}`).join(' ')}`);
+      expect(r).toHaveLength(LOOKS);
+      expect(r.filter((f) => f.over).length, 'looks over a plant').toBeGreaterThan(LOOKS / 2);
+      // each frame by itself: a part left out in one of them has as many off as changed
+      for (const [i, f] of r.entries()) {
+        expect(f.moved, `pixels changed, look ${i}`).toBeGreaterThan(40);
+        expect(f.off, `pixels off, look ${i}`).toBeLessThan(f.moved * 0.05);
+      }
     });
   }
 });
