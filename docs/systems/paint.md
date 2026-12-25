@@ -164,14 +164,15 @@ L.fill(…);
 cutTo(L, outline);                // once, before the drying; several shapes: all of them together
 L.dry(…);
 
-const lay = holdTo(p.ctx, [wall]);  // over a picture that is there already, any blend, any calls
+const lay = yield* holdParts(p.ctx, [wall]);  // over a picture that is there already, any blend, any calls
 yield* p.parts.glaze(…);
-lay();                              // beyond the edge the old picture comes back
+yield* lay();                                 // beyond the edge the old picture comes back
 ```
 - **`cutTo`** costs one fill. Use it whenever the layer is empty before the first mark. Take the shape's random
   numbers before the marks, as a clip did, or everything after them changes.
-- **`holdTo`** works on the painting or on an open layer. It keeps a copy of the shape's box, lets the marks run over
-  the edge, and mixes the two pictures by how far the shape covers each pixel. A pixel wholly inside or outside is
+- **`holdParts`**, and `holdTo` for a painter that does not pause, work on the painting or on an open layer. They keep a copy of the shape's box, let the marks run
+  over the edge, and mix the two pictures by how far the shape covers each pixel. Copy and mix go in bands of rows
+  of at most 131 072 pixels, a part each. A pixel wholly inside or outside is
   exactly what a clip gave. `outside: true` keeps paint off the shapes, `rule: 'evenodd'` cuts holes, `within`
   bounds the copy when the shape is much larger than the marks.
 - Holds may nest: lay the inner one first. Hold once round a loop, not once per item, when the shape is the same.
