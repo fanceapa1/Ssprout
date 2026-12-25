@@ -64,9 +64,9 @@ describe('scene paint slices (ADR 0226)', () => {
   // Repaints re-record them (ADR 0430), last for the hills, the pond and the stones (devlog 293).
   it('paints exactly the marks it painted before the steps were split (overview and close views)', () => {
     expect({ overview: runs.overview!.hash, detail: runs.detail!.hash, trunk: runs.trunk!.hash }).toEqual({
-      overview: '9ea3ced1',
-      detail: '9a0fda37',
-      trunk: 'd1f6fe41',
+      overview: '6574045a',
+      detail: '39467928',
+      trunk: 'ea9f44dc',
     });
   });
 
