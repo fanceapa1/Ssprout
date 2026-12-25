@@ -5,7 +5,7 @@
 
 ## Stack
 - Vite + TypeScript (strict, ES2022, no framework). `npm run dev | build | preview | typecheck | test |
-  test:watch | e2e | shots`. Testing layers and conventions: `docs/TESTING.md`.
+  test:watch | e2e | shots | stills`. Testing layers and conventions: `docs/TESTING.md`.
 - Canvas 2D for the garden; plain DOM (+ CSS) for UI overlays.
 - Vitest (`src/**/*.test.ts`, jsdom where DOM needed), Playwright (`tests/e2e/*.spec.ts`, Chromium).
 - Vite `base: '/Ssprout/'` for GitHub Pages.
@@ -79,7 +79,7 @@ src/
 tests/e2e/                Playwright specs + helpers (fixtures.ts, ui-helpers.ts) — docs/TESTING.md
   build/                  build-time only (Node, imported by vite.config.ts): sw-manifest.ts, the
                           service worker's precache manifest (ADR 0229)
-scripts/                  shots.ts — capture screenshots to artifacts/ (gitignored) for review
+scripts/                  shots.ts — capture screenshots to artifacts/ (gitignored) for review; stills.ts — the garden cards' shipped pictures
 public/sw.js              the service worker: notifications (ADR 0092) and caching (ADR 0230); the
                           build writes its precache list and version into two placeholder lines (ADR 0229)
 studio.html               second Vite entry (deployed at /Ssprout/studio.html)
