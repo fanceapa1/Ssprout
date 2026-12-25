@@ -35,6 +35,11 @@
 .placement-bar .btn {
   flex: none;
 }
+/* two short lines, one for each sentence; the height of both is kept, so choosing moves nothing */
+:is([data-layout='phone'], [data-layout='rail']) .placement-prompt {
+  min-height: calc(var(--t-body) * 2.934);
+  white-space: pre-line;
+}
 [data-layout='phone'] .placement-bar {
   right: 20px;
   bottom: calc(14px + var(--safe-b));

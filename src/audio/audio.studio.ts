@@ -286,6 +286,8 @@ const soundscape: StudioEntry = {
   },
 };
 
+const STANDARD_TEXTURES = { waves: ['surf', 'swash'], fire: ['fire'], cafe: ['cafe'], lofi: ['lofi'], white: ['white'], brown: ['brown'] } as const;
+
 const section: StudioSection = {
   id: 'audio',
   title: 'Audio',
@@ -394,7 +396,6 @@ function gardenMix(scenery: SoundSceneryId, hour = 12, weather: Weather | null =
   return () => mixParams({ hour, weather, activity: idle, fauna: new Set<string>(), scenery });
 }
 
-const STANDARD_TEXTURES = { waves: ['surf', 'swash'], fire: ['fire'], cafe: ['cafe'], lofi: ['lofi'], white: ['white'], brown: ['brown'] } as const;
 function standardEntry(id: keyof typeof STANDARD_TEXTURES): StudioEntry {
   return bedEntry(`standard-${id}`, `Standard: ${id}`, STANDARD_TEXTURES[id].map((x) => [x, x] as const), () => {
     const s = defaultSoundscape();

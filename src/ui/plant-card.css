@@ -17,14 +17,38 @@
   position: absolute;
   z-index: var(--z-veil);
   inset: -2px;
-  background: var(--washi), var(--surface);
-  background-position: calc(2px - var(--mount-x)) calc(2px - var(--mount-y));
-  mask:
-    var(--deckle-down) 0 0 / 480px 14px repeat-x,
-    var(--deckle-up) 90px 100% / 480px 14px repeat-x,
-    var(--deckle-end) 0 70px / 14px 480px repeat-y,
-    var(--deckle-side) 100% 0 / 14px 480px repeat-y;
+  --x: calc(2px - var(--mount-x));
+  --y: calc(2px - var(--mount-y));
   pointer-events: none;
+}
+/* a strip a side, each a small layer: a sheet over the whole canvas would be blended with it every frame */
+.stage-edge i {
+  position: absolute;
+  will-change: transform;
+  background: var(--washi), var(--surface);
+  background-position: var(--x) var(--y);
+}
+.stage-edge :nth-child(1) {
+  inset: 0 0 auto;
+  height: 14px;
+  mask: var(--deckle-down) 0 0 / 480px 14px repeat-x;
+}
+.stage-edge :nth-child(2) {
+  --y: calc(12px - var(--mount-y) - var(--mount-h));
+  inset: auto 0 0;
+  height: 14px;
+  mask: var(--deckle-up) 90px 0 / 480px 14px repeat-x;
+}
+.stage-edge :nth-child(3) {
+  inset: 0 auto 0 0;
+  width: 14px;
+  mask: var(--deckle-end) 0 70px / 14px 480px repeat-y;
+}
+.stage-edge :nth-child(4) {
+  --x: calc(12px - var(--mount-x) - var(--mount-w));
+  inset: 0 0 0 auto;
+  width: 14px;
+  mask: var(--deckle-side) 0 0 / 14px 480px repeat-y;
 }
 
 /* − and + with a mouse, "Whole garden" while zoomed in: words and signs on the page (spec §10) */
@@ -187,6 +211,7 @@
   gap: 10px;
   min-height: 0;
   padding: 0 20px 20px;
+  mask: var(--thin-ends);
   overflow: hidden auto;
   overscroll-behavior: contain;
   scrollbar-color: var(--edge) transparent;

@@ -352,9 +352,9 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
     if (c) begin.removeAttribute('aria-disabled');
     else begin.setAttribute('aria-disabled', 'true');
     if (options.length === 0) setText(prompt, 'There is no spot for it just now.');
-    else if (!c) setText(prompt, more ? 'Choose a spot. Drag the garden for more.' : 'Choose a spot');
-    else if (c.occupiedBy) setText(prompt, `Replaces ${occupantName(c)}. It will be pressed and kept.`);
-    else setText(prompt, `${sentence(slotPlace(c.slot, words()))} Pick another circle to move it.`);
+    else if (!c) setText(prompt, more ? 'Choose a spot.\nDrag the garden for more.' : 'Choose a spot');
+    else if (c.occupiedBy) setText(prompt, `Replaces ${occupantName(c)}.\nIt will be pressed and kept.`);
+    else setText(prompt, `${sentence(slotPlace(c.slot, words()))}\nPick another circle to move it.`);
   }
 
   /** a phone, or another screen that is used with a finger */
