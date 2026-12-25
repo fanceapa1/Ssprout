@@ -113,6 +113,7 @@ npm run dev                       # http://localhost:5173/Ssprout/
 | `npm test` | unit tests (Vitest) |
 | `npm run e2e` | browser tests (Playwright, Chromium, 2 workers) against the production build; `E2E_PORT=4187` picks another port, `E2E_CLOCK=17:00` pins the time of day |
 | `npm run shots` | screenshots into `artifacts/shots/` (see the header of `scripts/shots.ts`) |
+| `npm run stills` | the pictures on the garden cards, after a garden was repainted (see the header of `scripts/stills.ts`) |
 
 The studio is at <http://localhost:5173/Ssprout/studio.html> in dev.
 
