@@ -243,6 +243,52 @@ describe('the plan editor', () => {
     expect(all('.cal-row')).toHaveLength(1);
   });
 
+  it('Return in the name never saves: it moves on to the day, or puts a phone’s keyboard away', () => {
+    const { press, key, $, store, views } = setup();
+    const before = store.get().schedules.length;
+    press('.cal-add');
+    $<HTMLInputElement>('#sched-name').value = 'Kanji';
+    $('#sched-name').focus();
+    key('Enter');
+    expect(document.activeElement).toBe($('#sched-date'));
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    $('#sched-name').focus();
+    key('Enter');
+    expect(document.activeElement).toBe(document.body);
+    $<HTMLInputElement>('#sched-length').value = '75';
+    $('#sched-length').focus();
+    key('Enter');
+    expect($('#sched-length').dataset.chosen).toBe('true');
+    vi.unstubAllGlobals();
+    expect([views(), store.get().schedules.length]).toEqual([['plan'], before]);
+  });
+
+  it('Today and Tomorrow set the day and a likely time; a chosen time stays', () => {
+    const { press, $, said, scheduler } = setup();
+    press('.cal-add');
+    const at = () => [$('#sched-date').dataset.value, $('#sched-time').dataset.value];
+    const on = () => ['today', 'tomorrow'].map((d) => $(`[data-day="${d}"]`).getAttribute('aria-pressed'));
+    const tonight = $('#sched-time').dataset.value;
+    expect([at(), on()]).toEqual([['2026-12-24', tonight], ['true', 'false']]);
+    press('[data-day="tomorrow"]');
+    expect([at(), on()]).toEqual([['2026-12-25', '09:00'], ['false', 'true']]);
+    expect(said.at(-1)).toMatch(/^Tomorrow, 0?9:00/);
+    press('[data-day="today"]');
+    expect(at()).toEqual(['2026-12-24', tonight]);
+    press('#sched-time');
+    press('[data-minute="5"]');
+    press('.pick-done');
+    const chosen = $('#sched-time').dataset.value;
+    press('[data-day="tomorrow"]');
+    expect(at()).toEqual(['2026-12-25', chosen]);
+    press('[data-act="cancel"]');
+    // two plans at the same hour: that is the usual one
+    for (const date of ['2026-12-27', '2026-12-28']) scheduler.add({ name: 'Kanji', date, time: '19:30' });
+    press('.cal-add');
+    press('[data-day="tomorrow"]');
+    expect(at()).toEqual(['2026-12-25', '19:30']);
+  });
+
   it('on a phone a saved plan takes the focus, on its own day and in the week', () => {
     const { press, $, calendar } = setup('phone');
     const save = (name: string, day: string) => {

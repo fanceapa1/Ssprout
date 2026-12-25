@@ -1,9 +1,10 @@
 import { recommendPlans } from '../core/plans';
-import { addDays, isDateKey, isTimeOfDay, type OccurrenceView, type Repeat } from '../core/schedule';
+import { addDays, isDateKey, isTimeOfDay, localTime, nextHalfHour, usualTime, type OccurrenceView, type Repeat } from '../core/schedule';
 import type { Scheduler } from '../core/schedule-controller';
 import type { EditScope, ScheduleEdit } from '../core/schedule-reducer';
 import { GOAL_PRESETS, isValidGoalMinutes, MAX_GOAL_MINUTES, MIN_GOAL_MINUTES } from '../core/session';
 import { dayKey } from '../core/session-log';
+import type { NewPlanAt } from './calendar';
 import { localeWeekStart, noonOf, viewRange } from './calendar-model';
 import type { UIContext } from './context';
 import { clear, h, setText, show } from './dom';
@@ -39,7 +40,7 @@ export interface ScheduleSheetState {
 }
 
 export interface ScheduleEditor {
-  openNew(at: { date: string; time: string }): void;
+  openNew(at: NewPlanAt): void;
   openEdit(occurrence: OccurrenceView): void;
   state(): ScheduleSheetState;
 }
@@ -125,6 +126,8 @@ export function createScheduleEditor(ctx: UIContext, deps: ScheduleEditorDeps): 
   let editing: OccurrenceView | null = null;
   let ask: ScheduleSheetState['ask'] = null;
   let saved: OccurrenceView | null = null;
+  /** the person chose the time: another day keeps it */
+  let timeChosen = false;
   let form: Form = { name: '', date: dayKey(clock.now()), time: '09:00', length: null, planId: null, repeat: 'none' };
 
   // ── fields ──
@@ -135,10 +138,35 @@ export function createScheduleEditor(ctx: UIContext, deps: ScheduleEditorDeps): 
     label: 'Day',
     today: () => dayKey(clock.now()),
     weekStartsOn: deps.weekStartsOn ?? localeWeekStart(typeof navigator === 'undefined' ? undefined : navigator.language),
-    onChange: (v) => (form.date = v),
+    onChange: setDay,
     surface,
   });
-  const time = createTimePicker({ id: 'sched-time', label: 'Time', onChange: (v) => (form.time = v), surface });
+  const time = createTimePicker({ id: 'sched-time', label: 'Time', onChange: (v) => ((form.time = v), (timeChosen = true)), surface });
+  const quickDays = (['Today', 'Tomorrow'] as const).map((words, ahead) =>
+    h('button.shortcut', {
+      type: 'button',
+      'data-day': words.toLowerCase(),
+      onclick() {
+        setDay(addDays(dayKey(clock.now()), ahead));
+        ctx.announce(`${words}, ${time.field.textContent}.`);
+      },
+    }, words),
+  );
+  /** Another day: a time nobody chose, or one that is over today, moves to a likely one. */
+  function setDay(day: string): void {
+    const now = clock.now();
+    const today = day === dayKey(now);
+    if (!timeChosen) form.time = today ? nextHalfHour(now) : usualTime(ctx.deps.store.get().schedules);
+    else if (today && localTime(day, form.time) <= now) form.time = nextHalfHour(now);
+    form.date = day;
+    showWhen();
+  }
+  function showWhen(): void {
+    date.set(form.date);
+    time.set(form.time);
+    const today = dayKey(clock.now());
+    quickDays.forEach((b, ahead) => b.setAttribute('aria-pressed', String(form.date === addDays(today, ahead))));
+  }
 
   const label = (id: string, words: string) => h('span.field-label', { id }, words);
   const repeats = h('div.seg', { role: 'radiogroup', 'aria-labelledby': 'sched-repeat-label' });
@@ -154,11 +182,23 @@ export function createScheduleEditor(ctx: UIContext, deps: ScheduleEditorDeps): 
     placeholder: 'Other',
     'aria-label': 'Another length, in minutes',
   });
-  other.addEventListener('change', () => {
+  other.addEventListener('change', readLength);
+  function readLength(): void {
     const v = Math.round(Number(other.value));
     if (isValidGoalMinutes(v)) form.length = v;
     renderChoices();
-  });
+  }
+  /** a finger's keyboard slides away; a real one moves on */
+  const byTouch = (): boolean => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  const afterName = (): void => (byTouch() ? name.blur() : date.field.focus());
+  /** Return ends a field; only *Save plan* saves (ADR 0450). */
+  function onReturn(e: KeyboardEvent): void {
+    if (e.key !== 'Enter' || e.isComposing || (e.target !== name && e.target !== other)) return;
+    e.preventDefault();
+    if (e.target === name) return afterName();
+    readLength();
+    if (byTouch()) other.blur();
+  }
   const plans = h('div.sched-choices', { role: 'radiogroup', 'aria-labelledby': 'sched-plan-label' });
   const planRow = h('div.field', {}, label('sched-plan-label', 'Breaks'), plans);
   const error = h('p.field-error', { role: 'alert' });
@@ -171,9 +211,9 @@ export function createScheduleEditor(ctx: UIContext, deps: ScheduleEditorDeps): 
     {},
     h(
       'form.sched-form',
-      { id: 'sched-form', novalidate: true, onsubmit: (e: Event) => (e.preventDefault(), onSave()) },
+      { id: 'sched-form', novalidate: true, onsubmit: (e: Event) => e.preventDefault(), onkeydown: onReturn },
       h('div.field', {}, h('label.field-label', { for: 'sched-name' }, 'What will you study?'), name),
-      h('div.sched-when', {}, date.el, time.el),
+      h('div.sched-when', {}, h('div.sched-days', { role: 'group', 'aria-label': 'Quick days' }, ...quickDays), date.el, time.el),
       h('div.field', {}, label('sched-repeat-label', 'Repeat'), repeats, repeatHint),
       h('div.field', {}, h('div.sched-head', {}, label('sched-length-label', 'How long?'), h('span.field-hint', {}, 'You can leave this open')), h('div.sched-choices', {}, lengths, other)),
       planRow,
@@ -183,7 +223,7 @@ export function createScheduleEditor(ctx: UIContext, deps: ScheduleEditorDeps): 
   );
 
   // ── footer: save, or the question a save or a removal asks ──
-  const save = h('button.btn.btn-main', { type: 'submit', form: 'sched-form', 'data-act': 'save' }, 'Save plan');
+  const save = h('button.btn.btn-main', { type: 'button', 'data-act': 'save', onclick: () => onSave() }, 'Save plan');
   const cancel = h('button.btn.sched-cancel', { type: 'button', 'data-act': 'cancel', onclick: () => leave() }, 'Cancel');
   const acts = h('div.sched-acts', {}, cancel, save);
   const question = h('p.sched-question', { id: 'sched-question' });
@@ -279,7 +319,7 @@ export function createScheduleEditor(ctx: UIContext, deps: ScheduleEditorDeps): 
     form.name = name.value;
     form.date = date.value;
     form.time = time.value;
-    // a length typed and saved with Enter has not been read yet
+    // a length can be typed and saved before its field was left
     const typed = other.value === '' ? null : Math.round(Number(other.value));
     if (typed !== null && !isValidGoalMinutes(typed)) return fail(`Choose a length between ${MIN_GOAL_MINUTES} and ${MAX_GOAL_MINUTES} minutes, in steps of 5.`);
     if (typed !== null) form.length = typed;
@@ -353,19 +393,17 @@ export function createScheduleEditor(ctx: UIContext, deps: ScheduleEditorDeps): 
 
   function open(title: string): void {
     name.value = form.name;
-    date.set(form.date);
-    time.set(form.time);
+    showWhen();
     setText(error, '');
     renderChoices();
     setAsk(null);
     // a keyboard that slides over the form is not asked for: on touch the heading takes the focus
-    const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
     deps.panel.push({
       id: 'plan',
       title,
       body,
       footer,
-      focus: () => (mode === 'new' && !touch ? name : null),
+      focus: () => (mode === 'new' && !byTouch() ? name : null),
       onBack() {
         mode = null;
         editing = null;
@@ -382,6 +420,7 @@ export function createScheduleEditor(ctx: UIContext, deps: ScheduleEditorDeps): 
     openNew(at) {
       mode = 'new';
       editing = null;
+      timeChosen = at.timeChosen ?? false;
       form = { name: '', date: at.date, time: at.time, length: null, planId: null, repeat: 'none' };
       show(more, false);
       open('Plan a session');
@@ -389,6 +428,7 @@ export function createScheduleEditor(ctx: UIContext, deps: ScheduleEditorDeps): 
     openEdit(o) {
       mode = 'edit';
       editing = o;
+      timeChosen = true;
       form = { name: o.name, date: o.date, time: o.time, length: o.lengthMinutes, planId: o.planId, repeat: o.repeat };
       show(more, true);
       show(startNow, o.date === dayKey(clock.now()) && (o.status === 'upcoming' || o.status === 'due'));
