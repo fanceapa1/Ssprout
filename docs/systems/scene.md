@@ -32,7 +32,7 @@ Look at it: studio → **Scene · painted garden** (`npm run shots -- --studio s
 | `water.ts` | `createWaterSurface`: shimmer bands, ripple rings, glints following the sun (per frame); `strength` (the scenery's `pondSurface`, ADR 0302) scales them, 0 turns them off |
 | `paint-sky.ts` | the four painted daylight skies and their mirrored water plates (ADR 0145); `GARDEN_SKY`, the Japanese garden's `ScenerySky` |
 | `sky-light.ts` | `createSkyLight`: phase plates blended, sun and moon punched out; sky + water composites |
-| `run-on.ts` | what a tall phone sees past the world’s top and bottom (ADR 0432): `drawRunOn` (the painting’s last rows bleed out into paper), `drawSkyOn` (the sky above its own top), `runOnFade`, `pastWorld`, `onPixelRows` |
+| `run-on.ts` | what a tall phone sees past the world’s top and bottom (ADR 0432): `drawRunOn` (the painting’s last rows bleed out into paper), `laidDown` (where a painting is laid, on whole device rows), `pastSides` (the mirror image beside a pulled view), `drawSkyOn` (the sky’s top dissolves into a wash of its own), `spreadOf` / `drawSpread` (an edge row spread further and further: the light), `runOnFade`, `pastWorld`, `onPixelRows` |
 | `daylight.studio.ts` | studio section `daylight`: each phase and blend over the garden, each plate, the moon |
 | `overlay.ts` | `drawSlotOverlay` (dev) |
 | `system.ts` | `createSceneSystem` (background + entities + water + overlay; paintings looked up in the paint cache first, ADR 0228; `prepaint` of a garden not on view, ADR 0339), `createPaperSystem`, `paintViewFor`, `canReuse`, `CUT_FADE` |
@@ -407,8 +407,10 @@ the detail repaint from 49–52 ms (water) to 11–14 ms. At 4× CPU throttle: 3
 - `sky-light.test.ts`: blend order (exact convex mix), recompose key, sky band, water opacity.
 - `sky-settled.test.ts`: a sky drawn while its plate is looked up loads no painters; a miss loads
   them and a still frame waits; a hit recomposes on the next update (devlog 159).
-- `run-on.test.ts`: the wash past the world whole at the edge, gone at its reach, no step on the way; the sky mirrored only
-  where a view sees past it. `tests/e2e/tall-screens.spec.ts`: no step across the world's ends, all gardens.
+- `run-on.test.ts`: the wash past the world whole at the edge, gone at its reach, no step on the way; a sky drawn as it is
+  unless a view comes near its top; a painting is laid on whole device rows;
+  the mirror image only beside a pulled view. `tests/e2e/tall-screens.spec.ts`: no step across the world's ends, all gardens;
+  no level band under the ground, no streaks at night, no mirror above the sky, no pale line in close views.
 - `tests/e2e/scene.spec.ts`: painted (a pale clear midday sky, celadon pond, many colours), 50–60
   slots across all habitats, `?dev&slots` overlay, rescale vs repaint on resize; paints in parts
   (the big tree, pavilion and stones each longest part under half the step, ADR 0226), at load and in a
