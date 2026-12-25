@@ -98,6 +98,25 @@ describe('a tip about the menu on a desk', () => {
   });
 });
 
+describe('the note about choosing a spot', () => {
+  it('waits while a spot stands where it would lie', () => {
+    const t = setup('');
+    t.root.querySelector<HTMLElement>('.shell-panel')!.hidden = true;
+    t.root.insertAdjacentHTML('beforeend', '<button class="marker"></button><div data-ui="placement" data-anchor="garden"></div>');
+    const [bar, spot] = [new DOMRect(20, 500, 350, 260), new DOMRect(150, 440, 44, 44)];
+    const el = t.root.querySelector<HTMLElement>('[data-ui="placement"]')!;
+    el.getBoundingClientRect = () => bar;
+    const marker = t.root.querySelector<HTMLElement>('.marker')!;
+    marker.getBoundingClientRect = () => spot;
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(280);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(60);
+    const settle = () => (tips!.schedule(), vi.advanceTimersByTime(50), t.shown());
+    expect(settle()).not.toContain('placement');
+    marker.toggleAttribute('data-away', true);
+    expect(settle()).toEqual(['placement']);
+  });
+});
+
 describe('one message at a time', () => {
   it('a tip leaves while the message about opening a garden is up, and comes back after it', () => {
     const t = setup('<ul><li><button data-anchor="sound">Sound</button></li></ul>');

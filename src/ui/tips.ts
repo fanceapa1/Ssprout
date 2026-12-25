@@ -74,6 +74,9 @@ export function standing(ctx: UIContext): Box[] {
   return plant ? [...parts, plant] : parts;
 }
 
+const spotsInView = (ctx: UIContext): Box[] =>
+  [...ctx.deps.root.querySelectorAll<HTMLElement>('.marker:not([hidden], [data-away])')].map((n) => n.getBoundingClientRect());
+
 /**
  * `resolve` may return several candidates for one anchor (a control that exists twice, e.g. in a bar
  * and in More): the note goes to the first one that is on screen and has room, in the
@@ -303,7 +306,8 @@ export function createTips(
           placed.set(id, { anchor: a, spot: null });
           return true;
         }
-        const spot = spotFor(id, a, avoid);
+        // the first note about the spots is read while they are chosen: its × would take the press on one under it
+        const spot = spotFor(id, a, id === 'placement' ? [...avoid, ...spotsInView(ctx)] : avoid);
         if (!spot) continue; // no room around it: try the other copy, else wait
         placed.set(id, { anchor: a, spot });
         avoid.push(spot);
