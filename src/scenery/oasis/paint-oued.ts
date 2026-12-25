@@ -264,16 +264,19 @@ function crackedMud(cx: number, cy: number, rx: number, ry: number, rng: Rng, da
   for (let j = -8; j <= 8; j++) for (let i = -5; i <= 5; i++) {
     const c = seed(i, j);
     const d = Math.hypot((c.x - cx) / rx, (c.y - cy) / ry);
-    if (d > 1 || rng.chance(0.08 + 0.9 * smooth(0.4, 1.05, d))) continue;
+    if (d > 1) continue;
     // the ground nearer to this cell's middle than to any other's: cut by the line half way to each neighbour
     let cell: Pt[] = [{ x: c.x - dx, y: c.y - dy }, { x: c.x + dx, y: c.y - dy }, { x: c.x + dx, y: c.y + dy }, { x: c.x - dx, y: c.y + dy }];
     for (let v = -2; v <= 2; v++) for (let u = -2; u <= 2; u++) if (u || v) cell = cutHalf(cell, c, seed(i + u, j + v));
     if (cell.length < 3) continue;
-    const plate = rough(cell.map((q) => ({ x: c.x + (q.x - c.x) * 0.87, y: c.y + (q.y - c.y) * 0.8 })), rng, 0.4, 1.6);
-    dark.push({ poly: cell.map((q) => ({ x: c.x + (q.x - c.x) * 1.08 - 0.3, y: c.y + (q.y - c.y) * 1.1 + 0.4 })), pigment: MUD.gap, alpha: 0.5 * (1 - 0.6 * d) });
-    lit.push({ poly: plate, pigment: mix(MUD.body, MUD.dry, rng.range(0.4, 1.1)), alpha: rng.range(0.55, 0.85) * (1 - 0.5 * d) });
-    const b = bounds(plate);
-    lit.push({ poly: blob(b.x + b.w * 0.6, b.y + b.h * 0.24, b.w * 0.26, 0.5, rng, { points: 7, irregularity: 0.3 }), pigment: SALT, alpha: rng.range(0.25, 0.7) });
+    const fade = 1 - 0.75 * d;
+    lit.push({ poly: rough(cell.map((q) => ({ x: c.x + (q.x - c.x) * 0.84, y: c.y + (q.y - c.y) * 0.78 })), rng, 0.5, 1.8), pigment: mix(MUD.body, MUD.dry, rng.range(0.6, 1.2)), alpha: rng.range(0.2, 0.5) * fade });
+    // the splits themselves, wide in places and closed in others
+    for (let k = 0; k < cell.length; k++) {
+      const [a, b] = [cell[k]!, cell[(k + 1) % cell.length]!];
+      const mid = { x: (a.x + b.x) / 2 + rng.range(-0.5, 0.5), y: (a.y + b.y) / 2 + rng.range(-0.4, 0.4) };
+      if (rng.chance(0.45 + 0.35 * fade)) dark.push({ poly: strip([a, mid, b], () => rng.range(0.5, 1.5), rng), pigment: MUD.gap, alpha: rng.range(0.3, 0.8) * fade });
+    }
   }
 }
 

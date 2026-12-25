@@ -14,7 +14,7 @@ import type { SceneGeometry } from '../../scene/geometry';
 import { OASIS_GRADES, OASIS_SKY_LAYOUT, skylineAt } from './layout';
 import { bluffTopAt, ROCK_SHAPES } from './paint-rocks';
 import { VEG_SHAPES } from './paint-veg';
-import { WATER_BOXES, WATER_SHAPES } from './paint-water';
+import { ouedAt, WATER_BOXES, WATER_SHAPES } from './paint-water';
 import { WALL_FACES } from './shapes';
 import { MILKY_WAY, OASIS_NIGHT_STARS } from './sky';
 
@@ -139,6 +139,31 @@ function paintPalmShadows(p: Painter, rng: Rng, sh: CastShadow, pig: string, low
   });
 }
 
+/**
+ * The water at a low sun (AO2): it takes the sky's rose where it lies open, stays green under the walls,
+ * and carries the sun toward the viewer in broken lights: in the basin under it, scattered on the oued.
+ */
+function* sunOnWater(p: Painter, rng: Rng, sunX: number, sunset: boolean, warm: Rgb): PaintParts {
+  const rose = sunset ? '#ef9a72' : '#efb6a0';
+  const soft = { rng, deform: 0.3, spread: 0.5, edge: 0, edgeWidth: 0 };
+  const box = WATER_BOXES.basin;
+  // the warm grade would grey the green: lift it a little first
+  aroundWater(p, false, () => dab(p, box.x + box.w / 2, BASIN_MID, 320, 48, sunset ? 0.42 : 0.36, [250, 250, 246]));
+  yield* p.parts.glaze(blob(sunX - 70, BASIN_MID + 10, 170, 17, rng, { irregularity: 0.25 }), rose, { ...soft, opacity: sunset ? 0.5 : 0.36 });
+  yield* p.parts.glaze(WATER_SHAPES.oued, rose, { ...soft, deform: 0.05, spread: 0.12, opacity: sunset ? 0.4 : 0.28 });
+  yield* p.parts.glaze(WATER_SHAPES.seguia[2]!, rose, { ...soft, deform: 0.05, spread: 0.1, opacity: sunset ? 0.4 : 0.28 });
+  aroundWater(p, false, () => {
+    for (let i = 0; i < 26; i++) {
+      const t = rng.next();
+      dab(p, sunX - 8 + rng.gaussian(0, 0.5) * (14 + 40 * t), WATER_SHAPES.basin[0]!.y + 5 + t * 56, rng.range(8, 30), rng.range(1, 2), sunset ? 0.8 : 0.6, warm);
+    }
+  });
+  for (let i = 0; i < 46; i++) {
+    const q = ouedAt(rng.range(0.03, 0.98), rng.range(0.08, 0.9));
+    dab(p, q.x, q.y, rng.range(8, 26), rng.range(1, 2.2), rng.range(0.35, 0.8), warm);
+  }
+}
+
 /** Warm light on what faces the low sun; moonlight on the basin and the pisé at night. */
 function* oasisLights(p: Painter, rng: Rng, _scene: SceneGeometry, phase: DayPhase): PaintParts {
   if (phase === 'sunrise' || phase === 'sunset') {
@@ -168,8 +193,7 @@ function* oasisLights(p: Painter, rng: Rng, _scene: SceneGeometry, phase: DayPha
       }
       dab(p, palm.top.x + 30, palm.top.y + 10, 70, 40, k * 0.45, warm);
     }
-    // the basin keeps its turquoise under the warm grade (multiplied amber greys it)
-    aroundWater(p, false, () => dab(p, WATER_BOXES.basin.x + WATER_BOXES.basin.w / 2, BASIN_MID, 320, 48, sunset ? 0.55 : 0.4, [246, 252, 252]));
+    yield* sunOnWater(p, rng.fork('water'), sunX, sunset, warm);
     return;
   }
   if (phase === 'midday') {

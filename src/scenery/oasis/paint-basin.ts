@@ -175,7 +175,8 @@ function* tank(p: Painter, rng: Rng, f: Form, dark: Mark[], lit: Mark[]): Stroke
       if (o.y > i0.y) dark.push({ poly: strip([o, lerp(o, i, 0.4), lerp(o, i, 0.66)].map((q) => ({ x: q.x, y: q.y + rng.range(-0.4, 0.4) })), () => 0.9, rng), pigment: c, alpha: rng.range(0.4, 0.8) });
     }
     // the arris between the coping's top and the inner face
-    const edge = span(0, 1, 0.07).map((t) => lerp(lerp(o0, i0, 0.5), lerp(o1, i1, 0.62), t));
+    const cut = o0 === FR ? SLUICE_GATE.cut[0]!.y - 3 : Infinity;
+    const edge = span(0, 1, 0.05).map((t) => lerp(lerp(o0, i0, 0.5), lerp(o1, i1, 0.62), t)).filter((q) => q.y < cut);
     for (const seg of broken(edge, 2, 6, 1, rng)) dark.push({ poly: strip(seg, () => 1.1, rng), pigment: c, alpha: 0.6 });
     for (const seg of broken(edge.map((q) => ({ x: q.x + Math.sign(o1.x - i1.x) * 1.4, y: q.y })), 2, 5, 2, rng)) lit.push({ poly: strip(seg, () => 1.4, rng), pigment: LIME.lit, alpha: 0.7 });
   }
@@ -185,7 +186,7 @@ function* tank(p: Painter, rng: Rng, f: Form, dark: Mark[], lit: Mark[]): Stroke
   // algae and wet lime just above the water, thick and thin
   for (const [a, b] of [[WFL, WNL], [WFR, WNR]] as const) {
     const out = a === WFL ? -1 : 1;
-    const l = span(0, 1, 0.05).map((t) => lerp(a, b, t));
+    const l = span(0, 1, 0.05).map((t) => lerp(a, b, t)).filter((q) => out < 0 || q.y < SLUICE_GATE.cut[0]!.y - 2);
     for (const [d, w, c, al] of [[1.2, 3, STONE.algae, 0.6], [2.8, 2, WET_EARTH, 0.35]] as const) for (const seg of broken(l.map((q) => ({ x: q.x + out * d, y: q.y })), 3, 8, 1, rng)) dark.push({ poly: strip(seg, () => rng.range(0.6, 1.2) * w, rng), pigment: c, alpha: al });
   }
 }
