@@ -7,6 +7,7 @@ import { h } from '../dom';
 import { createPreviewCache } from '../previews';
 import type { LayoutMode } from '../shell/layout';
 import { createPanels, type PanelHost } from '../shell/panels';
+import mountCss from '../shell/mount.css?inline';
 import shellCss from '../shell/shell.css?inline';
 import baseCss from '../theme/base.css?inline';
 import controlsCss from '../theme/controls.css?inline';
@@ -19,7 +20,7 @@ import { local, NOW, pressedFlower, studied, WEEK } from './testing';
  * The Progress panel at real window sizes (docs/systems/progress.md), through an SVG `foreignObject`:
  * the pictures paint first, then stand in it as images. Web fonts do not load there.
  */
-const CSS = [tokensCss, baseCss, controlsCss, shellCss, progressCss, '*{transition:none!important}'].join('\n');
+const CSS = [tokensCss, baseCss, controlsCss, mountCss, shellCss, progressCss, '*{transition:none!important}'].join('\n');
 const getSpecies = (id: string) => allSpecies().find((s) => s.id === id);
 const previews = createPreviewCache(getSpecies);
 

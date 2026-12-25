@@ -7,6 +7,7 @@ import { h } from './dom';
 import { createPreviewCache } from './previews';
 import type { Layout, LayoutMode } from './shell/layout';
 import { createPanels, type PanelHost } from './shell/panels';
+import mountCss from './shell/mount.css?inline';
 import shellCss from './shell/shell.css?inline';
 import baseCss from './theme/base.css?inline';
 import controlsCss from './theme/controls.css?inline';
@@ -16,7 +17,7 @@ import tokensCss from './theme/tokens.css?inline';
  * The calendar's panel, editor and pickers at real window sizes (docs/systems/calendar.md): the real
  * elements and styles through an SVG `foreignObject`, on a made-up week. Web fonts do not load there.
  */
-const CSS = [tokensCss, baseCss, controlsCss, shellCss, calendarCss, '*{transition:none!important;animation:none!important}'].join('\n');
+const CSS = [tokensCss, baseCss, controlsCss, mountCss, shellCss, calendarCss, '*{transition:none!important;animation:none!important}'].join('\n');
 const species = new Map(allSpecies().map((s) => [s.id, s]));
 const previews = createPreviewCache((id) => species.get(id));
 

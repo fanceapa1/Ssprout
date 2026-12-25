@@ -662,7 +662,7 @@ td[aria-selected='true'] > .pick-day::after {
 /* to do: a box to tick, beside the date */
 .cal-planned {
   position: absolute;
-  top: 17px;
+  top: calc(6.5px + 0.6875rem);
   right: max(0px, calc(50% - 0.585em - 12px));
   width: 9px;
   height: 9px;
