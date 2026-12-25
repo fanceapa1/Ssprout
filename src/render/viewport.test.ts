@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createViewport, DEFAULT_FOCUS, PHONE_BARS, REST_W, SKY_ABOVE, WORLD_H, WORLD_W } from './viewport';
+import { createViewport, DEFAULT_FOCUS, REST_W, SKY_ABOVE, WORLD_H, WORLD_W } from './viewport';
 
 describe('createViewport', () => {
   it('maps the whole world exactly when the aspect matches', () => {
@@ -31,21 +31,21 @@ describe('createViewport', () => {
     expect(t.visible.w).toBeLessThan(WORLD_W);
   });
 
-  it('an upright phone shows REST_W of the world, halfway between its top bar and its timer', () => {
-    for (const [w, h] of [[390, 844], [360, 740], [430, 932], [375, 553]] as const) {
+  it("an upright mount shows REST_W of the world, its foot at the mount's and a little sky above", () => {
+    for (const [w, h] of [[366, 399], [336, 366], [406, 442], [366, 346], [296, 250]] as const) {
       const v = createViewport(w, h, 3);
       expect(v.visible.w).toBeCloseTo(REST_W);
       expect(v.worldToScreen(DEFAULT_FOCUS).x).toBeCloseTo(w / 2);
-      const above = v.offsetY - PHONE_BARS.top;
-      const below = h - PHONE_BARS.bottom - (v.offsetY + WORLD_H * v.scale);
-      expect(above).toBeCloseTo(below);
-      expect(-v.visible.y).toBeLessThanOrEqual(SKY_ABOVE);
+      expect(v.visible.y + v.visible.h).toBeCloseTo(WORLD_H);
+      expect(-v.visible.y).toBeLessThanOrEqual(200);
     }
+    // a window as tall as a phone: no more sky than there is
+    expect(-createViewport(390, 844, 3).visible.y).toBeLessThanOrEqual(SKY_ABOVE);
   });
 
-  it('a phone on its side and a desk window are cover views, as before', () => {
+  it('a phone on its side and a desk window are cover views', () => {
     expect(createViewport(844, 390, 3).visible.w).toBeCloseTo(WORLD_W);
-    expect(createViewport(719, 700, 1).visible.h).toBeCloseTo(WORLD_H);
+    expect(createViewport(776, 776, 1).visible.h).toBeCloseTo(WORLD_H);
   });
 
   it('clamps the focus so the world edge is never passed', () => {

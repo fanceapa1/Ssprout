@@ -1,8 +1,7 @@
 # UI system
 
-`src/ui/` — the app page around the garden canvas: calm paper and ink (ART_DIRECTION › UI style).
-The page scrolls as a document: the garden **stage** on top (~94 % of the window under a small
-margin, ADR 0212), the **dock** of sections below it on the same washi (ADRs 0130–0136).
+`src/ui/` — the page round the garden: a sheet of washi with the painting mounted on it, ink beside it and one red seal
+(ADRs 0447, 0448). Nothing scrolls but a panel.
 It drives the app **only** through the session controller (`src/core/controller.ts`) and reads
 `controller.status()`; it never dispatches session actions or recomputes session maths (ADR 0050).
 
@@ -61,7 +60,7 @@ session discards its draft, so it cannot rename another session.
 | `pickers.ts` | day and time pickers in the calendar's `Intl` formats (ADR 0192), opened on a `PickerSurface`; pure `pickerFormat`, `uses12h`, `dayLabel`, `timeLabel`, `splitTime`, `joinTime`, `stepDay` |
 | `calendar.studio.ts` · `calendar-fixture.ts` | studio section `calendar`: the panel, the editor and the pickers in every layout, on a made-up week |
 | `session-view.ts` | the one adapter from `controller.status()` to what the timer shows, with the garden the plant grows in when it is another one; `timerPhase` names what the session is doing |
-| `session/timer.ts` · `sessions.ts` | the revamp's timer block and Sessions panel (below, › The timer block); with `plan-bar.ts`, `rename-form.ts`, `wash.ts`, `timer.css`, `sessions.css`. |
+| `session/timer.ts` · `sessions.ts` | the revamp's timer block and Sessions panel (below, › The timer block); with `plan-bar.ts`, `rename-form.ts`, `timer.css`, `sessions.css`. |
 | `session/timer-view.ts` · `quiet.ts` · `announce.ts` · `begin.ts` | behaviour without views: the timer block in words, the fade, the spoken lines, starting a session (below, › The timer's seams) |
 | `duration.ts` | numeral + slider 10–180/5 + chips 25/50/90 + tier words |
 | `session/timer-view.ts` · `quiet.ts` · `announce.ts` · `begin.ts` | behaviour without views: the revamp's timer block in words, the fade, the spoken lines, starting a session (below, › The timer's seams) |
@@ -255,9 +254,9 @@ after `createPanels`.
 navigation stays) · `full` (phone, and any view pushed in a phone page; the start panel on a rail) ·
 `sheet` (phone, with a scrim that closes it). The canvas never changes size.
 
-**CSS hooks**: `--timer-rise` (from the window's bottom to the top of the timer block, for panels with
-`side: 'timer'`), `--strip-h` (the session strip above the phone navigation), `--nav-h`, `--rail-w`,
-`--safe-t/r/b/l`. `#ui[data-quiet="faded"]` fades every `.shell-bar` by opacity only.
+**CSS hooks**: `--strip-h` (the session strip above the phone navigation) and the mount's (Page layout). `data-torn` says which
+edge of the sheet is torn: `side` (from the right), `end` (from the left, a rail), `up` (a phone's sheet), `none` (a slip), `page`.
+`#ui[data-quiet="faded"]` fades every `.shell-bar` by opacity only.
 
 Motion is CSS alone: `@starting-style` and a discrete `display` transition. One panel replacing another
 cuts (`.is-swapped`). `ready()` waits for the mount and for the motion to end.
@@ -279,29 +278,33 @@ shared `PlantingDraft`, so *Back* from the garden finds every choice.
 Hooks for tests: `section[data-panel-id="start"]`, `[data-species-id]` (with `data-locked`, `data-full`), `[data-plan-id]`, `input.duration`, `button[data-minutes]`, `.shell-foot .btn-main`.
 
 ## Choosing a spot (`placement.ts`)
-A circle for each free spot, a blue square for a taken one, larger and filled when chosen. The target is 44 px. The bar (`[data-ui="placement"]`, a sheet on phones)
+A circle for each free spot, a blue square for a taken one, larger and filled when chosen. The target is 44 px. The bar (`[data-ui="placement"]`) stands on the paper in the timer's place and
 says where the plant goes or what it replaces. *Begin* is `aria-disabled` until a spot is chosen; pressing a spot twice begins.
 Esc and *Back* go one step back. While `#ui[data-mode="placement"]`, the bars and the timer are hidden.
 
-**Every spot can be pressed.** The foreground spots of three gardens lie where a bar at the bottom stands, and an upright window crops
-the painting's sides. So `spotFrame(base, spots, bar)` (pure) puts the bar at the top when it covers fewer spots there, and asks for a closer view when a spot is cropped or still covered.
+**Every spot can be pressed.** Where the mount crops one away (`anyOutside`, pure) the view comes closer, so that a drag brings it in.
 A phone shows all of the plant's spots at once (`spotsPose`), as close as that allows, with smaller circles far out (`--spot`). Where targets overlap a tap
-means the nearest circle (`nearestSpot`), and only two presses on the same one begin (ADR 0444). The sheet's height is the camera's inset, so the painting's lower edge can be pulled above it. Closing returns to the whole garden unless a session has
-taken the view to its plant. `placement.test.ts` checks every slot of every garden in ten window sizes.
+means the nearest circle (`nearestSpot`), and only two presses on the same one begin (ADR 0444). `SPOT_ROOM` keeps the lowest ones off the painting's edge. Closing returns to the whole garden unless a session has
+taken the view to its plant. `placement.test.ts` checks every slot of every garden in ten sizes.
 
 ## Page layout
 ```
-#ui (.ui-root) ─ section#stage (fixed, 100lvh) ─ canvas#garden
+#ui (.ui-root) ─ section#stage (fixed, the mount) ─ canvas#garden
                │        ├ .stage-veil (paused: the paper colour at 0.7)
-               │        └ .stage-ui (100dvh): quiet line · plant label · markers · placement bar · opening notice · zoom · plant card
+               │        ├ .stage-edge (the page's paper, torn, over the canvas's straight edge)
+               │        └ .stage-ui: quiet line · plant label · markers · placement bar · opening notice · plant card
                ├ button.shell-name
-               ├ .shell-top: nav.shell-nav · .shell-end (the speaker on a phone, the account)
+               ├ .shell-top: zoom · nav.shell-nav · .shell-end (the speaker on a phone, the account)
                ├ section.timer[data-ui=timer][data-state]
                ├ .shell-panels: one section[data-panel-id] per panel
                └ .tips · live region · dialogs (the account's, top layer)
 ```
-- **Nothing scrolls** (`src/style.css`). The canvas has the large viewport's height, so a phone's address bar does
-  not resize it; the controls stand in the visible window (`100dvh`) and the safe areas.
+- **Nothing scrolls** (`src/style.css`). The painting is mounted on the page (ADR 0448): `shell/mount.css` gives its place and size
+  as `--mount-x`, `--mount-y`, `--mount-w`, `--mount-h` on `:root`, with `--nav-h`, `--safe-t/r/b/l` and on a rail `--col-x`, the left of the
+  column beside it. They follow the window and the layout only. Its media queries repeat `layoutModeFor`: change both.
+- **Round the painting**: desk has the timer at the lower left, the garden's name over the menu at the lower right; a phone the
+  name and the sound above, the timer and the menu below; a rail all of it in the column. Place new things by the
+  mount's properties. What lies *on* the painting is a `.slip` in `stage.layer`, in stage pixels.
 - **`index.ts` is the one place that puts the page together.** Each panel is one `panels.add` with its task's
   number; the timer is one mount (`createTimer`).
 - **Panels**: `start`, `sessions`, `progress`, `calendar`, `gardens`, `sound`, `more`, and `visit` during a visit.
@@ -322,17 +325,13 @@ Design: docs/research/ui-revamp.md §6, §7, §9.1.
 - **`createTimer(ctx, { layout, panels, start, sessions })`** gives three elements. `el` (`[data-ui="timer"][data-state]`) and
   `strip` are children of `#ui`; `veil` lies right over the canvas. Create it after `createPanels`, so that a panel hears *Esc* first.
   Call `render()` on every tick and refresh, and when the mode or the guest changes. It owns the fade: `timer.quiet`.
-- **`el`** holds the wash, the block and the buttons, in this order. `data-state` is `timerView`'s state, `data-kind` is `home` (buttons
-  under the text) or `session` (beside it, under it on a phone), `data-look` is `plain`, `break` or `paused` and picks the colours.
+- **`el`** holds the block and the buttons, in this order. `data-state` is `timerView`'s state, `data-kind` is `home` (a seal beside
+  the text) or `session` (buttons beside it, under it on a phone and a rail), `data-look` is `plain`, `break` or `paused` and picks the colours.
   Every button has `data-act`. One element per action is kept, so a button that stays keeps the focus; if the focused one goes,
   the main button gets it.
-- **The wash** (`wash.ts`, the only place with its shape): 96 % under all of the text, then a soft edge of a fixed reach (desk 170 × 140 px,
-  rail 84 × 64, phone 72 upwards; larger in a break). So a long name widens it by its own length and no more; on the rail the name ends in an ellipsis at the block's width. `timer.ts` hands the
-  reach and two crossed gradients to the stylesheet as a mask, with the text's width in `--text-w`; `focus-frame.ts` keeps the plant out of the same
-  shape. `wash.test.ts` holds the rule (0.82 under small text, 0.70 under digits), the mask and the contrast. The same
-  observer sets `--timer-rise`, on which the Sessions panel stands.
-- **On a phone** the buttons stand above the navigation. When they fade, block and wash sink into the room of both, by one
-  `transform`; `raisedRect()` is the block as if it had not. After a waking tap the buttons take presses 300 ms later.
+- **Its place** is the paper beside the painting: under it on a desk and a phone, in the column of a rail, in the middle of the
+  height that is free. A break has its colour on the words, the digits and the line; paused is grey, and the painting pales.
+- **Fading** takes the buttons, the menu, the name and the zoom by opacity; the block, its line and the painting stay where they are.
 - **What it keeps**: the end question (*Esc*, 15 s), the name being edited, and *Done* until *Close* or the next session. The running
   session's id is noted in `localStorage['studysprout:running']`; a page that opens and finds that session finished shows
   *Done*. It is not part of the garden's data.

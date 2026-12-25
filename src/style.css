@@ -1,7 +1,6 @@
-/*
- * The page: the garden fills the window and nothing scrolls (ADR 0440). The canvas takes the large
- * viewport's height, so a phone's address bar never resizes it; the controls stand in the visible one.
- */
+/* The page: a sheet of paper with the painting on it. Nothing scrolls (ADRs 0440, 0448). */
+@import './ui/shell/mount.css';
+
 :root {
   color-scheme: light;
 }
@@ -17,15 +16,16 @@ body {
   color: #26221c;
 }
 
+#ui {
+  min-height: 100vh;
+}
+
 .stage {
   position: fixed;
-  inset: 0;
-  height: 100vh;
-}
-@supports (height: 1lvh) {
-  .stage {
-    height: 100lvh;
-  }
+  top: var(--mount-y);
+  left: var(--mount-x);
+  width: var(--mount-w);
+  height: var(--mount-h);
 }
 
 #garden {

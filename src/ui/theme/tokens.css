@@ -45,9 +45,9 @@
   --font-display: 'Zen Antique', 'Zen Antique Fallback', serif;
   --font-digits: var(--font-display);
 
-  --t-digits: clamp(5rem, 6.1vw, 6.5rem);
+  --t-digits: 4.75rem;
   --t-word: calc(var(--t-digits) * 0.72);
-  --t-total: 1.875rem;
+  --t-total: 2rem;
   --t-title-big: 1.5rem;
   --t-title: 1.375rem;
   --t-state: 1rem;
@@ -71,6 +71,8 @@
   --ring: url('./paper/ring.svg');
   --deckle-side: url('./paper/deckle-side.svg');
   --deckle-up: url('./paper/deckle-up.svg');
+  --deckle-down: url('./paper/deckle-down.svg');
+  --deckle-end: url('./paper/deckle-end.svg');
   --shade-side: url('./paper/shade-side.svg');
   --shade-up: url('./paper/shade-up.svg');
 
@@ -89,9 +91,9 @@
   --m-emphasis: 1200ms ease-in-out;
 }
 [data-layout='phone'] {
-  --t-digits: 4rem;
+  --t-digits: 4.25rem;
   --t-word: 2.875rem;
-  --t-total: 1.75rem;
+  --t-total: 2rem;
   --t-title: 1.375rem;
   --t-field: 1rem;
   --t-nav: 0.9375rem;

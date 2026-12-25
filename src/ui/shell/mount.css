@@ -1,0 +1,46 @@
+/*
+ * Where the painting hangs on the page (ADR 0448, docs/systems/ui.md › Page layout). Pure CSS, so its
+ * size is there before any script and changes with the window and the layout only.
+ */
+:root {
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  /* the smaller window of a phone, whose address bar comes and goes */
+  --win-h: 100vh;
+
+  /* desk: the painting above, a strip of paper under it for the timer and the menu */
+  --nav-h: 0px;
+  --mount-y: calc(20px + var(--safe-t));
+  --mount-h: min(var(--win-h) - var(--mount-y) - 148px - var(--safe-b), 100vw - 44px);
+  --mount-w: min(100vw - 44px - var(--safe-l) - var(--safe-r), var(--mount-h) * 2.05);
+  --mount-x: calc((100vw - var(--mount-w)) / 2);
+}
+@supports (height: 1svh) {
+  :root {
+    --win-h: 100svh;
+  }
+}
+/* phone: the name above, then the painting, the timer and the menu. A tall window gives them more air */
+@media (max-width: 719.98px) {
+  :root {
+    --nav-h: calc(56px + var(--safe-b));
+    --bare: calc(var(--win-h) - 54px - var(--safe-t) - var(--nav-h) - 208px);
+    --mount-w: calc(100vw - 24px);
+    --mount-h: min(var(--mount-w) * 1.09, var(--bare));
+    --mount-y: calc(54px + var(--safe-t) + (var(--bare) - var(--mount-h)) * 0.16);
+    --mount-x: 12px;
+  }
+}
+/* a phone on its side: the painting at the left, all the rest in a column beside it */
+@media (max-height: 499.98px) and (min-width: 560px) {
+  :root {
+    --nav-h: calc(48px + var(--safe-b));
+    --mount-y: calc(14px + var(--safe-t));
+    --mount-h: calc(var(--win-h) - var(--mount-y) - 14px - var(--safe-b));
+    --mount-x: calc(14px + var(--safe-l));
+    --mount-w: min(var(--mount-h) * 1.45, 100vw - var(--mount-x) - var(--safe-r) - 310px);
+    --col-x: calc(var(--mount-x) + var(--mount-w) + 20px);
+  }
+}

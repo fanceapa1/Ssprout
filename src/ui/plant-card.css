@@ -1,56 +1,72 @@
 /* What stands on the garden for the camera: the zoom, a plant's name under the mouse, a plant's card. */
-/* the layer over the painting, above the paused veil: the visible window, which a phone's address bar resizes */
+/* the layer over the painting, above the paused veil and the painting's edge */
 .stage-ui {
   position: absolute;
-  inset: 0 0 auto;
+  inset: 0;
+  z-index: var(--z-timer);
+  pointer-events: none;
+}
+.stage-ui > * {
+  pointer-events: auto;
+}
+.stage canvas:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+.stage-edge {
+  position: absolute;
   z-index: var(--z-veil);
-  height: 100vh;
-  height: 100dvh;
+  inset: -2px;
+  background: var(--washi), var(--surface);
+  background-position: calc(2px - var(--mount-x)) calc(2px - var(--mount-y));
+  mask:
+    var(--deckle-down) 0 0 / 480px 14px repeat-x,
+    var(--deckle-up) 90px 100% / 480px 14px repeat-x,
+    var(--deckle-end) 0 70px / 14px 480px repeat-y,
+    var(--deckle-side) 100% 0 / 14px 480px repeat-y;
   pointer-events: none;
 }
 
-/* − and + with a mouse, "Whole garden" while zoomed in: bars like the others (spec §10) */
+/* − and + with a mouse, "Whole garden" while zoomed in: words and signs on the page (spec §10) */
 .zoom {
-  position: absolute;
-  right: calc(var(--bar-side) + var(--safe-r));
-  bottom: calc(16px + var(--safe-b));
-  z-index: var(--z-bar);
   display: flex;
-  gap: 8px;
-  pointer-events: auto;
+  align-items: center;
+  gap: 4px;
   transition: opacity var(--m-fade);
 }
-.zoom .zoom-all {
-  height: var(--bar);
-  padding: 0 14px 0 12px;
-  border: 0;
-  font-size: var(--t-label);
-}
-.zoom .zoom-steps {
+.zoom-steps {
   display: flex;
-  padding: 2px;
 }
-#ui:not([data-layout='desk']) .zoom .zoom-all {
-  width: var(--bar);
-  padding: 0;
+.ui .zoom .zoom-all {
+  padding-inline: 8px;
+  font-size: var(--t-nav);
 }
-#ui:not([data-layout='desk']) .zoom-all span {
+#ui:not([data-layout='desk']) .zoom {
+  position: fixed;
+  z-index: var(--z-bar);
+}
+#ui:not([data-layout='desk']) :is(.zoom-steps, .zoom-all span) {
   position: absolute;
   overflow: hidden;
   width: 1px;
   height: 1px;
   clip-path: inset(50%);
 }
-#ui[data-layout='phone'] .zoom {
-  top: calc(var(--bar-top) + var(--bar) + 8px);
-  bottom: auto;
-}
-#ui[data-layout='rail'] .zoom {
-  right: calc(var(--rail-w) + var(--bar-side));
-  bottom: calc(12px + var(--safe-b));
-}
 #ui:not([data-layout='desk']) .zoom-steps {
   display: none;
+}
+#ui[data-layout='phone'] .zoom {
+  top: calc(var(--mount-y) - 48px);
+  right: 52px;
+}
+#ui[data-layout='rail'] .zoom {
+  top: calc(var(--mount-y) + 6px);
+  left: calc(var(--mount-x) + var(--mount-w) - 54px);
+}
+/* over the painting there, so on a slip of paper */
+#ui[data-layout='rail'] .zoom .zoom-all {
+  background: var(--washi), var(--surface);
+  box-shadow: var(--lift);
 }
 #ui[data-quiet='faded'] .zoom,
 #ui:not([data-layout='desk']).has-plant-story .zoom {
@@ -82,46 +98,49 @@
   opacity: 0;
 }
 
-/* ── the plant card: beside the plant, on a phone a sheet over the navigation ── */
+/* ── the plant card: a slip beside the plant; on a phone it has the page under the painting ── */
 .stage-ui .plant-story {
   position: absolute;
   z-index: var(--z-panel);
-  top: calc(var(--bar-top) + var(--bar) + 12px);
-  right: calc(var(--bar-side) + var(--safe-r));
+  top: 18px;
+  right: 18px;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   width: 300px;
-  /* above the zoom buttons */
-  max-height: calc(100% - var(--bar-top) - var(--bar) - 88px - var(--safe-b));
-  overflow: hidden;
+  max-height: calc(100% - 36px);
   outline: 1px solid transparent;
-  background: var(--surface);
+  background: var(--washi), var(--surface);
   box-shadow: var(--lift);
   animation: plant-story-in var(--m-panel);
 }
 .stage-ui .plant-story[data-placement='left'] {
   right: auto;
-  left: calc(var(--bar-side) + var(--safe-l));
-  /* above the timer */
-  max-height: calc(100% - var(--bar-top) - var(--bar) - 24px - var(--timer-rise, 220px) - var(--safe-b));
+  left: 18px;
 }
-#ui[data-layout='rail'] .stage-ui .plant-story {
-  top: var(--bar-top);
-  right: calc(var(--rail-w) + var(--bar-side));
-  max-height: calc(100% - 2 * var(--bar-top));
+#ui[data-layout='rail'] .stage-ui .plant-story,
+#ui[data-layout='phone'] .stage-ui .plant-story {
+  position: fixed;
+  width: auto;
+  max-height: none;
+  background: none;
+  box-shadow: none;
 }
 #ui[data-layout='phone'] .stage-ui .plant-story {
-  top: auto;
+  top: calc(var(--mount-y) + var(--mount-h) + 6px);
   right: 0;
-  bottom: 0;
+  bottom: var(--safe-b);
   left: 0;
-  width: auto;
-  max-height: 60%;
-  padding-bottom: var(--safe-b);
 }
-/* the sheet takes the place of the timer and the navigation */
-#ui[data-layout='phone'].has-plant-story :is(.timer, .shell-nav) {
+#ui[data-layout='rail'] .stage-ui .plant-story {
+  top: 0;
+  right: var(--safe-r);
+  bottom: var(--safe-b);
+  left: calc(var(--col-x) - 14px);
+}
+/* it takes the place of the timer and the navigation */
+#ui[data-layout='phone'].has-plant-story :is(.timer, .shell-nav),
+#ui[data-layout='rail'].has-plant-story :is(.timer, .shell-nav, .shell-name, .shell-end) {
   visibility: hidden;
 }
 @keyframes plant-story-in {

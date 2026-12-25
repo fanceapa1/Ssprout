@@ -339,7 +339,7 @@ button.progress-col {
   width: 42px;
   height: 9px;
   rotate: -5deg;
-  background: var(--surface);
+  background: var(--well);
   box-shadow: var(--lift);
 }
 .pressed-flower:nth-child(even) .pressed-sheet::after {

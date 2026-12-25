@@ -630,7 +630,7 @@ td[aria-selected='true'] > .pick-day::after {
   border-bottom: 1px solid var(--line);
   background: none;
   color: var(--ink);
-  font: 400 1.0625rem / 1.375rem var(--font-display);
+  font: 400 min(1.0625rem, 6vw) / 1.375rem var(--font-display);
   cursor: pointer;
 }
 .cal-day:not(:nth-child(7n + 1)) {
@@ -663,7 +663,7 @@ td[aria-selected='true'] > .pick-day::after {
 .cal-planned {
   position: absolute;
   top: 17px;
-  right: calc(50% - 22px);
+  right: max(0px, calc(50% - 0.585em - 12px));
   width: 9px;
   height: 9px;
 }

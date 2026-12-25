@@ -312,8 +312,7 @@ export function createPlantCard(ctx: UIContext): PlantCard {
       if (!shown) return {};
       const r = el.getBoundingClientRect();
       const stage = el.offsetParent?.getBoundingClientRect();
-      if (!stage || r.width === 0) return {};
-      if (placement === 'docked') return { bottom: stage.bottom - r.top + 8 };
+      if (!stage || r.width === 0 || placement === 'docked') return {};
       if (placement === 'right') return { right: stage.right - r.left + 12 };
       return { left: r.right - stage.left + 12 };
     },
