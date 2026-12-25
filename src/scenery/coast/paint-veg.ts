@@ -220,26 +220,34 @@ function* paintPromontoryPines(p: Painter, rng: Rng): Strokes {
   if (!W.empty) {
     for (const { c, x } of clouds) {
       const r = rng.fork(`far-cloud-${Math.round(c.x)}-${Math.round(c.y)}`);
-      W.fill(blob(c.x, c.y, c.rx, c.ry, r, { points: 12, irregularity: 0.35, scallop: 0.3, scallops: 6, flatBottom: 0.4 }), far(ALEPPO_COLOURS.wash[1], x), 0.5);
-      W.fill(blob(c.x + c.rx * 0.15, c.y + c.ry * 0.35, c.rx * 0.8, c.ry * 0.45, r, { points: 10, irregularity: 0.3 }), far(ALEPPO_COLOURS.wash[2], x), 0.4);
+      // a body of small tufts, not one flat disc: round on top, thinner and darker below
+      W.fill(blob(c.x, c.y, c.rx * 0.92, c.ry * 0.8, r, { points: 28, irregularity: 0.35, scallop: 0.35, scallops: 9, flatBottom: 0.3 }), far(ALEPPO_COLOURS.wash[1], x), 0.4);
+      const tufts = Math.round(c.rx * 0.35) + 3;
+      for (let k = 0; k < tufts; k++) {
+        const u = ((k + r.range(0.1, 0.9)) / tufts) * 2 - 1;
+        const up = Math.sqrt(1 - u * u);
+        const q = { x: c.x + u * c.rx * 0.88, y: c.y - c.ry * up * r.range(0.1, 0.7) };
+        W.fill(blob(q.x, q.y, c.rx * r.range(0.16, 0.26), c.ry * r.range(0.26, 0.4), r, { points: 14, irregularity: 0.5 }), far(ALEPPO_COLOURS.wash[1], x), 0.4);
+      }
+      W.fill(blob(c.x + c.rx * 0.12, c.y + c.ry * 0.3, c.rx * 0.76, c.ry * 0.4, r, { points: 20, irregularity: 0.45 }), far(ALEPPO_COLOURS.wash[2], x), 0.45);
       W.lift(blob(c.x - c.rx * 0.25, c.y - c.ry * 0.3, c.rx * 0.45, c.ry * 0.35, r, { points: 8, irregularity: 0.3 }), 0.5);
     }
     W.flush();
     yield;
     yield* W.dryParts({ opacity: 0.85, edge: 0.3, edgeWidth: 1, sharpness: 0.5, centreLift: 0.2, granulation: 0.3, flow: 0.45, flowScale: 8 });
   }
-  // a fringe of needle flicks along each cloud's top, lit on the left
+  // short needle flicks through each cloud and just over its top, lit on the left
   const N = batchLayer(p, area, { x: 0, y: 0, w: 10, h: 2 }, 3);
   if (!N.empty) {
     for (const { c, x } of clouds) {
       const r = rng.fork(`far-flicks-${Math.round(c.x)}-${Math.round(c.y)}`);
-      const n = Math.round(c.rx * 0.45) + 2;
+      const n = Math.round(c.rx * 2.2) + 10;
       for (let k = 0; k < n; k++) {
-        const u = (k / (n - 1)) * 2 - 1;
-        const from = { x: c.x + u * c.rx * 0.85, y: c.y - c.ry * Math.sqrt(1 - u * u) * 0.7 };
-        const a = UP + u * 0.7 + r.range(-0.25, 0.25);
-        const len = c.ry * r.range(0.5, 0.9);
-        N.fill(ribbon([from, { x: from.x + Math.cos(a) * len, y: from.y + Math.sin(a) * len }], (v) => 0.45 * (1 - v * 0.7)), far(u < 0.2 ? ALEPPO_COLOURS.needle[0] : ALEPPO_COLOURS.needle[1], x), 0.55);
+        const u = r.range(-1, 1);
+        const from = { x: c.x + u * c.rx * 0.9, y: c.y - c.ry * Math.sqrt(1 - u * u) * r.range(-0.35, 0.8) };
+        const a = UP + u * 0.8 + r.range(-0.6, 0.6);
+        const len = c.ry * r.range(0.2, 0.42);
+        N.fill(ribbon([from, { x: from.x + Math.cos(a) * len, y: from.y + Math.sin(a) * len }], (v) => 0.42 * (1 - v * 0.7)), far(u < r.range(-0.2, 0.6) ? ALEPPO_COLOURS.needle[0] : ALEPPO_COLOURS.needle[1], x), 0.5);
       }
     }
     N.flush();
