@@ -13,8 +13,10 @@ Look at it: studio sections **Plants · watering**, **· wither**, **· growth t
 
 | File | What |
 |---|---|
-| `sprites.ts` | growth quantisation (24 steps), stage pairs, resolution buckets, sprite keys, `SpriteLru` (byte budget), `createSpriteCache` (priority queue → workers / idle callbacks, the idle lane across caches, `whenReady`), `paintSprite` |
-| `sprite-worker.ts` | module worker: paints sprites into `OffscreenCanvas`, transfers `ImageBitmap`s (ADR 0111) |
+| `sprites.ts` | growth quantisation (24 steps), stage pairs, resolution buckets, sprite keys, `SpriteLru` (byte budget), `createSpriteCache` (priority queue → workers / idle callbacks, the idle lane across caches, `whenReady`) |
+| `paint-sprite.ts` | `paintSprite` and its bounds: all that decides a sprite's pixels besides its species (ADR 0433) |
+| `sprite-worker.ts` | module worker: answers from the sprite store, else paints into `OffscreenCanvas` (`sprite-painting.ts`, loaded then); transfers `ImageBitmap`s (ADRs 0111, 0433) |
+| `sprite-store.ts`, `sprite-version.ts` | sprites kept between visits; each species' version, at build time (ADR 0433) |
 | `draw.ts` | posed drawing: sway skew, tree bend (seamless slices), lift/droop scale, scratch buffers, exact cross-fade + morph |
 | `system.ts` | `createPlantSystem` — the renderer `System` |
 | `watering.ts` | the jōro: pure timeline + can pose + droplets, painted/cached can, droplet atlas, damp soil |
@@ -125,6 +127,11 @@ store (plants, session) ──sync──▶ records ──requests──▶ spri
 - **LRU**: 96 MB default budget (`budgetBytes`), `w × h × 4` bytes per sprite. Entries used in the
   current frame epoch are never evicted (the budget may overshoot instead); evicted bitmaps are
   `close()`d. 50 finished plants at desktop DPR 2 ≈ 15–25 MB.
+- **The sprite store** (ADR 0433): a production build's workers look for a sprite in the IndexedDB `studysprout-sprites`
+  before they paint it, and write what they painted as a PNG with its bounds. An entry counts only at its species' present
+  version and for this browser. Over 40 MB other versions go first, then growth steps, then finished plants, the longest
+  unused first. `cache.stats()` has `fromStore` (read instead of painted) and `stored` (written). Off with
+  `?nopaintcache`, on the dev server and in unit tests.
 - `init` (every resize) requests everything visible and waits for the queue (≤ 8 s), so
   `sprout.ready()` / `freeze()` screenshots show complete plants.
 

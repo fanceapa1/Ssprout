@@ -91,7 +91,7 @@ function instantCache(): SpriteCache & { requested: SpriteSpec[]; images: Set<un
     ensureSync: (s) => make(s),
     beginFrame() {},
     whenIdle: () => Promise.resolve(),
-    stats: () => ({ entries: store.size, bytes: 0, budget: 0, queued: 0, inFlight: 0, rendered: store.size, evicted: 0, workers: 0, failed: 0 }),
+    stats: () => ({ entries: store.size, bytes: 0, budget: 0, queued: 0, inFlight: 0, rendered: store.size, evicted: 0, workers: 0, failed: 0, fromStore: 0, stored: 0 }),
     setBudget() {},
     evictWhere: (pick) => {
       let n = 0;
