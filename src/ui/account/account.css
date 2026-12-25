@@ -26,10 +26,11 @@
   text-decoration-thickness: 1px;
   text-underline-offset: 5px;
 }
-/* what waits for a guest, before the two ways in */
+/* what waits for a guest: over the row, left of the garden's name, so the menu keeps its place */
 .account-slip {
-  position: relative;
-  order: -1;
+  position: absolute;
+  right: 210px;
+  bottom: calc(100% + 4px);
 }
 .account-slip .kit-badge,
 .account-round .kit-badge {
@@ -48,6 +49,18 @@
   }
   .account[data-state='guest'] .account-round {
     display: none;
+  }
+}
+/* beside a running timer the row has no width for the two words: the person icon has them */
+@media (min-width: 1100px) and (max-width: 1279.98px) {
+  #ui:has(.timer[data-kind='session']) .account[data-state='guest'] :is(.account-log-in, .account-sign-up, .account-slip) {
+    display: none;
+  }
+  #ui:has(.timer[data-kind='session']) .account[data-state='guest'] {
+    margin-right: 0;
+  }
+  #ui:has(.timer[data-kind='session']) .account[data-state='guest'] .account-round {
+    display: inline-flex;
   }
 }
 /* the round button: the person icon, or the avatar alone */

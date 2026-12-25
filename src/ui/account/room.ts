@@ -7,7 +7,8 @@ const CSS = `
 #ui[data-layout='phone'] .shell-end{min-width:calc(2 * var(--bar) + 8px)}
 #ui[data-layout='phone'][data-account] .zoom{right:104px}
 #ui[data-layout='phone'][data-account] .shell-name{max-width:calc(100vw - 174px)}
-@media (min-width:1100px){#ui[data-layout='desk'][data-account='guest']{--account-w:152px}}`;
+@media (min-width:1100px){#ui[data-layout='desk'][data-account='guest']{--account-w:152px}}
+@media (min-width:1100px) and (max-width:1279.98px){#ui[data-layout='desk'][data-account='guest']:has(.timer[data-kind='session']){--account-w:var(--bar)}}`;
 
 export function reserveAccountRoom(root: HTMLElement): void {
   if (!document.getElementById('account-room')) {
