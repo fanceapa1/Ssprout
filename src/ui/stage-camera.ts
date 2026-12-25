@@ -231,7 +231,12 @@ export function createStageCamera(ctx: UIContext, deps: StageCameraDeps): StageC
     camera.focusRect(box, { reason, ...focusFrame({ w: cssW, h: cssH }, box) });
   }
 
-  const followKey = (want: 'plant' | 'garden') => [want, ctx.deps.store.get().session?.id, ctx.deps.store.get().scenery].join('|');
+  /** a window of another size is another view: a phone turned on its side frames its plant again */
+  const followKey = (want: 'plant' | 'garden') => {
+    const { session, scenery } = ctx.deps.store.get();
+    const { cssW, cssH } = camera.base();
+    return [want, session?.id, scenery, cssW, cssH].join('|');
+  };
 
   /** a start or a switch: always to its plant */
   function focusSession(id: string, reason: CameraReason): void {
@@ -514,8 +519,19 @@ export function createStageCamera(ctx: UIContext, deps: StageCameraDeps): StageC
     return best;
   }
 
-  // a click elsewhere on the page closes the card
+  /** the first finger down is the only one: others still in the list were lifted without a word */
+  function forgetLost(e: PointerEvent): void {
+    if (!e.isPrimary || e.pointerType === 'mouse') return;
+    const lost = [...pointers.values()].filter((q) => q.type === e.pointerType);
+    if (lost.length === 0) return;
+    for (const q of lost) pointers.delete(q.id);
+    pinch = null;
+    camera.release();
+  }
+
   const onDocDown = (e: PointerEvent) => {
+    forgetLost(e);
+    // a click elsewhere on the page closes the card
     if (!card.isOpen() || e.defaultPrevented) return;
     const t = e.target as Node | null;
     if (!t || t === canvas || card.el.contains(t) || controls.contains(t)) return;

@@ -39,6 +39,8 @@ export interface PullOptions {
 export interface Pull {
   drag(from: Pt, to: Pt, factor: number): CameraPose;
   release(speed: Pt): void;
+  /** a card opened or closed: other limits from here on, nothing moves by it */
+  reach(inset: Inset): void;
   /** the fingers are off and the view still moves */
   free(): boolean;
   step(dt: number): CameraPose;
@@ -46,7 +48,8 @@ export interface Pull {
 
 type Axis = 'x' | 'y';
 
-export function createPull({ base, pose: start, inset, limits, firm }: PullOptions): Pull {
+export function createPull({ base, pose: start, inset: covered, limits, firm }: PullOptions): Pull {
+  let inset = covered;
   const stage = { x: base.cssW, y: base.cssH };
   const lnMin = Math.log(limits.min);
   const lnMax = Math.log(limits.max);
@@ -147,6 +150,11 @@ export function createPull({ base, pose: start, inset, limits, firm }: PullOptio
       speed = { x: by.x * k, y: by.y * k };
       zoomSpeed = 0;
       if (firm || rests()) speed = null;
+    },
+    reach(next) {
+      inset = next;
+      raw.x = unsoft(shown.zoom, 'x', shown.x);
+      raw.y = unsoft(shown.zoom, 'y', shown.y);
     },
     free: () => speed !== null,
     step(dt) {

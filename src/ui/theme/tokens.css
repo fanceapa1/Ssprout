@@ -35,7 +35,7 @@
   --stone: #b9b7a6;
   --danger: #f0a493;
   --lift: 0 1px 6px rgb(0 0 0 / 0.55);
-  --washi: url('./paper/grain.png') 0 0 / 80px, url('./paper/fibres-night.svg') 0 0 / 512px;
+  --washi: url('./paper/fibres-night.svg') 0 0 / 512px;
   --rule: url('./paper/rule-night.svg');
 }
 

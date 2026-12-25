@@ -69,6 +69,9 @@ frames mute the `waterSurface` layers. The fauna (fireflies included) steps its 
   **leaf glints**: warm dabs on the sunlit (upper left) side of the plants' crowns, spawned from the
   mote emitters. All of it fades with the night weight. The old screen shafts read as pale columns
   over the sky and are gone.
+- **What the camera shows, not the overview**: a phone's camera goes past its resting view, so the light and the
+  weather's washes cover `f.view.visible`. The rain falls in `weatherArea`: the overview, grown in 200 unit steps
+  when a view passes it (it stays put while a view pans), with at most three worlds' strokes.
 - **Rain**: tapered, faintly broken ink-wash strokes in three depths (far: short, slow, many; near:
   long, fast, few), slanted by the wind; broken ripple rings (deep line + pale lifted line, often a
   second ring) expanding on the pond; a cool grey grade; a **drip line** off the scene's eave

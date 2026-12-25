@@ -4,13 +4,14 @@
   position: fixed;
   z-index: var(--z-timer);
   top: calc(var(--mount-y) + var(--mount-h));
-  bottom: calc(var(--nav-h) + var(--safe-b) * 0.5);
-  left: calc(var(--mount-x) + 2px);
+  bottom: calc(var(--nav-h) + var(--safe-b) * 0.5 + 6px);
+  /* in line with the painting's torn edge */
+  left: calc(var(--mount-x) + 6px);
   display: flex;
   align-items: center;
   gap: 40px;
   /* clear of the menu */
-  max-width: calc(var(--mount-w) - 440px);
+  max-width: calc(var(--mount-w) - 500px);
 }
 .timer[hidden] {
   display: none;
@@ -182,6 +183,15 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* a seal has room for two lines */
+.btn-square .timer-act-text {
+  overflow: visible;
+  white-space: normal;
+}
+/* as high with words as with a seal, so pausing moves nothing */
+.timer[data-kind='session'] .timer-acts {
+  min-height: 48px;
+}
 .timer-acts,
 .timer-note button {
   transition: opacity var(--m-fade);
@@ -261,11 +271,24 @@
 :is([data-layout='phone'], [data-layout='rail']) .timer-who {
   max-width: 100%;
 }
-/* one line less than wrapping: the name beside its tick and its length, as long as it has the room */
-[data-layout='phone'] .timer[data-state='done'] .timer-label {
-  flex: 1 1 8em;
+/* nothing runs: the few words and the seal are a size larger, so the page is not a hole round them */
+[data-layout='phone'] .timer[data-kind='home'] .timer-total.t-total {
+  font-size: 2.375rem;
 }
-[data-layout='phone'] .timer[data-state='done'] :is(.timer-icon, .timer-detail) {
+[data-layout='phone'] .timer[data-kind='home'] .btn-square {
+  width: 104px;
+  height: 104px;
+  font-size: 1.125rem;
+}
+/* a long name wraps beside its tick and its length */
+:is([data-layout='phone'], [data-layout='rail']) .timer[data-state='done'] .timer-who {
+  flex-wrap: nowrap;
+  align-items: baseline;
+}
+:is([data-layout='phone'], [data-layout='rail']) .timer[data-state='done'] .timer-icon {
+  align-self: center;
+}
+.timer[data-state='done'] :is(.timer-icon, .timer-detail) {
   flex: none;
 }
 
@@ -280,14 +303,14 @@
   transition: opacity var(--m-state);
 }
 .stage-veil[data-on] {
-  opacity: 0.7;
+  opacity: 0.48;
 }
 /* by night a mist, not more dark: the garden stays to be seen behind it */
 [data-tone='night'] .stage-veil {
   background: rgb(92 106 122);
 }
 [data-tone='night'] .stage-veil[data-on] {
-  opacity: 0.42;
+  opacity: 0.32;
 }
 
 @media (prefers-reduced-motion: reduce) {

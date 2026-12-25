@@ -22,7 +22,7 @@ export type PaperTone = 'day' | 'night';
 /** Colour and the strongest opacity of each kind of fibre; ink.test.ts reads text against them. */
 export const FIBRES: Record<PaperTone, Record<'pale' | 'dark' | 'fleck', readonly [colour: string, opacity: number]>> = {
   day: { pale: ['#fffaf0', 0.4], dark: ['#7a5f3a', 0.15], fleck: ['#6b4a2a', 0.26] },
-  night: { pale: ['#6f7f9c', 0.13], dark: ['#0c111c', 0.12], fleck: ['#93a0b8', 0.15] },
+  night: { pale: ['#6f7f9c', 0.14], dark: ['#0c111c', 0.2], fleck: ['#93a0b8', 0.2] },
 };
 
 /** The long fibres of the sheet, on nothing: the paper's colour lies under them and may cross-fade. */

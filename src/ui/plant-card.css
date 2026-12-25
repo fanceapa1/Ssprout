@@ -38,14 +38,16 @@
   display: flex;
 }
 .ui .zoom .zoom-all {
-  padding-inline: 8px;
-  font-size: var(--t-nav);
+  --line-h: 0;
+  width: 44px;
+  padding: 0;
 }
 #ui:not([data-layout='desk']) .zoom {
   position: fixed;
   z-index: var(--z-bar);
 }
-#ui:not([data-layout='desk']) :is(.zoom-steps, .zoom-all span) {
+/* its sign alone: the row under the painting is for the timer and the menu */
+.zoom-all span {
   position: absolute;
   overflow: hidden;
   width: 1px;
@@ -55,13 +57,14 @@
 #ui:not([data-layout='desk']) .zoom-steps {
   display: none;
 }
+
 #ui[data-layout='phone'] .zoom {
   top: calc(var(--mount-y) - 48px);
   right: 52px;
 }
 #ui[data-layout='rail'] .zoom {
-  top: calc(var(--mount-y) + 6px);
-  left: calc(var(--mount-x) + var(--mount-w) - 54px);
+  top: calc(var(--mount-y) + 14px);
+  left: calc(var(--mount-x) + var(--mount-w) - 58px);
 }
 /* over the painting there, so on a slip of paper */
 #ui[data-layout='rail'] .zoom .zoom-all {
