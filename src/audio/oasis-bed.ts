@@ -38,7 +38,7 @@ export function murmurPair(rng: Rng, sr: number): Pair {
 
 /** The fronds' own restlessness over the loop, 0.2 (a lull) to 1; the breeze moves the whole bed on top. */
 export function frondGust(rng: Rng): (u: number) => number {
-  const raw = pinkSwell(rng, 1, 14, 3);
+  const raw = pinkSwell(rng, 1, 14, 2.2);
   return (u) => Math.min(1, Math.max(0.2, 0.55 * raw(u) ** 1.2));
 }
 

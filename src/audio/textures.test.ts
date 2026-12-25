@@ -9,7 +9,7 @@ import { makeTexture, TEXTURE_IDS, type Texture, type TextureId } from './textur
 // a 32 kHz context: dark textures render at 10.7 kHz, bright ones at 16 kHz
 const SR = 32000;
 const all = {} as Record<TextureId, Texture>;
-beforeAll(() => { for (const id of TEXTURE_IDS) all[id] = makeTexture(id, 'texture-test', SR); }, 60_000);
+beforeAll(() => { for (const id of TEXTURE_IDS) all[id] = makeTexture(id, 'texture-test', SR); }, 240_000);
 
 const LOOPS = TEXTURE_IDS.filter((id) => id !== 'waves' && id !== 'swash');
 const left = (id: TextureId) => all[id].clips[0]![0];

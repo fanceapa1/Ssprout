@@ -91,7 +91,7 @@ export function cafeTexture(rng: Rng, sr: number): Pair {
   return knee(blend([
     { pair: voices, at: 1, swell: pinkSwell(rng.fork('room-swell'), 1, 12, 1.2) },
     { pair: room, at: 0.32 },
-    { pair: cups, at: 0.06 },
+    { pair: cups, at: 0.04 },
   ]), 5);
 }
 

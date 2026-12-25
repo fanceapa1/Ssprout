@@ -56,7 +56,7 @@ describe('drift: what sounds next (ADR 0451)', () => {
     expect(holds.size).toBeGreaterThan(300);
   });
 
-  it('waves come 5.5–11 s apart, never the same as either of the last two, bigger and smaller', () => {
+  it('waves come 5–12 s apart, never the same as either of the last two, bigger and smaller', () => {
     const next = createWaves(createRng('sea'), 6);
     const w = Array.from({ length: 400 }, next);
     for (let i = 2; i < w.length; i++) {
@@ -64,8 +64,8 @@ describe('drift: what sounds next (ADR 0451)', () => {
       expect(w[i]!.clip).not.toBe(w[i - 2]!.clip);
     }
     for (const x of w) {
-      expect(x.gap).toBeGreaterThanOrEqual(5.5);
-      expect(x.gap).toBeLessThanOrEqual(11);
+      expect(x.gap).toBeGreaterThanOrEqual(5);
+      expect(x.gap).toBeLessThanOrEqual(12);
       expect(x.gain).toBeGreaterThan(0.5);
       expect(x.gain).toBeLessThan(1.1);
     }

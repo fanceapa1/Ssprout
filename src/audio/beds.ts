@@ -35,20 +35,20 @@ interface Bed {
 
 /** Every bed at 100 %. The gardens' own mixes meet at one loudness: docs/systems/audio.md › Levels. */
 export const BEDS: Readonly<Partial<Record<SoundLayer, Bed>>> = {
-  water: { lufs: -40, parts: [{ texture: 'pond' }], wander: 1.6 },
-  wind: { lufs: -45, parts: [{ texture: 'air', breeze: 0.8 }, { texture: 'leaves', db: -1, breeze: 1.9 }], wander: 0.8 },
-  rain: { lufs: -39, parts: [{ texture: 'rain' }], wander: 1.6 },
-  falls: { lufs: -36.5, parts: [{ texture: 'plunge' }, { texture: 'spray', db: -9 }], wander: 1.1 },
-  seguia: { lufs: -37, parts: [{ texture: 'trickle' }, { texture: 'murmur', db: -5 }], wander: 1.4 },
-  palms: { lufs: -37, parts: [{ texture: 'palms', breeze: 1.4 }], wander: 0.8 },
-  sea: { lufs: -37, parts: [{ texture: 'surf', db: -7 }], waves: 'waves', wander: 0.8 },
-  cicadas: { lufs: -42, parts: [{ texture: 'cicadas', bend: 0.02 }], wander: 1.6 },
-  waves: { lufs: -38, parts: [{ texture: 'surf', db: -7 }], waves: 'swash', wander: 0.8 },
-  fire: { lufs: -38, parts: [{ texture: 'fire' }], wander: 1.2 },
-  cafe: { lufs: -39, parts: [{ texture: 'cafe', bend: 0.02 }], wander: 1.2 },
-  lofi: { lufs: -37, parts: [{ texture: 'lofi', straight: true }] },
-  white: { lufs: -40, parts: [{ texture: 'white' }] },
-  brown: { lufs: -38, parts: [{ texture: 'brown' }] },
+  water: { lufs: -42.3, parts: [{ texture: 'pond' }], wander: 1.6 },
+  wind: { lufs: -47, parts: [{ texture: 'air', breeze: 0.8 }, { texture: 'leaves', db: -1, breeze: 1.5 }], wander: 0.8 },
+  rain: { lufs: -41.3, parts: [{ texture: 'rain' }], wander: 1.6 },
+  falls: { lufs: -38, parts: [{ texture: 'plunge' }, { texture: 'spray', db: -9 }], wander: 1.1 },
+  seguia: { lufs: -39, parts: [{ texture: 'trickle' }, { texture: 'murmur', db: -5 }], wander: 1.4 },
+  palms: { lufs: -39.2, parts: [{ texture: 'palms', breeze: 1.1 }], wander: 0.8 },
+  sea: { lufs: -39, parts: [{ texture: 'surf', db: -4.5 }], waves: 'waves', wander: 0.8 },
+  cicadas: { lufs: -44, parts: [{ texture: 'cicadas', bend: 0.02 }], wander: 1.6 },
+  waves: { lufs: -43.4, parts: [{ texture: 'surf', db: -4.5 }], waves: 'swash', wander: 0.8 },
+  fire: { lufs: -41.5, parts: [{ texture: 'fire' }], wander: 1.2 },
+  cafe: { lufs: -42, parts: [{ texture: 'cafe', bend: 0.02 }], wander: 1.2 },
+  lofi: { lufs: -41.7, parts: [{ texture: 'lofi', straight: true }] },
+  white: { lufs: -42.3, parts: [{ texture: 'white' }] },
+  brown: { lufs: -41.5, parts: [{ texture: 'brown' }] },
 };
 
 const db = (x: number) => 10 ** (x / 20);

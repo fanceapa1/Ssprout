@@ -3,7 +3,7 @@ import { defaultSoundscape, levelsWith } from '../core/soundscape';
 import { createRng } from '../core/rng';
 import { extendDebug } from '../dev/debug';
 import { createWebAudioBackend } from './backend';
-import { RECIPE_FOR, voiceOf, type GardenAudio } from './garden-audio';
+import { RECIPE_FOR, voiceOf, type Cue, type GardenAudio } from './garden-audio';
 import type { Weather } from '../core/state';
 import { eventLayer, MASTER_LEVEL, mixParams, type EventKind } from './params';
 import { createPlanner } from './planner';
@@ -34,6 +34,7 @@ interface SceneRender {
   weather?: Weather | null;
   /** voices to play at given seconds, besides any planned ones (to hear rare events close together) */
   play?: readonly (readonly [seconds: number, kind: Exclude<EventKind, 'gust'>])[];
+  cues?: readonly (readonly [seconds: number, cue: Cue])[];
 }
 
 const SR = 22050;
@@ -81,6 +82,7 @@ async function renderScene(o: SceneRender) {
     const g = createRng(`scene-play-${k}`);
     backend.play(RECIPES[RECIPE_FOR[kind]](g, g.range(-0.5, 0.5)), at, 'events', eventLayer(kind, to && at >= switchAt ? to : o.scenery));
   }
+  for (const [at, cue] of o.cues ?? []) backend.play(RECIPES[cue](createRng(`cue-${cue}`)), at, 'chime');
   const rendered = await ctx.startRendering();
   const [l, r] = [rendered.getChannelData(0), rendered.getChannelData(1)];
   const w = Math.floor(rate / 4), windowsDb: number[] = [];

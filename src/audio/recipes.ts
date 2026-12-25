@@ -91,7 +91,7 @@ export function plip(rng: Rng, pan = 0): SoundSpec {
       ),
     );
   }
-  return finish({ name: 'plip', gain: 0.11, pan, reverb: 0.3, lowpass: 5000, voices });
+  return finish({ name: 'plip', gain: 0.06, pan, reverb: 0.3, lowpass: 5000, voices });
 }
 
 /** Rain drip: higher, shorter plip with a tiny bright click. */
@@ -236,7 +236,7 @@ export function chirp(rng: Rng, pan = 0): SoundSpec {
     notes.push(...(tit ? titStrophe(rng, t, high, low, figure, amp) : warbleStrophe(rng, t, centre, amp)));
     t = lastNote(notes) + rng.range(2.4, 4.6);
   }
-  return finish({ name: 'chirp', gain: 0.03, pan, reverb: 0.35, lowpass: 6000, voices: [sing(notes, { ratio: 0.5, depth: 20 })] });
+  return finish({ name: 'chirp', gain: 0.019, pan, reverb: 0.35, lowpass: 6000, voices: [sing(notes, { ratio: 0.5, depth: 20 })] });
 }
 
 /**
@@ -300,7 +300,7 @@ export function warbler(rng: Rng, pan = 0): SoundSpec {
   };
   return finish({
     name: 'warbler',
-    gain: 0.05,
+    gain: 0.026,
     pan,
     reverb: 0.45,
     lowpass: 7000,
@@ -343,7 +343,7 @@ export function cricket(rng: Rng, pan = 0): SoundSpec {
     const amp = Math.min(1, 0.4 + 0.2 * c, 0.4 + 0.25 * (chirps - 1 - c));
     end = rub(env, c === 0 ? 0 : c * beat * rng.range(0.99, 1.01), strokes, period, 0.03, (i) => amp * (0.7 + 0.3 * Math.min(1, i / 2)));
   }
-  return finish({ name: 'cricket', gain: 0.012, pan, reverb: 0.25, lowpass: 6500, voices: [{ kind: 'tone', wave: 'sine', freq: [[0, f], [end, f * 0.992]], env }] });
+  return finish({ name: 'cricket', gain: 0.017, pan, reverb: 0.25, lowpass: 6500, voices: [{ kind: 'tone', wave: 'sine', freq: [[0, f], [end, f * 0.992]], env }] });
 }
 
 /**
@@ -399,7 +399,7 @@ export function splash(rng: Rng, pan = 0): SoundSpec {
       env: [[0, EPS], [0.008, rng.range(0.25, 0.4)], [dur, EPS]],
     }, rng.range(0.03, len * 0.7)));
   }
-  return finish({ name: 'splash', gain: 0.05, pan, reverb: 0.3, lowpass: 4500, voices });
+  return finish({ name: 'splash', gain: 0.075, pan, reverb: 0.3, lowpass: 4500, voices });
 }
 
 /**
@@ -469,7 +469,7 @@ export function kajika(rng: Rng, pan = 0): SoundSpec {
   }
   return finish({
     name: 'kajika',
-    gain: 0.03,
+    gain: 0.042,
     pan,
     reverb: 0.45,
     lowpass: 6000,
@@ -525,7 +525,7 @@ export function dove(rng: Rng, pan = 0): SoundSpec {
   const hoot: ToneVoice = { kind: 'tone', wave: 'sine', freq, env, fm: { ratio: 0.06, depth: base * 0.025 } };
   // a faint second harmonic for the breathy body of the coo
   const body: ToneVoice = { kind: 'tone', wave: 'sine', freq: freq.map(([at, f]) => [at, f * 2] as const), env: env.map(([at, v]) => [at, Math.max(EPS, v * 0.18)] as const) };
-  return finish({ name: 'dove', gain: 0.07, pan, reverb: 0.35, lowpass: 2200, voices: [hoot, body] });
+  return finish({ name: 'dove', gain: 0.05, pan, reverb: 0.35, lowpass: 2200, voices: [hoot, body] });
 }
 
 /**
@@ -549,7 +549,7 @@ export function bunting(rng: Rng, pan = 0): SoundSpec {
     f *= rng.range(0.97, 0.99);
   }
   return finish({
-    name: 'bunting', gain: 0.04, pan, reverb: 0.3, lowpass: 7000,
+    name: 'bunting', gain: 0.03, pan, reverb: 0.3, lowpass: 7000,
     voices: [{ kind: 'tone', wave: 'sine', freq, env, fm: { ratio: 0.5, depth: f * 0.01 } }],
   });
 }
@@ -625,7 +625,7 @@ export function frogs(rng: Rng, pan = 0): SoundSpec {
     voices.push(delay({ kind: 'tone', wave: 'triangle', freq: [[0, f], [end * 0.4, f * 1.05], [end, f * 0.95]], env, fm: { ratio: 0.5, depth: f * 0.04 } }, start));
     start += rng.range(0.4, 0.9);
   }
-  return finish({ name: 'frogs', gain: 0.035, pan, reverb: 0.55, lowpass: 1800, voices });
+  return finish({ name: 'frogs', gain: 0.045, pan, reverb: 0.55, lowpass: 1800, voices });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -653,7 +653,7 @@ export function caique(rng: Rng, pan = 0): SoundSpec {
   const env: Point[] = [[0, EPS]];
   const end = pulses(env, 0, n, period, (i) => 0.25 + 0.75 * Math.sin((Math.PI * (i + 0.5)) / n) ** 0.7, 0.12);
   voices.push(delay({ kind: 'tone', wave: 'triangle', freq: [[0, f], [end * 0.6, f * 1.25], [end, f * 1.1]], env: env.map(([x, v]) => [x, v * 0.55] as const) }, at));
-  return finish({ name: 'caique', gain: 0.03, pan: side(-0.45, pan), reverb: 0.3, lowpass: 2000, voices });
+  return finish({ name: 'caique', gain: 0.05, pan: side(-0.45, pan), reverb: 0.3, lowpass: 2000, voices });
 }
 
 /**
@@ -807,7 +807,7 @@ const touch = (rng: Rng) => rng.range(0.92, 1);
 /** The focus block is over, a break begins: two small bells going down, and a drop of water after them. */
 export function restCue(rng: Rng, pan = 0): SoundSpec {
   const [a, b] = CUE_NOTES.rest;
-  return finish({ name: 'rest', gain: 0.075, pan, reverb: 0.45, voices: [
+  return finish({ name: 'rest', gain: 0.047, pan, reverb: 0.45, voices: [
     ...bell(a, 0.8 * touch(rng), 0.45), ...placed(bell(b, touch(rng), 0.6), 0.5), ...placed(drop(rng.range(900, 1050), 0.3), 1.25), ...placed(drop(rng.range(1150, 1300), 0.18), 1.52),
   ] });
 }
@@ -815,13 +815,13 @@ export function restCue(rng: Rng, pan = 0): SoundSpec {
 /** The break is over: two wooden notes going up, short and dry. */
 export function resumeCue(rng: Rng, pan = 0): SoundSpec {
   const [a, b] = CUE_NOTES.resume;
-  return finish({ name: 'resume', gain: 0.095, pan, reverb: 0.3, voices: [...wood(a, 0.85 * touch(rng)), ...placed(wood(b, touch(rng)), 0.3)] });
+  return finish({ name: 'resume', gain: 0.072, pan, reverb: 0.3, voices: [...wood(a, 0.85 * touch(rng)), ...placed(wood(b, touch(rng)), 0.3)] });
 }
 
 /** Session complete: three wooden notes climbing to a held bell. */
 export function completion(rng: Rng, pan = 0): SoundSpec {
   const [a, b, c, d] = CUE_NOTES.completion, step = rng.range(0.29, 0.32);
-  return finish({ name: 'completion', gain: 0.085, pan, reverb: 0.45, voices: [
+  return finish({ name: 'completion', gain: 0.043, pan, reverb: 0.45, voices: [
     ...wood(a, 0.75 * touch(rng)), ...placed(wood(b, 0.8 * touch(rng)), step), ...placed(wood(c, 0.85 * touch(rng)), step * 2),
     ...placed(wood(d, 0.5), step * 3.2), ...placed(bell(d, 0.7 * touch(rng), 0.7), step * 3.2),
   ] });
@@ -830,12 +830,12 @@ export function completion(rng: Rng, pan = 0): SoundSpec {
 /** A planned session is waiting: the same high little bell, twice, the second fainter. */
 export function dueCue(rng: Rng, pan = 0): SoundSpec {
   const [a, b] = CUE_NOTES.due;
-  return finish({ name: 'due', gain: 0.06, pan, reverb: 0.5, voices: [...bell(a, touch(rng), 0.3), ...placed(bell(b, 0.7 * touch(rng), 0.45), 0.62)] });
+  return finish({ name: 'due', gain: 0.041, pan, reverb: 0.5, voices: [...bell(a, touch(rng), 0.3), ...placed(bell(b, 0.7 * touch(rng), 0.45), 0.62)] });
 }
 
 /** Bloom: a small rin bowl, touched softly, that rings on. */
 export function rinBowl(rng: Rng, pan = 0): SoundSpec {
-  return finish({ name: 'rin', gain: 0.075, pan, reverb: 0.55, voices: [...bell(D5 * rng.range(0.998, 1.002), 0.9 * touch(rng)), ...placed(drop(rng.range(1000, 1200), 0.12), 0.9)] });
+  return finish({ name: 'rin', gain: 0.046, pan, reverb: 0.55, voices: [...bell(D5 * rng.range(0.998, 1.002), 0.9 * touch(rng)), ...placed(drop(rng.range(1000, 1200), 0.12), 0.9)] });
 }
 
 export type RecipeName = 'plip' | 'drip' | 'pour' | 'chirp' | 'warbler' | 'swallow' | 'cricket' | 'splash' | 'dipper' | 'kajika' |

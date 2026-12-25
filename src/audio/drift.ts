@@ -56,7 +56,7 @@ export interface NextWave {
   pan: number;
 }
 
-/** The next wave: 5.5–11 s on, never one of the last two, bigger and smaller in irregular sets. */
+/** The next wave: 5–12 s on, never one of the last two, bigger and smaller in irregular sets. */
 export function createWaves(rng: Rng, clips: number): () => NextWave {
   let last = -1, before = -1, set = 0.5;
   return () => {
@@ -64,6 +64,6 @@ export function createWaves(rng: Rng, clips: number): () => NextWave {
     while (clip === last || clip === before) clip = rng.int(0, clips - 1);
     before = last; last = clip;
     set = Math.min(1, Math.max(0, set + rng.range(-0.38, 0.38)));
-    return { clip, gap: rng.range(5.5, 8.5) + 2.5 * rng.next() ** 3, gain: 0.62 + 0.38 * set + rng.range(-0.08, 0.08), rate: rng.range(0.9, 1.08), pan: rng.range(-0.25, 0.25) };
+    return { clip, gap: rng.range(5, 8.8) + 3 * rng.next() ** 3, gain: 0.68 + 0.28 * set + rng.range(-0.06, 0.06), rate: rng.range(0.9, 1.08), pan: rng.range(-0.25, 0.25) };
   };
 }

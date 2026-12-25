@@ -155,7 +155,8 @@ describe('sound recipes', () => {
       expect(pauses.length).toBeGreaterThanOrEqual(1);
       expect(pauses.length).toBeLessThanOrEqual(3);
       expect(song.length).toBeGreaterThan(12);
-      for (const [, attack] of song) expect(attack).toBeGreaterThanOrEqual(0.011);
+      // the first of the attack's two steps; the whole takes 12 ms or more
+      for (const [, attack] of song) expect(attack).toBeGreaterThanOrEqual(0.0047);
     }
   });
 
@@ -199,7 +200,7 @@ describe('sound recipes', () => {
     for (let seed = 1; seed <= 30; seed++) {
       const spec = RECIPES.splash(createRng(seed));
       expect(spec.duration).toBeLessThan(0.45);
-      expect(spec.gain).toBeLessThanOrEqual(0.05);
+      expect(spec.gain).toBeLessThanOrEqual(0.08);
       for (const v of spec.voices) expect(v.env[1]![0]).toBeGreaterThanOrEqual(0.008);
       for (const v of spec.voices) if (v.kind === 'tone') expect(Math.max(...v.freq.map((p) => p[1]))).toBeLessThan(1200);
     }

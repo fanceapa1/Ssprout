@@ -120,7 +120,7 @@ export function cicadaLoops(rng: Rng, sr: number): Pair {
       pan: (k + 0.5) / CICADA_SINGERS, band, offset: r.int(0, band.length - 1), amp: r.range(0.4, 1),
       c: 1, s: 0, cw: Math.cos((2 * Math.PI * fb) / sr), sw: Math.sin((2 * Math.PI * fb) / sr),
       pulse: r.next(), pulseStep: r.range(3.5, 7) / sr, duty: r.range(0.55, 0.75),
-      bout: pinkSwell(r.fork('bout'), 1, 9, 4),
+      bout: pinkSwell(r.fork('bout'), 1, 9, 3),
     };
   });
   const shapes = [0, 1].map(() => chain(biquad('highpass', 2500, 0.7, sr), biquad('lowpass', 5800, 0.7, sr)));

@@ -25,8 +25,8 @@ function pond(rng: Rng, sr: number): Pair {
   const n = Math.round(26 * sr);
   const flow = pinkSwell(rng.fork('flow'), 2, 110, 2.6);
   const drops = shower(rng.fork('drops'), n, sr, 38, flow, (r) => {
-    const mm = 1.4 * Math.exp(r.next() ** 1.15 * Math.log(5));
-    return bubble(r, mm, spread(r, 4) * (mm / 3) ** 0.5, r.range(0.08, 0.92), 1.6);
+    const mm = 1.4 * Math.exp(r.next() ** 1.15 * Math.log(4.2));
+    return bubble(r, mm, spread(r, 3.2) * (mm / 3) ** 0.35, r.range(0.08, 0.92), 1.6);
   });
   const skin = noisePair(rng.fork('skin'), n, () => chain(biquad('bandpass', 760, 0.55, sr), biquad('lowpass', 2400, 0.6, sr)), 0.25);
   const lap = noisePair(rng.fork('lap'), n, () => chain(biquad('highpass', 110, 0.7, sr), biquad('lowpass', 330, 0.6, sr)), 0.35);

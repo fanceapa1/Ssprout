@@ -65,7 +65,7 @@ describe('the beds (ADR 0451)', () => {
     const { sources } = play('sea', 300);
     const waves = sources.filter((s) => !s.loop);
     expect(waves.length).toBeGreaterThan(30);
-    for (let i = 1; i < waves.length; i++) expect(waves[i]!.from - waves[i - 1]!.from).toBeLessThanOrEqual(11.1);
+    for (let i = 1; i < waves.length; i++) expect(waves[i]!.from - waves[i - 1]!.from).toBeLessThanOrEqual(12.1);
     expect(waves[waves.length - 1]!.from).toBeGreaterThan(295);
   });
 
