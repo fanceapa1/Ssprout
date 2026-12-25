@@ -779,6 +779,8 @@ V-set leaflets, a wet crown wash, a few gold old fronds, the diamond leaf-base l
 - **Big palms**: the four `BIG_PALMS`, planned from fixed seeds: crown wash, back fronds, trunk on
   reserved paper (flared foot, lattice, sun on the right flank), the crown's heart, front fronds,
   date bunches on the three near ones, and a shadow cast left.
+  Two crowns pass the world's top (to about 80 and 160 units over it): `OASIS_ABOVE` paints them to their end for
+  the views that show it, and the paper margin leaves the oasis's top alone (ADR 0448).
 - **Seams for O5**: `VEG_SHAPES` (`bigPalms` with trunk, width and crown outline, `grovePalms`,
   `groveTrees`, `grove`), `PALM` and `haze()`.
 
@@ -1487,8 +1489,9 @@ The painting is on white with no sky step; the sky is the daylight's plates (doc
 - **GA1** (devlog 226): at the low suns the light plate rakes the point, the headland's rim and
   the faces east of its deep fissures, and the columns' left flanks (warm), with their right sides
   cool. **Margins** (ADR 0387, `margins.ts`): the coast paints its own margins step (the shared
-  field, the left side narrowed to 140 units) and lays the same lift on its sky plates (below
-  y 140) and sea plates, so the sides dissolve alike in every light; the far headland's wash is
+  field, the left side narrowed to 140 units) and lays the same lift on its sea plates and on what its
+  sky plates have of the land (`landShare`: it lets go over 60 units above the ground line), so the land's
+  sides dissolve alike in every light and the open sky runs on to the painting's sides; the far headland's wash is
   only what shows over the far hill.
 - **The pine through the margin** (GO7, devlog 238): the margin field lets go over the pine's
   wood (`pineHold` in `margins.ts`: a 2-unit mask from `PINE_FORM`'s trunk, limbs and stubs,

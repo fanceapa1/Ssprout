@@ -45,4 +45,12 @@ describe('paper margins (ADR 0185)', () => {
     const xs = Array.from({ length: 40 }, (_, i) => front(200 + i * 15));
     expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(12);
   });
+
+  it('leaves the top alone in a painting that goes on above the world, its sides the same (ADR 0448)', () => {
+    const open = marginField(createSimplex2D(createRng(7).fork('margins').fork('margin')), false);
+    expect(field(800, 5)).toBeGreaterThan(0.6);
+    for (const y of [-170, -60, 0, 5, 60]) expect(open(800, y), `${y}`).toBe(0);
+    for (const y of [-170, 0]) expect(open(WORLD_W - 1, y), `${y}`).toBeGreaterThan(0.7);
+    for (let x = 0; x <= WORLD_W; x += 37) for (let y = 140; y <= WORLD_H; y += 41) expect(open(x, y)).toBe(field(x, y));
+  });
 });

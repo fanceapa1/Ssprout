@@ -141,14 +141,15 @@ export function* paintStones(p: Painter, rng: Rng, stones: readonly Stone[]): St
  * lift grows smoothly toward each edge (deepest at the bottom corners, lightest along the pale
  * sky), and its front wanders with world-anchored noise, so it reads as a soft ragged dissolve at
  * any zoom and the overview and a detail painting compute the same value for the same place.
+ * With `above`, the painting goes on that far over the world and its top is not lifted.
  */
-export function* paintMargins(p: Painter, rng: Rng): Strokes {
-  const L = p.layer({ x: -10, y: -10, w: WORLD_W + 20, h: WORLD_H + 20 });
+export function* paintMargins(p: Painter, rng: Rng, above = 0): Strokes {
+  const L = p.layer({ x: -10, y: -10 - above, w: WORLD_W + 20, h: WORLD_H + 20 + above });
   if (L.empty) {
     yield* L.dryParts(MARGIN_DRY);
     return;
   }
-  const field = marginField(createSimplex2D(rng.fork('margin')));
+  const field = marginField(createSimplex2D(rng.fork('margin')), above === 0);
   const c = L.ctx;
   const W = c.canvas.width;
   const H = c.canvas.height;
@@ -206,9 +207,9 @@ export const MARGIN = { side: 200, sideBottom: 1.6, top: 77, bottom: 166, maxLif
 /**
  * The margins' lift (0..1) at a world point. Each edge contributes a ramp from 1 at the sheet's
  * edge to 0 at its width (plus a little), its front perturbed by two octaves of noise; the edges
- * combine as a soft maximum so the corners cut deeper, and the lift eases in without a kink.
+ * (all but the top without `top`) combine as a soft maximum so the corners cut deeper, and the lift eases in without a kink.
  */
-export function marginField(noise: (x: number, y: number) => number): (x: number, y: number) => number {
+export function marginField(noise: (x: number, y: number) => number, top = true): (x: number, y: number) => number {
   const reach = MARGIN.side * MARGIN.sideBottom + 40;
   return (x, y) => {
     const dl = x;
@@ -226,7 +227,7 @@ export function marginField(noise: (x: number, y: number) => number): (x: number
       return t <= 0 ? 0 : t >= 1 ? 1 : t;
     };
     const m = 2.6;
-    const s = ramp(dl, ws) ** m + ramp(dr, ws) ** m + ramp(dt, MARGIN.top) ** m + ramp(db, MARGIN.bottom) ** m;
+    const s = ramp(dl, ws) ** m + ramp(dr, ws) ** m + (top ? ramp(dt, MARGIN.top) ** m : 0) + ramp(db, MARGIN.bottom) ** m;
     if (s <= 0) return 0;
     const c = Math.min(1, s ** (1 / m));
     // nine stacked 20 % lifts became this curve: 1 − 0.8^(9c), eased in at c = 0
