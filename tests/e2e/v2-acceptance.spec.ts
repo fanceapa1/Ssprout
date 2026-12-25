@@ -206,12 +206,14 @@ test.describe('v2 acceptance · camera', () => {
 test.describe('v2 acceptance · every control answers the pointer and the keyboard (ADR 0440)', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  /** what a hover may change: its own ground, or the veil of ink over it */
+  /** what a hover may change (ADR 0447): the ink, the line drawn under a word, the line cut in a seal; of the control and what is in it */
   const look = (l: Locator) =>
-    l.evaluate((el) => {
-      const [own, veil] = [getComputedStyle(el), getComputedStyle(el, '::before')];
-      return [own.backgroundColor, own.color, veil.content === 'none' ? '' : veil.opacity].join('|');
-    });
+    l.evaluate((el) =>
+      [el, ...el.querySelectorAll('*')]
+        .flatMap((e) => [null, '::before', '::after'].map((pseudo) => getComputedStyle(e, pseudo)).filter((s, i) => i === 0 || s.content !== 'none'))
+        .map((s) => [s.color, s.backgroundColor, s.backgroundSize, s.opacity, s.textDecorationLine, s.textDecorationThickness, s.borderColor, s.boxShadow].join(' '))
+        .join('|'),
+    );
 
   async function answers(page: Page, l: Locator, name: string): Promise<void> {
     await page.mouse.move(720, 899);
@@ -304,6 +306,10 @@ test.describe('v2 acceptance · the look in numbers', () => {
           const ground = (el: Element): Rgba => {
             const layers: Rgba[] = [];
             for (let e: Element | null = el; e; e = e.parentElement) {
+              // a seal and a torn sheet are painted by what lies under the words: a filled ::before behind them
+              const print = getComputedStyle(e, '::before');
+              if (print.content !== 'none' && print.position === 'absolute' && Number(print.zIndex) < 0) layers.push(parse(print.backgroundColor));
+              if (layers.at(-1)?.[3]! > 0.99) break;
               const c = parse(getComputedStyle(e).backgroundColor);
               layers.push(c);
               if (c[3] > 0.99) break;

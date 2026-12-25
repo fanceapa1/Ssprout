@@ -17,11 +17,11 @@ test('the audio studio paints and plays every new Standard bed', async ({ page }
   }
 });
 
-test('the shell studio icon sheet includes its final row', async ({ page }) => {
-  await page.goto('./studio.html?entry=ui-shell/icons');
+test('the theme studio icon sheet includes its final row', async ({ page }) => {
+  await page.goto('./studio.html?entry=ui-theme/icons-day');
   await page.waitForFunction(() => window.studio?.ready === true);
   await page.evaluate(() => window.studio!.settle());
-  const ink = await page.locator('canvas[data-entry="ui-shell/icons"]').evaluate((el) => {
+  const ink = await page.locator('canvas[data-entry="ui-theme/icons-day"]').evaluate((el) => {
     const c = el as HTMLCanvasElement;
     const y = Math.floor(c.height * 2 / 3);
     const data = c.getContext('2d')!.getImageData(0, y, c.width, c.height - y).data;
