@@ -406,7 +406,6 @@ export function createScheduleEditor(ctx: UIContext, deps: ScheduleEditorDeps): 
 
   function open(title: string): void {
     name.value = form.name;
-    recent.open();
     showWhen();
     setText(error, '');
     renderChoices();
@@ -427,6 +426,7 @@ export function createScheduleEditor(ctx: UIContext, deps: ScheduleEditorDeps): 
         deps.onClosed(done);
       },
     });
+    recent.open();
     ctx.changed();
   }
 

@@ -225,7 +225,17 @@ export function createWebAudioBackend(
         mod.start(t0);
         mod.stop(end);
       }
-      osc.connect(env);
+      if (v.am) {
+        // a sine between the floor and 1, on the note's way to its envelope
+        const wing = ctx.createOscillator(), depth = ctx.createGain(), dips = ctx.createGain();
+        wing.frequency.value = v.am.hz;
+        depth.gain.value = (1 - v.am.floor) / 2;
+        dips.gain.value = (1 + v.am.floor) / 2;
+        wing.connect(depth).connect(dips.gain);
+        osc.connect(dips).connect(env);
+        wing.start(t0);
+        wing.stop(end);
+      } else osc.connect(env);
       osc.start(t0);
       osc.stop(end);
       return osc;
@@ -305,6 +315,7 @@ export function createWebAudioBackend(
         layerBuses[id].wet.gain.setTargetAtTime(mix.eventLevels[id] / 100, t, tc);
         if (BEDS[id]) beds?.setLevel(id, levels[id] ?? mix.extra[id] / 100, tc);
       }
+      beds?.settle();
       beds?.setWind(mix.leaves, mix.windHz, tc);
       enter(mix.space, tc);
       bed.gain.setTargetAtTime(mix.bed, t, tc);

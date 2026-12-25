@@ -291,6 +291,12 @@ test.describe('shell · the fade while studying', () => {
 
   test('the bars and the buttons go, the timer stays, and all of it stays in the tab order', async ({ page }) => {
     await studying(page);
+    // a tip about Sound would keep that word on the page (tips-dismiss.spec.ts)
+    await page.evaluate(() => {
+      window.sprout!.setState({ tips: { ...window.sprout!.state().tips, bell: 'seen', sound: 'seen' } });
+      window.sprout!.ui.refresh();
+      window.sprout!.ui.quiet('faded');
+    });
     await expect(page.locator('[data-ui="nav"]')).toHaveCSS('opacity', '0');
     await expect(page.locator('[data-ui="garden-name"]')).toHaveCSS('opacity', '0');
     await expect(timer(page)).toHaveCSS('opacity', '1');
@@ -310,7 +316,7 @@ test.describe('shell · the fade while studying', () => {
       window.sprout!.pause();
       window.sprout!.ui.refresh();
     });
-    await expect(page.locator('.stage-veil')).toHaveCSS('opacity', '0.7');
+    await expect(page.locator('.stage-veil')).toHaveCSS('opacity', '0.48');
   });
 });
 

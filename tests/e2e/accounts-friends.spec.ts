@@ -179,6 +179,12 @@ test.describe('friends', () => {
     const at = (await slip.boundingBox())!;
     expect(at.y + at.height).toBeLessThanOrEqual(signUp.y);
     expect(at.x + at.width).toBeLessThanOrEqual(garden.x);
+    // and clear of all else on the page
+    for (const part of ['.timer-block', '.timer-acts', '[data-ui="zoom"]', '[data-ui="nav"]', '#garden']) {
+      const r = (await b.page.locator(part).first().boundingBox())!;
+      expect(r.x >= at.x + at.width - 1 || r.x + r.width <= at.x + 1 || r.y >= at.y + at.height - 1 || r.y + r.height <= at.y + 1, part).toBe(true);
+    }
+    const menu = (await b.page.locator('[data-ui="nav"]').boundingBox())!;
 
     await b.page.keyboard.press('Enter');
     await expect(invite(b)).toBeVisible();
@@ -196,6 +202,7 @@ test.describe('friends', () => {
     await b.page.evaluate(() => window.sprout!.account!.friends!.dismissInvite());
     await expect(slip).toHaveCount(0);
     await expect(account(b).getByRole('button', { name: 'Sign up' })).toBeVisible();
+    expect(await b.page.locator('[data-ui="nav"]').boundingBox()).toEqual(menu);
   });
 
   test('removing and blocking a friend, and unblocking', async ({ device, newUser }) => {

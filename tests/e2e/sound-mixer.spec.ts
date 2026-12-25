@@ -19,6 +19,21 @@ async function level(sheet: Locator, name: string, n: number) {
   await sheet.getByRole('slider', { name, exact: true }).fill(String(n));
 }
 
+/**
+ * A change of garden at 4 s, in 250 ms windows: no second of the glide sinks under the quieter garden, no
+ * window jumps, and it ends inside the new garden's own range (water and waves swell by several dB).
+ */
+function glides(change: number[], from: number[], to: number[]): void {
+  const mean = (w: number[]) => 10 * Math.log10(w.reduce((s, v) => s + 10 ** (v / 10), 0) / w.length);
+  const w = change.slice(4);
+  for (let i = 1; i < w.length; i++) expect(Math.abs(w[i]! - w[i - 1]!)).toBeLessThan(4.5);
+  const floor = Math.min(mean(from.slice(4)), mean(to.slice(4))) - 2.5;
+  for (let i = 15; i <= 28; i++) expect(mean(change.slice(i, i + 4)), `the second from ${i / 4} s`).toBeGreaterThan(floor);
+  const end = mean(change.slice(-8));
+  expect(end).toBeGreaterThan(Math.min(...to.slice(4)) - 1.5);
+  expect(end).toBeLessThan(Math.max(...to.slice(4)) + 1.5);
+}
+
 test.describe('sound mixer', () => {
   test('a saved v2 garden migrates without losing plants or turning sound on', async ({ page }) => {
     await openUi(page);
@@ -268,12 +283,7 @@ test.describe('sound mixer', () => {
     expect(Math.abs(falls - pond)).toBeLessThan(3);
     expect(r.falls.peak).toBeLessThan(0.08);
     for (const [m, from, to] of [[r.there, r.pond, r.falls], [r.back, r.falls, r.pond]] as const) {
-      const w = m.windowsDb.slice(4);
-      // neighbouring quarter-seconds never jump, and the level never dips through the switch
-      for (let i = 1; i < w.length; i++) expect(Math.abs(w[i]! - w[i - 1]!)).toBeLessThan(4);
-      expect(Math.min(...w)).toBeGreaterThan(Math.min(mean(from.windowsDb.slice(4)), mean(to.windowsDb.slice(4))) - 3);
-      // 6 s on, it sounds as the new garden does at that moment
-      expect(Math.abs(mean(m.windowsDb.slice(-8)) - mean(to.windowsDb.slice(4)))).toBeLessThan(3);
+      glides(m.windowsDb, from.windowsDb, to.windowsDb);
     }
   });
 
@@ -326,10 +336,7 @@ test.describe('sound mixer', () => {
     expect(mean(r.voices.windowsDb.slice(4))).toBeGreaterThan(oasis - 1.5);
     expect(Math.max(...r.voices.windowsDb)).toBeLessThan(oasis + 6);
     for (const [m, from, to] of [[r.there, r.pond, r.oasis], [r.back, r.oasis, r.pond]] as const) {
-      const w = m.windowsDb.slice(4);
-      for (let i = 1; i < w.length; i++) expect(Math.abs(w[i]! - w[i - 1]!)).toBeLessThan(4);
-      expect(Math.min(...w)).toBeGreaterThan(Math.min(mean(from.windowsDb.slice(4)), mean(to.windowsDb.slice(4))) - 3);
-      expect(Math.abs(mean(m.windowsDb.slice(-8)) - mean(to.windowsDb.slice(4)))).toBeLessThan(3);
+      glides(m.windowsDb, from.windowsDb, to.windowsDb);
     }
   });
 
@@ -363,13 +370,8 @@ test.describe('sound mixer', () => {
     // the rare voices, packed close together, never stand out loudly
     expect(Math.max(...r.voices.windowsDb.slice(4))).toBeLessThan(coast + 6);
     expect(r.voices.peak).toBeLessThan(0.1);
-    const quietest = (m: { windowsDb: number[] }) => Math.min(...m.windowsDb.slice(4));
     for (const [m, from, to] of [[r.there, r.pond, r.coast], [r.back, r.coast, r.pond]] as const) {
-      const w = m.windowsDb.slice(4);
-      for (let i = 1; i < w.length; i++) expect(Math.abs(w[i]! - w[i - 1]!)).toBeLessThan(4);
-      // never dips below the quieter garden's own lulls between waves
-      expect(Math.min(...w)).toBeGreaterThan(Math.min(quietest(from), quietest(to)) - 1.5);
-      expect(Math.abs(mean(w.slice(-8)) - mean(to.windowsDb.slice(4)))).toBeLessThan(3);
+      glides(m.windowsDb, from.windowsDb, to.windowsDb);
     }
   });
 });

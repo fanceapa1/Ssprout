@@ -143,6 +143,33 @@ test.describe('the edges of a session', () => {
 test.describe('the edges of a session, on a phone', () => {
   test.use({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
 
+  test('the longest words stay whole, clear of the painting and the menu, and asking to end moves nothing', async ({ page }) => {
+    await openUi(page);
+    const place = (sel: string) => timer(page).locator(sel).evaluate((el) => el.getBoundingClientRect().toJSON() as DOMRect);
+    await page.evaluate(() => {
+      window.sprout!.start(50, { taskName: 'Statistics', speciesId: 'fx-violet' });
+      window.sprout!.advance(20 * 60_000);
+      window.sprout!.ui.refresh();
+    });
+    const digits = await place('.timer-digits');
+    await askToEnd(page);
+    expect(Math.abs((await place('.timer-digits')).y - digits.y)).toBeLessThan(8);
+
+    await page.evaluate(() => {
+      const s = window.sprout!;
+      s.completeSession();
+      s.schedule.add({ name: 'Statistics problem set, week 11' });
+      s.schedule.jumpToDue();
+      s.ui.refresh();
+    });
+    const seal = act(page, 'start-due');
+    await expect(seal).toHaveText('Start Statistics problem set, week 11');
+    expect(await seal.locator('.timer-act-text').evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 2)).toBe(true);
+    const [close, nav, stage] = [(await act(page, 'close').boundingBox())!, (await page.locator('.shell-nav').boundingBox())!, (await page.locator('#stage').boundingBox())!];
+    expect(close.y + close.height).toBeLessThanOrEqual(nav.y + 1);
+    expect((await place('.timer-who')).y).toBeGreaterThanOrEqual(stage.y + stage.height - 1);
+  });
+
   test('Another subject is a word, 44 px high and inside the window; More says where the garden lives', async ({ page }) => {
     await openUi(page);
     await page.evaluate(() => {

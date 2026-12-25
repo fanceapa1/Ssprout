@@ -32,7 +32,8 @@
   height: var(--bar);
   max-width: min(320px, 100vw - 150px);
   padding: 0;
-  font-size: 1.0625rem;
+  /* large text grows as far as our longest name has room */
+  font-size: min(1.0625rem, max(17px, 6.2vw));
   cursor: pointer;
 }
 .shell-name:disabled {
@@ -102,7 +103,7 @@
 }
 #ui[data-layout='phone'] .shell-name {
   top: calc(var(--mount-y) - 48px);
-  left: 18px;
+  left: 20px;
 }
 #ui[data-layout='phone'] .shell-end {
   position: fixed;
@@ -114,6 +115,7 @@
   top: calc(var(--mount-y) - 4px);
   left: var(--col-x);
   max-width: calc(100vw - var(--col-x) - var(--safe-r) - 72px);
+  font-size: min(1.0625rem, 22px);
 }
 #ui[data-layout='rail'] .shell-end {
   position: fixed;
@@ -428,10 +430,10 @@
   align-items: center;
   gap: 4px;
   min-height: 44px;
-  padding: 12px 10px 6px 20px;
+  padding: 12px 10px 0 20px;
 }
 #ui[data-layout='phone'] .shell-head {
-  padding: 6px 8px 6px 20px;
+  padding: 6px 8px 0 20px;
 }
 #ui .shell-panel[data-view] .shell-head {
   padding-left: 8px;
@@ -467,11 +469,13 @@
 .shell-body {
   flex: 1 1 auto;
   min-height: 0;
-  padding: 4px 20px 20px;
+  padding: 10px 20px 20px;
   overflow: hidden auto;
   overscroll-behavior: contain;
-  /* a control reached with Tab shows its whole focus ring above a fixed foot */
-  scroll-padding-block: 8px;
+  /* a control reached with Tab shows its whole focus ring clear of both ends */
+  scroll-padding-block: 14px;
+  /* what scrolls away thins out: no word is cut through */
+  mask: var(--thin-ends);
   scrollbar-color: var(--edge) transparent;
   scrollbar-width: thin;
 }

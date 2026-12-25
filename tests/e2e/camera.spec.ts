@@ -348,28 +348,30 @@ test.describe('camera', () => {
     await expect(card).toContainText('to go');
   });
 
-  test('placement works at any zoom: entering it glides to a view of every spot; a marker chosen while zoomed starts there', async ({ page }) => {
+  test('placement works at any zoom: entering it glides to where every spot can be reached; a marker chosen while zoomed starts there', async ({ page }) => {
     await openUi(page);
     await page.evaluate(() => window.sprout!.camera.zoomTo(2.5, undefined, { animate: false }));
     await plantSession(page, { task: 'Zoomed', minutes: 25, species: 'fx-violet', slot: 'free', begin: false });
     expect((await camera(page)).reason).toBe('placement');
     await page.evaluate(() => window.sprout!.camera.settle());
-    // the painting is cropped above and below (ADR 0448): far enough out to show every spot, not always the overview
+    // the painting is cropped above and below (ADR 0448): not the overview, but near enough for a drag to reach all of it
     const wide = (await camera(page)).pose.zoom;
-    expect(wide).toBeLessThan(2.5);
-    const hidden = await page.evaluate(() => {
-      const mount = document.querySelector('#garden')!.getBoundingClientRect();
-      return [...document.querySelectorAll<HTMLElement>('button.marker[data-slot-id]')]
-        .map((m) => ({ id: m.dataset.slotId!, at: window.sprout!.ui.slotScreen(m.dataset.slotId!)! }))
-        .filter(({ at }) => at.x < mount.left || at.x > mount.right || at.y < mount.top || at.y > mount.bottom)
-        .map(({ id }) => id);
-    });
-    expect(hidden).toEqual([]);
+    expect(wide).toBeLessThan(1.5);
+    const spots = page.locator('button.marker[data-slot-id]');
+    expect(await spots.and(page.locator(':not([data-away])')).count()).toBeGreaterThan(0);
+    const away = await page.locator('button.marker[data-unseen]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.slotId!));
+    expect(away.length).toBeGreaterThan(0);
+    // each of them comes into the painting when the keyboard gets to it
+    for (const id of [away[0]!, away.at(-1)!]) {
+      await page.locator(`button.marker[data-slot-id="${id}"]`).focus();
+      await page.evaluate(() => window.sprout!.camera.settle());
+      await expect(page.locator(`button.marker[data-slot-id="${id}"]`)).not.toHaveAttribute('data-away');
+    }
     // zoom in again while choosing: the markers follow the camera
     await page.locator('[data-zoom="in"]').click();
     await page.evaluate(() => window.sprout!.camera.settle());
     expect((await camera(page)).pose.zoom).toBeGreaterThan(wide * 1.3);
-    const marker = page.locator('button.marker[data-occupied="false"]:not([hidden])').first();
+    const marker = page.locator('button.marker[data-occupied="false"]:not([data-away])').first();
     const slotId = (await marker.getAttribute('data-slot-id'))!;
     const box = (await marker.boundingBox())!;
     const expected = (await page.evaluate((id) => window.sprout!.ui.slotScreen(id), slotId))!;

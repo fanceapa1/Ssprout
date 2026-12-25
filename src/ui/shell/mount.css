@@ -44,10 +44,11 @@
 @media (max-width: 719.98px) {
   :root {
     --nav-h: calc(56px + var(--safe-b));
-    --bare: calc(var(--win-h) - 54px - var(--safe-t) - var(--nav-h) - 208px);
+    /* rem: with larger text the painting gives the timer more room */
+    --bare: max(140px, var(--win-h) - 50px - var(--safe-t) - var(--nav-h) - 13.375rem);
     --mount-w: calc(100vw - 16px);
     --mount-h: min(var(--mount-w) * 1.13, var(--bare));
-    --mount-y: calc(54px + var(--safe-t) + (var(--bare) - var(--mount-h)) * 0.3);
+    --mount-y: calc(50px + var(--safe-t) + (var(--bare) - var(--mount-h)) * 0.3);
     --mount-x: 8px;
   }
 }

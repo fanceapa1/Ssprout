@@ -272,7 +272,7 @@ shared `PlantingDraft`, so *Back* from the garden finds every choice.
 - **The breaks** follow the time until a plan is pressed: `planToOffer` (core/plans) has breaks from 50 min on. `draft.chosenPlan` is what was
   pressed; it wins wherever it is offered, and is forgotten after a planned session, whose breaks were its own.
 - **The last names** (`createRecentNames(field, state, onPick)`) stand under the field while it is empty. The row keeps its room once a name
-  is typed, so nothing moves; opened with a name, it is not there.
+  is typed, so nothing moves; opened with a name, it is not there. One row: names without room in it are left out.
 - **Focus** goes to the name on opening, unless the main pointer is a finger, where it would raise the keyboard.
 - **Plants** stand in groups by the time they need. A card never leaves its group: a change of time reorders the groups and renames
   their headings (*50 min or more*, *Needs 90 min or more*).
@@ -291,6 +291,7 @@ Hooks for tests: `section[data-panel-id="start"]`, `[data-species-id]` (with `da
 ## Choosing a spot (`placement.ts`)
 A circle for each free spot, a blue square for a taken one, larger and filled when chosen. The target is 44 px. The bar (`[data-ui="placement"]`) stands on the paper in the timer's place and
 says where the plant goes or what it replaces. *Begin* is `aria-disabled` until a spot is chosen; pressing a spot twice begins.
+With a mouse a spot out of view is not shown (`data-unseen`): a drag shows it, or Tab, which brings it in.
 Esc and *Back* go one step back. While `#ui[data-mode="placement"]`, the bars and the timer are hidden.
 
 **With a finger** (phone, rail, or a coarse pointer; `placement-view.ts`, pure; ADR 0449) no two targets stand closer than 36 px:
@@ -311,7 +312,7 @@ plant in every garden, in eight sizes. In a spec, choose a spot with `pickSpot(p
 ## Page layout
 ```
 #ui (.ui-root) ─ section#stage (fixed, the mount) ─ canvas#garden
-               │        ├ .stage-veil (paused: the paper colour at 0.7)
+               │        ├ .stage-veil (paused: the paper colour at 0.48)
                │        ├ .stage-edge (the page's paper, torn, over the canvas's straight edge)
                │        └ .stage-ui: quiet line · plant label · markers · placement bar · opening notice · plant card
                ├ button.shell-name
@@ -332,6 +333,8 @@ plant in every garden, in eight sizes. In a spec, choose a spot with `pickSpot(p
   Add one with `ui.panels.add({ id, title, size, mount })`; give the navigation an item if it needs a button.
 - **A phone page over the garden** calls `ui.onCover`; `main.ts` stops the drawing with `renderer.setVisible`. The
   session, the title and the sound run on (ADR 0224's rule, without its IntersectionObserver).
+- **Ends of a scrolling page** are thin (`--thin-ends`, 10 px, on `.shell-body` and the plant card), so no word is cut through. The body's own
+  10 px of padding stand under it: a sticky bar at its top takes them in (`top: -10px`). Text, fields, signs and tips share the 20 px margin.
 - **The controls stay** while a panel, a dialog or a plant card is open (`hold` in `index.ts`). Tips and garden
   messages show during focus and hold nothing.
 - **Gardens** not on view are painted ahead only once their cards are about to be seen. The panel closes by itself
@@ -354,6 +357,9 @@ Design: docs/research/ui-revamp.md §6, §7, §9.1.
   when it comes within reach or its day begins.
 - **Its place** is the paper beside the painting: under it on a desk and a phone, in the column of a rail, in the middle of the
   height that is free. A break has its colour on the words, the digits and the line; paused is grey, and the painting pales.
+- **It holds its longest words** on a phone (tests/e2e/session-words.spec.ts). The room between painting and menu is 13.375rem. In a session
+  the room of a two-line note is kept under the buttons as far as there is any, so asking to end moves nothing. A name over 16 letters
+  (`data-long`) stands on its own line under the state and the time. A button's word is never cut: a plan's name breaks inside the seal.
 - **Fading** takes the buttons, the menu, the name and the zoom by opacity; the block, its line and the painting stay where they are.
 - **What it keeps**: the end question (*Esc*, 15 s), the name being edited, and *Done* until *Close* or the next session. The running
   session's id is noted in `localStorage['studysprout:running']`; a page that opens and finds that session finished shows

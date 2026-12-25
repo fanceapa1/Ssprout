@@ -20,11 +20,12 @@ async function openFresh(page: Page): Promise<void> {
   await expect.poll(() => shownTips(page)).toEqual(['sound']);
 }
 
-/** A session runs: the floating timer's note speaks first, the one about sound waits. */
+/** A session runs, the bell is known: the floating timer's note speaks first, the one about sound waits. */
 async function openRunning(page: Page): Promise<void> {
   await openUi(page, 'widget=fake');
   await page.evaluate(() => {
     window.sprout!.advanceTo('10:00');
+    window.sprout!.setState({ tips: { bell: 'seen' } });
     window.sprout!.start(25);
     window.sprout!.ui.refresh();
   });

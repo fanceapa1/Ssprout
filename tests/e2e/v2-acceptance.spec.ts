@@ -15,7 +15,7 @@ const seedlings = (page: Page) => page.evaluate(() => window.sprout!.plants.stat
 /** Every tip id but `keep` marked as learned, so only the tip under test can show. */
 async function onlyTip(page: Page, keep: string) {
   await page.evaluate((k) => {
-    const ids = ['task', 'duration', 'plan', 'placement', 'swap', 'notifications', 'widget', 'switch', 'pressed', 'schedule', 'sound'];
+    const ids = ['task', 'duration', 'plan', 'placement', 'swap', 'notifications', 'widget', 'switch', 'pressed', 'schedule', 'sound', 'bell'];
     const tips: Record<string, 'seen'> = {};
     for (const id of ids) if (id !== k) tips[id] = 'seen';
     window.sprout!.setState({ tips });
@@ -215,11 +215,12 @@ test.describe('v2 acceptance · every control answers the pointer and the keyboa
         .join('|'),
     );
 
-  async function answers(page: Page, l: Locator, name: string): Promise<void> {
+  /** `other`: for what is chosen already, which has nothing to offer the pointer, one that is not */
+  async function answers(page: Page, l: Locator, name: string, other = l): Promise<void> {
     await page.mouse.move(720, 899);
-    const rest = await look(l);
-    await l.hover();
-    await expect.poll(() => look(l), { message: `${name}: under the pointer` }).not.toBe(rest);
+    const rest = await look(other);
+    await other.hover();
+    await expect.poll(() => look(other), { message: `${name}: under the pointer` }).not.toBe(rest);
     // from the keyboard (Tab, Shift+Tab), so `:focus-visible` applies, with the pointer away
     await page.mouse.move(720, 899);
     await l.focus();
@@ -252,7 +253,7 @@ test.describe('v2 acceptance · every control answers the pointer and the keyboa
     await start.getByRole('button', { name: '90 minutes' }).click();
     await answers(page, start.getByRole('button', { name: '50 minutes' }), 'a time');
     // the plans are one stop in the tab order: the chosen one
-    await answers(page, start.locator('.start-plan[aria-checked="true"]'), 'a plan');
+    await answers(page, start.locator('.start-plan[aria-checked="true"]'), 'a plan', start.locator('.start-plan[aria-checked="false"]').first());
     await answers(page, start.locator('[data-species-id][data-locked="false"]').first(), 'a plant');
     await page.keyboard.press('Escape');
     const calendar = await openNav(page, 'calendar');

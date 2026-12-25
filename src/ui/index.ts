@@ -352,8 +352,12 @@ export function createUI(deps: UIDeps): UI {
   const resolveAnchor = (anchor: string, id: TipId): HTMLElement | HTMLElement[] | null => {
     if (guest) return null;
     if (anchor === 'garden') return id === 'swap' ? placement.firstSwapMarker() : placement.isOpen() ? placement.bar : null;
-    // the bell's switch, or the way to it: Sound in the bar, More on a phone
-    if (anchor === 'bell') return [...root.querySelectorAll<HTMLElement>('.sound-bell .toggle, [data-ui="nav"] [data-panel="sound"], [data-ui="nav"] [data-panel="more"]')];
+    // the way to the bell's switch: Sound in the bar, More on a phone, else where there is room for the words;
+    // beside the switch itself they would say nothing new
+    if (anchor === 'bell') {
+      if (root.querySelector('.shell-panel .sound-bell')?.getClientRects().length) return null;
+      return ['[data-ui="nav"] [data-panel="sound"]', '[data-ui="nav"] [data-panel="more"]', '.sound-speaker', '.timer-acts button:last-of-type'].flatMap((s) => [...root.querySelectorAll<HTMLElement>(s)]);
+    }
     return [...root.querySelectorAll<HTMLElement>(`[data-anchor="${anchor}"]`)];
   };
   tips = createTips(ctx, {

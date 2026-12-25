@@ -75,16 +75,19 @@ async function readsWhole(page: Page, id: string): Promise<void> {
     await expect(body).not.toHaveAttribute('tabindex', /.*/);
   }
 
-  // every line of the story is now wholly inside the card's visible part (none half cut)
+  // at the end its last line, and scrolled to each every other one, is wholly inside the card's visible part (none half cut)
   const cut = await body.evaluate((el) => {
-    const box = el.getBoundingClientRect();
-    const lines = [...el.querySelectorAll<HTMLElement>('p:not([hidden]), button:not([hidden])')];
-    return lines
-      .map((n) => ({ text: n.textContent ?? '', r: n.getBoundingClientRect() }))
-      .filter(({ r }) => r.height > 0)
-      .slice(-4)
-      .filter(({ r }) => r.top < box.top - 0.5 || r.bottom > box.bottom + 0.5)
-      .map(({ text }) => text);
+    const lines = [...el.querySelectorAll<HTMLElement>('p:not([hidden]), button:not([hidden])')].filter((n) => n.getBoundingClientRect().height > 0);
+    const isCut = (n: HTMLElement) => {
+      const [box, r] = [el.getBoundingClientRect(), n.getBoundingClientRect()];
+      return r.top < box.top - 0.5 || r.bottom > box.bottom + 0.5;
+    };
+    const out = lines.slice(-1).filter(isCut);
+    for (const n of lines) {
+      n.scrollIntoView({ block: 'nearest' });
+      if (isCut(n)) out.push(n);
+    }
+    return out.map((n) => n.textContent ?? '');
   });
   expect(cut).toEqual([]);
 }

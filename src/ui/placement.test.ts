@@ -42,7 +42,7 @@ function setup(o: { layout?: string; size?: [number, number]; none?: boolean; sp
   placement.open();
   const spot = (id: string) => placement.layer.querySelector<HTMLButtonElement>(`[data-slot-id="${id}"]`)!;
   const main = placement.bar.querySelector<HTMLButtonElement>('.begin')!;
-  return { placement, draft, begin, back, camera, spot, main, line: () => placement.bar.querySelector('.placement-prompt')!.textContent };
+  return { placement, draft, begin, back, camera, spot, main, line: () => placement.bar.querySelector('.placement-prompt')!.textContent.replace('\n', ' ') };
 }
 
 afterEach(() => document.body.replaceChildren());
@@ -84,6 +84,17 @@ describe('choosing a spot', () => {
     expect(view.worldToScreen({ x: 800, y: 980 }).y).toBeLessThanOrEqual(view.cssH - 12);
     low.click();
     expect(p.draft.slotId).toBe('low');
+  });
+
+  it('a spot keeps the focus while the view moves: it is never hidden on the way', async () => {
+    const p = setup();
+    const hidden: string[] = [];
+    const watch = new MutationObserver((all) => hidden.push(...all.map((m) => (m.target as HTMLElement).dataset.slotId!)));
+    watch.observe(p.placement.layer, { attributes: true, attributeFilter: ['hidden'], subtree: true });
+    p.camera.glideTo({ zoom: 1.6, x: 700, y: 600 }, { animate: false });
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    expect(hidden).toEqual([]);
+    watch.disconnect();
   });
 
   it('Esc goes one step back and keeps the draft', () => {
