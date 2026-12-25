@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { act, openUi, panel, setMinutes, timer } from './ui-helpers';
+import { act, openUi, panel, plantSession, setMinutes, timer } from './ui-helpers';
 
 /**
  * Planning ahead and starting without thinking about it (ADR 0450): Return never saves a plan, Today and
@@ -74,6 +74,18 @@ test.describe('planning', () => {
 });
 
 test.describe('starting', () => {
+  test('a session begun by hand counts as the plan of its name, and the plan never asks again (ADR 0456)', async ({ page }) => {
+    await open(page);
+    await page.evaluate((date) => window.sprout!.schedule.add({ name: 'Past papers', date, time: '15:00', lengthMinutes: 50 }), await day(page));
+    const status = () => page.evaluate(() => window.sprout!.schedule.occurrences().map((o) => o.status));
+    await plantSession(page, { task: 'past papers', minutes: 80 });
+    expect(await status()).toEqual(['started']);
+    await page.evaluate(() => window.sprout!.advance(80 * 60_000 + 1000));
+    await expect(timer(page)).toHaveAttribute('data-state', 'done');
+    await expect(timer(page)).not.toContainText('was planned for');
+    expect(await status()).toEqual(['done']);
+  });
+
   test('minus and plus; breaks from 50 minutes on, with their tip, until Unbroken is chosen', async ({ page }) => {
     await open(page);
     await act(page, 'start').click();

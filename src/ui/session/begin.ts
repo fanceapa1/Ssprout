@@ -36,9 +36,10 @@ export function createStartFlow(deps: StartDeps, draft: PlantingDraft): StartFlo
       if (deps.audio && (!deps.audio.isMuted() || store.get().settings.bell)) deps.audio.unlock();
       askForNotifications(deps);
       if (!controller.start({ taskName: draft.taskName.trim() || 'Study session', goalMinutes, planId, speciesId, slotId })) return null;
-      // started from a scheduled session: link it back, so the calendar shows it done (ADR 0173)
+      // link the plan it began from, or the one it is by name, so the calendar shows it done (ADRs 0173, 0456)
       const startedId = store.get().session?.id;
-      if (draft.link && startedId) deps.schedules?.link(draft.link, startedId);
+      if (startedId && draft.link) deps.schedules?.link(draft.link, startedId);
+      else if (startedId) deps.schedules?.linkByName(startedId);
       // a plan's breaks were for that plan
       if (draft.link) draft.chosenPlan = null;
       // next time starts fresh, but remembers the time and plan

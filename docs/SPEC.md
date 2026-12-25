@@ -554,7 +554,7 @@ plan sessions ahead. A planned session never starts on its own: at its time it w
 | Limit of three | With three sessions in progress the card says so gently and offers to go to them (switch, or let one bloom first). |
 | Missed | If not started within **its length (30 min when open) plus 30 minutes**, it quietly passes: shown faintly in the calendar as "passed". No guilt copy, no streaks. Opened, it offers **Start now** if it was today's, and **Move to tomorrow** at its hour (of a repeat only this one, and not when tomorrow has its own) (ADR 0450). |
 | What is next | With nothing running, waiting or due, the timer block names the next plan in one line when it is within a day: "Next: Past papers, 20:00", "Next: Statistics ch. 5, tomorrow 9:00". Nothing to press (ADR 0450). |
-| Done | A session started from a plan is linked to it; when it blooms the calendar shows the plan done. |
+| Done | A session started from a plan is linked to it; when it blooms the calendar shows the plan done. One begun by hand with the plan's name counts as that plan, from two hours before its time until it passes. Given up before the plan's time, the plan waits again (ADR 0456). |
 | Closed tab | Nothing is sent. On return, what is due waits and what passed is shown as passed. |
 | Tip | One quiet tip by **Schedule a session** after the first bloom, until a session is planned. |
 

@@ -685,6 +685,7 @@ Legend: unit tests as `folder/file › test`, under `src/` (`.test.ts` omitted).
 | 13.26 | Today and Tomorrow in one press, with the next half hour or the usual one; a chosen time stays | core/schedule › likely times for a new plan (all); ui/calendar › Today and Tomorrow set the day… | planning › Return in the name saves nothing; Tomorrow at nine… | ✔ |
 | 13.27 | A passed plan starts now if it was today's, or moves to tomorrow at its hour | ui/calendar › a passed plan can be started now… | planning › a passed plan starts now, or moves… | ✔ |
 | 13.28 | At rest the timer names the next plan within a day; not while something runs, waits or is due | ui/session/timer-view › at rest: the next plan…; ui/session/timer › the next plan | planning › … and the garden names it | ✔ |
+| 13.29 | A session begun by hand with a plan's name, from two hours before its time until it passes, counts as that plan; given up before its time, the plan waits again (ADR 0456) | core/schedule-controller › a session begun by hand with a plan’s name (all); ui/session/begin › starts what was chosen… | planning › a session begun by hand counts as the plan of its name | ✔ |
 
 ### Performance (phase 9)
 
