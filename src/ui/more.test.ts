@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultState, createStore, reducer, type GardenState } from '../core/state';
 import { T0 } from '../core/testing';
 import type { UIContext } from './context';
+import { offerTipFacts } from './garden-data';
 import { createMore, type MoreParts } from './more';
 import { createPanels } from './shell/panels';
 import type { WidgetIntegration } from './types';
@@ -87,6 +88,16 @@ describe('More', () => {
     expect([on, row.getAttribute('aria-checked'), t.panels.current()!.views]).toEqual([false, 'false', []]);
     cleanup();
     expect(setup({ awake: { supported: false, on: () => true, set: () => undefined } }).row('awake')).toBeNull();
+  });
+
+  it('says that the garden lives here, until there is an account', () => {
+    const t = setup();
+    const lives = t.root.querySelector<HTMLElement>('.more-lives')!;
+    expect([lives.textContent, lives.hidden]).toEqual(['This garden lives on this device.', false]);
+    offerTipFacts(() => ({ accounts: true, signedUp: true }));
+    t.more.render();
+    expect(lives.hidden).toBe(true);
+    offerTipFacts(() => ({}));
   });
 
   it('opens the floating timer at once and retires its tip', () => {

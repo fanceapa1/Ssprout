@@ -1,6 +1,6 @@
 import type { UIContext } from './context';
-import { h, setText } from './dom';
-import type { GardenDataView } from './garden-data';
+import { h, setText, show } from './dom';
+import { accountTipFacts, type GardenDataView } from './garden-data';
 import { createNotificationsView, NOTIFICATION_LINES } from './notifications-row';
 import type { KeepAwake } from './session/keep-awake';
 import { plantCount } from './session/timer-view';
@@ -135,7 +135,10 @@ export function createMore(ctx: UIContext, parts: MoreParts): More {
     list.append(h(row.phone ? 'li.more-phone' : 'li', {}, button));
   }
 
+  const lives = h('p.ui.more-lives', {}, 'This garden lives on this device.');
+
   function render(): void {
+    show(lives, !accountTipFacts().signedUp);
     for (const row of rows) setText(lines.get(row.id)!, row.line());
     for (const s of switches) s.button.setAttribute('aria-checked', String(s.on()));
     notifications.render();
@@ -151,7 +154,7 @@ export function createMore(ctx: UIContext, parts: MoreParts): More {
       size: 'narrow',
       mount(body, p) {
         panel = p;
-        body.append(list);
+        body.append(list, lives);
       },
       onOpen(id) {
         render();

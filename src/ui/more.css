@@ -20,6 +20,12 @@
   font: 400 1.0625rem / 1.35 var(--font-display);
 }
 
+.more-lives {
+  margin: 16px 0 0;
+  color: var(--ink-2);
+  font-size: var(--t-small);
+}
+
 /* notifications */
 .notifications-view {
   display: grid;
