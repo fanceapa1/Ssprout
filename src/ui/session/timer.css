@@ -239,6 +239,15 @@
   width: min(400px, 100%);
 }
 
+/* the page's foot is low: one line, under the buttons too */
+[data-layout='desk'] .timer[data-kind='session'] .timer-note {
+  width: max-content;
+  max-width: calc(var(--mount-w) - 500px);
+}
+[data-layout='desk'] .timer-note > span {
+  white-space: normal;
+}
+
 /* ── a phone on its side: a column beside the painting ── */
 [data-layout='rail'] .timer {
   --timer-w: 100%;
