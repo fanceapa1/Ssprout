@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-23
-- Amended: 2026-12-24 (devlog 272): what counts as calm, and frames drawn in part
+- Amended: 2026-12-24 (devlog 272): what counts as calm, and frames drawn in part; 2026-12-25 (devlog 316): a phone moved off its resting view
 - Amends: ADR 0391 and 0392 (creature sprites in pieces), 0184 and 0350 (the night edge), cost only
 
 ## Context
@@ -56,7 +56,8 @@ a crab's claw 2–4, a leaping frog 36, and a closer view multiplied everything 
   its pictures that moves fastest (`src/fauna/look.ts`), under 30 device px a second; a quick fade and wings
   in the air are never calm. What is left at half rate at the overview steps about a pixel at most: the plants' sway,
   reflections, mist, motes, the pond's shimmer, the coast's swell, foam and boat.
-- **Only the overview rests at half rate.** A closer view gets every frame.
+- **Only a view no closer than the overview rests at half rate.** A closer one gets every frame. (Until 2026-12-25 only the
+  overview itself did; since ADR 0444 a phone is dragged and pinched out, and drew twice as many frames from then on.) Frames in part stay at the overview.
 - **A frame may be drawn in part** (`System.patch`, `FrameInfo.area`). Between two whole frames only the parts
   round the fast creatures are composited again, every layer inside a clip, the rest of the stage as the last whole
   frame had it. More than four parts, or a quarter of the stage: the whole stage.
