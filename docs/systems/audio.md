@@ -82,6 +82,9 @@ as measured for running water.
 - **Breeze**: one strength, 0.35–1.3, for the wind's body, the leaves (which answer more strongly and
   brighten) and the palms. Planned gusts swell on top of it.
 - **Waves**: one of six, 5–12 s apart, never one of the last two, in irregular sets.
+- **Hand-over**: a rising layer rises about twice as quickly as another falls, starts at full voice under its own
+  level (the sea as a wave breaks), and an outgoing one holds (4 s at most) until the incoming texture is there,
+  so a change of garden has no hole in it.
 - Lo-fi plays straight: sixteen bars, 51 s, with chords voiced and single notes placed differently.
 
 ## Space and distance (ADR 0452)
@@ -337,8 +340,8 @@ Splashes ~1.4/min (×0.6 in rain), the dipper on `DIPPER_CURVE`, the kajika on `
 seen there (×1.3 in rain). A custom mix plays only the events of its place (`PLACE_EVENTS`): the
 pond never gets a dipper, the waterfall never a plip.
 
-**Switching gardens** glides every gain over 2 s (time constant 0.67 s) while the picture
-cross-fades in 0.9 s, and one garden's space fades into the other's.
+**Switching gardens** glides every gain over 2 s (falling with a time constant of 0.67 s, rising with 0.3) while the
+picture cross-fades in 0.9 s, and one garden's space fades into the other's.
 
 **Studio**: `audio/falls`, `audio/splash`, `audio/dipper`, `audio/kajika`, `audio/wren`, and the dipper and
 kajika curves on `audio/soundscape`.

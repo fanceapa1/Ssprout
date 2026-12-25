@@ -272,7 +272,7 @@ shared `PlantingDraft`, so *Back* from the garden finds every choice.
 - **The breaks** follow the time until a plan is pressed: `planToOffer` (core/plans) has breaks from 50 min on. `draft.chosenPlan` is what was
   pressed; it wins wherever it is offered, and is forgotten after a planned session, whose breaks were its own.
 - **The last names** (`createRecentNames(field, state, onPick)`) stand under the field while it is empty. The row keeps its room once a name
-  is typed, so nothing moves; opened with a name, it is not there.
+  is typed, so nothing moves; opened with a name, it is not there. One row: names without room in it are left out.
 - **Focus** goes to the name on opening, unless the main pointer is a finger, where it would raise the keyboard.
 - **Plants** stand in groups by the time they need. A card never leaves its group: a change of time reorders the groups and renames
   their headings (*50 min or more*, *Needs 90 min or more*).

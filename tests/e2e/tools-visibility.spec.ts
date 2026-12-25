@@ -69,7 +69,12 @@ test.describe('controls · visible on the painting', () => {
     }
     expect(report).toEqual([]);
 
-    await page.evaluate(() => window.sprout!.ui.quiet('faded'));
+    // a tip about one of them would keep it on the page (tips-dismiss.spec.ts)
+    await page.evaluate(() => {
+      window.sprout!.setState({ tips: { ...window.sprout!.state().tips, bell: 'seen', sound: 'seen' } });
+      window.sprout!.ui.refresh();
+      window.sprout!.ui.quiet('faded');
+    });
     for (const bar of ['[data-ui="nav"]', '[data-ui="garden-name"]', '[data-ui="zoom"]']) await expect(page.locator(bar)).toHaveCSS('opacity', '0');
   });
 });

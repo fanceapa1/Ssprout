@@ -38,6 +38,8 @@ export function createToaster(host: Pick<KitHost, 'ctx' | 'root'>): Toaster {
     el.hidden = true;
     el.replaceChildren();
     next();
+    // a tip may have waited for its place
+    host.ctx.changed();
   }
   function next(): void {
     const covered = host.ctx.openDialogs().length > 0;
@@ -67,6 +69,7 @@ export function createToaster(host: Pick<KitHost, 'ctx' | 'root'>): Toaster {
       h('button.btn.btn-icon.kit-toast-close', { type: 'button', 'aria-label': 'Dismiss', onclick: () => leave() }, fragment(ICONS.close)),
     );
     run();
+    host.ctx.changed();
   }
   el.addEventListener('pointerenter', stop);
   el.addEventListener('pointerleave', run);

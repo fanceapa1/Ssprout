@@ -88,6 +88,30 @@ describe('the beds (ADR 0451)', () => {
     expect(f.sources[f.sources.length - 1]!.from).toBeGreaterThan(25);
   });
 
+  it('a change of garden never leaves a hole: the old bed holds until the new one’s texture is there', () => {
+    const f = fakeContext(), late: (() => void)[] = [];
+    const slow: TextureSource = { get: (id, done) => (id === 'pond' ? done(texture(1, 25)) : void late.push(() => done(texture(1, 25)))), close: () => undefined };
+    const beds = createBeds(f.ctx, {} as AudioNode, createRng('switch'), slow);
+    beds.setLevel('water', 1, 0.5); beds.settle(); beds.advance();
+    const pond = f.sources[0]!;
+    const tick = (from: number, to: number) => { for (let t = from; t <= to; t += 0.25) { f.go(t); beds.advance(); } };
+    f.go(5); beds.setLevel('water', 0, 0.5); beds.setLevel('palms', 1, 0.5); beds.settle();
+    expect(late).toHaveLength(1); // asked for at once, not at the next tick
+    tick(5, 7);
+    expect(f.sources).toHaveLength(1);
+    late[0]!();
+    tick(7.25, 7.5);
+    expect(f.sources).toHaveLength(2);
+    tick(7.75, 30);
+    expect(pond.to).toBeLessThan(Infinity);
+    // one that never comes holds the old bed only a few seconds
+    const g = fakeContext(), stuck = createBeds(g.ctx, {} as AudioNode, createRng(2), { get: (id, done) => { if (id === 'pond') done(texture(1, 25)); }, close: () => undefined });
+    stuck.setLevel('water', 1, 0.5); stuck.settle(); stuck.advance();
+    stuck.setLevel('water', 0, 0.5); stuck.setLevel('palms', 1, 0.5); stuck.settle();
+    for (let t = 0; t <= 25; t += 0.25) { g.go(t); stuck.advance(); }
+    expect(g.sources.every((s) => s.to < Infinity)).toBe(true);
+  });
+
   it('every bed’s level leaves room for the others', () => {
     for (const bed of Object.values(BEDS)) { expect(bed.lufs).toBeLessThan(-30); expect(bed.lufs).toBeGreaterThan(-50); }
   });

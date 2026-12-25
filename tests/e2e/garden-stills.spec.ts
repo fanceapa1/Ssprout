@@ -10,7 +10,7 @@ import { expect, test } from './fixtures';
 const COLUMNS = 32;
 const ROWS = 20;
 /** levels of 255 (devlog 317 has what was measured) */
-const TOLERANCE = 5;
+const TOLERANCE = 4;
 
 test.describe('gardens · the shipped card pictures (ADR 0446)', () => {
   test.use(PICTURE_WINDOW);

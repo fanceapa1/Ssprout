@@ -31,6 +31,9 @@ and the pond had almost nothing above 500 Hz, which a phone's speaker does not p
   controller's tick (`advance()`), 2.5 s ahead.
 - **Textures are built in a worker** (`texture-worker.ts`), which ends when nothing waits. Without
   a worker they are built in the page, one per task. An offline render builds them at once.
+- **No hole between gardens.** An incoming bed's level does its fading (its first take does not), rises
+  about twice as quickly as the outgoing one falls, and the outgoing one holds until the incoming
+  texture is built, 4 s at most.
 - **One loudness.** Every texture is levelled by ITU-R BS.1770 loudness, not RMS, and each layer's
   level is stated in LUFS (`BEDS`), so the four gardens meet at one loudness.
 - A layer that has been silent for 14 s lets its sources go.
