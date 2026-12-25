@@ -49,7 +49,7 @@ describe('waterfall rock painting (S6)', () => {
   }, 120_000);
 
   it('paints the rock steps, back to front, and its own boulders', () => {
-    expect(waterfallSteps(WATERFALL_ART, ROCK).map((s) => s.name)).toEqual(['gorge', 'cliff', 'buttress', 'ledges', 'stones']);
+    expect(waterfallSteps(WATERFALL_ART, ROCK).map((s) => s.name)).toEqual(['trail', 'gorge', 'cliff', 'buttress', 'ledges', 'stones']);
     expect(WATERFALL_PAINTERS_LOADED.rock).toBe(WATERFALL_ROCKS.paint);
     const layout = spriteAtlasLayout(WATERFALL_ART, 1);
     expect(layout.slots.slice(0, ROCKS.length).map((s) => s.box)).toEqual(ROCKS.map(rockBox));
@@ -76,6 +76,6 @@ describe('waterfall rock painting (S6)', () => {
 
   it('pauses inside the rock steps: each comes in many parts', () => {
     const parts = (name: string) => runs.overview!.chunks.filter((c) => c.name === name).length;
-    for (const step of ['gorge', 'cliff', 'buttress', 'ledges', 'stones', 'rock-foot']) expect(parts(step), step).toBeGreaterThan(2);
+    for (const step of ['trail', 'gorge', 'cliff', 'buttress', 'ledges', 'stones', 'rock-foot']) expect(parts(step), step).toBeGreaterThan(2);
   });
 });

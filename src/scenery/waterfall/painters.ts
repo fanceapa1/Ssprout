@@ -4,13 +4,14 @@
  */
 import { createRng } from '../../core/rng';
 import type { PaintStep, SceneArt } from '../../scene/background';
-import { paintMargins, paintStones } from '../../scene/paint-land';
+import { paintMargins } from '../../scene/paint-land';
 import type { GardenPainters } from '../types';
 import { WATERFALL_LIGHT } from './light';
+import { paintBankTufts, paintBanks, paintMoss, paintSprigs, paintTrail, paintTrailStones } from './paint-land';
 import { paintButtress, paintCliff, paintGorge, paintLedges } from './paint-rocks';
 import { paintPool, paintPoolShore } from './paint-pool';
+import { paintFarRidge } from './paint-veg';
 import { paintFalls, paintStream } from './paint-water';
-import { paintBanks, paintFarRidge, paintForeground, paintWaterfallGrass, paintWaterfallMeadow } from './paint-veg';
 import { paintCrownWoods, paintFerns, paintOverhang } from './paint-woods';
 import { WATERFALL_SKY_PAINTERS } from './sky';
 import { paintWaterfallRock } from './sprites';
@@ -22,13 +23,13 @@ type Element = 'ridge' | 'banks' | 'gorge' | 'cliff' | 'ledges' | 'woods' | 'fer
 export function waterfallSteps(art: SceneArt, only?: readonly string[]): PaintStep[] {
   const root = createRng(art.seed);
   const r = (label: string) => root.fork(label);
-  const { scene } = art;
   const steps: (PaintStep & { el: Element })[] = [
     // the land (S8): the far ridge, the banks and the meadow, under the cliff's reserved paper
     { el: 'ridge', name: 'far-ridge', soft: true, run: (p) => paintFarRidge(p, r('far-ridge')) },
     { el: 'banks', name: 'banks', soft: true, run: (p) => paintBanks(p, r('banks')) },
-    { el: 'banks', name: 'meadow', run: (p) => paintWaterfallMeadow(p, r('meadow')) },
-    { el: 'banks', name: 'grass', run: (p) => paintWaterfallGrass(p, r('grass')) },
+    { el: 'banks', name: 'meadow', run: (p) => paintMoss(p, r('meadow')) },
+    { el: 'banks', name: 'grass', run: (p) => paintSprigs(p, r('grass')) },
+    { el: 'path', name: 'trail', run: (p) => paintTrail(p, r('trail')) },
     // the rock (S6), back to front: the gorge behind the lip, the cliff, the buttress, the ledges
     { el: 'gorge', name: 'gorge', run: (p) => paintGorge(p, r('gorge')) },
     { el: 'cliff', name: 'cliff', run: (p) => paintCliff(p, r('cliff')) },
@@ -44,10 +45,10 @@ export function waterfallSteps(art: SceneArt, only?: readonly string[]): PaintSt
     { el: 'water', name: 'shore', run: (p) => paintPoolShore(p, r('shore')) },
     { el: 'falls', name: 'falls', run: (p) => paintFalls(p, r('falls')) },
     // the near foreground and the paper margins (S8), before the stones as in the garden
-    { el: 'near', name: 'foreground', run: (p) => paintForeground(p, r('foreground')) },
+    { el: 'near', name: 'foreground', run: (p) => paintBankTufts(p, r('foreground')) },
     { el: 'near', name: 'margins', soft: true, run: (p) => paintMargins(p, r('margins')) },
     // the trail's stepping stones (S6), over the banks
-    { el: 'path', name: 'stones', run: (p) => paintStones(p, r('stones'), scene.path) },
+    { el: 'path', name: 'stones', run: (p) => paintTrailStones(p, r('stones')) },
   ];
   return only ? steps.filter((s) => only.includes(s.el)) : steps;
 }
