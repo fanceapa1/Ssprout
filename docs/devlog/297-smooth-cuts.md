@@ -28,7 +28,7 @@ their fills is a few hundredths strong and ends elsewhere than the last.
 least of five each, on a busy laptop: Japanese garden 2.47 → 2.47 s, waterfall 3.17 → 3.18 s, coast 5.51 → 5.71 s (+3.8 %),
 oasis 4.88 → 5.09 s (+4.2 %). The old code against itself differs by up to 2.4 %. The copies and cuts themselves take 6 to 80 ms.
 - The first version cost 7 to 12 %, though its cuts took milliseconds. Its box was an object `{ x0, y0, x1, y1 }` with
-  fractions, the shape the drying pass uses for its box of whole pixels. The engine then keeps fractions in every object of that
+  fractions, the shape the drying pass uses for its box of whole pixels. The JavaScript engine then seems to keep fractions in every object of that
   shape, and the drying of everything painted afterwards got slower (docs/systems/paint.md › Performance).
 
 **Left.**

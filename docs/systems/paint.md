@@ -423,8 +423,8 @@ else { paint(canvas); void cache.put('scene', key, canvas); } // copied now, enc
 
 ## Performance
 Do not make objects `{ x0, y0, x1, y1 }` with fractions in a painter: the drying pass's box (`dryCrop`) has that shape with whole
-numbers, and once one such object holds a fraction, V8 keeps fractions in all of them and every later drying is slower (7 to 12 %
-of a landscape, devlog 297). Use a `Rect`.
+numbers, and once one such object holds a fraction, V8 seems to keep fractions in all of them: every later drying is slower (7 to 12 %
+of a landscape, measured by swapping the one for the other, devlog 297). Use a `Rect`.
 
 Measured in headless Chromium (Apple M3) with an ad-hoc benchmark driving the engine through
 the dev server, DPR 2:
