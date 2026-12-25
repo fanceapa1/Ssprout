@@ -148,12 +148,35 @@ backgrounds (reflections, highlights), not on transparent sprites.
 ```ts
 const L = p.layer({ x: cx - 40, y: cy - 40, w: 80, h: 80 });   // user-unit area to cover
 for (let k = 0; k < 6; k++) p.dabInto(L, c, PIGMENTS.sakuraLight, { variant: 'petal', angle: k, rng });
-L.lift(highlightPoly, 0.4);        // also: L.fill(poly, pigment, alpha), L.clip(poly), raw L.ctx
+L.lift(highlightPoly, 0.4);        // also: L.fill(poly, pigment, alpha), cutTo(L, poly), raw L.ctx
 L.dry({ edge: 0.6, blend: 'source-over' });
 ```
 Marks in one layer merge like wet paint (no edges where they overlap); separate layers dry
 separately and glaze over each other (edges show where they overlap). Call `dry()` exactly
 once (or `discard()`).
+
+### Smooth cuts (`cut.ts`, ADR 0435)
+On an OffscreenCanvas `clip()` has no antialiasing: whatever is painted under it ends in a staircase, which a
+visitor sees close up. To keep paint inside a shape:
+```ts
+const L = p.layer(area);          // the layer holds nothing but what belongs inside
+L.fill(…);
+cutTo(L, outline);                // once, before the drying; several shapes: all of them together
+L.dry(…);
+
+const lay = holdTo(p.ctx, [wall]);  // over a picture that is there already, any blend, any calls
+yield* p.parts.glaze(…);
+lay();                              // beyond the edge the old picture comes back
+```
+- **`cutTo`** costs one fill. Use it whenever the layer is empty before the first mark. Take the shape's random
+  numbers before the marks, as a clip did, or everything after them changes.
+- **`holdTo`** works on the painting or on an open layer. It keeps a copy of the shape's box, lets the marks run over
+  the edge, and mixes the two pictures by how far the shape covers each pixel. A pixel wholly inside or outside is
+  exactly what a clip gave. `outside: true` keeps paint off the shapes, `rule: 'evenodd'` cuts holes, `within`
+  bounds the copy when the shape is much larger than the marks.
+- Holds may nest: lay the inner one first. Hold once round a loop, not once per item, when the shape is the same.
+- `clip()` is still right on the stage itself (a page canvas has smooth clips, and a copy per frame costs too much)
+  and for boxes of whole pixels.
 
 ### Painting in parts (ADR 0238)
 A cooperative caller (the scene painter, ADR 0226) can paint the long calls a part at a time and
@@ -427,7 +450,7 @@ parts with no part over a quarter of the calls or reading more than one wet laye
 (ADR 0349: the cropped drying equals the whole-buffer drying byte for byte on 120 random sparse
 layers and on marks at a 32-px tile edge, each side and corner of the layer and a single pixel;
 the crop's margin and even alignment), `primitives.test.ts` (jsdom-safe import, documented
-defaults, quality scaling, pure brush geometry), `rim.test.ts` (rim width, screen draw, faint rims skipped, one mask per image, side and colour), `persist.test.ts` (keys, versions
+defaults, quality scaling, pure brush geometry), `cut.test.ts` (ADR 0435: the calls of a cut and a hold, the box they copy, nothing off the canvas), `rim.test.ts` (rim width, screen draw, faint rims skipped, one mask per image, side and colour), `persist.test.ts` (keys, versions
 and the drop of other versions, LRU and the byte cap, the eviction tiers, idle encoding, the null cache, swallowed
 storage, encode and decode failures; Map adapter), `evict.test.ts` (ADR 0351: the tiers from the
 app's real kinds and keys, the eviction order with sizes and caps as numbers, a put held to its
