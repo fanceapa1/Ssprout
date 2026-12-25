@@ -70,7 +70,7 @@ src/
                           scroll + scrollbar — docs/systems/ui.md, docs/systems/calendar.md
   widget/                 Document PiP widget, title/favicon fallback, notifications, timer worker,
                           the service worker's registration and preload recovery (service-worker.ts)
-  audio/                  procedural Web Audio ambience + chime
+  audio/                  procedural Web Audio ambience + cues; textures built in a worker
   dev/                    ?dev debug API (window.sprout) used by e2e tests: debug.ts (base), core-,
                           camera-, schedule- and ui-debug.ts; fixture species (fx-*, placeholder-sprout
                           for unit tests); fill-garden (addPlants), fill-history (past sessions),
@@ -760,12 +760,14 @@ Each scenery's `sky.layout` (= its `light.sky`) states its sun side: the garden 
 the waterfall `{ sunrise: 1, sunset: 1 }`. The shadows (plants, the light plates' boulders, shrubs and
 trees), the crown lights and the rims (plants, boulders) all read the viewed scenery's sky (ADR 0284).
 
-### Audio (`src/audio/`, ADRs 0100–0103, 0213, 0283, 0303, 0376)
+### Audio (`src/audio/`, ADRs 0100–0103, 0213, 0283, 0303, 0376, 0451–0454)
 `createGardenAudio({ bus, getState, clock, scenery? /* default pond */ })` → `{ unlock(), setMuted(), isMuted(), setWeather(),
 setActivity(), setFauna(), setTimeOfDay(), getScenery(), setScenery(id), onSceneryChange(fn),
-playBloom(), playComplete(), playPour(), dispose() }`. Muted by
+playBloom(), playComplete(), playPour(), playCue(cue), dispose() }`. Muted by
 default; it follows `settings:changed` and the session/plant/fauna events on the bus. The UI calls
 `unlock()` inside a user gesture. Details: `docs/systems/audio.md`.
+The cues play on `session:break`, `session:focus`, `session:complete`, `plant:placed` and `schedule:due`
+(ADR 0453). `AudioActivity` is `{ sessionActive, paused, resting? }`.
 
 `core/soundscape.ts` owns `SoundLayer`, `SoundLevels` (0–100), `SoundSceneryId` (the audio sceneries
 `pond`/`coast`/`waterfall`/`oasis`, not a garden's `SceneryId`; ADR 0240, 0303, 0376), `SCENERIES` and
