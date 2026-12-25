@@ -51,7 +51,7 @@ export interface Painter {
    * into one drying pass: draw with `layer.fill / lift / clip`, `paintDab(layer, …)` or raw
    * `layer.ctx` calls, then `layer.dry(opts)`.
    */
-  layer(area?: Rect | null): WetLayer;
+  layer(area?: Rect | null, anchor?: Pt): WetLayer;
   /** Dab marks into an open layer (no drying) — for petals/leaves that should merge wet-in-wet. */
   dabInto(layer: WetLayer, at: Pt, pigment: Pigment, opts?: prim.DabOptions): void;
   /**
@@ -134,7 +134,7 @@ export function painterFor(ctx: Ctx2D, opts: PainterOptions = {}): Painter {
     grassTuft: (b, o) => rec.grassTuft(t, b, o),
     stone: (s, o) => rec.stone(t, s, o),
     waterBody: (s, o) => rec.waterBody(t, s, o),
-    layer: (area) => new WetLayer(ctx, area ?? null, env),
+    layer: (area, anchor) => new WetLayer(ctx, area ?? null, env, undefined, anchor),
     dabInto: (layer, at, p, o = {}) => {
       prim.paintDab(layer, at, p, o, o.rng ?? env.rng, env);
     },

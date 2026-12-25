@@ -53,6 +53,7 @@ describe('waterfall vegetation painting (S8)', () => {
       'banks',
       'meadow',
       'grass',
+      'thickets',
       'crown-woods',
       'overhang',
       'ferns',
@@ -69,7 +70,7 @@ describe('waterfall vegetation painting (S8)', () => {
 
   // quantised (paint-record's default rounding), so the pins hold on every platform (docs/TESTING.md)
   it('paints the same marks (recording hash pins)', () => {
-    expect({ overview: runs.overview!.hash, detail: runs.detail!.hash }).toEqual({ overview: 'c5d7d3ca', detail: '7038b421' });
+    expect({ overview: runs.overview!.hash, detail: runs.detail!.hash }).toEqual({ overview: '810041c1', detail: 'cbb7529d' });
   });
 
   it.each(['overview', 'detail'])('no part of a step does more than one big mark’s work (%s)', (view) => {
@@ -81,6 +82,6 @@ describe('waterfall vegetation painting (S8)', () => {
 
   it('pauses inside the vegetation steps: each comes in many parts', () => {
     const parts = (name: string) => runs.overview!.chunks.filter((c) => c.name === name).length;
-    for (const step of ['far-ridge', 'banks', 'meadow', 'crown-woods', 'overhang', 'ferns', 'foreground']) expect(parts(step), step).toBeGreaterThan(5);
+    for (const step of ['far-ridge', 'banks', 'meadow', 'grass', 'thickets', 'crown-woods', 'overhang', 'ferns', 'foreground']) expect(parts(step), step).toBeGreaterThan(5);
   });
 });

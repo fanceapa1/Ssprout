@@ -1,8 +1,8 @@
 import type { StudioEntry, StudioSection } from '../../studio/types';
 import accountCss from '../account/account.css?inline';
 import { h } from '../dom';
-import hoverCss from '../hover.css?inline';
-import { installPaper } from '../paper';
+import friendsCss from '../friends/friends.css?inline';
+import { createRow } from '../friends/rows';
 import uiCss from '../theme/index.css?inline';
 import { AVATAR_WASHES, createAvatar, createBadge } from './avatar';
 import { confirmRow } from './dialog';
@@ -15,16 +15,14 @@ import { createMenu, createTabs } from './menu';
  * real styles, drawn through an SVG `foreignObject`. Web fonts do not load there: the shapes and
  * colours are what to judge; the page itself is in the account specs' screenshots.
  */
-const PAPER = '#f3ecd9';
+const PAPER = '#f1e8d4';
 
 function draw(canvas: HTMLCanvasElement, w: number, hgt: number, ...nodes: Node[]): void {
   const ctx = canvas.getContext('2d')!;
   ctx.fillStyle = PAPER;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  installPaper();
-  const paper = document.getElementById('ui-paper')?.textContent ?? '';
-  const css = [paper, uiCss, kitCss, accountCss, hoverCss, '*{animation:none!important}'].join('\n').replace(/@import[^;]+;/g, '');
-  const root = h('div.ui-root', { style: { padding: '16px', boxSizing: 'border-box', width: `${w}px` } }, ...nodes);
+  const css = [uiCss, kitCss, accountCss, friendsCss, '*{animation:none!important}'].join('\n').replace(/@import[^;]+;/g, '');
+  const root = h('div.ui.ui-root', { 'data-tone': 'day', style: { padding: '16px', boxSizing: 'border-box', width: `${w}px` } }, ...nodes);
   const style = h('style', {}, css);
   const page = h('div', {}, style, root);
   const html = new XMLSerializer().serializeToString(page);
@@ -95,14 +93,26 @@ const section: StudioSection = {
       const tabs = createTabs({ label: 'Friends', tabs: [{ id: 'a', label: 'Friends', count: 4, panel: p('The first panel.') }, { id: 'b', label: 'Requests', count: 2, panel: p('') }, { id: 'c', label: 'Add friend', panel: p('') }] });
       return [tabs.el];
     }),
+    entry('code', 'the recovery code: six numbered words between two brushed lines', 540, 190, () => [
+      h('div.kit-dialog', {}, h('p.account-code', {}, ...['lantern', 'willow', 'pond', 'heron', 'cedar', 'moss'].map((w) => h('span', {}, w)))),
+    ]),
+    entry('people', 'a part of a dialog: its name with a rule, then people', 560, 210, () => {
+      const rows = ['Mika', 'Wilhelmina Featherstone'].map((name, i) => {
+        const row = createRow('data-friend-id', `studio-${i}`);
+        row.set(name, 'Friends since 3 December', { name, seed: `studio-${i * 5}` });
+        row.actions.append(h('button.btn', {}, 'Visit'));
+        return row.el;
+      });
+      return [h('section.friends-part', { style: { margin: '0' } }, h('h3', {}, 'Received'), h('ul.friends-list', {}, ...rows))];
+    }),
     entry('confirm', 'a question in place, with a danger answer', 460, 180, () => [confirmRow({ text: "Remove Mika? You won't be able to visit each other. Mika won't be told.", yes: 'Remove', danger: true, onYes: () => undefined })]),
     entry('dialog-toast', 'a dialog’s paper (its head and a line) and a toast', 560, 370, () => [
       h(
         'div.sheet.kit-dialog',
         {},
-        h('div.sheet-inner', {}, h('header.sheet-head', {}, h('h2.title', {}, 'Log out?')), h('p', {}, 'Your garden is saved to your account. It will be removed from this browser until you log in again.'), h('div.kit-actions', {}, h('button.seal', {}, 'Log out'), h('button.quiet', {}, 'Cancel'))),
+        h('div.sheet-inner', {}, h('header.sheet-head', {}, h('h2.title', {}, 'Log out?')), h('p', {}, 'Your garden is saved to your account. It will be removed from this browser until you log in again.'), h('div.kit-actions', {}, h('button.btn.btn-main', {}, 'Log out'), h('button.btn', {}, 'Cancel'))),
       ),
-      h('div.kit-toast', { style: { position: 'static', transform: 'none', marginTop: '14px' } }, h('p', {}, 'Gardens combined: 54 plants.'), h('button.quiet.ink', {}, 'Download backup')),
+      h('div.slip.kit-toast', { style: { position: 'static', transform: 'none', marginTop: '14px' } }, h('p', {}, 'Gardens combined: 54 plants.'), h('button.btn', {}, 'Download backup')),
     ]),
   ],
 };

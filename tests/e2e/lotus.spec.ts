@@ -71,7 +71,7 @@ test.describe('lotus · plantable through the real flow', () => {
     await plantSession(page, { task: 'Lilies 2', minutes: 30, species: 'water-lily', slot: 'water-3', another: true });
 
     await page.locator('[data-ui="timer"]').getByRole('button', { name: /waiting/ }).click();
-    await page.locator('section[data-panel-id="sessions"]').getByRole('button', { name: 'Plant another' }).click();
+    await page.locator('section[data-panel-id="sessions"]').getByRole('button', { name: 'Another subject' }).click();
     const sheet = page.locator('section[data-panel-id="start"]');
     await expect(sheet).toBeVisible();
     await setMinutes(page, 60);

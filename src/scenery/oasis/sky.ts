@@ -10,7 +10,9 @@ import { PIGMENTS, blob, lighten, mix, type Painter, type Pigment } from '../../
 import { WORLD_W, type Pt, type Rect } from '../../render/viewport';
 import type { SkyPainters } from '../types';
 import { OASIS_SKY_LAYOUT, OASIS_SKY_RECT, openSky, SKY_TOP, SKYLINE, skylineAt } from './layout';
+import { pointInPolygon } from '../../paint/geometry';
 import { bluffTopAt } from './paint-rocks';
+import { BIG_PALM_SHAPES, GROVE_PALMS } from './shapes';
 
 /** The band the sky plates cover: from above the world down past the far range (y 340). */
 export { OASIS_SKY_RECT };
@@ -30,15 +32,50 @@ const DESERT = {
   night: '#1f2a5e',
 } satisfies Record<string, Pigment>;
 
+/** Where the distance starts, right of the bluff's shoulder: the plate has no edge there, it fades out (`fadeOverRange`). */
+const RANGE_FROM = 893;
+/** World y the plate is gone by: clear of its lower edge (ADR 0206). */
+const GONE_BY = 366;
+
 /**
  * How far the washes hang under the skyline: a short hang over the bluff and the ksar (paper must
- * not show at their edge, a long one would tint the pale pisé), down to 44 over the far range,
+ * not show at their edge, a long one would tint the pale pisé), up to 60 over the far range,
  * which takes the distance's colour, but never onto the bluff's shoulder in front of it.
  */
 function hangAt(x: number, y: number): number {
   const rock = bluffTopAt(x);
   if (x < 880) return 4;
-  return Math.max(4, Math.min(44, rock - y - 3));
+  return Math.max(4, Math.min(60, GONE_BY - y, rock - y - 3));
+}
+
+/** How much of the sky's colour is left at a point over the range: all at the skyline, none where the washes end. */
+export function rangeShare(y: number, top: number): number {
+  const t = Math.min(1, Math.max(0, (y - top + 2) / (Math.min(60, GONE_BY - top) - 2)));
+  return 1 - t * t * (3 - 2 * t);
+}
+
+/** Thin the plate out over the far range and the dunes, column by column, so no line crosses the grove's trunks. */
+function fadeOverRange(ctx: Painter['ctx']): void {
+  const m = ctx.getTransform();
+  const W = ctx.canvas.width;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  for (let px = Math.max(0, Math.floor(m.a * RANGE_FROM + m.e)); px < W; px += 2) {
+    const top = skylineAt((px + 1 - m.e) / m.a) - 2;
+    const [y0, y1] = [m.d * top + m.f, m.d * (GONE_BY + 6) + m.f];
+    const g = ctx.createLinearGradient(0, y0, 0, y1);
+    for (let i = 0; i <= 8; i++) g.addColorStop(i / 8, `rgba(255,255,255,${(1 - rangeShare(top + (i / 8) * (GONE_BY + 6 - top), top + 2)).toFixed(3)})`);
+    ctx.fillStyle = g;
+    ctx.fillRect(px, y0, 2, y1 - y0);
+  }
+  ctx.restore();
+}
+
+/** Whether a palm stands before the sky at a point: a trunk, or the thick of a crown. */
+function behindPalms(x: number, y: number): boolean {
+  return [...BIG_PALM_SHAPES, ...GROVE_PALMS].some(
+    (s) => s.trunk.some((q) => Math.abs(q.y - y) < 14 && Math.abs(q.x - x) < s.width * 0.6 + 3) || pointInPolygon({ x, y }, s.crown),
+  );
 }
 
 /** The washes' outline: the skyline with its hang, closed over the top of the plate. */
@@ -91,7 +128,7 @@ export const OASIS_NIGHT_STARS: readonly Star[] = stars(240, 'oasis-stars', {
   ...OASIS_SKY_LAYOUT,
   stars: { top: -40, depth: 380, gap: null },
 })
-  .filter((s) => s.y < skylineAt(s.x) - 14)
+  .filter((s) => s.y < skylineAt(s.x) - 14 && !behindPalms(s.x, s.y))
   .map((s) => ({ ...s, r: s.r * 0.9, a: s.a * 0.95 }));
 
 /** The Milky Way's line across the night sky, from the upper left down toward the notch. */
@@ -107,6 +144,7 @@ export function paintOasisSky(p: Painter, rng: Rng, phase: DayPhase): void {
   ctx.clip();
   paintPhaseSky(p, rng, phase);
   ctx.restore();
+  fadeOverRange(ctx);
 }
 
 function paintPhaseSky(p: Painter, rng: Rng, phase: DayPhase): void {
@@ -158,7 +196,8 @@ function paintPhaseSky(p: Painter, rng: Rng, phase: DayPhase): void {
       p.glaze(glow(sunriseX, horizonY - 30, 420, 150), lighten(PIGMENTS.gold, 0.25), { rng, opacity: 0.4, deform: 0.1, fade: { angle: -Math.PI / 2, start: 0.4, amount: 0.9, ragged: 0.5 } });
       // the low haze over the grove, lying along the far range
       p.glaze(band(240, 380, 760), mix(DESERT.roseGold, DESERT.bleach, 0.4), { rng, opacity: 0.34, deform: 0.06, fade: { angle: -Math.PI / 2, start: 0.3, amount: 1, ragged: 0.6 } });
-      streak(p, rng, 1260, 180, 460, 6, mix(PIGMENTS.violet, PIGMENTS.rose, 0.45), 0.22, lighten(PIGMENTS.gold, 0.15));
+      // (the plate is multiplied over the palms, so a streak behind them would lie across their trunks)
+      streak(p, rng, 962, 190, 150, 4, mix(PIGMENTS.violet, PIGMENTS.rose, 0.45), 0.22, lighten(PIGMENTS.gold, 0.15));
       streak(p, rng, 330, 130, 420, 5, mix(PIGMENTS.violet, PIGMENTS.rose, 0.4), 0.1, DESERT.roseGold);
       break;
     }
@@ -189,9 +228,10 @@ function paintPhaseSky(p: Painter, rng: Rng, phase: DayPhase): void {
         fade: { angle: -Math.PI / 2, start: 0.35, amount: 0.9, ragged: 0.5 },
       });
       p.glaze(glow(sunsetX + 30, horizonY - 30, 480, 160), DESERT.ember, { rng, opacity: 0.46, deform: 0.1, fade: { angle: -Math.PI / 2, start: 0.45, amount: 0.9, ragged: 0.5 } });
-      streak(p, rng, 1250, 210, 520, 8, mix(PIGMENTS.violet, PIGMENTS.crimson, 0.35), 0.4, mix(DESERT.coral, DESERT.ember, 0.5));
+      // clear of the palms, as at sunrise
+      streak(p, rng, 964, 212, 150, 5, mix(PIGMENTS.violet, PIGMENTS.crimson, 0.35), 0.4, mix(DESERT.coral, DESERT.ember, 0.5));
       streak(p, rng, 380, 90, 520, 7, mix(PIGMENTS.violet, PIGMENTS.crimson, 0.25), 0.22, DESERT.coral);
-      streak(p, rng, 960, 10, 460, 7, mix(PIGMENTS.violet, PIGMENTS.rose, 0.3), 0.26, PIGMENTS.rose);
+      streak(p, rng, 780, 18, 470, 7, mix(PIGMENTS.violet, PIGMENTS.rose, 0.3), 0.26, PIGMENTS.rose);
       break;
     }
     case 'night': {

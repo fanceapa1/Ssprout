@@ -3,18 +3,18 @@ import type { Opening } from '../scenery/opening';
 import { cacheStore, createThumbnails, type ThumbSource } from '../scenery/thumbnail';
 import { paintCache } from '../paint/persist';
 import { PAINTED_ON, type AnyCanvas } from '../paint/canvas';
+import { createRng } from '../core/rng';
 import { focusedMinutes } from '../core/session-log';
 import { plantsIn, type GardenState } from '../core/state';
 import type { UIContext } from './context';
-import { fragment, h, setText } from './dom';
-import { LINE_ICONS } from './icons';
+import { h, setText } from './dom';
 import { openingLine } from './opening';
 import { durationText, plantCount } from './session/timer-view';
 import type { PanelDef } from './shell/panels';
 import type { GardenChoice } from './types';
 
 /**
- * The Gardens panel (ADR 0244): a card per garden to choose from, the one on view marked.
+ * The Gardens panel (ADR 0244): a small painting per garden to choose from, the one on view stamped.
  * Choosing dispatches `scenery/view`. Thumbnails are small overviews of each garden
  * (ADR 0285, `scenery/thumbnail.ts`): live, stored, or from the garden's pre-painted overview
  * (ADR 0339), or the garden's shipped still (ADR 0399). docs/systems/ui.md › Gardens.
@@ -89,6 +89,24 @@ async function loadStill(url: string): Promise<ImageBitmap | null> {
   } catch {
     return null;
   }
+}
+
+/** Give a small painting the torn edge of its sheet, in the canvas itself: a mask on what scrolls is slow. */
+export function tearEdge(g: CanvasRenderingContext2D, W: number, H: number, seed: string): void {
+  const rng = createRng(`edge:${seed}`);
+  const px = W / THUMB_W;
+  const step = 5 * px;
+  const deep = (): number => rng.range(0.4, 3.4) * px;
+  g.save();
+  g.globalCompositeOperation = 'destination-in';
+  g.beginPath();
+  for (let x = 0; x < W; x += step) g.lineTo(x + deep(), deep());
+  for (let y = 0; y < H; y += step) g.lineTo(W - deep(), y + deep());
+  for (let x = W; x > 0; x -= step) g.lineTo(x - deep(), H - deep());
+  for (let y = H; y > 0; y -= step) g.lineTo(deep(), y - deep());
+  g.closePath();
+  g.fill();
+  g.restore();
 }
 
 /** "16 plants, 21 h 40 min": what grows in a garden and the studying that went into it. */
@@ -202,7 +220,7 @@ export function createGardensSection(ctx: UIContext, choices: readonly GardenCho
     const thumb = h('canvas.garden-thumb', { width: W, height: H, 'aria-hidden': 'true', 'data-still': 'waiting' });
     const mark = h('span.garden-mark-text');
     const ring = h('span.opening-ring', { 'aria-hidden': 'true', hidden: true });
-    const tick = h('span.garden-tick', { 'aria-hidden': 'true', hidden: true }, fragment(LINE_ICONS.check));
+    const tick = h('span.garden-tick', { 'aria-hidden': 'true', hidden: true });
     // someone else's garden has only its count to tell; yours keeps its words for screen readers
     const line = h(other ? 'span.garden-line.garden-blurb' : 'span.garden-line', other ? { id: blurbId(c.id) } : {}, other ? c.blurb : null);
     const button = h(
@@ -215,7 +233,7 @@ export function createGardensSection(ctx: UIContext, choices: readonly GardenCho
         onclick: () => choose(c.id),
       },
       thumb,
-      h('span.garden-foot', {}, h('span.garden-text', {}, h('span.garden-name', {}, c.name), line), h('span.garden-mark', {}, ring, tick, mark)),
+      h('span.garden-text', {}, h('span.garden-name', {}, c.name), line, h('span.garden-mark', {}, ring, tick, mark)),
     );
     cards.set(c.id, { button, thumb, line, ring, tick, mark });
     list.append(h('li', {}, button, other ? null : h('span.garden-blurb', { id: blurbId(c.id), hidden: true }, c.blurb)));
@@ -228,6 +246,7 @@ export function createGardensSection(ctx: UIContext, choices: readonly GardenCho
     if (!card || !img || !g) return;
     g.clearRect(0, 0, W, H);
     g.drawImage(img, 0, 0, W, H);
+    tearEdge(g, W, H, id);
     card.thumb.dataset.still = thumbs.source(id);
   });
 

@@ -365,7 +365,7 @@ export function createTimePicker(opts: PickerOptions & { step?: number }): Picke
   const hours = h('div.pick-chips.pick-hours', { role: 'radiogroup', 'aria-label': 'Hour' });
   const minutes = h('div.pick-chips.pick-minutes', { role: 'radiogroup', 'aria-label': 'Minutes' });
   const periods = h('div.pick-chips.pick-periods', { role: 'radiogroup', 'aria-label': `${f.periods[0]} or ${f.periods[1]}` });
-  const done = h('button.btn.btn-main.pick-done', { type: 'button', onclick: () => api.close(true) }, 'Done');
+  const done = h('button.btn.pick-done', { type: 'button', onclick: () => api.close(true) }, 'Done');
   panel.append(
     h('div.pick-group', {}, h('span.field-label', { 'aria-hidden': 'true' }, 'Hour'), hours),
     h('div.pick-group', {}, h('span.field-label', { 'aria-hidden': 'true' }, 'Minutes'), minutes),

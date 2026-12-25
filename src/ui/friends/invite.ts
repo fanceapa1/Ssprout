@@ -33,17 +33,17 @@ export function createInviteDialog(deps: FriendsUiDeps): InviteDialog {
     h(
       'div.kit-actions',
       {},
-      h('button.seal', { type: 'button', onclick: () => auth('sign-up') }, 'Sign up'),
-      h('button.quiet.ink', { type: 'button', onclick: () => auth('log-in') }, 'Log in'),
+      h('button.btn.btn-main', { type: 'button', onclick: () => auth('sign-up') }, 'Sign up'),
+      h('button.btn', { type: 'button', onclick: () => auth('log-in') }, 'Log in'),
     ),
   );
 
   const gate = createGate({ friends, reload: deps.reload, named: () => dialog.focusFirst() });
 
   const wrong = h('p.kit-form-error', { role: 'alert' });
-  const accept = h('button.seal', { type: 'button', onclick: () => void redeem() }, 'Accept');
+  const accept = h('button.btn.btn-main', { type: 'button', onclick: () => void redeem() }, 'Accept');
   const later = h(
-    'button.quiet',
+    'button.btn',
     {
       type: 'button',
       onclick: () => {
@@ -58,8 +58,8 @@ export function createInviteDialog(deps: FriendsUiDeps): InviteDialog {
 
   const result = h('p', { role: 'status', tabindex: -1 });
   const visitError = h('p.kit-form-error', { role: 'alert' });
-  const visit = h('button.seal', { type: 'button', onclick: () => void goVisit() });
-  const done = h('button.quiet.ink', { type: 'button', onclick: () => dialog.close() }, 'Done');
+  const visit = h('button.btn.btn-main', { type: 'button', onclick: () => void goVisit() });
+  const done = h('button.btn', { type: 'button', onclick: () => dialog.close() }, 'Done');
   const over = h('div', {}, result, visitError, h('div.kit-actions', {}, visit, done));
   dialog.body.append(guest, gate.el, ask, over);
 
@@ -81,7 +81,7 @@ export function createInviteDialog(deps: FriendsUiDeps): InviteDialog {
     else if (inviteOver(answer)) outcome = { text: failureText(answer) };
     else {
       const text = failureText(answer);
-      wrong.replaceChildren(text, ...(text === UPDATED ? [' ', h('button.quiet.kit-link', { type: 'button', onclick: () => deps.reload() }, 'Reload')] : []));
+      wrong.replaceChildren(text, ...(text === UPDATED ? [' ', h('button.btn.btn-text', { type: 'button', onclick: () => deps.reload() }, 'Reload')] : []));
     }
     render(friends.state());
   }

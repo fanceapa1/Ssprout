@@ -12,6 +12,7 @@ import {
   localTime,
   makeSchedule,
   MAX_DUE_MS,
+  nextHalfHour,
   nextOccurrence,
   occurrenceOn,
   occurrenceStatus,
@@ -19,6 +20,7 @@ import {
   scheduleProblem,
   startPrefill,
   timeOfDay,
+  usualTime,
   viewOccurrences,
   weekdayOf,
   type Schedule,
@@ -268,5 +270,21 @@ describe('validation', () => {
     expect(scheduleProblem(schedule({ until: '2026-10-19' }))).toBe('until');
     expect(scheduleProblem(schedule({ notes: { '2026-10-19': { time: '25:00' } } }))).toMatch(/notes/);
     expect(scheduleProblem(schedule())).toBeNull();
+  });
+});
+
+describe('likely times for a new plan', () => {
+  it('the next half hour stays on its day', () => {
+    const at = (h: number, m: number) => nextHalfHour(new Date(2026, 9, 24, h, m).getTime());
+    expect([at(9, 0), at(9, 29), at(9, 30), at(23, 50)]).toEqual(['09:30', '09:30', '10:00', '23:30']);
+  });
+
+  it('the usual time is one that at least two of the last ten plans share', () => {
+    const plans = (...times: string[]) => times.map((time, createdAt) => ({ time, createdAt }));
+    expect(usualTime([])).toBe('09:00');
+    expect(usualTime(plans('20:00', '18:00'))).toBe('09:00');
+    expect(usualTime(plans('20:00', '18:00', '20:00'))).toBe('20:00');
+    const later = ['10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00'];
+    expect(usualTime(plans('07:00', '07:00', ...later))).toBe('09:00');
   });
 });

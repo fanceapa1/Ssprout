@@ -8,16 +8,17 @@ import { SCENERIES, selectedMix, levelsWith, silentLevels, SOUND_LAYERS, STANDAR
 
 /** Kinds of scheduled one-shot events in the soundscape. `gust` is a wind swell, not a voice. */
 export type EventKind = 'plip' | 'chirp' | 'warbler' | 'swallow' | 'cricket' | 'drip' | 'gust' | 'splash' | 'dipper' | 'kajika' |
-  'dove' | 'bunting' | 'beeeater' | 'cicada' | 'gecko' | 'frogs' | 'caique' | 'gull' | 'goatbell' | 'chapel' | 'scops';
+  'dove' | 'bunting' | 'beeeater' | 'cicada' | 'gecko' | 'frogs' | 'caique' | 'gull' | 'goatbell' | 'chapel' | 'scops' |
+  'wren' | 'bellcricket' | 'treecricket';
 
 export const EVENT_KINDS: readonly EventKind[] = ['plip', 'chirp', 'warbler', 'swallow', 'cricket', 'drip', 'gust', 'splash', 'dipper', 'kajika',
-  'dove', 'bunting', 'beeeater', 'cicada', 'gecko', 'frogs', 'caique', 'gull', 'goatbell', 'chapel', 'scops'];
+  'dove', 'bunting', 'beeeater', 'cicada', 'gecko', 'frogs', 'caique', 'gull', 'goatbell', 'chapel', 'scops', 'wren', 'bellcricket', 'treecricket'];
 
 /** The events that belong to each place; a custom mix never brings another place's voices. */
 export const PLACE_EVENTS: Readonly<Record<SoundSceneryId | 'standard', readonly EventKind[]>> = {
-  pond: ['plip', 'chirp', 'warbler', 'swallow', 'cricket', 'drip', 'gust'],
-  coast: ['caique', 'gull', 'goatbell', 'chapel', 'swallow', 'cricket', 'scops', 'drip', 'gust'],
-  waterfall: ['splash', 'chirp', 'warbler', 'swallow', 'dipper', 'kajika', 'cricket', 'drip', 'gust'],
+  pond: ['plip', 'chirp', 'warbler', 'swallow', 'cricket', 'bellcricket', 'drip', 'gust'],
+  coast: ['caique', 'gull', 'goatbell', 'chapel', 'swallow', 'cricket', 'treecricket', 'scops', 'drip', 'gust'],
+  waterfall: ['splash', 'chirp', 'wren', 'warbler', 'swallow', 'dipper', 'kajika', 'cricket', 'bellcricket', 'drip', 'gust'],
   oasis: ['dove', 'bunting', 'beeeater', 'chirp', 'swallow', 'cicada', 'cricket', 'gecko', 'frogs', 'drip', 'gust'],
   standard: ['chirp', 'warbler', 'drip', 'gust'],
 };
@@ -25,6 +26,8 @@ export const PLACE_EVENTS: Readonly<Record<SoundSceneryId | 'standard', readonly
 export interface AudioActivity {
   sessionActive: boolean;
   paused: boolean;
+  /** the session is in a break */
+  resting?: boolean;
 }
 
 export interface MixInput {
@@ -46,11 +49,15 @@ export interface MixParams {
   extra: SoundLevels;
   /** centre of the wind band-pass (Hz) */
   windHz: number;
-  /** bed multiplier: session active → a touch fuller, paused → thinner */
+  /** how much leaf there is in the wind: 1 a leafy garden, less over rock, sand or pines */
+  leaves: number;
+  /** whose space the voices stand in (its reverb) */
+  space: SoundSceneryId;
+  /** bed multiplier: focus holds it back, a break opens it, a pause thins it */
   bed: number;
-  /** low-shelf boost on the bed (dB): warmth while a session runs */
+  /** low-shelf boost on the bed (dB): a little warmth in focus, where the top is softened */
   warmthDb: number;
-  /** low-pass cutoff on everything except chimes (Hz); mist muffles */
+  /** low-pass cutoff on everything except cues (Hz): focus softens the top, mist muffles */
   airHz: number;
   /** expected events per minute */
   rates: Record<EventKind, number>;
@@ -63,6 +70,7 @@ export const EVENT_LAYER: Record<EventKind, SoundLayer> = {
   splash: 'falls', dipper: 'birds', kajika: 'crickets',
   dove: 'birds', bunting: 'birds', beeeater: 'birds', cicada: 'crickets', gecko: 'crickets', frogs: 'crickets',
   caique: 'sea', gull: 'birds', goatbell: 'birds', chapel: 'birds', scops: 'crickets',
+  wren: 'birds', bellcricket: 'crickets', treecricket: 'crickets',
 };
 
 /** Where a place moves an event to another layer: the oasis's gusts blow through the palms. */
@@ -77,15 +85,22 @@ export const MASTER_LEVEL = 0.8;
 /** Master fade in/out, seconds. Never abrupt. */
 export const FADE_S = 2;
 
+/** While you focus the garden keeps back a little: about 1.5 dB down, its top softened, its voices fewer. */
+export const FOCUS = { bed: 0.84, warmthDb: 1, airHz: 9000 } as const;
+/** Seconds for the garden to draw back for focus or open up for a break. */
+export const BREATHE_S = 8;
+/** How leafy each garden's wind is: broad leaves, a bare gorge, thin fronds' own bed, pine needles. */
+export const LEAVES: Readonly<Record<SoundSceneryId, number>> = { pond: 1, waterfall: 0.55, oasis: 0.25, coast: 0.6 };
+
 export const BED = { water: 0.06, wind: 0.032, rain: 0.055 } as const;
 
 /** Events per minute at full activity (before time-of-day, weather and fauna factors). */
 export const BASE_RATES: Readonly<Record<EventKind, number>> = {
   plip: 3.5,
-  chirp: 1.2,
+  chirp: 0.5,
   warbler: 0.12,
   swallow: 0.9,
-  cricket: 7,
+  cricket: 1.6,
   drip: 10,
   gust: 0.5,
   splash: 1.4,
@@ -102,6 +117,9 @@ export const BASE_RATES: Readonly<Record<EventKind, number>> = {
   goatbell: 0.3,
   chapel: 0.012,
   scops: 0.25,
+  wren: 0.3,
+  bellcricket: 2.2,
+  treecricket: 1.5,
 };
 
 type Curve = readonly (readonly [hour: number, value: number])[];
@@ -223,8 +241,9 @@ export function mixParams({ hour, weather, activity, fauna, soundscape, scenery 
 
   const running = activity.sessionActive && !activity.paused;
   const paused = activity.sessionActive && activity.paused;
-  /** paused: the garden holds its breath — fewer events, thinner bed */
-  const eventActivity = paused ? 0.5 : 1;
+  const resting = running && !!activity.resting, focus = running && !resting;
+  /** paused: the garden holds its breath; focus: it keeps back; a break: it comes alive */
+  const eventActivity = paused ? 0.5 : focus ? 0.65 : resting ? 1.3 : 1;
 
   const rates: Record<EventKind, number> = {
     ...(Object.fromEntries(EVENT_KINDS.map((kind) => [kind, 0])) as Record<EventKind, number>),
@@ -233,18 +252,22 @@ export function mixParams({ hour, weather, activity, fauna, soundscape, scenery 
     warbler: BASE_RATES.warbler * warblerShare * birdWeather * (smallBirds ? 1.5 : 1) * eventActivity,
     swallow: swallows ? BASE_RATES.swallow * swallowDay * (rain ? 0.2 : 1) * eventActivity : 0,
     cricket: BASE_RATES.cricket * night * (rain ? 0.4 : 1) * eventActivity,
+    bellcricket: BASE_RATES.bellcricket * night * (rain ? 0.3 : 1) * eventActivity,
     drip: rain ? BASE_RATES.drip * eventActivity : 0,
     gust: BASE_RATES.gust * windDay * (mist ? 0.5 : 1) * (paused ? 0.3 : 1),
   };
 
+  const openAir = focus ? FOCUS.airHz : 16000;
   const mix: MixParams = {
     water: BED.water * (rain ? 0.8 : 1),
     wind: BED.wind * windDay * (mist ? 0.7 : rain ? 1.15 : 1) * (paused ? 0.7 : 1),
     rain: rain ? BED.rain : 0,
     windHz: rain ? 1100 : 750 + 150 * windDay,
-    bed: running ? 1.12 : paused ? 0.55 : 1,
-    warmthDb: running ? 2.5 : 0,
-    airHz: mist ? 2400 : 16000,
+    leaves: 1,
+    space: soundscape?.collection === 'standard' ? 'pond' : scenery,
+    bed: focus ? FOCUS.bed : resting ? 1.06 : paused ? 0.55 : 1,
+    warmthDb: focus ? FOCUS.warmthDb : 0,
+    airHz: mist ? 2400 : openAir,
     rates,
     eventLevels: levelsWith({ water: 100, wind: 100, birds: 100, crickets: 100, rain: 100 }),
     extra: silentLevels(),
@@ -267,7 +290,8 @@ export function mixParams({ hour, weather, activity, fauna, soundscape, scenery 
     wind: BED.wind * levels.wind / 100,
     rain: BED.rain * levels.rain / 100,
     windHz: 900,
-    airHz: 16000,
+    airHz: openAir,
+    leaves: standard ? 1 : LEAVES[scenery],
     eventLevels: { ...levels },
     extra: { ...levels },
     rates: Object.fromEntries(EVENT_KINDS.map((kind) => [kind,
@@ -290,6 +314,7 @@ function waterfallMix(mix: MixParams, o: { hour: number; rain: boolean; birdWeat
     ...mix,
     water: 0,
     wind: mix.wind * 0.6,
+    leaves: LEAVES.waterfall,
     extra: levelsWith({ falls: SCENERIES.waterfall.levels.falls }),
     eventLevels: { ...mix.eventLevels, falls: 100 },
     rates: {
@@ -299,7 +324,9 @@ function waterfallMix(mix: MixParams, o: { hour: number; rain: boolean; birdWeat
       chirp: BASE_RATES.chirp * sampleCurve(BIRD_CURVE, hour) * birdWeather * eventActivity * (seenAtFalls(fauna, 'wagtail') ? 1.4 : 0.6),
       warbler: BASE_RATES.warbler * sampleCurve(WARBLER_CURVE, hour) * birdWeather * eventActivity * 0.8,
       swallow: seenAtFalls(fauna, 'iwatsubame') ? BASE_RATES.swallow * sampleCurve(SWALLOW_CURVE, hour) * (rain ? 0.2 : 1) * eventActivity : 0,
-      cricket: r.cricket * 0.5,
+      cricket: 0,
+      bellcricket: r.bellcricket * 0.6,
+      wren: BASE_RATES.wren * sampleCurve(DIPPER_CURVE, hour) * birdWeather * eventActivity,
       gust: r.gust * 0.6,
       splash: BASE_RATES.splash * (rain ? 0.6 : 1) * eventActivity,
       dipper: BASE_RATES.dipper * sampleCurve(DIPPER_CURVE, hour) * birdWeather * eventActivity,
@@ -328,6 +355,7 @@ function oasisMix(mix: MixParams, o: { hour: number; rain: boolean; mist: boolea
     water: 0,
     // a little of the open air under the fronds
     wind: mix.wind * 0.6 * breeze,
+    leaves: LEAVES.oasis,
     extra: levelsWith({ seguia, palms: palms * (0.4 + 0.6 * breeze) * (mist ? 0.7 : rain ? 1.1 : 1) * (paused ? 0.7 : 1) }),
     eventLevels: { ...mix.eventLevels, seguia: 100, palms: 100 },
     rates: {
@@ -337,7 +365,8 @@ function oasisMix(mix: MixParams, o: { hour: number; rain: boolean; mist: boolea
       warbler: 0,
       chirp: BASE_RATES.chirp * day(BIRD_CURVE) * 0.5,
       swallow: seenAtOasis(fauna, 'swallows') ? BASE_RATES.swallow * sampleCurve(SWALLOW_CURVE, hour) * (rain ? 0.2 : 1) * eventActivity : 0,
-      cricket: r.cricket * 0.8,
+      cricket: r.cricket * 1.4,
+      bellcricket: 0,
       gust: BASE_RATES.gust * breeze * 1.2 * (mist ? 0.5 : 1) * (paused ? 0.3 : 1),
       dove: BASE_RATES.dove * day(DOVE_CURVE) * (seenAtOasis(fauna, 'laughing-dove') ? 1.4 : 1),
       bunting: BASE_RATES.bunting * day(BUNTING_CURVE),
@@ -369,6 +398,7 @@ function coastMix(mix: MixParams, o: { hour: number; rain: boolean; mist: boolea
     // the pines' hush: lighter and airier than the leaves
     wind: mix.wind * 0.75,
     windHz: rain ? mix.windHz : mix.windHz + 450,
+    leaves: LEAVES.coast,
     extra: levelsWith({ sea: sea * (rain ? 1.1 : 1), cicadas: cicadas * chorus * seen('cicada', 1.15) }),
     eventLevels: { ...mix.eventLevels, sea: 100, cicadas: 100 },
     rates: {
@@ -377,7 +407,9 @@ function coastMix(mix: MixParams, o: { hour: number; rain: boolean; mist: boolea
       chirp: 0,
       warbler: 0,
       swallow: seenOnCoast(fauna, 'swallows') ? BASE_RATES.swallow * sampleCurve(SWALLOW_CURVE, hour) * (rain ? 0.2 : 1) * eventActivity : 0,
-      cricket: r.cricket * 0.35,
+      cricket: r.cricket * 0.25,
+      bellcricket: 0,
+      treecricket: BASE_RATES.treecricket * sampleCurve(CRICKET_CURVE, hour) * (rain ? 0.2 : 1) * eventActivity,
       gust: r.gust * 0.8,
       caique: BASE_RATES.caique * (rain ? 1.3 : 1) * eventActivity,
       gull: BASE_RATES.gull * sampleCurve(GULL_CURVE, hour) * birdWeather * eventActivity * seen('gull', 1.4),
@@ -397,6 +429,8 @@ export function sameMix(a: MixParams | null, b: MixParams): boolean {
     close(a.wind, b.wind) &&
     close(a.rain, b.rain) &&
     close(a.windHz, b.windHz) &&
+    close(a.leaves, b.leaves) &&
+    a.space === b.space &&
     close(a.bed, b.bed) &&
     close(a.warmthDb, b.warmthDb) &&
     close(a.airHz, b.airHz) &&

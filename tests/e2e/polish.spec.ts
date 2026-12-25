@@ -22,7 +22,7 @@ test.describe('polish', () => {
       window.sprout!.reset();
       window.sprout!.ui.refresh();
     });
-    await expect(page.locator('.tip[data-tip-id="notifications"]')).toBeVisible();
+    await expect(page.locator('.tip[data-tip-id="sound"]')).toBeVisible();
     await expect(page.locator('.tip')).toHaveCount(1);
 
     await act(page, 'start').click();

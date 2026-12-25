@@ -1,84 +1,131 @@
-/* The base controls (docs/systems/ui.md › Theme). They work inside `.ui` only. */
+/* The controls (docs/systems/ui.md › Theme): ink on paper, one red seal. They work inside `.ui` only. */
 
-/* ── what every pressable thing shares: a veil of ink on hover and press ── */
-.ui :where(.btn, .seg > *, .shortcut, .choice, .list-row:is(button, a)) {
+.ui :where(.btn, .seg > *, .shortcut, .choice, .toggle, .list-row:is(button, a)) {
   appearance: none;
   box-sizing: border-box;
   position: relative;
   margin: 0;
-  font-family: var(--font-text);
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 400 1rem / 1.375 var(--font-display);
   text-decoration: none;
   cursor: pointer;
 }
-.ui :where(.btn, .seg > *, .shortcut, .choice, .list-row:is(button, a))::before {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  border-radius: inherit;
-  background: currentColor;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--m-fast);
-}
-@media (hover: hover) {
-  .ui :where(.btn, .seg > *, .shortcut, .choice, .list-row:is(button, a)):hover::before {
-    opacity: 0.04;
-  }
-}
-.ui :where(.btn, .seg > *, .shortcut, .choice, .list-row:is(button, a)):active::before {
-  opacity: 0.06;
-}
-.ui :where(.btn, .seg > *, .shortcut, .choice, .list-row:is(button, a)):is(:disabled, [aria-disabled='true']) {
+.ui :where(.btn, .seg > *, .shortcut, .choice, .toggle, .slider):is(:disabled, [aria-disabled='true']) {
   cursor: default;
 }
-.ui :where(.btn, .seg > *, .shortcut, .choice, .list-row:is(button, a)):is(:disabled, [aria-disabled='true'])::before {
-  opacity: 0;
-}
-.ui :where(.btn, .seg > *, .shortcut, .slider):is(:disabled, [aria-disabled='true']) {
+.ui :where(.btn, .seg > *, .shortcut, .toggle, .slider):is(:disabled, [aria-disabled='true']) {
   opacity: 0.5;
 }
 
-/* ── buttons ── */
+/* ── a second action: a word in ink, and a line drawn under it ── */
 .ui .btn {
+  --line-h: 3px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   min-width: 44px;
   min-height: 44px;
-  padding: 4px 16px;
-  border: 1px solid var(--edge);
-  border-radius: var(--r-field);
-  background: var(--surface);
-  color: var(--ink);
-  font-size: var(--t-body);
-  font-weight: 500;
-  line-height: 1.467;
+  padding: 4px;
+  background: var(--rule) 50% calc(100% - 7px) / 100% var(--line-h) no-repeat;
   text-align: center;
 }
-.ui .btn-main {
-  padding-inline: 22px;
-  border-color: transparent;
-  background: var(--leaf);
-  color: var(--on-leaf);
-  font-weight: 700;
-}
-[data-layout='phone'] .ui .btn-main,
-.ui[data-layout='phone'] .btn-main {
-  width: 100%;
-  min-height: 48px;
+.ui .btn:active:not(:disabled, [aria-disabled='true']) {
+  translate: 0 1px;
 }
 .ui .btn-danger {
   color: var(--danger);
 }
-.ui .btn-bare {
-  border-color: transparent;
-  background: none;
+/* without its line: a word among others, an icon */
+.ui .btn-bare,
+.ui .btn-icon {
+  --line-h: 0;
 }
 .ui .btn-icon {
   flex: none;
   width: 44px;
   padding: 0;
+  background-size: 22px var(--line-h);
+}
+/* inside a sentence: the text's own face and line */
+.ui .btn-text {
+  min-width: 0;
+  padding: 0 2px;
+  background: none;
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+@media (hover: hover) {
+  .ui .btn:hover:not(:disabled, [aria-disabled='true']) {
+    --line-h: 5px;
+  }
+  .ui :is(.btn-bare, .btn-icon):hover:not(:disabled, [aria-disabled='true']) {
+    --line-h: 3px;
+  }
+  .ui .btn-text:hover {
+    text-decoration-thickness: 2px;
+  }
+}
+
+/* ── the main action, one per view: the seal ── */
+.ui .btn-main {
+  isolation: isolate;
+  min-height: 48px;
+  padding: 8px 22px;
+  background: none;
+  color: var(--on-seal);
+}
+/* the print; bare paper shows where the paste did not reach */
+.ui .btn-main::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: var(--seal);
+  mask:
+    url('./paper/seal-wide.svg') 0 0 / 100% 100% no-repeat,
+    url('./paper/seal-print.svg') 0 0 / 160px;
+  mask-composite: intersect;
+}
+/* the line cut inside it */
+.ui .btn-main::after {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border: 1px solid currentColor;
+  opacity: 0.5;
+  pointer-events: none;
+  transition: opacity var(--m-fast);
+}
+/* square, where it stands alone and its words fit two short lines */
+.ui .btn-square {
+  flex: none;
+  width: 92px;
+  height: 92px;
+  padding: 10px;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+.ui .btn-square::before {
+  mask-image: var(--seal-cut), url('./paper/seal-print.svg');
+}
+.ui .btn-square::after {
+  inset: 5px;
+}
+@media (hover: hover) {
+  .ui .btn-main:hover:not(:disabled, [aria-disabled='true'])::after {
+    opacity: 1;
+  }
+}
+.ui .btn-main:active:not(:disabled, [aria-disabled='true'])::after {
+  opacity: 0.25;
+}
+.ui .btn-main:focus-visible {
+  outline-offset: 3px;
 }
 
 /* a name for an icon button, for the mouse: `data-tooltip` repeats its accessible name */
@@ -87,17 +134,15 @@
     content: attr(data-tooltip);
     content: attr(data-tooltip) / '';
     position: absolute;
-    top: calc(100% + 8px);
+    top: calc(100% + 6px);
     left: 50%;
     z-index: var(--z-tip);
     translate: -50% 0;
-    padding: 5px 9px;
-    border-radius: 7px;
-    background: var(--ink);
-    color: var(--surface);
-    font-size: var(--t-small);
-    font-weight: 500;
-    line-height: 1.333;
+    padding: 4px 10px;
+    background: var(--washi), var(--surface);
+    box-shadow: var(--lift);
+    color: var(--ink);
+    font: 500 var(--t-small) / 1.333 var(--font-text);
     white-space: nowrap;
     pointer-events: none;
     opacity: 0;
@@ -105,11 +150,11 @@
   }
   .ui [data-tooltip][data-tooltip-side='top']::after {
     top: auto;
-    bottom: calc(100% + 8px);
+    bottom: calc(100% + 6px);
   }
   .ui [data-tooltip][data-tooltip-side='start']::after {
     top: 50%;
-    right: calc(100% + 8px);
+    right: calc(100% + 6px);
     left: auto;
     translate: 0 -50%;
   }
@@ -122,24 +167,13 @@
   }
 }
 
-/* ── the bar: a surface that floats on the painting ── */
-.ui .bar {
-  border-radius: var(--r-bar);
-  outline: 1px solid transparent;
-  outline-offset: -1px;
-  background: color-mix(in srgb, var(--surface) 95%, transparent);
-  box-shadow: var(--shadow);
-}
-
-/* ── fields ── */
+/* ── fields: a line to write on ── */
 .ui .field {
   display: grid;
-  gap: 6px;
+  gap: 2px;
 }
 .ui .field-label {
-  font-size: var(--t-label);
-  font-weight: 700;
-  line-height: 1.43;
+  font: 400 1rem / 1.4 var(--font-display);
 }
 .ui .field-input {
   appearance: none;
@@ -148,15 +182,17 @@
   min-width: 0;
   min-height: 44px;
   margin: 0;
-  padding: 4px 14px;
-  border: 1px solid var(--edge);
-  border-radius: var(--r-field);
-  background: var(--surface);
+  padding: 4px 2px;
+  border: 0;
+  border-radius: 0;
+  outline: 2px solid transparent;
+  background: var(--rule) 0 100% / 100% 3px no-repeat;
   color: var(--ink);
-  font-family: var(--font-text);
-  font-size: var(--t-field);
-  font-weight: 500;
-  line-height: 1.467;
+  font: 500 var(--t-field) / 1.467 var(--font-text);
+}
+.ui .field-input:focus-visible {
+  outline-color: transparent;
+  background-size: 100% 6px;
 }
 .ui .field-input::placeholder {
   color: var(--ink-2);
@@ -166,11 +202,14 @@
   opacity: 0.5;
 }
 .ui .field-input[aria-invalid='true'] {
-  border-color: var(--danger);
-  box-shadow: inset 0 0 0 1px var(--danger);
+  background: linear-gradient(var(--danger) 0 0) 0 100% / 100% 2px no-repeat;
+}
+.ui .field-input[aria-invalid='true']:focus-visible {
+  background-size: 100% 4px;
 }
 .ui .field-hint,
 .ui .field-error {
+  margin-top: 4px;
   color: var(--ink-2);
   font-size: var(--t-small);
   line-height: 1.333;
@@ -179,138 +218,157 @@
   color: var(--danger);
 }
 
-/* ── segmented control: tabs or a radio group ── */
+/* the last names under an empty name field (recent-names.ts) */
+.ui .recent-names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  font: 500 var(--t-small) / 1.333 var(--font-text);
+}
+.ui .recent-names[hidden] {
+  display: none;
+}
+.ui .recent-names[data-away='true'] {
+  visibility: hidden;
+}
+.ui .recent-names > .btn {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── segments: words in a row, the chosen one underlined; tabs or a radio group ── */
 .ui .seg {
   box-sizing: border-box;
   display: flex;
   min-height: 44px;
-  padding: 2px;
-  border-radius: var(--r-field);
-  background: var(--well);
 }
 .ui .seg > * {
   flex: 1;
-  min-height: 40px;
-  padding: 4px 12px;
-  border: 0;
-  border-radius: var(--r-picture);
-  background: none;
+  min-height: 44px;
+  padding: 4px 8px;
+  background: var(--rule) 50% 100% / 100% 0 no-repeat;
   color: var(--ink-2);
-  font-size: var(--t-label);
-  font-weight: 500;
-  line-height: 1.43;
-}
-.ui .seg > *::before {
-  inset: 0;
-}
-/* the 2 px of the well around a segment press it too */
-.ui .seg > *::after {
-  content: '';
-  position: absolute;
-  inset: -2px 0;
 }
 .ui .seg > :is([aria-selected='true'], [aria-checked='true'], [aria-pressed='true']) {
-  background: var(--surface);
+  background-size: 100% 4px;
   color: var(--ink);
-  box-shadow: 0 1px 3px rgb(29 41 35 / 0.18);
 }
 
-/* ── shortcuts: 25, 50, 90 ── */
+/* ── shortcuts: 25, 50, 90; the brush goes once round the chosen one ── */
 .ui .shortcut {
-  min-width: 46px;
+  isolation: isolate;
+  min-width: 48px;
   min-height: 44px;
-  padding: 4px 12px;
-  border: 1.5px solid transparent;
-  border-radius: var(--r-field);
-  background: var(--well);
-  color: var(--ink);
-  font-size: var(--t-body);
-  font-weight: 500;
-  line-height: 1.467;
+  padding: 4px 10px;
+  font-size: 1.125rem;
 }
-.ui .shortcut::before {
-  inset: -1.5px;
+.ui .shortcut::after,
+.ui .choice-ring .picture::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -2px 0;
+  background: var(--ink);
+  mask: var(--ring) 0 0 / 100% 100% no-repeat;
+  opacity: 0;
+  pointer-events: none;
 }
-.ui .shortcut:is([aria-pressed='true'], [aria-checked='true']) {
-  border-color: var(--leaf);
-  background: var(--leaf-soft);
+.ui .shortcut:is([aria-pressed='true'], [aria-checked='true'])::after,
+.ui .choice-ring:is([aria-pressed='true'], [aria-checked='true']) .picture::before {
+  opacity: 1;
 }
 
-/* ── slider: `--fill` (0 to 1) is set with the value ── */
+/* ── slider: a line, inked as far as the value; `--fill` (0 to 1) is set with it ── */
 .ui .slider {
-  --track: linear-gradient(to right, var(--leaf) calc(10px + (100% - 20px) * var(--fill, 0)), var(--line) 0);
+  --track:
+    linear-gradient(var(--ink) 0 0) 0 50% / calc(8px + (100% - 16px) * var(--fill, 0)) 4px no-repeat,
+    linear-gradient(var(--edge) 0 0) 0 50% / 100% 1px no-repeat;
+  --thumb: linear-gradient(var(--ink) 0 0) 50% / 8px 100% no-repeat;
   appearance: none;
   display: block;
   width: 100%;
   min-width: 0;
   height: 44px;
   margin: 0;
-  border-radius: 6px;
   background: none;
   cursor: pointer;
 }
 .ui .slider::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: 2px;
+  height: 22px;
   background: var(--track);
 }
 .ui .slider::-moz-range-track {
-  height: 4px;
-  border-radius: 2px;
+  height: 22px;
   background: var(--track);
 }
 .ui .slider::-webkit-slider-thumb {
   appearance: none;
-  box-sizing: border-box;
-  width: 20px;
-  height: 20px;
-  margin-top: -8px;
-  border: 2px solid var(--leaf);
-  border-radius: 50%;
-  background: var(--surface);
+  width: 16px;
+  height: 22px;
+  background: var(--thumb);
 }
 .ui .slider::-moz-range-thumb {
-  box-sizing: border-box;
-  width: 20px;
-  height: 20px;
-  border: 2px solid var(--leaf);
-  border-radius: 50%;
-  background: var(--surface);
+  width: 16px;
+  height: 22px;
+  border: 0;
+  border-radius: 0;
+  background: var(--thumb);
 }
-.ui .slider:active::-webkit-slider-thumb {
-  background: var(--leaf-soft);
-}
-.ui .slider:active::-moz-range-thumb {
-  background: var(--leaf-soft);
+.ui .slider:active {
+  --thumb: linear-gradient(var(--ink) 0 0) 50% / 12px 100% no-repeat;
 }
 @media (hover: hover) {
-  .ui .slider:hover::-webkit-slider-thumb {
-    box-shadow: 0 0 0 5px color-mix(in srgb, var(--ink) 6%, transparent);
-  }
-  .ui .slider:hover::-moz-range-thumb {
-    box-shadow: 0 0 0 5px color-mix(in srgb, var(--ink) 6%, transparent);
+  .ui .slider:hover:not(:disabled, [aria-disabled='true']) {
+    --thumb: linear-gradient(var(--ink) 0 0) 50% / 11px 100% no-repeat;
   }
 }
 
-/* ── a card to choose: a plan, a plant ── */
+/* ── one of a list: a line of a timetable, the chosen one stamped ── */
 .ui .choice {
-  padding: 8px 11px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  background: none;
-  color: var(--ink);
-  font-size: var(--t-body);
-  font-weight: 500;
-  line-height: 1.333;
+  --stamp: 17px;
+  min-height: 44px;
+  padding: 11px 0 11px 30px;
+  border-top: 1px solid var(--line);
+  font: 500 var(--t-body) / 1.333 var(--font-text);
   text-align: start;
 }
-.ui .choice:is([aria-pressed='true'], [aria-checked='true']) {
-  border-color: var(--leaf);
-  background: var(--leaf-soft);
-  box-shadow: inset 0 0 0 1px var(--leaf);
+.ui .choice:not(.choice-ring)::after,
+.ui :is(input[type='checkbox'], input[type='radio']) {
+  box-sizing: border-box;
+  width: var(--stamp);
+  height: var(--stamp);
+  border: 1.5px solid var(--edge);
+}
+.ui .choice:not(.choice-ring)::after {
+  content: '';
+  position: absolute;
+  top: 12px;
+  left: 1px;
+}
+.ui .choice:not(.choice-ring):is([aria-pressed='true'], [aria-checked='true'])::after,
+.ui :is(input[type='checkbox'], input[type='radio']):checked {
+  border: 0;
+  background: var(--seal);
+  mask: var(--seal-cut) 0 0 / 100% 100%;
 }
 .ui .choice[aria-disabled='true'] {
   color: var(--ink-2);
+}
+/* one of many pictures: the brush goes round the picture instead */
+.ui .choice-ring {
+  padding: 0;
+  border: 0;
+  text-align: center;
+}
+.ui .choice-ring .picture {
+  position: relative;
+  isolation: isolate;
+}
+.ui .choice-ring .picture::before {
+  inset: -4px 0;
 }
 .ui .choice[aria-disabled='true'] .picture {
   filter: grayscale(1);
@@ -319,11 +377,62 @@
 .ui .picture {
   display: block;
   flex: none;
-  border-radius: var(--r-picture);
-  background-color: var(--tile);
 }
 
-/* ── list rows ── */
+/* ── tick boxes and radios: a small square to stamp ── */
+.ui :is(input[type='checkbox'], input[type='radio']) {
+  --stamp: 18px;
+  appearance: none;
+  flex: none;
+  margin: 0;
+  border-radius: 0;
+  background: none;
+  cursor: pointer;
+}
+
+/* ── a switch: button.toggle[role=switch] > span.toggle-track, then its word ── */
+.ui .toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 2px;
+  font: 500 var(--t-body) / 1.333 var(--font-text);
+}
+.ui .toggle-track {
+  position: relative;
+  flex: none;
+  width: 42px;
+  height: 22px;
+}
+.ui .toggle-track::before {
+  content: '';
+  position: absolute;
+  inset: 50% 0 auto;
+  height: 1.5px;
+  translate: 0 -50%;
+  background: var(--edge);
+}
+.ui .toggle-track::after {
+  content: '';
+  position: absolute;
+  top: 1px;
+  left: 0;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid var(--edge);
+  background: var(--surface);
+  transition: translate var(--m-panel);
+}
+.ui .toggle[aria-checked='true'] .toggle-track::after {
+  translate: 22px 0;
+  border: 0;
+  background: var(--seal);
+  mask: var(--seal-cut) 0 0 / 100% 100%;
+}
+
+/* ── list rows, a fine rule between them ── */
 .ui .list,
 .ui.list {
   margin: 0;
@@ -339,22 +448,11 @@
   align-items: center;
   gap: 12px;
   width: 100%;
-  min-height: 46px;
-  padding: 4px 0;
+  min-height: 48px;
+  padding: 5px 0;
   color: var(--ink);
-  font-size: var(--t-body);
-  font-weight: 500;
-  line-height: 1.333;
+  font: 500 var(--t-body) / 1.333 var(--font-text);
   text-align: start;
-}
-.ui .list-row:is(button, a) {
-  border: 0;
-  border-radius: var(--r-picture);
-  background: none;
-}
-.ui .list-row:is(button, a)::before {
-  inset: 0 -8px;
-  border-radius: var(--r-picture);
 }
 .ui .list-row:has(.list-line) {
   min-height: 58px;
@@ -362,18 +460,55 @@
 .ui .list-text {
   flex: 1;
   min-width: 0;
-  font-weight: 500;
 }
 .ui .list-line {
   display: block;
   color: var(--ink-2);
   font-size: var(--t-small);
-  font-weight: 500;
   text-wrap: balance;
+}
+
+/* pointed at: the ink of the mark to come, very pale; pressed: a shade of ink on the paper */
+@media (hover: hover) {
+  .ui .seg > :hover:not(:disabled, [aria-disabled='true']) {
+    color: var(--ink);
+  }
+  .ui :is(.shortcut, .choice-ring):not([aria-pressed='true'], [aria-checked='true'], [aria-disabled='true'], :disabled):hover:is(.shortcut)::after,
+  .ui .choice-ring:not([aria-pressed='true'], [aria-checked='true'], [aria-disabled='true']):hover .picture::before {
+    opacity: 0.28;
+  }
+  .ui .choice:not(.choice-ring, [aria-pressed='true'], [aria-checked='true'], [aria-disabled='true']):hover::after,
+  .ui .toggle:hover .toggle-track::after {
+    border-color: var(--ink);
+  }
+  .ui .list-row:is(button, a):hover .list-text {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+  }
+  .ui .list-row:is(button, a):hover .list-line {
+    display: inline-block; /* the line above is the name's only */
+    width: 100%;
+  }
+}
+.ui :is(.seg > *, .shortcut, .choice, .toggle, .list-row:is(button, a)):active {
+  background-color: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+/* a dotted leader from a name to its number, on their baseline */
+.ui .leader {
+  flex: 1 1 0;
+  align-self: last baseline;
+  min-width: 14px;
+  height: 2px;
+  background: radial-gradient(circle, var(--edge) 0.75px, transparent 1.1px) 100% 0 / 5px 2px repeat-x;
 }
 
 /* the system's own colours: what is chosen needs an outline there, a fill is not kept */
 @media (forced-colors: active) {
+  .ui :is(.btn, .shortcut, .choice, .field-input, .toggle-track) {
+    border: 1px solid;
+  }
   .ui :is(.seg > *, .shortcut, .choice):is([aria-selected='true'], [aria-checked='true'], [aria-pressed='true']) {
     outline: 2px solid Highlight;
     outline-offset: -2px;
@@ -382,10 +517,14 @@
     outline: 2px solid CanvasText;
     outline-offset: 2px;
   }
+  .ui :is(input[type='checkbox'], input[type='radio']):checked,
+  .ui .toggle[aria-checked='true'] .toggle-track::after {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
   .ui .slider {
-    --leaf: Highlight;
-    --line: GrayText;
-    --surface: Canvas;
+    --ink: Highlight;
+    --edge: GrayText;
     forced-color-adjust: none;
   }
 }

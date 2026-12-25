@@ -1,9 +1,14 @@
-/* The Progress panel and the pressed flowers (docs/systems/progress.md). Inside `.ui`, tokens from theme/. */
+/* The Progress panel and the pressed flowers (docs/systems/progress.md): a page of a record book. */
+
+.progress {
+  container: progress / inline-size;
+}
 .progress h3 {
-  margin: 0 0 4px;
+  margin: 0;
 }
 .progress section {
-  margin-top: 24px;
+  min-width: 0;
+  margin-top: 26px;
 }
 .progress p {
   margin: 0;
@@ -13,12 +18,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-top: 12px;
+  margin-top: 14px;
 }
 .progress-total.is-nothing {
-  font-family: var(--font-text);
-  font-size: var(--t-body);
-  line-height: 1.467;
+  font-size: var(--t-title);
 }
 .progress-period,
 .progress-caption {
@@ -34,10 +37,14 @@
   color: var(--ink-2);
 }
 
-/* ── the chart: one column per day, week or month; its button is the whole column ── */
+/* ── the chart: ink bars on one ground line, and under each day its plants on lines of their own ── */
 .progress-chart {
+  --plot: 112px;
+  --bar: 14px;
+  --shelf: 42px;
   display: flex;
-  margin: 14px -4px 0;
+  min-width: 0;
+  margin-top: 10px;
   overflow: auto hidden;
   overscroll-behavior-x: contain;
   scrollbar-color: var(--edge) transparent;
@@ -45,6 +52,10 @@
 }
 .progress-chart[data-range='all'] {
   padding-bottom: 8px;
+}
+/* nothing in it: the days on their line, without a hole over them */
+.progress .progress-chart[data-empty] {
+  --plot: 28px;
 }
 .progress-col {
   appearance: none;
@@ -57,10 +68,9 @@
   margin: 0;
   padding: 4px 0;
   border: 0;
-  border-radius: var(--r-picture);
   background: none;
   color: var(--ink-2);
-  font: 400 var(--t-micro) / 1rem var(--font-text);
+  font: 500 var(--t-micro) / 1rem var(--font-text);
 }
 .progress-chart[data-range='all'] .progress-col {
   min-width: 44px;
@@ -68,13 +78,9 @@
 button.progress-col {
   cursor: pointer;
 }
-.progress-col[aria-expanded='true'] {
-  background: var(--leaf-soft);
-  color: var(--ink);
-}
 .progress-time {
   min-height: 1rem;
-  font-feature-settings: 'tnum';
+  font-variant-numeric: tabular-nums;
 }
 .progress-plot {
   box-sizing: border-box;
@@ -82,23 +88,39 @@ button.progress-col {
   align-items: flex-end;
   justify-content: center;
   align-self: stretch;
-  height: 112px;
-  margin: 0 4px;
-  border-bottom: 1px solid var(--edge);
+  height: var(--plot);
+  border-bottom: 1px solid var(--ink);
 }
 .progress-bar {
-  width: 20px;
-  height: max(3px, 105px * var(--v));
-  border-radius: var(--r-chart) var(--r-chart) 0 0;
-  background: var(--leaf);
+  width: var(--bar);
+  height: max(3px, calc((var(--plot) - 7px) * var(--v)));
+  background: var(--ink);
 }
 .progress-label {
-  margin-top: 5px;
+  position: relative;
+  padding-top: 12px;
   white-space: nowrap;
 }
+/* today, this week, this month: the small seal */
 .progress-col[data-current] .progress-label {
   color: var(--ink);
   font-weight: 700;
+}
+.progress-col[data-current] .progress-label::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: calc(50% - 3.5px);
+  width: 7px;
+  height: 7px;
+  background: var(--seal);
+  mask: var(--seal-cut) 0 0 / 100% 100%;
+}
+.progress-col[aria-expanded='true'] .progress-label {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
 }
 .progress-count {
   display: flex;
@@ -113,92 +135,189 @@ button.progress-col {
   height: 14px;
 }
 .progress-day-plants {
+  align-self: stretch;
+  height: calc(var(--rows) * var(--shelf));
+  margin-top: 6px;
+  background: linear-gradient(var(--line) 0 0) 0 100% / 100% 1px repeat-x;
+  background: repeating-linear-gradient(transparent 0 calc(var(--shelf) - 1px), var(--line) calc(var(--shelf) - 1px) var(--shelf));
+}
+.progress-day-plants > * {
+  box-sizing: border-box;
+  height: var(--shelf);
+  margin: 0;
+}
+.ui .progress-day-plants .picture {
   display: grid;
-  gap: 3px;
-  margin-top: 8px;
+  place-items: end center;
+  padding-bottom: 1px;
 }
-.ui .progress-day-plants .picture,
-.progress-day .picture {
-  width: 38px;
-  height: 38px;
+.progress-day-plants .picture > * {
+  width: 40px;
+  height: 40px;
 }
-.progress .picture canvas {
+.progress .picture > * {
   display: block;
-  width: 100%;
-  height: 100%;
+}
+
+/* a plant still being painted: a seed on its line, so a full shelf never looks empty */
+.ui canvas[data-picture='waiting'] {
+  background: radial-gradient(circle 2.5px at 50% calc(100% - 8px), var(--edge) 2px, transparent 2.5px);
+}
+
+/* ── a day's sessions ── */
+.progress-day .picture,
+.progress-day .picture > * {
+  width: 40px;
+  height: 40px;
 }
 .progress-no-plant {
   flex: none;
-  width: 38px;
+  width: 40px;
+}
+.progress-day .list {
+  margin-top: 4px;
 }
 
-/* ── what you studied ── */
+/* ── what you studied: a name, dots, its time, and a stroke as long as its share ── */
+.progress-tasks .list {
+  margin-top: 2px;
+}
+.ui .progress-tasks .list > * {
+  border: 0;
+}
 .progress-task {
   display: grid;
-  grid-template-columns: 1fr minmax(76px, auto);
-  align-items: center;
-  column-gap: 14px;
-  padding: 7px 0 9px;
+  grid-template-columns: minmax(0, auto) minmax(14px, 1fr) auto;
+  align-items: end;
+  align-items: last baseline;
+  column-gap: 8px;
+  padding: 8px 0 5px;
 }
 .progress-task-name {
-  text-wrap: balance;
-  overflow-wrap: anywhere;
+  text-wrap: pretty;
+  overflow-wrap: break-word;
 }
 .progress-task-time {
-  grid-row: 1 / 3;
-  grid-column: 2;
-  text-align: end;
+  font: 400 var(--t-body) / 1.467 var(--font-display);
 }
-.progress-track {
-  height: 4px;
-  margin-top: 4px;
-  border-radius: 2px;
-  background: var(--well);
-}
-.progress-track > * {
-  display: block;
+.progress-share {
+  grid-column: 1 / -1;
   width: calc(100% * var(--v));
-  height: 100%;
-  border-radius: 2px;
-  background: var(--leaf);
+  height: 3px;
+  margin-top: 4px;
+  background: var(--ink);
 }
 .progress-more {
-  margin-top: 10px;
+  margin-top: 8px;
 }
 
-/* ── the plants ── */
+/* ── the plants: shelves, the newest first ── */
+.progress-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
 .progress-caption {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .progress-plants {
+  --tile: 58px;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(52px, 1fr));
-  gap: 6px;
-  margin: 8px 0 12px;
+  grid-template-columns: repeat(auto-fill, minmax(50px, 1fr));
+  grid-auto-rows: var(--tile);
+  margin: 6px 0 12px;
   padding: 0;
+  background: repeating-linear-gradient(transparent 0 calc(var(--tile) - 1px), var(--edge) calc(var(--tile) - 1px) var(--tile));
   list-style: none;
 }
 .progress-plant {
   display: block;
   width: 100%;
+  height: 100%;
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: var(--r-picture);
   background: none;
   cursor: pointer;
 }
 .progress-plant .picture {
-  aspect-ratio: 1;
+  display: grid;
+  place-items: end center;
+  height: 100%;
+}
+.progress-plant .picture > * {
+  width: 56px;
+  height: 56px;
+  margin: 0 -4px;
 }
 
-/* ── pressed flowers ── */
+/* large text on a phone: the name has its line for itself */
+@container progress (max-width: 16em) {
+  .progress-task-name {
+    grid-column: 1 / -1;
+  }
+  .progress-task .leader {
+    grid-column: 1 / 3;
+  }
+}
+
+/* ── wide enough for an open book: the days on the left, what was studied on the right ── */
+@container progress (min-width: 560px) {
+  .progress .seg {
+    gap: 28px;
+  }
+  .progress .seg > * {
+    flex: none;
+    padding-inline: 2px;
+  }
+  .progress-head > :first-child {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 16px;
+  }
+  .progress-rest {
+    display: grid;
+    grid-template-areas:
+      'chart tasks'
+      'day tasks'
+      'garden garden';
+    grid-template-rows: auto 1fr auto;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    column-gap: 25px;
+  }
+  .progress-chart {
+    --plot: 148px;
+    --bar: 20px;
+    grid-area: chart;
+  }
+  /* no shelves under these */
+  .progress-chart:not([data-range='week']) {
+    --plot: 236px;
+  }
+  .progress-day {
+    grid-area: day;
+  }
+  .progress .progress-tasks {
+    grid-area: tasks;
+    margin-top: 12px;
+    padding-left: 24px;
+    border-left: 1px solid var(--line);
+  }
+  .progress-garden {
+    grid-area: garden;
+  }
+}
+
+/* ── pressed flowers: specimens held down with a strip of paper, each with its label ── */
 .pressed-flowers {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 128px), 1fr));
-  gap: 20px 16px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 136px), 1fr));
+  gap: 28px 20px;
   margin: 0;
   padding: 4px 0 0;
   list-style: none;
@@ -210,12 +329,28 @@ button.progress-col {
   overflow-wrap: anywhere;
   color: var(--ink-2);
 }
-.pressed-flower .picture {
+.ui .pressed-sheet {
+  position: relative;
   display: grid;
   place-items: center;
   margin-bottom: 8px;
+  border-bottom: 1px solid var(--line);
 }
-.pressed-flower canvas {
+.pressed-sheet::after {
+  content: '';
+  position: absolute;
+  bottom: 30%;
+  left: calc(50% - 21px);
+  width: 42px;
+  height: 9px;
+  rotate: -5deg;
+  background: var(--well);
+  box-shadow: var(--lift);
+}
+.pressed-flower:nth-child(even) .pressed-sheet::after {
+  rotate: 4deg;
+}
+.pressed-sheet > * {
   width: 132px;
   max-width: 100%;
   height: auto;
@@ -226,26 +361,32 @@ button.progress-col {
   color: var(--ink);
 }
 .pressed-name {
-  font-weight: 500;
+  font: 400 1.0625rem / 1.35 var(--font-display);
+}
+.pressed-task {
+  margin-top: 6px;
+}
+.pressed-flower > .t-small {
+  text-wrap: balance;
 }
 
 @media (hover: hover) {
-  button.progress-col:not([aria-expanded='true']):hover {
-    background: var(--well);
+  button.progress-col:hover {
+    color: var(--ink);
   }
   .progress-plant:hover .picture {
-    box-shadow: 0 0 0 2px var(--edge);
+    translate: 0 -2px;
   }
 }
 .progress :is(button.progress-col, .progress-plant):active {
   opacity: 0.8;
 }
-.progress button.progress-col:focus-visible {
+.progress :is(button.progress-col, .progress-plant):focus-visible {
   outline-offset: -2px;
 }
 @media (forced-colors: active) {
   .progress-bar,
-  .progress-track > * {
+  .progress-share {
     background: CanvasText;
     forced-color-adjust: none;
   }

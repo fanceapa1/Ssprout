@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { openUi, plantSession, reloadUi, setMinutes } from './ui-helpers';
+import { openUi, pickSpot, plantSession, reloadUi, setMinutes } from './ui-helpers';
 
 /**
  * Starting a session (SPEC §2 "Planting a session", docs/research/ui-revamp.md §6.2): the start
@@ -190,23 +190,25 @@ test('Back and Esc go one step back and keep every choice', async ({ page }) => 
 test.describe('ui · choosing a spot on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test('every free spot shows at once, above the sheet, and a tap finds each', async ({ page }) => {
+  test('the circles stand apart, and every free spot is found through the circles and marks', async ({ page }) => {
     await openUi(page);
     await openStart(page);
     await panel(page).getByRole('button', { name: 'Choose a plant' }).click();
     await plant(page, 'fx-violet').click();
     await panel(page).getByRole('button', { name: 'Choose a spot' }).click();
     await page.evaluate(() => window.sprout!.camera.settle());
-    const sheet = (await bar(page).boundingBox())!;
+    const at = await page.locator('button.marker:not([data-away])').filter({ visible: true }).evaluateAll((els) =>
+      els.map((e) => {
+        const r = e.getBoundingClientRect();
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      }),
+    );
+    expect(at.length).toBeGreaterThan(2);
+    for (const [i, a] of at.entries()) for (const b of at.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(35.8);
     const ids = await page.locator('button.marker[data-occupied="false"]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.slotId!));
     expect(ids.length).toBeGreaterThan(5);
-    for (const id of ids) {
-      const at = (await page.evaluate((slot) => window.sprout!.ui.slotScreen(slot), id))!;
-      expect(at.x >= 8 && at.x <= 382 && at.y >= 60 && at.y <= sheet.y - 11, `${id} at ${at.x}, ${at.y}`).toBe(true);
-      // where targets overlap, the nearest circle is the one meant
-      await page.touchscreen.tap(at.x, at.y);
-      await expect(page.locator(`button.marker[data-slot-id="${id}"]`)).toHaveAttribute('aria-pressed', 'true');
-    }
+    for (const id of ids) await pickSpot(page, id);
     await expect(bar(page)).toContainText('Pick another circle to move it.');
+    expect((await bar(page).locator('.begin').boundingBox())!.y).toBeGreaterThan(844 / 2);
   });
 });

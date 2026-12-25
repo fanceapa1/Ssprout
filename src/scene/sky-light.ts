@@ -37,9 +37,10 @@ export interface SkyLight {
   update(state: DaylightState, force?: boolean): boolean;
   /**
    * Multiply the sky over the landscape (world-unit context). With the visible world rect of a
-   * zoomed view that the detail covers, the sharp detail composite is drawn instead.
+   * zoomed view that the detail covers, the sharp detail composite is drawn instead. `top` leaves out
+   * what is above it (`drawSkyOn`, ADR 0432).
    */
-  drawSky(ctx: Ctx, visible?: Rect): void;
+  drawSky(ctx: Ctx, visible?: Rect, top?: number): void;
   /**
    * Keep a sharp composite for a zoomed view (its visible world rect and device px per unit), or
    * none (null). Composed lazily: the plates' part under the view upscaled, then the sun, moon
@@ -466,16 +467,21 @@ export function createSkyLight(opts: SkyLightOptions): SkyLight {
       const clipped = intersect(r, skyRect)!;
       detailWant = { rect: clipped, scale: Math.round(scale * 100) / 100 };
     },
-    drawSky(ctx, visible) {
+    drawSky(ctx, visible, top) {
       if (!key) return;
       flush();
+      const lay = (c: AnyCanvas, r: Rect) => {
+        if (top === undefined || top <= r.y) return ctx.drawImage(c as CanvasImageSource, r.x, r.y, r.w, r.h);
+        const cut = ((top - r.y) / r.h) * c.height;
+        ctx.drawImage(c as CanvasImageSource, 0, cut, c.width, c.height - cut, r.x, top, r.w, r.y + r.h - top);
+      };
       ctx.save();
       ctx.globalCompositeOperation = 'multiply';
       ctx.imageSmoothingEnabled = true;
       const inSky = visible ? intersect(visible, skyRect) : null;
       const d = visible && detailWant && (!inSky || covers(detailWant.rect, inSky)) ? composeDetail() : null;
-      if (d && inSky) ctx.drawImage(d.canvas as CanvasImageSource, d.rect.x, d.rect.y, d.rect.w, d.rect.h);
-      else if (!visible || inSky) ctx.drawImage(composite as CanvasImageSource, skyRect.x, skyRect.y, skyRect.w, skyRect.h);
+      if (d && inSky) lay(d.canvas, d.rect);
+      else if (!visible || inSky) lay(composite, skyRect);
       ctx.restore();
     },
     drawWater(ctx) {
@@ -532,7 +538,8 @@ export function createSkyLight(opts: SkyLightOptions): SkyLight {
  */
 function punchSun(ctx: Ctx, sun: Disc, clip: Path2D | null): void {
   ctx.save();
-  if (clip) ctx.clip(clip);
+  // filled, not clipped: a clip's edge is a staircase along the ridge at the plate's scale
+  const lay = () => (clip ? ctx.fill(clip) : ctx.fillRect(sun.x - sun.r * 2, sun.y - sun.r * 2, sun.r * 4, sun.r * 4));
   const g = ctx.createRadialGradient(sun.x, sun.y, 0, sun.x, sun.y, sun.r * 1.9);
   g.addColorStop(0, `rgba(0,0,0,${sun.alpha})`);
   g.addColorStop(0.5, `rgba(0,0,0,${sun.alpha})`);
@@ -540,13 +547,14 @@ function punchSun(ctx: Ctx, sun: Disc, clip: Path2D | null): void {
   g.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.globalCompositeOperation = 'destination-out';
   ctx.fillStyle = g;
-  ctx.fillRect(sun.x - sun.r * 2, sun.y - sun.r * 2, sun.r * 4, sun.r * 4);
+  lay();
   ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = 0.22 * sun.alpha;
-  ctx.fillStyle = 'rgb(244,206,140)';
-  ctx.beginPath();
-  ctx.arc(sun.x, sun.y, sun.r * 0.95, 0, Math.PI * 2);
-  ctx.fill();
+  const warm = ctx.createRadialGradient(sun.x, sun.y, sun.r * 0.92, sun.x, sun.y, sun.r * 0.98);
+  warm.addColorStop(0, 'rgb(244,206,140)');
+  warm.addColorStop(1, 'rgba(244,206,140,0)');
+  ctx.fillStyle = warm;
+  lay();
   ctx.restore();
 }
 

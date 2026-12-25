@@ -187,7 +187,7 @@ test.describe('ui · planting a session', () => {
 
   test('a session survives a reload mid-way', async ({ page }) => {
     await openUi(page);
-    await plantSession(page, { task: 'Reading', minutes: 50, species: 'fx-iris' });
+    await plantSession(page, { task: 'Reading', minutes: 50, plan: 'unbroken', species: 'fx-iris' });
     const before = await page.evaluate(() => window.sprout!.state().session);
     await reloadUi(page);
     const block = timer(page);

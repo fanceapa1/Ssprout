@@ -591,7 +591,8 @@ export class WetLayer {
   private readonly ay: number;
   private done = false;
 
-  constructor(target: Ctx2D, area: Rect | null, env: PaintEnv, res?: number) {
+  /** `anchor`: where the flow is anchored instead of the area's own corner, so a larger area flows alike */
+  constructor(target: Ctx2D, area: Rect | null, env: PaintEnv, res?: number, anchor?: Pt) {
     this.target = target;
     this.env = env;
     const m = target.getTransform();
@@ -630,6 +631,10 @@ export class WetLayer {
       y0 = Math.max(0, Math.floor(y0));
       x1 = Math.min(cw, Math.ceil(x1));
       y1 = Math.min(ch, Math.ceil(y1));
+    }
+    if (anchor) {
+      ax = m.a * anchor.x + m.c * anchor.y + m.e;
+      ay = m.b * anchor.x + m.d * anchor.y + m.f;
     }
     this.open = open;
     this.ax = ax;

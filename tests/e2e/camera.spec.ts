@@ -54,16 +54,8 @@ async function finishedClover(page: Page, task = 'Kanji', middle = false): Promi
   }, { taskName: task, middle });
 }
 
-/** CSS px between a world box and the soft edge behind the timer, beside it or above it */
-async function gapToWash(page: Page, box: { x: number; y: number; w: number; h: number }): Promise<number> {
-  const a = await toClient(page, box);
-  const b = await toClient(page, { x: box.x + box.w, y: box.y + box.h });
-  const timer = (await page.locator('.timer-wash').boundingBox())!;
-  return Math.max(a.x - timer.x - timer.width, timer.y - b.y);
-}
-
 test.describe('camera', () => {
-  test('a session start glides the camera onto its plant, in the middle and clear of the timer', async ({ page }) => {
+  test('a session start glides the camera onto its plant, whole and in the painting', async ({ page }) => {
     await openUi(page);
     expect((await camera(page)).overview).toBe(true);
     // The glide is read from the camera's log, started in the same task: a loaded machine can
@@ -87,11 +79,12 @@ test.describe('camera', () => {
     expect(st.pose.zoom).toBeCloseTo(glide.target.zoom, 3);
     expect(st.pose.x).toBeCloseTo(glide.target.x, 3);
     expect(st.pose.y).toBeCloseTo(glide.target.y, 3);
-    // in the middle of what the timer leaves free
+    // whole in the painting
     const box = (await page.evaluate(() => window.sprout!.plants.bounds(window.sprout!.state().session!.id)))!;
     const v = st.view.visible;
     expect(box.y + box.h).toBeLessThanOrEqual(v.y + v.h + 1);
-    expect(await gapToWash(page, box)).toBeGreaterThanOrEqual(-45);
+    expect(box.x).toBeGreaterThanOrEqual(v.x - 1);
+    expect(box.x + box.w).toBeLessThanOrEqual(v.x + v.w + 1);
     // the user zooms out: nothing re-zooms until the next start or switch
     await page.locator('[data-zoom="whole"]').click();
     await page.evaluate(() => window.sprout!.camera.settle());
@@ -355,17 +348,27 @@ test.describe('camera', () => {
     await expect(card).toContainText('to go');
   });
 
-  test('placement works at any zoom: entering it glides to the whole garden; a marker chosen while zoomed starts there', async ({ page }) => {
+  test('placement works at any zoom: entering it glides to a view of every spot; a marker chosen while zoomed starts there', async ({ page }) => {
     await openUi(page);
     await page.evaluate(() => window.sprout!.camera.zoomTo(2.5, undefined, { animate: false }));
     await plantSession(page, { task: 'Zoomed', minutes: 25, species: 'fx-violet', slot: 'free', begin: false });
     expect((await camera(page)).reason).toBe('placement');
     await page.evaluate(() => window.sprout!.camera.settle());
-    expect((await camera(page)).overview).toBe(true);
+    // the painting is cropped above and below (ADR 0448): far enough out to show every spot, not always the overview
+    const wide = (await camera(page)).pose.zoom;
+    expect(wide).toBeLessThan(2.5);
+    const hidden = await page.evaluate(() => {
+      const mount = document.querySelector('#garden')!.getBoundingClientRect();
+      return [...document.querySelectorAll<HTMLElement>('button.marker[data-slot-id]')]
+        .map((m) => ({ id: m.dataset.slotId!, at: window.sprout!.ui.slotScreen(m.dataset.slotId!)! }))
+        .filter(({ at }) => at.x < mount.left || at.x > mount.right || at.y < mount.top || at.y > mount.bottom)
+        .map(({ id }) => id);
+    });
+    expect(hidden).toEqual([]);
     // zoom in again while choosing: the markers follow the camera
     await page.locator('[data-zoom="in"]').click();
     await page.evaluate(() => window.sprout!.camera.settle());
-    expect((await camera(page)).pose.zoom).toBeGreaterThan(1.4);
+    expect((await camera(page)).pose.zoom).toBeGreaterThan(wide * 1.3);
     const marker = page.locator('button.marker[data-occupied="false"]:not([hidden])').first();
     const slotId = (await marker.getAttribute('data-slot-id'))!;
     const box = (await marker.boundingBox())!;
@@ -508,7 +511,8 @@ test.describe('camera · phone', () => {
   const worldAt = (page: Page, p: Pt) =>
     page.evaluate((q) => {
       const { scale, visible } = window.sprout!.camera.state().view;
-      return { x: visible.x + q.x / scale, y: visible.y + q.y / scale };
+      const mount = document.querySelector('#garden')!.getBoundingClientRect();
+      return { x: visible.x + (q.x - mount.x) / scale, y: visible.y + (q.y - mount.y) / scale };
     }, p);
   const settle = (page: Page) => page.evaluate(() => window.sprout!.camera.settle());
 
@@ -617,7 +621,7 @@ test.describe('camera · phone', () => {
     expect((await camera(page)).pose).toEqual(pose);
   });
 
-  test('the card docks at the bottom of the stage and the plant is framed above it', async ({ page }) => {
+  test('the card stands under the painting, and the plant is in it', async ({ page }) => {
     await openUi(page);
     const id = await finishedClover(page, 'Phone');
     expect(await page.evaluate((pid) => window.sprout!.camera.openCard(pid), id)).toBe(true);

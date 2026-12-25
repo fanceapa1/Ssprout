@@ -10,7 +10,6 @@ import { ICONS } from './icons';
 import type { CardPlacement, PlantCard } from './plant-card';
 import type { PlantLabels } from './plant-labels';
 import type { TimerState } from './session/timer-view';
-import type { LayoutMode } from './shell/layout';
 import type { Stage } from './stage';
 import type { Box } from './tip-place';
 import type { CameraIntegration, PlacementHighlight, PlantHitInfo } from './types';
@@ -27,8 +26,8 @@ import type { CameraIntegration, PlacementHighlight, PlantHitInfo } from './type
  * - Click or tap a plant: the camera glides onto it and its card opens (plant-card.ts). A click
  *   on bare garden, a click elsewhere on the page or Esc closes it. The cursor shows a hand over
  *   plants and a grab hand while zoomed.
- * - A session starting, or a switch, frames its growing plant in the middle of what the timer leaves
- *   free (focus-frame.ts); a break shows the whole garden and the next block returns; entering
+ * - A session starting, or a switch, frames its growing plant in the middle of the painting
+ *   (focus-frame.ts); a break shows the whole garden and the next block returns; entering
  *   placement shows the whole garden (ADR 0168). Once the person has moved the view, only the next
  *   start or switch moves it again (docs/systems/camera.md).
  */
@@ -50,8 +49,6 @@ export interface StageCameraDeps {
   card: PlantCard;
   labels: PlantLabels;
   placement: { subscribe(fn: (h: PlacementHighlight) => void): () => void };
-  /** the timer block with its buttons shown, in window px (empty while it is not on screen) */
-  timer(): { x: number; y: number; width: number; height: number };
 }
 
 /** One wheel notch of ctrl/⌘ + wheel ≈ ×1.35; a trackpad pinch sends many small deltas. */
@@ -71,13 +68,6 @@ const DOUBLE_TAP_ZOOM = 1.5;
 const CLOSER = 1.3;
 /** a double tap that is held: CSS px of thumb travel for a factor of e */
 const THUMB = 130;
-
-/** where the timer block stands when it cannot be measured: its usual size, by layout */
-function usualTimer(mode: LayoutMode, w: number, h: number): Rect {
-  if (mode === 'phone') return { x: 20, y: h - 240, w: w - 40, h: 110 };
-  if (mode === 'rail') return { x: 28, y: h - 142, w: 260, h: 120 };
-  return { x: 40, y: h - 210, w: 340, h: 174 };
-}
 
 interface Pointer {
   id: number;
@@ -108,7 +98,9 @@ export function growingBox(ctx: UIContext): Box | null {
   if (!box) return null;
   const view = ctx.deps.camera!.camera.view();
   const at = view.worldToScreen(box);
-  return { left: at.x, top: at.y, right: at.x + box.w * view.scale, bottom: at.y + box.h * view.scale };
+  const mount = ctx.deps.root.querySelector('.stage')?.getBoundingClientRect() ?? { left: 0, top: 0 };
+  const [left, top] = [at.x + mount.left, at.y + mount.top];
+  return { left, top, right: left + box.w * view.scale, bottom: top + box.h * view.scale };
 }
 
 export function createStageCamera(ctx: UIContext, deps: StageCameraDeps): StageCamera {
@@ -120,8 +112,6 @@ export function createStageCamera(ctx: UIContext, deps: StageCameraDeps): StageC
   let moved = false;
   /** what the view last followed: the plant or the garden, of which session, in which garden */
   let followed = '';
-  /** the view may still reach past the painting for a frame it is leaving */
-  let spare = false;
   let placing = false;
   let resting = true;
   let cursor = '';
@@ -141,12 +131,14 @@ export function createStageCamera(ctx: UIContext, deps: StageCameraDeps): StageC
   const zoomOut = step('Zoom out', 'out', 1 / STEP, ICONS.zoomOut);
   const wholeName = h('span', {}, 'Whole garden');
   const whole = h(
-    'button.btn.bar.zoom-all',
-    { type: 'button', 'data-zoom': 'whole', onclick: () => wholeGarden() },
+    'button.btn.zoom-all',
+    { type: 'button', 'data-zoom': 'whole', 'data-tooltip': 'Whole garden', 'data-tooltip-side': 'top', onclick: () => wholeGarden() },
     fragment(ICONS.wholeGarden),
     wholeName,
   );
-  const controls = h('div.ui.zoom', { role: 'group', 'aria-label': 'Garden view', 'data-ui': 'zoom' }, whole, h('div.bar.zoom-steps', {}, zoomOut, zoomIn));
+  /** at the resting view during a session: the way back to the plant that grows */
+  const toPlant = h('button.btn.zoom-all', { type: 'button', 'data-zoom': 'plant', 'data-tooltip': 'Growing plant', 'data-tooltip-side': 'top', hidden: true, onclick: () => backToPlant() }, fragment(ICONS.sprout), h('span', {}, 'Growing plant'));
+  const controls = h('div.ui.zoom', { role: 'group', 'aria-label': 'Garden view', 'data-ui': 'zoom' }, whole, toPlant, h('div.zoom-steps', {}, zoomOut, zoomIn));
 
   const view = () => camera.view();
   const toStage = (clientX: number, clientY: number): Pt => {
@@ -162,9 +154,11 @@ export function createStageCamera(ctx: UIContext, deps: StageCameraDeps): StageC
     const zoomed = !s.overview;
     zoomOut.disabled = s.pose.zoom <= s.minZoom + 1e-3;
     // where the garden rests closer than the whole of it, the button goes back to that view
-    setText(wholeName, s.minZoom < 1 ? 'Usual view' : 'Whole garden');
+    const name = s.minZoom < 1 ? 'Usual view' : 'Whole garden';
+    setText(wholeName, name);
+    whole.dataset.tooltip = name;
     zoomIn.disabled = s.pose.zoom >= s.maxZoom - 1e-3;
-    whole.hidden = !zoomed;
+    offer(zoomed);
     ctx.deps.root.classList.toggle('is-zoomed', zoomed);
     controls.dataset.zoom = s.pose.zoom.toFixed(2);
     if (s.moving) labels.hide();
@@ -174,10 +168,34 @@ export function createStageCamera(ctx: UIContext, deps: StageCameraDeps): StageC
       resting = !s.moving;
       if (resting) ctx.changed();
     }
-    if (spare && !s.moving) {
-      spare = false;
-      camera.setInset(null);
-    }
+  }
+
+  /** one of the two ways: out to the resting view, or from there to the growing plant */
+  function offer(zoomed: boolean): void {
+    const was = [whole.hidden, toPlant.hidden].join();
+    const hadFocus = document.activeElement === whole || document.activeElement === toPlant;
+    whole.hidden = !zoomed;
+    toPlant.hidden = zoomed || growingPlant() === null;
+    if ([whole.hidden, toPlant.hidden].join() === was) return;
+    if (hadFocus) (toPlant.hidden ? whole : toPlant).focus({ preventScroll: true });
+    // a message on the painting keeps clear of the button
+    ctx.changed();
+  }
+
+  /** the box of the plant that grows now, in the garden on view */
+  function growingPlant(): Rect | null {
+    const id = ctx.guest || timerState === 'idle' || timerState === 'done' ? undefined : ctx.deps.store.get().session?.id;
+    return id ? boxOf(id) : null;
+  }
+
+  function backToPlant(): void {
+    const box = growingPlant();
+    if (!box) return;
+    card.close({ restoreFocus: false });
+    framePlant(box, 'session');
+    // as if the view had never been moved: a break and the next block move it again
+    moved = false;
+    if (timerState === 'focus') followed = followKey('plant');
   }
 
   function setCursor(c: string): void {
@@ -220,9 +238,8 @@ export function createStageCamera(ctx: UIContext, deps: StageCameraDeps): StageC
   function placementFor(box: PlantHitInfo['box']): CardPlacement {
     const base = camera.base();
     const mode = ctx.layout.mode();
-    if (mode === 'phone') return 'docked';
-    // on its side a phone has the timer on the left, at the card's height
-    if (mode === 'rail') return 'right';
+    // under the painting, or beside it on a phone on its side: never over it
+    if (mode !== 'desk') return 'docked';
     const cx = box.x + box.w / 2;
     return cx < base.visible.x + base.visible.w / 2 ? 'right' : 'left';
   }
@@ -232,7 +249,6 @@ export function createStageCamera(ctx: UIContext, deps: StageCameraDeps): StageC
     if (!card.open(hit.id, where)) return false;
     labels.hide();
     const inset = card.inset();
-    spare = false;
     camera.setInset(inset);
     focusBox(hit.box, 'plant', inset);
     if (focusCard) card.focus(canvas);
@@ -242,24 +258,17 @@ export function createStageCamera(ctx: UIContext, deps: StageCameraDeps): StageC
 
   const boxOf = (id: string) => plantBox(ctx, id);
 
-  function timerRect(): Rect {
-    const { cssW, cssH } = camera.base();
-    const t = deps.timer();
-    if (!(t.width > 0)) return usualTimer(ctx.layout.mode(), cssW, cssH);
-    const at = toStage(t.x, t.y);
-    return { x: at.x, y: at.y, w: t.width, h: t.height };
-  }
-
-  /** the growing plant in the middle of what the timer leaves free */
   function framePlant(box: Rect, reason: CameraReason): void {
     const { cssW, cssH } = camera.base();
-    const frame = focusFrame({ w: cssW, h: cssH }, ctx.layout.mode(), timerRect(), box);
-    spare = !frame.inset;
-    if (frame.inset) camera.setInset(frame.inset);
-    camera.focusRect(box, { reason, ...frame });
+    camera.focusRect(box, { reason, ...focusFrame({ w: cssW, h: cssH }, box) });
   }
 
-  const followKey = (want: 'plant' | 'garden') => [want, ctx.deps.store.get().session?.id, ctx.deps.store.get().scenery].join('|');
+  /** a window of another size is another view: a phone turned on its side frames its plant again */
+  const followKey = (want: 'plant' | 'garden') => {
+    const { session, scenery } = ctx.deps.store.get();
+    const { cssW, cssH } = camera.base();
+    return [want, session?.id, scenery, cssW, cssH].join('|');
+  };
 
   /** a start or a switch: always to its plant */
   function focusSession(id: string, reason: CameraReason): void {
@@ -277,6 +286,7 @@ export function createStageCamera(ctx: UIContext, deps: StageCameraDeps): StageC
   function follow(state: TimerState): void {
     timerState = state;
     emphasize();
+    offer(!camera.state().overview);
     if (integration.follows?.() === false) {
       followed = '';
       return;
@@ -290,7 +300,6 @@ export function createStageCamera(ctx: UIContext, deps: StageCameraDeps): StageC
     if (!autoFocus || moved) return;
     if (box) return framePlant(box, 'session');
     if (camera.isOverview() && !camera.state().gliding) return;
-    spare = true;
     camera.overview({ reason: 'session' });
   }
 
@@ -543,8 +552,19 @@ export function createStageCamera(ctx: UIContext, deps: StageCameraDeps): StageC
     return best;
   }
 
-  // a click elsewhere on the page closes the card
+  /** the first finger down is the only one: others still in the list were lifted without a word */
+  function forgetLost(e: PointerEvent): void {
+    if (!e.isPrimary || e.pointerType === 'mouse') return;
+    const lost = [...pointers.values()].filter((q) => q.type === e.pointerType);
+    if (lost.length === 0) return;
+    for (const q of lost) pointers.delete(q.id);
+    pinch = null;
+    camera.release();
+  }
+
   const onDocDown = (e: PointerEvent) => {
+    forgetLost(e);
+    // a click elsewhere on the page closes the card
     if (!card.isOpen() || e.defaultPrevented) return;
     const t = e.target as Node | null;
     if (!t || t === canvas || card.el.contains(t) || controls.contains(t)) return;
@@ -603,7 +623,7 @@ export function createStageCamera(ctx: UIContext, deps: StageCameraDeps): StageC
   offs.push(camera.onChange(() => render()));
   // the card gone: a view framed beside it glides back inside the painting
   offs.push(card.onClose(emphasize));
-  offs.push(card.onClose(() => (followed.startsWith('plant') && !moved ? undefined : camera.setInset(null))));
+  offs.push(card.onClose(() => camera.setInset(null)));
   render();
 
   return {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { BELOW, centreRange, clampPose, createCamera, minZoomOf, overviewPose } from './camera';
+import { centreRange, clampPose, createCamera, minZoomOf, overviewPose } from './camera';
 import { EDGE_GIVE, FLING_TAU, give, pulled, ZOOM_GIVE } from './hand';
-import { createViewport, WORLD_H } from './viewport';
+import { createViewport, WORLD_H, WORLD_W } from './viewport';
 
 const phone = createViewport(390, 844, 3);
 const at = { x: 195, y: 300 };
@@ -61,6 +61,24 @@ describe('a finger on the painting', () => {
     run(cam, 1.5);
     expect(cam.pose().zoom).toBeCloseTo(least);
     expect(cam.moving()).toBe(false);
+  });
+
+  it('pinched out past the limit, every window shrinks about its middle', () => {
+    for (const [w, h] of [[844, 390], [768, 1024], [1024, 768], [390, 844]] as const) {
+      const base = createViewport(w, h, 2);
+      const cam = createCamera({ base });
+      const m = { x: w / 2, y: h / 2 };
+      cam.glideTo({ zoom: 0.01, x: 800, y: 500 }, { animate: false });
+      const before = cam.view().visible;
+      cam.grab();
+      for (let i = 0; i < 8; i++) cam.drag(m, m, 0.8);
+      const { visible } = cam.view();
+      expect(visible.w).toBeGreaterThan(before.w * 1.03);
+      expect(visible.x + visible.w / 2).toBeCloseTo(before.x + before.w / 2);
+      if (w > 720) expect(visible.y + visible.h / 2).toBeCloseTo(before.y + before.h / 2);
+      const bare = { left: Math.max(0, -visible.x), right: Math.max(0, visible.x + visible.w - WORLD_W) };
+      expect(bare.left).toBeCloseTo(bare.right);
+    }
   });
 
   it('pulls back along the same way it was pulled past an edge', () => {
@@ -140,6 +158,27 @@ describe('letting go', () => {
     }
   });
 
+  it('a card that closes while the view runs on under it does not make it jump', () => {
+    const steps = [true, false].map((closes) => {
+      const cam = open();
+      cam.setInset({ bottom: 400 });
+      cam.glideTo({ zoom: 3, x: 800, y: 700 }, { animate: false });
+      cam.grab();
+      cam.release({ x: 0, y: -3000 });
+      cam.update(0.016);
+      if (closes) cam.setInset(null);
+      let most = 0;
+      for (let i = 0; i < 300 && cam.moving(); i++) {
+        const { y } = cam.pose();
+        cam.update(1 / 60);
+        most = Math.max(most, Math.abs(cam.pose().y - y) * phone.scale * 3);
+      }
+      if (closes) expect(inside(cam)).toBe(true);
+      return most;
+    });
+    expect(steps[0]).toBeLessThanOrEqual(steps[1]! + 1);
+  });
+
   it('a new touch stops it where it is, also on the way back from an edge', () => {
     const cam = open();
     cam.glideTo(close, { animate: false });
@@ -190,6 +229,6 @@ describe('letting go', () => {
     expect(cam.coasting()).toBe(false);
     run(cam, 3);
     expect(cam.isOverview()).toBe(true);
-    expect(cam.view().worldToScreen({ x: 0, y: WORLD_H }).y).toBeLessThan(844 - BELOW.hidden);
+    expect(cam.view().worldToScreen({ x: 0, y: WORLD_H }).y).toBeLessThanOrEqual(844 + 1e-6);
   });
 });

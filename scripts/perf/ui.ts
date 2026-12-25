@@ -473,7 +473,7 @@ async function scenario(b: Bench): Promise<void> {
   });
   if (plant) {
     await b.step('open plant card', () => (phone ? page.touchscreen.tap(plant.x, plant.y) : page.mouse.click(plant.x, plant.y)), 1800, { shot: true });
-    await b.step('close plant card', () => (phone ? b.press('[data-ui="plant-card"] .icon-btn') : page.keyboard.press('Escape')), 1200);
+    await b.step('close plant card', () => (phone ? b.press('[data-ui="plant-card"] .btn-icon') : page.keyboard.press('Escape')), 1200);
     await page.evaluate(() => window.sprout!.camera.overview({ animate: false }));
     await page.waitForTimeout(800);
   }

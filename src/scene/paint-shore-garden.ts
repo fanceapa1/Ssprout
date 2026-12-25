@@ -111,6 +111,7 @@ export function* paintShore(p: Painter, rng: Rng, pond: readonly Pt[]): Strokes 
   L.body.flush();
   yield;
   sedgeInto(L.body, rng.fork('sedge'));
+  brinkInto(L.body, rng.fork('brink'), edge);
   L.body.flush();
   yield;
   L.lit.flush();
@@ -235,6 +236,24 @@ function pebblesInto(body: WetLayer, lit: WetLayer, rng: Rng, front: readonly Pt
     body.fill(blob(x, y, r * 1.35, r * 0.78, rng, { points: 16, irregularity: 0.09, rotation: turn }), pig, 0.5);
     body.fill(blob(x + r * 0.3, y + r * 0.28, r * 0.95, r * 0.4, rng, { points: 12, irregularity: 0.1, rotation: turn }), PIGMENTS.stoneDark, 0.28);
     lit.fill(blob(x - r * 0.35, y - r * 0.32, r * 0.6, r * 0.2, rng, { points: 8, rotation: turn }), PAPER_WHITE, 0.7);
+  }
+}
+
+/** The near bank seen from behind: its moss and short grass stand up before the water, so no waterline is ruled there. */
+function brinkInto(body: WetLayer, rng: Rng, edge: readonly EdgePoint[]): void {
+  const drift = createSimplex2D(rng.fork('drift'));
+  for (const q of edge) {
+    if (q.ny < 0.3 || beachAt(q.x) > 0.3) continue;
+    const thick = 0.55 + 0.45 * drift(q.x / 21, 4);
+    for (let k = 0; k < 2; k++) {
+      const r = rng.range(1.2, 2.8) * (0.6 + 0.6 * thick);
+      body.fill(blob(q.x + rng.range(-3, 3), q.y + rng.range(-1.5, 3), r * 1.5, r * 0.8, rng, { points: 7, irregularity: 0.35 }), rng.chance(0.4) ? SHORE.mossShade : SHORE.moss, 0.5);
+    }
+    if (rng.next() > thick * 0.8) continue;
+    const foot = { x: q.x + rng.range(-3, 3), y: q.y + rng.range(1, 4) };
+    const h = rng.range(5, 13) * (0.5 + 0.7 * thick);
+    const lean = rng.gaussian(0, 0.4);
+    body.fill(blade(foot, { x: foot.x + Math.sin(lean) * h, y: foot.y - Math.cos(lean) * h }, rng.range(0.8, 1.3), Math.sin(lean) * h * 0.4), rng.pick([SHORE.moss, SHORE.mossShade, PIGMENTS.sage]), rng.range(0.5, 0.8));
   }
 }
 

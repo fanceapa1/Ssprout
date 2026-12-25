@@ -189,7 +189,7 @@ describe('the silent account (ADR 0400)', () => {
       expect(l.d.accounts.status().signedIn).toBe(false);
     }
     expect(creates(named.d)).toBe(1); // w.account's own
-    expect(off.lc.tipFacts()).toEqual({ accounts: true, naming: true }); // naming stays the way in
+    expect(off.lc.tipFacts()).toEqual({ accounts: true, naming: true, signedUp: false }); // naming stays the way in
   }, 60_000);
 
   it('unreachable: nothing shown, tried again on the backoff, on `online` and at the next start; nothing lost', async () => {
@@ -268,7 +268,7 @@ describe('the naming tip (plan §2.4)', () => {
     expect(b.d.store.get().tips['name-garden']).toBe('seen');
 
     const c = withLifecycle(w, w.device({ name: 'c', initial: grown }));
-    expect(c.lc.tipFacts()).toEqual({ accounts: true, naming: true });
+    expect(c.lc.tipFacts()).toEqual({ accounts: true, naming: true, signedUp: false });
     await named(w, c.d);
     expect(c.lc.tipFacts().naming).toBe(false);
     expect(c.d.store.get().tips['name-garden']).toBe('seen');

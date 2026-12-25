@@ -1,6 +1,7 @@
 /*
  * The calendar, the plan editor and its pickers (docs/systems/calendar.md). Hours on desk, lists on
- * phones ([data-lists]). Everything is scoped by .ui, which outweighs the old look's button rules.
+ * phones ([data-lists]). A printed almanac: ruled columns, ink for what is done, an empty mark for what
+ * is planned, and the small seal for today and now.
  */
 
 /* ── the panel: on desk the hours scroll inside it, the bar stays ── */
@@ -32,13 +33,15 @@
   flex: none;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 8px;
+  gap: 4px 20px;
 }
-.cal-views {
-  flex: 0 0 230px;
+.ui .cal-views {
+  gap: 24px;
 }
 .ui .cal-tab {
-  padding-inline: 6px;
+  flex: none;
+  min-width: 44px;
+  padding-inline: 2px;
 }
 .cal-nav {
   display: flex;
@@ -50,11 +53,7 @@
   flex: 1;
   min-width: 0;
   margin: 0;
-  color: var(--ink-2);
-  font-family: var(--font-text);
-  font-size: var(--t-small);
-  font-weight: 400;
-  line-height: 1.333;
+  font: 400 1.0625rem / 1.35 var(--font-display);
 }
 .cal-body {
   display: flex;
@@ -98,8 +97,6 @@
 .cal-cols {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 0 6px;
-  padding-inline: 4px;
   background: repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px var(--cal-hour));
 }
 .cal-cols[data-days='1'] {
@@ -108,18 +105,30 @@
 .cal-col {
   position: relative;
   min-width: 0;
+  padding-inline: 4px 2px;
+  border-left: 1px solid var(--line);
   cursor: pointer;
 }
 /* behind the blocks, which are opaque: it never crosses their words */
 .cal-now {
   position: absolute;
   z-index: 0;
-  right: -3px;
-  left: -3px;
+  right: 2px;
+  left: -4px;
   height: 2px;
   margin-top: -1px;
-  background: var(--ink);
+  background: var(--seal);
   pointer-events: none;
+}
+.cal-now::before {
+  content: '';
+  position: absolute;
+  top: -3px;
+  left: 0;
+  width: 8px;
+  height: 8px;
+  background: var(--seal);
+  mask: var(--seal-cut) 0 0 / 100% 100%;
 }
 
 .cal-weekhead {
@@ -128,82 +137,109 @@
   top: 0;
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 0 6px;
-  padding: 0 4px 0 calc(var(--cal-rail) + 4px);
-  background: var(--surface);
+  padding-left: var(--cal-rail);
+  border-bottom: 1px solid var(--ink);
+  background: var(--washi), var(--surface);
 }
 .ui .cal-dayhead {
+  position: relative;
   min-width: 0;
-  min-height: 44px;
+  min-height: 56px;
   margin: 0;
-  padding: 0;
+  padding: 11px 0 5px;
   border: 0;
-  border-radius: var(--r-picture);
   background: none;
   color: var(--ink-2);
-  font-family: var(--font-text);
-  font-size: var(--t-small);
-  font-weight: 400;
-  line-height: 1.333;
+  font: 500 var(--t-micro) / 1rem var(--font-text);
   cursor: pointer;
+}
+.cal-dayhead-num {
+  display: block;
+  color: var(--ink);
+  font: 400 1.25rem / 1.5rem var(--font-display);
 }
 .ui .cal-dayhead[aria-current] {
   color: var(--ink);
   font-weight: 700;
 }
+/* today, wherever a day has a name: the small seal over it */
+:is(.cal-dayhead, .cal-chip, .cal-daytitle, .cal-day, .pick-day)[aria-current]::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: calc(50% - 3.5px);
+  width: 7px;
+  height: 7px;
+  background: var(--seal);
+  mask: var(--seal-cut) 0 0 / 100% 100%;
+}
 
-/* ── blocks: grown pale green, growing green, planned an outline ── */
+/* ── sessions: a stroke as long as the time it took; planned, the stroke is still empty ── */
 .ui .cal-block {
   position: absolute;
   z-index: 1;
   top: var(--t);
-  left: var(--l);
+  left: calc(var(--l) + 1px);
   box-sizing: border-box;
   display: flex;
   gap: 0 8px;
   width: calc(var(--w) - 2px);
   height: calc(var(--h) - 1px);
   margin: 0;
-  padding: 1px 6px;
+  padding: 0 3px 0 9px;
   overflow: hidden;
-  border: 1px solid transparent;
-  border-radius: 7px;
+  border: 0;
   container: cal-block / inline-size;
-  background: var(--leaf-soft);
+  background: var(--surface);
   color: var(--ink);
-  font-family: var(--font-text);
-  font-size: var(--t-micro);
-  font-weight: 500;
-  line-height: 0.9375rem;
+  font: 500 var(--t-micro) / 0.9375rem var(--font-text);
   text-align: start;
   cursor: default;
 }
+.cal-block::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  box-sizing: border-box;
+  width: 4px;
+  background: var(--ink);
+}
 .ui .cal-cols[data-days='1'] .cal-block {
-  padding: 2px 10px;
-  font-size: var(--t-small);
-  line-height: 1.125rem;
+  gap: 0 10px;
+  padding: 2px 6px 0 14px;
+  font-size: var(--t-body);
+  line-height: 1.25rem;
+}
+.cal-cols[data-days='1'] .cal-block::before {
+  width: 5px;
 }
 .ui .cal-block[data-kind='scheduled'] {
-  border: 1.5px solid var(--edge);
-  background: var(--surface);
   cursor: pointer;
 }
-.ui .cal-block[data-status='due'] {
-  border-color: var(--leaf);
+.cal-block:is([data-kind='scheduled'], [data-status='waiting'])::before {
+  border: 1px solid var(--edge);
+  background: none;
 }
-.ui .cal-block[data-status='growing'] {
-  background: var(--leaf);
-  color: var(--on-leaf);
+.cal-block:is([data-status='due'], [data-status='waiting'])::before {
+  border-color: var(--ink);
 }
-.ui .cal-block[data-status='waiting'] {
-  border-color: var(--leaf);
+.cal-block[data-status='growing']::before {
+  background: var(--seal);
 }
-.ui .cal-block:is([data-status='cancelled'], [data-status='ended']) {
-  background: var(--well);
+.cal-block:is([data-status='cancelled'], [data-status='ended'])::before {
+  background: var(--edge);
 }
 .ui .cal-block:is([data-status='missed'], [data-status='dismissed']) {
-  border-color: var(--line);
   color: var(--ink-2);
+}
+.cal-block:is([data-status='missed'], [data-status='dismissed'])::before {
+  border-color: var(--line);
+}
+.cal-block .cal-plant {
+  align-self: flex-end;
+  width: 40px;
+  height: 40px;
+  margin: -4px 0 0 2px;
 }
 /* a name too long for its block ends in an ellipsis: it never breaks inside a word */
 .cal-block-title {
@@ -233,7 +269,14 @@
 }
 .cal-cols[data-days='1'] .cal-block-meta {
   flex: none;
-  margin-left: auto;
+}
+.cal-cols[data-days='1'] .cal-block :is(.cal-block-time, .cal-block-meta) {
+  color: var(--ink-2);
+  font-size: var(--t-small);
+}
+.cal-block .leader {
+  align-self: flex-start;
+  margin-top: 0.9rem;
 }
 .cal-cols[data-days='1'] .cal-block[data-narrow] .cal-block-meta {
   display: none;
@@ -258,7 +301,7 @@
 }
 /* side by side: one line of the name; without room for four letters the time, and at last the colour alone */
 .ui .cal-cols[data-days='7'] .cal-block[data-narrow] {
-  padding-inline: 2px;
+  padding-inline: 6px 1px;
 }
 .cal-cols[data-days='7'] .cal-block[data-narrow] .cal-block-title {
   display: block;
@@ -289,8 +332,8 @@
   width: max(var(--w), 11rem);
   height: auto;
   min-height: var(--h);
-  padding: 1px 6px 5px;
-  box-shadow: var(--shadow);
+  padding: 1px 6px 5px 10px;
+  box-shadow: var(--lift);
 }
 .ui :is(.cal-cols[data-days='7'] .cal-block, .cal-block[data-narrow])[data-flip]:is(:hover, :focus-visible) {
   right: calc(100% - var(--l) - var(--w));
@@ -316,13 +359,14 @@
 }
 .calendar[data-lists='true'] .cal-views {
   flex: 1 0 100%;
+  gap: 0;
+}
+.calendar[data-lists='true'] .cal-tab {
+  flex: 1;
 }
 .calendar[data-lists='true'] .cal-title {
   flex: 1 1 8rem;
   order: -1;
-  color: var(--ink);
-  font-size: var(--t-body);
-  font-weight: 500;
 }
 .calendar[data-lists='true'] .cal-views {
   order: -2;
@@ -337,53 +381,59 @@
 .cal-strip {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  margin-bottom: 8px;
+  margin-bottom: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--ink);
 }
 .ui .cal-chip {
+  position: relative;
+  isolation: isolate;
   display: grid;
   justify-items: center;
-  gap: 2px;
   min-width: 0;
   margin: 0;
-  padding: 2px 0;
+  padding: 12px 0 0;
   border: 0;
-  border-radius: var(--r-field);
   background: none;
   color: var(--ink);
-  font-family: var(--font-text);
-  font-size: var(--t-body);
-  font-weight: 500;
+  font: 400 min(1.125rem, 6.6vw) / 1.35 var(--font-display);
   cursor: pointer;
 }
 .cal-chip-name {
   color: var(--ink-2);
-  font-size: var(--t-micro);
-  font-weight: 400;
-  line-height: 1.28;
+  font: 500 var(--t-micro) / 1rem var(--font-text);
 }
-.cal-chip-num,
-.cal-daynum {
-  display: grid;
-  place-items: center;
-}
-.cal-chip-num {
-  box-sizing: border-box;
-  width: 44px;
-  max-width: 100%;
-  height: 44px;
-  border-radius: var(--r-field);
-}
-.cal-chip[aria-current] .cal-chip-num {
-  color: var(--leaf);
+.cal-chip[aria-current] .cal-chip-name {
+  color: var(--ink);
   font-weight: 700;
 }
-.cal-chip[aria-pressed='true'] .cal-chip-num {
-  background: var(--leaf);
-  color: var(--on-leaf);
+.cal-chip-num {
+  position: relative;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: calc(1.35em + 20px);
+  max-width: 100%;
+  height: calc(1.35em + 16px);
+}
+/* the chosen day: once round with the brush */
+:is(.cal-chip-num, .pick-day)::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: var(--ink);
+  mask: var(--ring) 0 0 / 100% 100% no-repeat;
+  opacity: 0;
+  pointer-events: none;
+}
+.cal-chip[aria-pressed='true'] .cal-chip-num::after,
+td[aria-selected='true'] > .pick-day::after {
+  opacity: 1;
 }
 .ui .cal-row {
   gap: 12px;
-  min-height: 58px;
+  min-height: 60px;
   padding: 6px 0;
 }
 /* the plan just saved */
@@ -391,38 +441,76 @@
   width: calc(100% + 16px);
   margin-inline: -8px;
   padding-inline: 8px;
-  border-radius: var(--r-field);
-  background: var(--leaf-soft);
+  background: var(--well);
 }
+/* the name, dots, its length; under them when it was */
 .cal-row .list-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(14px, 1fr) auto;
+  align-items: last baseline;
+  column-gap: 8px;
+  text-decoration: none;
 }
-.cal-row-picture,
+.cal-row-name {
+  overflow-wrap: break-word;
+}
+.cal-list > li {
+  container: cal-row / inline-size;
+}
+.cal-row .list-line {
+  grid-area: 2 / 1 / auto / -1;
+}
+.cal-row .leader {
+  grid-area: 1 / 2;
+}
+.cal-row .cal-plant,
 .cal-row-plan {
-  box-sizing: border-box;
   flex: none;
-  width: 44px;
-  height: 44px;
-  border-radius: var(--r-picture);
+  width: 46px;
+  height: 46px;
 }
+/* little room, or large text: the name has its line for itself */
+@container cal-row (max-width: 16em) {
+  .cal-row .leader {
+    display: none;
+  }
+  .cal-row-name {
+    grid-area: 1 / 1 / auto / -1;
+  }
+  .cal-row .list-line {
+    grid-area: 2 / 1 / auto / 3;
+  }
+  .cal-row .cal-row-length {
+    grid-area: 2 / 3;
+  }
+}
+/* not done yet: an empty square, to be stamped */
 .cal-row-plan {
   display: grid;
   place-items: center;
+}
+.cal-row-plan::before,
+.cal-planned {
+  content: '';
+  box-sizing: border-box;
+  width: 15px;
+  height: 15px;
   border: 1.5px solid var(--edge);
 }
-.cal-row-length {
-  flex: none;
-  color: var(--ink-2);
-  font-size: var(--t-small);
+.cal-row[data-status='due'] .cal-row-plan::before {
+  border-color: var(--ink);
 }
-.cal-row[data-status='cancelled'] .cal-row-picture {
+.cal-row-length {
+  grid-area: 1 / 3;
+  font: 400 var(--t-body) / 1.467 var(--font-display);
+}
+.cal-row[data-status='cancelled'] .cal-plant {
   opacity: 0.55;
 }
 .ui .cal-row:is([data-status='missed'], [data-status='dismissed']) {
   color: var(--ink-2);
 }
-.cal-row:is([data-status='missed'], [data-status='dismissed']) .cal-row-plan {
+.cal-row:is([data-status='missed'], [data-status='dismissed']) .cal-row-plan::before {
   border-color: var(--line);
 }
 .cal-empty {
@@ -430,55 +518,79 @@
   padding: 20px 0;
   color: var(--ink-2);
 }
-.cal-weekday h4 {
-  margin: 0;
+/* a week: the date in the margin, its sessions beside it */
+.cal-weekday {
+  display: grid;
+  grid-template-columns: min(3rem, 56px) minmax(0, 1fr);
+  column-gap: 8px;
 }
 .cal-weekday + .cal-weekday {
   border-top: 1px solid var(--line);
 }
-.ui .cal-daytitle {
-  width: 100%;
-  min-height: 44px;
+.cal-weekday h4 {
   margin: 0;
-  padding: 0;
+}
+.ui .cal-daytitle {
+  position: relative;
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  width: 100%;
+  min-height: 60px;
+  margin: 0;
+  padding: 11px 0 4px;
   border: 0;
   background: none;
   color: var(--ink);
-  font-family: var(--font-text);
-  font-size: var(--t-label);
-  font-weight: 600;
-  text-align: start;
   cursor: pointer;
 }
-.cal-weekday[data-empty='true'] .cal-daytitle {
+.cal-date-name {
   color: var(--ink-2);
-  font-weight: 400;
+  font: 500 var(--t-micro) / 1rem var(--font-text);
 }
-.ui .cal-daytitle[aria-current] {
-  color: var(--leaf);
+.cal-date-num {
+  font: 400 1.375rem / 1.6rem var(--font-display);
+}
+.cal-daytitle[aria-current] .cal-date-name {
+  color: var(--ink);
+  font-weight: 700;
+}
+.cal-weekday[data-empty='true'] .cal-date-num {
+  color: var(--ink-2);
 }
 .ui[data-lists='true'] > .cal-add {
   width: 100%;
-  min-height: 48px;
+  min-height: 52px;
   margin-top: 12px;
+  background: var(--rule) 0 0 / 100% 3px no-repeat, var(--washi), var(--surface);
 }
 /* a week opens at its day, so the views and the arrows stay above it; -4 px is the panel's padding */
 .calendar[data-lists='true'][data-view='week'] .cal-bar {
   position: sticky;
   z-index: 2;
   top: -4px;
-  background: var(--surface);
+  padding-bottom: 6px;
+  background: var(--washi), var(--surface);
+  box-shadow: 0 1px 0 var(--ink);
 }
-/* within the thumb's reach under a long week; nothing shows below it */
+/* the page's foot, in the thumb's reach whatever stands above it */
+#ui[data-layout='phone'] .calendar {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+#ui[data-layout='phone'] .cal-body {
+  flex: 1 0 auto;
+}
+#ui[data-layout='phone'] .calendar[data-view='month'] .cal-body {
+  display: flex;
+}
 #ui[data-layout='phone'] .calendar > .cal-add {
   position: sticky;
   z-index: 1;
-  /* 12 px over the panel's own 20 px of padding */
-  bottom: -8px;
-  /* 12 px clear above it too: a row going under ends there, not at the button's edge */
-  box-shadow:
-    0 -4px 0 8px var(--surface),
-    0 12px 0 12px var(--surface);
+  /* over the panel's own 20 px of padding */
+  bottom: -20px;
+  margin-bottom: -20px;
 }
 
 /* ── the month ── */
@@ -494,6 +606,7 @@
   grid-template-columns: repeat(7, minmax(0, 1fr));
 }
 .cal-weekdays {
+  border-bottom: 1px solid var(--ink);
   color: var(--ink-2);
   font-size: var(--t-micro);
   line-height: 2;
@@ -501,93 +614,93 @@
 }
 .cal-weeks {
   flex: 1;
-  grid-auto-rows: minmax(3.5rem, 1fr);
+  grid-auto-rows: minmax(5.25rem, 1fr);
   min-height: 0;
   overflow: hidden auto;
 }
 .ui .cal-day {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
   min-width: 0;
   margin: 0;
-  padding: 4px 0 0;
+  padding: 11px 0 4px;
   border: 0;
-  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
   background: none;
   color: var(--ink);
-  font-family: var(--font-text);
-  font-size: var(--t-body);
-  font-weight: 500;
+  font: 400 min(1.0625rem, 6vw) / 1.375rem var(--font-display);
   cursor: pointer;
+}
+.cal-day:not(:nth-child(7n + 1)) {
+  border-left: 1px solid var(--line);
 }
 .ui .cal-day[data-other='true'] {
   color: var(--ink-2);
-  font-weight: 400;
 }
-.ui .cal-day:focus-visible,
-.ui .cal-daytitle:focus-visible {
+.ui :is(.cal-day, .cal-daytitle, .cal-dayhead):focus-visible {
   outline-offset: -2px;
-}
-.cal-daynum {
-  min-width: min(1.75rem, 11vw);
-  height: min(1.75rem, 11vw);
-  border-radius: 0.875rem;
-}
-.cal-day[aria-current] .cal-daynum {
-  background: var(--leaf);
-  color: var(--on-leaf);
 }
 .cal-signs {
   display: flex;
-  align-items: center;
+  flex: 1 0 28px;
+  align-items: flex-end;
   justify-content: center;
   gap: 3px;
-  min-height: 10px;
+  max-width: 100%;
 }
-.cal-dot,
-.cal-ring {
-  box-sizing: border-box;
-  width: 7px;
-  height: 7px;
-  border: 1px solid var(--leaf);
-  border-radius: 50%;
+.cal-signs .cal-plant {
+  width: 38px;
+  height: 38px;
+  margin: 0 -5px;
 }
-.cal-dot {
-  background: var(--leaf);
+.cal-growing .icon {
+  width: 18px;
+  height: 18px;
 }
-.cal-dot.is-growing {
-  width: 10px;
-  height: 10px;
-  border-width: 1.5px;
-  background: radial-gradient(circle, var(--leaf) 2.2px, transparent 2.8px);
-}
-.cal-ring {
+/* to do: a box to tick, beside the date */
+.cal-planned {
+  position: absolute;
+  top: calc(6.5px + 0.6875rem);
+  right: max(0px, calc(50% - 0.585em - 12px));
   width: 9px;
   height: 9px;
-  border: 1.5px solid var(--edge);
+}
+.calendar[data-lists='true'] .cal-signs {
+  gap: 1px;
+}
+.calendar[data-lists='true'] .cal-signs .cal-plant {
+  width: 32px;
+  height: 32px;
+  margin: 0 -4px;
+}
+.calendar[data-lists='true'] .cal-growing .icon {
+  width: 15px;
+  height: 15px;
 }
 .cal-count,
 .cal-mins {
   color: var(--ink-2);
-  font-size: var(--t-micro);
-  font-weight: 400;
-  line-height: 1;
+  font: 500 var(--t-micro) / 1rem var(--font-text);
 }
 .calendar[data-lists='true'] .cal-mins {
   display: none;
 }
 
 @media (hover: hover) {
-  .ui :is(.cal-dayhead, .cal-day):hover {
-    background: color-mix(in srgb, var(--ink) 4%, transparent);
-  }
-  .cal-chip:not([aria-pressed='true']):hover .cal-chip-num {
-    background: color-mix(in srgb, var(--ink) 4%, transparent);
-  }
-  .ui .cal-daytitle:hover {
+  :is(.cal-dayhead:hover .cal-dayhead-num, .cal-day:hover .cal-daynum, .cal-daytitle:hover .cal-date-num) {
     text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+  }
+  .cal-chip:not([aria-pressed='true']):hover .cal-chip-num::after,
+  td:not([aria-selected='true']) > .pick-day:hover::after {
+    opacity: 0.28;
+  }
+  :is(button.cal-block:hover .cal-block-title, button.cal-row:hover .cal-row-name) {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
     text-underline-offset: 3px;
   }
 }
@@ -595,7 +708,7 @@
 /* ── the plan editor ── */
 .sched-form {
   display: grid;
-  gap: 20px;
+  gap: 22px;
 }
 .sched-form :is(.field-hint, .field-error) {
   margin: 0;
@@ -606,7 +719,17 @@
 .sched-when {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
-  gap: 10px;
+  gap: 10px 20px;
+}
+/* on the page's margin, as the lengths below */
+.sched-days {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: 4px;
+  margin-left: -12px;
+}
+.ui .sched-days > .shortcut {
+  padding-inline: 12px;
 }
 .sched-when > .field {
   container: sched-when / inline-size;
@@ -633,20 +756,26 @@
 .sched-choices {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
+}
+/* the words stand on the page's margin, the ring goes round them outside it */
+.ui .sched-choices > .shortcut {
+  padding-inline: 12px;
+}
+.sched-choices[role='radiogroup'] {
+  margin-left: -12px;
 }
 .ui .sched-minutes {
-  flex: 1 1 4rem;
-  max-width: 5.25rem;
-  padding-inline: 10px;
+  flex: 0 1 4.25rem;
+  padding-inline: 2px;
+  text-align: center;
   appearance: textfield;
 }
 .sched-minutes::-webkit-inner-spin-button {
   display: none;
 }
 .ui .sched-minutes[data-chosen='true'] {
-  border: 1.5px solid var(--leaf);
-  background: var(--leaf-soft);
+  background-size: 100% 6px;
 }
 /* large text takes a second row */
 .sched-body .seg {
@@ -655,9 +784,15 @@
 .sched-body .seg > * {
   padding-inline: 4px;
 }
+.sched-again {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  margin-bottom: 18px;
+}
 .sched-more {
   display: flex;
-  gap: 8px;
+  gap: 20px;
   margin-top: 24px;
 }
 .sched-acts,
@@ -666,12 +801,12 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px 12px;
+  gap: 8px 20px;
 }
 .sched-question {
   flex: 1 0 100%;
   margin: 0;
-  font-weight: 500;
+  font: 400 1rem / 1.375 var(--font-display);
 }
 #ui[data-layout='phone'] .sched-cancel {
   display: none;
@@ -697,10 +832,9 @@
   padding: 12px;
   overflow: hidden auto;
   border: 0;
-  border-radius: var(--r-panel);
   outline: 1px solid transparent;
-  background: var(--surface);
-  box-shadow: var(--shadow);
+  background: var(--washi), var(--surface);
+  box-shadow: var(--lift);
   color: var(--ink);
 }
 .pick-month {
@@ -709,13 +843,16 @@
 }
 .pick-month-title {
   flex: 1;
-  font-weight: 600;
+  font: 400 1.0625rem / 1.35 var(--font-display);
   text-align: center;
 }
 .pick-grid {
   width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
+}
+.pick-grid thead {
+  border-bottom: 1px solid var(--ink);
 }
 .pick-grid th {
   padding: 4px 0;
@@ -727,36 +864,27 @@
   padding: 0;
 }
 .ui .pick-day {
+  position: relative;
+  isolation: isolate;
   display: block;
   width: 100%;
-  height: 44px;
+  height: 48px;
   margin: 0;
-  padding: 0;
+  padding: 8px 0 0;
   border: 0;
-  border-radius: var(--r-field);
   background: none;
   color: var(--ink);
-  font-family: var(--font-text);
-  font-size: var(--t-body);
-  font-weight: 500;
+  font: 400 1.0625rem / 1.35 var(--font-display);
   cursor: pointer;
+}
+.ui .pick-day::before {
+  top: 1px;
+}
+.pick-day::after {
+  inset: 9px calc(50% - 21px) 1px;
 }
 .ui .pick-day:is([data-other='true'], [data-past='true']) {
   color: var(--ink-2);
-  font-weight: 400;
-}
-.ui .pick-day[aria-current] {
-  color: var(--leaf);
-  font-weight: 700;
-}
-.ui td[aria-selected='true'] > .pick-day {
-  background: var(--leaf);
-  color: var(--on-leaf);
-}
-@media (hover: hover) {
-  .ui td:not([aria-selected='true']) > .pick-day:hover {
-    background: color-mix(in srgb, var(--ink) 4%, transparent);
-  }
 }
 .pick-group {
   display: grid;
@@ -766,7 +894,7 @@
 .pick-chips {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 6px;
+  gap: 4px;
 }
 .pick-periods {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -775,18 +903,16 @@
   min-width: 0;
   padding-inline: 0;
 }
-.ui .pick-done {
-  width: 100%;
+.pick-foot {
+  text-align: end;
 }
 
 /* the system's own colours: a fill is not kept there, an outline is */
 @media (forced-colors: active) {
-  .cal-now {
+  .cal-now,
+  .cal-block::before {
     background: CanvasText;
     forced-color-adjust: none;
-  }
-  .cal-dot {
-    border-color: Highlight;
   }
   .ui :is(.cal-block[data-status='growing'], .cal-chip[aria-pressed='true'], td[aria-selected='true'] > .pick-day) {
     outline: 2px solid Highlight;

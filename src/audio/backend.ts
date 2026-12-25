@@ -1,40 +1,41 @@
 import { createRng } from '../core/rng';
-import { SOUND_LAYERS, type SoundLayer } from '../core/soundscape';
-import { brownNoise, impulseResponse, makeLoopable, pinkNoise, whiteNoise } from './noise';
-import type { MixParams } from './params';
-import { FALLS_BLEND, FALLS_GAIN, fallsLoops } from './falls';
-import { PALMS_GAIN, SEGUIA_BLEND, SEGUIA_GAIN, palmsLoops, seguiaLoops } from './oasis-bed';
-import { CICADAS_GAIN, SEA_GAIN, SEA_SWELL, cicadaLoops, seaLoops } from './coast-bed';
+import { SOUND_LAYERS, type SoundLayer, type SoundSceneryId } from '../core/soundscape';
+import { BEDS, createBeds, type Beds } from './beds';
+import { whiteNoise } from './noise';
+import { BED, type MixParams } from './params';
 import { EPS, type Point, type SoundSpec, type Voice } from './recipes';
-import { standardLoop, type CraftedLoop } from './standard-loops';
+import { impulse, SPACES } from './spaces';
+import { directTextures, workerTextures } from './texture-source';
 
 /**
- * The only module that touches Web Audio. The controller (garden-audio.ts) talks to this
- * narrow facade, so everything above it is testable with a fake backend.
+ * The only module, with beds.ts, that touches Web Audio. The controller (garden-audio.ts) talks
+ * to this narrow facade, so everything above it is testable with a fake backend.
  *
- *   water  (brown → HP 80 → LP 520, slow lapping LFO) ─┐
- *   wind   (pink → BP, LFO-swept; gust swell)          ├─ bed (gain) → warmth (low-shelf) ─┐
- *   rain   (pink → HP 900 → LP 7k)                     ─┤                                  │
- *   extras (waves, fire, café, lo-fi, noise, falls,    ─┘                                  │
- *           seguia, palms, sea, cicadas; gusts swell the palms too)                        │
- *   events (plip/chirp/…/splash/dipper/kajika) → panner → layer bus → eventsBus ───────────┤
- *                                       └─ send ─→ convolver (procedural IR) → return ─────┤
- *                                                                                          ▼
- *                                                                          air (LP; mist muffles)
- *   chimes (rin bowl, completion phrase) → panner → chimeBus ─────┐  (+ send → convolver)   │
- *                                                                 ▼                          ▼
- *                                                        master (fade) → limiter → destination
+ *   beds (beds.ts: takes of the textures) → bed (gain) → warmth (low-shelf) ─┐
+ *   events (voices → distance LP → panner → layer dry) ──────────────────────┤
+ *                              └→ layer wet → the garden's space (reverb) ───┤
+ *                                                                            ▼
+ *                                            air (LP: mist, focus) → duck (a cue leans in)
+ *   garden cues (bowl, due) ─────────────────────────────────────────→ master (fade) → limiter → destination
+ *   session bell → panner (+ its own send to the space) ─────────────────────────────────↑ never through master
  */
 
-export type SoundBus = 'events' | 'chime';
+/** `chime`: the garden's own cues, clear of mist and focus; `bell`: the session bell, which sounds with the garden off. */
+export type SoundBus = 'events' | 'chime' | 'bell';
 
 export interface AudioBackend {
   /** audio clock, seconds */
   now(): number;
+  /** is the audio clock running? false while suspended, or interrupted by a call or a locked phone */
+  running(): boolean;
+  /** called whenever that may have changed */
+  onStateChange(fn: () => void): void;
   resume(): Promise<void>;
   suspend(): Promise<void>;
-  /** start the looping beds (idempotent) */
+  /** let the looping beds sound (idempotent) */
   startBeds(): void;
+  /** plan the beds' next few seconds; call on every tick */
+  advance(): void;
   /** ramp the master gain to `level` over `seconds` (from wherever it currently is) */
   setMaster(level: number, seconds: number): void;
   /** smoothly move bed levels and filters; `seconds` ≈ time constant */
@@ -48,18 +49,26 @@ export interface AudioBackend {
 
 export type BackendFactory = () => AudioBackend | null;
 
-/** Looping beds built on first use, each with its gain at 100 %. */
-const EXTRA_GAIN = { waves: 0.035, fire: 0.035, cafe: 0.035, lofi: 0.045, white: 0.012, brown: 0.035, falls: FALLS_GAIN, seguia: SEGUIA_GAIN, palms: PALMS_GAIN, sea: SEA_GAIN, cicadas: CICADAS_GAIN } as const;
-const EXTRA_BEDS = Object.keys(EXTRA_GAIN) as (keyof typeof EXTRA_GAIN)[];
-
-/** Hard safety cap on simultaneously scheduled sounds (the planner normally stays far below). */
+/** Hard safety cap on simultaneously scheduled sounds (the planner normally stays far below); cues are never dropped. */
 const MAX_LIVE_SOUNDS = 12;
+/** While a cue sounds the garden leans back this much, dB. */
+const DUCK_DB = -3;
 
 type AudioContextCtor = new (options?: AudioContextOptions) => AudioContext;
 
 function audioContextCtor(): AudioContextCtor | null {
   const g = globalThis as unknown as { AudioContext?: AudioContextCtor; webkitAudioContext?: AudioContextCtor };
   return g.AudioContext ?? g.webkitAudioContext ?? null;
+}
+
+/** On an iPhone, play along with the gardener's own music instead of stopping it (Audio Session API, where present). */
+function mixWithOthers(): void {
+  const session = (globalThis.navigator as unknown as { audioSession?: { type: string } } | undefined)?.audioSession;
+  try {
+    if (session) session.type = 'ambient';
+  } catch {
+    // an older engine: it keeps its own default
+  }
 }
 
 /**
@@ -77,6 +86,7 @@ export function createWebAudioBackend(
   } else {
     const Ctor = audioContextCtor();
     if (!Ctor) return null;
+    mixWithOthers();
     try {
       ctx = new Ctor({ latencyHint: 'playback' });
     } catch {
@@ -93,13 +103,8 @@ export function createWebAudioBackend(
     channels.forEach((data, i) => b.getChannelData(i).set(data));
     return b;
   };
-  // shared noise, generated once per context and reused by every layer and voice
-  const fade = Math.round(sr * 0.25);
-  const brown = buffer([makeLoopable(brownNoise(rng.fork('brown'), Math.round(sr * 6) + fade), fade)]);
-  const pink = buffer([makeLoopable(pinkNoise(rng.fork('pink'), Math.round(sr * 7) + fade), fade)]);
-  const white = buffer([whiteNoise(rng.fork('white'), Math.round(sr * 1))]);
-  const whiteBed = buffer([makeLoopable(whiteNoise(rng.fork('white-bed'), Math.round(sr * 6) + fade), fade)]);
-  const [irL, irR] = impulseResponse(rng.fork('ir'), sr);
+  /** one second of noise shared by every one-shot voice */
+  const white = buffer([whiteNoise(rng.fork('white'), Math.round(sr))]);
 
   // --- output chain --------------------------------------------------------------------------
   const limiter = ctx.createDynamicsCompressor();
@@ -113,33 +118,65 @@ export function createWebAudioBackend(
   const master = ctx.createGain();
   master.gain.value = 0;
   master.connect(limiter);
+  // the garden's sends fade like the garden, before the space: the space itself also serves the bell
+  const wetMaster = ctx.createGain();
+  wetMaster.gain.value = 0;
+
+  const duck = ctx.createGain();
+  duck.connect(master);
 
   const air = ctx.createBiquadFilter();
   air.type = 'lowpass';
   air.frequency.value = 16000;
   air.Q.value = 0.5;
-  air.connect(master);
+  air.connect(duck);
+  const wetAir = ctx.createBiquadFilter();
+  wetAir.type = 'lowpass';
+  wetAir.frequency.value = 16000;
+  wetAir.Q.value = 0.5;
+  wetAir.connect(wetMaster);
 
-  const reverb = ctx.createConvolver();
-  reverb.normalize = true;
-  reverb.buffer = buffer([irL, irR]);
-  const reverbReturn = ctx.createGain();
-  reverbReturn.gain.value = 0.7;
-  reverb.connect(reverbReturn).connect(air);
+  // --- the garden's space: one reverb per place, built when first needed ------------------------
+  const wet = ctx.createGain();
+  wet.connect(wetAir);
+  const bellWet = ctx.createGain();
+  const spaces = new Map<SoundSceneryId, GainNode[]>();
+  let space: SoundSceneryId | null = null;
+  function enter(next: SoundSceneryId, tc: number) {
+    if (next === space) return;
+    space = next;
+    if (!spaces.has(next)) {
+      const reverb = ctx.createConvolver(), back = ctx.createGain();
+      reverb.normalize = true;
+      reverb.buffer = buffer(impulse(rng.fork(`space-${next}`), sr, SPACES[next]));
+      back.gain.value = SPACES[next].level;
+      const sends = [wetMaster, bellWet].map((from) => {
+        const send = ctx.createGain();
+        send.gain.value = 0;
+        from.connect(send).connect(reverb);
+        return send;
+      });
+      reverb.connect(back).connect(limiter);
+      spaces.set(next, sends);
+    }
+    for (const [id, sends] of spaces) for (const s of sends) s.gain.setTargetAtTime(id === next ? 1 : 0, ctx.currentTime, tc);
+  }
 
   const eventsBus = ctx.createGain();
   eventsBus.connect(air);
   // Both direct sound and its reverb fade with the selected layer, including sounds in flight.
   const layerBuses = Object.fromEntries(SOUND_LAYERS.map((id) => {
     const dry = ctx.createGain();
-    const wet = ctx.createGain();
+    const send = ctx.createGain();
     dry.connect(eventsBus);
-    wet.connect(reverb);
-    return [id, { dry, wet }];
+    send.connect(wet);
+    return [id, { dry, wet: send }];
   })) as Record<SoundLayer, { dry: GainNode; wet: GainNode }>;
-  // chimes stay clear of the mist muffling so they always read
+  // cues stay clear of the mist's muffling so they always read
   const chimeBus = ctx.createGain();
   chimeBus.connect(master);
+  const bellBus = ctx.createGain();
+  bellBus.connect(limiter);
 
   const warmth = ctx.createBiquadFilter();
   warmth.type = 'lowshelf';
@@ -149,29 +186,8 @@ export function createWebAudioBackend(
   const bed = ctx.createGain();
   bed.connect(warmth);
 
-  // --- beds (built lazily on first fade-in) ---------------------------------------------------
-  let beds: { water: GainNode; wind: GainNode; windBand: BiquadFilterNode; swell: GainNode; rain: GainNode } | null = null;
-  const sources: AudioScheduledSourceNode[] = [];
-  const extras = new Map<SoundLayer, GainNode>();
-  let palmSwell: GainNode | null = null;
+  let beds: Beds | null = null;
 
-  const loop = (buf: AudioBuffer, offset: number) => {
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    src.loop = true;
-    src.start(ctx.currentTime, offset % buf.duration);
-    sources.push(src);
-    return src;
-  };
-  const lfo = (hz: number, depth: number, target: AudioParam) => {
-    const osc = ctx.createOscillator();
-    osc.frequency.value = hz;
-    const g = ctx.createGain();
-    g.gain.value = depth;
-    osc.connect(g).connect(target);
-    osc.start();
-    sources.push(osc);
-  };
   const filter = (type: BiquadFilterType, freq: number, q = 0.7) => {
     const f = ctx.createBiquadFilter();
     f.type = type;
@@ -179,90 +195,6 @@ export function createWebAudioBackend(
     f.Q.value = q;
     return f;
   };
-
-  function extraBed(id: SoundLayer): GainNode {
-    const existing = extras.get(id);
-    if (existing) return existing;
-    const gain = ctx.createGain();
-    gain.gain.value = 0;
-    gain.connect(bed);
-    if (id === 'waves') {
-      const surf = ctx.createGain();
-      surf.gain.value = 0.6;
-      loop(pink, 2.4).connect(filter('lowpass', 2200)).connect(surf).connect(gain);
-      lfo(0.085, 0.35, surf.gain);
-      lfo(0.037, 0.12, surf.gain);
-    } else if (id === 'falls') {
-      // the plunge at its own lower rate (resampled on playback), the spray stereo and under it
-      const f = fallsLoops(rng.fork('falls'), sr);
-      const plunge = ctx.createBuffer(1, f.plunge.length, f.plungeRate);
-      plunge.getChannelData(0).set(f.plunge);
-      const spray = ctx.createGain();
-      spray.gain.value = FALLS_BLEND.spray;
-      loop(plunge, 0).connect(gain);
-      loop(buffer(f.spray), 0).connect(spray).connect(gain);
-    } else if (id === 'seguia') {
-      const w = seguiaLoops(rng.fork('seguia'), sr);
-      const murmur = ctx.createBuffer(1, w.murmur.length, w.murmurRate);
-      murmur.getChannelData(0).set(w.murmur);
-      const under = ctx.createGain();
-      under.gain.value = SEGUIA_BLEND.murmur;
-      loop(buffer(w.trickle.data, w.trickle.rate), 0).connect(gain);
-      loop(murmur, 0).connect(under).connect(gain);
-    } else if (id === 'sea') {
-      // a slow swell over the loop, so its waves come back a little bigger or smaller each time
-      const swell = ctx.createGain();
-      const s = seaLoops(rng.fork('sea'), sr);
-      loop(buffer(s.data, s.rate), 0).connect(swell).connect(gain);
-      lfo(SEA_SWELL.hz, SEA_SWELL.depth, swell.gain);
-    } else if (id === 'cicadas') {
-      const c = cicadaLoops(rng.fork('cicadas'), sr);
-      loop(buffer(c.data, c.rate), 0).connect(gain);
-    } else if (id === 'palms') {
-      palmSwell = ctx.createGain();
-      const p = palmsLoops(rng.fork('palms'), sr);
-      loop(buffer(p.data, p.rate), 0).connect(palmSwell).connect(gain);
-    } else {
-      const buf = id === 'white' ? whiteBed : id === 'brown' ? brown :
-        buffer([standardLoop(id as CraftedLoop, rng.fork(id), sr)]);
-      loop(buf, 0).connect(gain);
-    }
-    extras.set(id, gain);
-    return gain;
-  }
-
-  function startBeds() {
-    if (beds) return;
-    // pond water: low, gently lapping
-    const water = ctx.createGain();
-    water.gain.value = 0;
-    const lap = ctx.createGain();
-    lap.gain.value = 1;
-    loop(brown, 0).connect(filter('highpass', 80)).connect(filter('lowpass', 520)).connect(lap).connect(water);
-    lfo(0.11, 0.25, lap.gain);
-    water.connect(bed);
-
-    // wind in leaves: pink noise through a slowly swept band-pass, with a slow breath and gusts
-    const windBand = filter('bandpass', 850, 0.6);
-    const breath = ctx.createGain();
-    breath.gain.value = 1;
-    const swell = ctx.createGain();
-    swell.gain.value = 1;
-    const wind = ctx.createGain();
-    wind.gain.value = 0;
-    loop(pink, 1.3).connect(windBand).connect(breath).connect(swell).connect(wind);
-    lfo(0.06, 320, windBand.frequency);
-    lfo(0.031, 0.3, breath.gain);
-    wind.connect(bed);
-
-    // rain patter: broadband pink, bright but rounded (silent unless raining)
-    const rain = ctx.createGain();
-    rain.gain.value = 0;
-    loop(pink, 3.7).connect(filter('highpass', 900)).connect(filter('lowpass', 7000)).connect(rain);
-    rain.connect(bed);
-
-    beds = { water, wind, windBand, swell, rain };
-  }
 
   // --- one-shots ------------------------------------------------------------------------------
   let playing = 0;
@@ -308,8 +240,10 @@ export function createWebAudioBackend(
   }
 
   function play(spec: SoundSpec, when: number, bus: SoundBus, layer?: SoundLayer) {
-    if (playing >= MAX_LIVE_SOUNDS || spec.voices.length === 0) return;
+    const cue = bus !== 'events';
+    if ((playing >= MAX_LIVE_SOUNDS && !cue) || spec.voices.length === 0) return;
     playing++;
+    if (space === null) enter('pond', 0.01);
     const t0 = Math.max(when, ctx.currentTime);
     const out = ctx.createGain();
     out.gain.value = spec.gain;
@@ -317,11 +251,15 @@ export function createWebAudioBackend(
     pan.pan.value = Math.max(-1, Math.min(1, spec.pan));
     let head: AudioNode = out;
     if (spec.lowpass) head = out.connect(filter('lowpass', spec.lowpass));
-    head.connect(pan).connect(bus === 'chime' ? chimeBus : layer ? layerBuses[layer].dry : eventsBus);
+    head.connect(pan).connect(bus === 'bell' ? bellBus : cue ? chimeBus : layer ? layerBuses[layer].dry : eventsBus);
     if (spec.reverb > 0) {
       const send = ctx.createGain();
       send.gain.value = spec.reverb;
-      pan.connect(send).connect(bus === 'events' && layer ? layerBuses[layer].wet : reverb);
+      pan.connect(send).connect(bus === 'bell' ? bellWet : !cue && layer ? layerBuses[layer].wet : wet);
+    }
+    if (cue) {
+      duck.gain.setTargetAtTime(10 ** (DUCK_DB / 20), t0, 0.25);
+      duck.gain.setTargetAtTime(1, t0 + Math.min(2.2, spec.duration * 0.6), 1.1);
     }
     const nodes = spec.voices.map((v) => voice(v, t0, out));
     let remaining = nodes.length;
@@ -346,59 +284,38 @@ export function createWebAudioBackend(
 
   return {
     now: () => ctx.currentTime,
+    running: () => ctx.state === 'running',
+    onStateChange: (fn) => ctx.addEventListener('statechange', fn),
     resume: () => (live && live.state !== 'closed' ? live.resume() : Promise.resolve()),
     suspend: () => (live && live.state === 'running' ? live.suspend() : Promise.resolve()),
-    startBeds,
-    setMaster: (level, seconds) => glide(master.gain, level, seconds),
+    startBeds() {
+      beds ??= createBeds(ctx, bed, rng.fork('beds'), live ? workerTextures(seed, sr) : directTextures(seed, sr));
+    },
+    advance: () => beds?.advance(),
+    setMaster(level, seconds) {
+      glide(master.gain, level, seconds);
+      glide(wetMaster.gain, level, seconds);
+    },
     applyMix(mix, seconds) {
       const t = ctx.currentTime;
       const tc = Math.max(0.01, seconds / 3);
-      for (const id of EXTRA_BEDS) {
-        const level = mix.extra[id] / 100;
-        const gain = level > 0 ? extraBed(id) : extras.get(id);
-        // Full-scale layers stay within the original garden's quiet loudness range.
-        gain?.gain.setTargetAtTime(level * EXTRA_GAIN[id], t, tc);
-      }
+      const levels: Partial<Record<SoundLayer, number>> = { water: mix.water / BED.water, wind: mix.wind / BED.wind, rain: mix.rain / BED.rain };
       for (const id of SOUND_LAYERS) {
         layerBuses[id].dry.gain.setTargetAtTime(mix.eventLevels[id] / 100, t, tc);
         layerBuses[id].wet.gain.setTargetAtTime(mix.eventLevels[id] / 100, t, tc);
+        if (BEDS[id]) beds?.setLevel(id, levels[id] ?? mix.extra[id] / 100, tc);
       }
-      if (beds) {
-        beds.water.gain.setTargetAtTime(mix.water, t, tc);
-        beds.wind.gain.setTargetAtTime(mix.wind, t, tc);
-        beds.rain.gain.setTargetAtTime(mix.rain, t, tc);
-        beds.windBand.frequency.setTargetAtTime(mix.windHz, t, tc);
-      }
+      beds?.setWind(mix.leaves, mix.windHz, tc);
+      enter(mix.space, tc);
       bed.gain.setTargetAtTime(mix.bed, t, tc);
       warmth.gain.setTargetAtTime(mix.warmthDb, t, tc);
       air.frequency.setTargetAtTime(mix.airHz, t, tc);
+      wetAir.frequency.setTargetAtTime(mix.airHz, t, tc);
     },
     play,
-    gust(when, duration, amount) {
-      if (!beds) return;
-      const g = beds.swell.gain;
-      const t0 = Math.max(when, ctx.currentTime);
-      g.cancelScheduledValues(t0);
-      g.setValueAtTime(1, t0);
-      g.linearRampToValueAtTime(amount, t0 + duration * 0.4);
-      g.linearRampToValueAtTime(1, t0 + duration);
-      // the same gust through the grove, a little gentler on the fronds' own swell
-      if (palmSwell) {
-        const p = palmSwell.gain;
-        p.cancelScheduledValues(t0);
-        p.setValueAtTime(1, t0);
-        p.linearRampToValueAtTime(1 + (amount - 1) * 0.8, t0 + duration * 0.4);
-        p.linearRampToValueAtTime(1, t0 + duration);
-      }
-    },
+    gust: (when, duration, amount) => beds?.gust(when, duration, amount),
     close() {
-      for (const s of sources) {
-        try {
-          s.stop();
-        } catch {
-          // already stopped
-        }
-      }
+      beds?.close();
       void live?.close().catch(() => undefined);
     },
   };

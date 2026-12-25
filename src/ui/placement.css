@@ -1,101 +1,66 @@
 /* Choosing a spot on the garden (docs/systems/ui.md › Choosing a spot). */
 
-/* the whole garden is the map: nothing else stands on it */
+/* the painting is the map: the plant and what to do with it take the timer's place */
 #ui[data-mode='placement'] :is(.shell-bar, .shell-top, .shell-end, [data-ui='timer']) {
   visibility: hidden;
 }
 
-/* ── the bar; on a phone, a sheet ── */
 .ui.placement-bar {
   position: fixed;
-  right: 0;
-  bottom: calc(24px + var(--safe-b, 0px));
-  left: 0;
-  z-index: var(--z-bar);
-  box-sizing: border-box;
+  top: calc(var(--mount-y) + var(--mount-h));
+  right: calc(var(--mount-x) + 2px);
+  bottom: calc(var(--safe-b) * 0.5);
+  left: calc(var(--mount-x) + 2px);
   display: flex;
   align-items: center;
-  gap: 8px;
-  width: max-content;
-  max-width: min(640px, calc(100vw - 32px));
-  margin-inline: auto;
-  padding: 10px 10px 10px 14px;
-  outline: 1px solid transparent;
-  outline-offset: -1px;
-  border-radius: var(--r-bar);
-  background: color-mix(in srgb, var(--surface) 95%, transparent);
-  box-shadow: var(--shadow);
-}
-.placement-bar[data-at='top'] {
-  top: calc(16px + var(--safe-t, 0px));
-  bottom: auto;
+  gap: 22px;
 }
 .placement-text {
   flex: 1;
   min-width: 0;
-  margin: 0 12px 0 4px;
+  max-width: 440px;
+  margin: 0;
 }
 .placement-plant,
 .placement-prompt {
   display: block;
 }
 .placement-plant {
-  font-weight: 600;
+  font: 400 var(--t-title) / 1.3 var(--font-display);
 }
 .placement-prompt {
   color: var(--ink-2);
-  font-size: var(--t-small);
-  line-height: 1.333;
+  text-wrap: balance;
 }
 .placement-bar .btn {
   flex: none;
 }
-[data-layout='rail'] .placement-bar {
-  bottom: calc(12px + var(--safe-b, 0px));
-}
-[data-layout='rail'] .placement-bar[data-at='top'] {
-  top: calc(12px + var(--safe-t, 0px));
-  bottom: auto;
-}
-[data-layout='phone'] .ui.placement-bar {
-  bottom: 0;
-  z-index: var(--z-sheet);
+[data-layout='phone'] .placement-bar {
+  right: 20px;
+  bottom: calc(14px + var(--safe-b));
+  left: 20px;
   flex-wrap: wrap;
-  row-gap: 12px;
-  width: auto;
-  max-width: none;
-  padding: 14px 20px max(14px, calc(8px + var(--safe-b, 0px)));
-  border-radius: var(--r-panel) var(--r-panel) 0 0;
-  background: none;
-}
-/* the sheet, and under its rounded corners the wash: bare paper lies there, bright by night */
-[data-layout='phone'] .placement-bar::before,
-[data-layout='phone'] .placement-bar::after {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  border-radius: inherit;
-  background: var(--surface);
-}
-[data-layout='phone'] .placement-bar::after {
-  z-index: -2;
-  bottom: auto;
-  height: var(--r-panel);
-  border-radius: 0;
-  background: rgb(var(--wash));
-}
-[data-layout='phone'] .placement-back {
-  min-height: 48px;
+  align-content: center;
+  gap: 20px 16px;
 }
 [data-layout='phone'] .placement-text {
   /* the buttons take the next line */
-  flex-basis: calc(100% - 60px);
-  margin-right: 0;
+  flex-basis: calc(100% - 90px);
 }
-[data-layout='phone'] .placement-bar .begin {
-  flex: 1;
-  width: auto;
+[data-layout='rail'] .placement-bar {
+  top: var(--mount-y);
+  right: calc(14px + var(--safe-r));
+  bottom: calc(14px + var(--safe-b));
+  left: var(--col-x);
+  flex-flow: row wrap;
+  align-content: center;
+  gap: 18px 16px;
+}
+[data-layout='rail'] .placement-text {
+  flex-basis: calc(100% - 90px);
+}
+:is([data-layout='phone'], [data-layout='rail']) .placement-bar .begin {
+  margin-left: auto;
 }
 
 /* ── the spots ── */
@@ -122,12 +87,11 @@
   pointer-events: auto;
 }
 .marker-dot {
-  --ring: var(--leaf);
+  --ring: var(--ink);
   box-sizing: content-box;
-  /* --spot: smaller where a phone shows the whole garden, so that circles beside each other stay apart */
-  width: calc(18px * var(--spot, 1));
-  height: calc(18px * var(--spot, 1));
-  border: max(2px, calc(3px * var(--spot, 1))) solid var(--ring);
+  width: 18px;
+  height: 18px;
+  border: 3px solid var(--ring);
   border-radius: 50%;
   background: var(--surface);
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.28);
@@ -136,22 +100,56 @@
 /* taken: another shape, not only another colour */
 .marker[data-occupied='true'] .marker-dot {
   --ring: var(--water);
-  border-radius: 6px;
+  border-radius: 0;
 }
-/* chosen: on top, larger and filled, a pale ring between */
-.marker[aria-pressed='true'] {
+.marker:not([data-away]) {
   z-index: 1;
 }
+/* chosen: on top, larger and filled, a pale ring between */
+.marker[aria-pressed='true']:not([data-away]) {
+  z-index: 2;
+}
 .marker[aria-pressed='true'] .marker-dot {
-  width: calc(26px * max(var(--spot, 1), 0.8));
-  height: calc(26px * max(var(--spot, 1), 0.8));
+  width: 26px;
+  height: 26px;
   background: var(--ring);
   box-shadow:
     inset 0 0 0 2.5px var(--surface),
     0 1px 4px rgb(0 0 0 / 0.28);
 }
-.marker[data-occupied='true'][aria-pressed='true'] .marker-dot {
-  border-radius: 9px;
+/* several spots in one circle: how many; pressed, the view comes closer */
+.marker-group .marker-dot {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  outline: 1.5px solid var(--ring);
+  outline-offset: 2px;
+  color: var(--ring);
+  font: 700 14px / 1 var(--font-text);
+}
+.marker-group[data-taken='true'] .marker-dot {
+  --ring: var(--water);
+}
+.marker-group[data-chosen] .marker-dot {
+  background: var(--ring);
+  color: var(--surface);
+}
+/* beyond the painting's edge: a small mark on it, on the side where the spot lies */
+.marker[data-away] {
+  z-index: 0;
+}
+.marker:is([data-under], [data-unseen]) {
+  opacity: 0;
+  pointer-events: none;
+}
+.marker[data-away] .marker-dot {
+  width: 7px;
+  height: 7px;
+  border-width: 2px;
+  outline: none;
+  color: transparent;
+  font-size: 0;
 }
 @media (hover: hover) {
   .marker:hover .marker-dot {

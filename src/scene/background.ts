@@ -11,7 +11,7 @@ import type { SceneryId } from '../scenery/ids';
 import { GARDEN_PAINTERS } from '../scenery/japanese-garden/art';
 import { loaded, type Painters } from '../scenery/painters';
 import { gardenScene, type Rock, type SceneGeometry } from './geometry';
-import { FOREGROUND_TUFTS, SHRUBS, TREES, TUFTS, type ShrubSpec, type TreeSpec, type TuftSpec } from './layout';
+import { FOREGROUND_TUFTS, GARDEN_SEED, SHRUBS, TREES, TUFTS, type ShrubSpec, type TreeSpec, type TuftSpec } from './layout';
 import type { Strokes } from './paint-land';
 import { rockBox, tuftBox } from './sprite-boxes';
 import type { Sprite } from './sprites';
@@ -27,6 +27,8 @@ export interface SceneArt {
   foregroundTufts: readonly TuftSpec[];
   /** seed for every mark (same seed → same painting) */
   seed: number;
+  /** how far its tallest things go on above the world (units): painted there where a view shows it (ADR 0434) */
+  above?: number;
   /** what paints it, loaded from the scenery's own chunk on the first paint (ADR 0341) */
   painters: Painters<ArtPainters>;
 }
@@ -68,7 +70,7 @@ export const GARDEN_ART: SceneArt = {
   shrubs: SHRUBS,
   tufts: TUFTS,
   foregroundTufts: FOREGROUND_TUFTS,
-  seed: 7,
+  seed: GARDEN_SEED,
   painters: GARDEN_PAINTERS,
 };
 

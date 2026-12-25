@@ -121,19 +121,19 @@ export function createShell(host: AccountHost, deps: AccountDeps, dialogs: (shel
   const toast = createToaster(host);
 
   // ── the corner cluster: a guest's two buttons, or one round button with a menu ───────────────
-  const logIn = h('button.account-log-in', { type: 'button', onclick: () => open.auth('log-in', { opener: logIn }) }, 'Log in');
-  const signUp = h('button.account-sign-up', { type: 'button', 'data-anchor': 'account', onclick: () => open.auth('sign-up', { opener: signUp }) }, 'Sign up');
+  const logIn = h('button.shell-bar.account-log-in', { type: 'button', onclick: () => open.auth('log-in', { opener: logIn }) }, 'Log in');
+  const signUp = h('button.shell-bar.account-sign-up', { type: 'button', 'data-anchor': 'account', onclick: () => open.auth('sign-up', { opener: signUp }) }, 'Sign up');
   const avatar = createAvatar();
   const badge = createBadge();
   const person = h('span.account-person', {}, fragment(PERSON));
-  const round = h('button.icon-btn.menu-item.account-round', { type: 'button', 'data-anchor': 'account' }, person, avatar.el, badge.el);
+  const round = h('button.btn.btn-icon.account-round', { type: 'button', 'data-anchor': 'account' }, person, avatar.el, badge.el);
   const cluster = h('div.account', { 'data-ui': 'account' }, logIn, signUp, round);
   const slips = new Map<ShellMenuItem, HTMLButtonElement>();
   function addSlip(item: ShellMenuItem, text: string): void {
     const mark = createBadge();
     mark.set('!');
     const label = `${item.label}, needs your attention`;
-    const slip: HTMLButtonElement = h('button.account-slip', { type: 'button', 'data-slip': item.id, 'aria-label': label, onclick: () => item.run(slip) }, text, mark.el);
+    const slip: HTMLButtonElement = h('button.shell-bar.account-slip', { type: 'button', 'data-slip': item.id, 'aria-label': label, onclick: () => item.run(slip) }, text, mark.el);
     slips.set(item, slip);
     cluster.append(slip);
   }

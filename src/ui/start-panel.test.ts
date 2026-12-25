@@ -43,6 +43,7 @@ function spyPreviews(drawnAtOnce: ReadonlySet<string> = new Set()) {
           }),
         ),
     ),
+    frame: vi.fn(() => null),
     size: 0,
     clear: vi.fn(),
   };
@@ -69,7 +70,7 @@ function makePanel(previews: PreviewCache, over: Over = {}) {
     updateSettings: vi.fn(),
   };
   const slots = over.slots ?? [{ id: 's1', habitat: 'meadow' }];
-  const store = { get: () => ({ scenery: over.scenery ?? 'japanese-garden' }) };
+  const store = { get: () => ({ scenery: over.scenery ?? 'japanese-garden', log: [], schedules: [] }) };
   const deps = { controller, store, slots: () => slots, habitatWords: over.habitatWords } as unknown as UIDeps;
   const ctx = { deps, previews, changed: () => {} } as unknown as UIContext;
   const draft: PlantingDraft = { taskName: '', goalMinutes: 25, planId: null, speciesId: null, slotId: null };
@@ -203,7 +204,7 @@ describe('the start panel’s previews', () => {
     sheet.prewarm();
     expect(cache.prewarm.mock.calls.map((c) => c[0])).toEqual(['violet', 'clover', 'iris', 'camellia', 'peony']);
     // the options key the prewarm: the card's pixel size and seed
-    expect(cache.prewarm.mock.calls[0]![1]).toMatchObject({ w: 96, h: 84, seed: 'preview:violet' });
+    expect(cache.prewarm.mock.calls[0]![1]).toMatchObject({ w: 132, h: 116, seed: 'preview:violet' });
     expect(cache.paint).not.toHaveBeenCalled();
   });
 });
@@ -362,6 +363,44 @@ describe('the start panel: choosing', () => {
     expect(one.el.querySelector('.start-plans')!.textContent).toBe('Unbroken, no breaks');
   });
 
+  it('minus and plus move the time by five minutes, stop at the ends and keep the choice', () => {
+    const p = make();
+    p.open();
+    const button = (by: number) => p.el.querySelector<HTMLButtonElement>(`[data-step="${by}"]`)!;
+    button(-5).click();
+    expect([p.draft.goalMinutes, p.el.querySelector('.goal-value')!.textContent]).toEqual([20, '20']);
+    expect(p.controller.updateSettings).toHaveBeenLastCalledWith({ lastGoalMinutes: 20 });
+    expect(p.el.querySelector('.goal-row [aria-live]')!.textContent).toBe('20 minutes');
+    slide(p.el, 10);
+    expect([button(-5).getAttribute('aria-disabled'), button(5).getAttribute('aria-disabled')]).toEqual(['true', 'false']);
+    button(-5).click();
+    expect(p.draft.goalMinutes).toBe(10);
+    slide(p.el, 180);
+    button(5).click();
+    expect([p.draft.goalMinutes, button(5).getAttribute('aria-disabled')]).toEqual([180, 'true']);
+  });
+
+  it('from 50 min a plan with breaks is chosen, until the person chooses Unbroken', () => {
+    const plans = [
+      { id: 'unbroken', name: 'Unbroken', blocks: [{ kind: 'focus', minutes: 75 }] },
+      { id: 'pomodoro', name: 'Pomodoro', blocks: [{ kind: 'focus', minutes: 35 }, { kind: 'break', minutes: 5 }, { kind: 'focus', minutes: 35 }] },
+    ];
+    const p = make({ plans });
+    p.open();
+    const chosen: (string | null)[] = [];
+    for (const m of [45, 50, 90, 25]) {
+      slide(p.el, m);
+      chosen.push(p.draft.planId);
+    }
+    expect(chosen).toEqual(['unbroken', 'pomodoro', 'pomodoro', 'unbroken']);
+    p.el.querySelector<HTMLElement>('[data-plan-id="unbroken"]')!.click();
+    slide(p.el, 90);
+    expect(p.draft.planId).toBe('unbroken');
+    p.panels.close();
+    p.open();
+    expect(p.el.querySelector('[aria-checked="true"]')!.textContent).toContain('Unbroken');
+  });
+
   it('says each plan’s breaks in a few words', () => {
     const f = (minutes: number) => ({ kind: 'focus' as const, minutes });
     const b = (minutes: number) => ({ kind: 'break' as const, minutes });
@@ -418,5 +457,27 @@ describe('the start panel on a phone', () => {
     p.panels.close();
     p.open();
     expect([views(p), p.main().textContent]).toEqual([[], 'Choose a plant']);
+  });
+
+  it('the time is settled by a pick, a plant or a plan: the note about notifications waits for it', () => {
+    const place = (p: ReturnType<typeof make>) => p.el.querySelector<HTMLElement>('.shell-body:not([hidden]) [data-anchor="length"]')?.className ?? null;
+    const p = make('phone');
+    p.open();
+    expect(place(p)).toBeNull();
+    p.el.querySelector<HTMLElement>('[data-minutes="50"]')!.click();
+    expect(place(p)).toBe('');
+    p.panels.close();
+    p.open();
+    expect(place(p)).toBeNull();
+    p.main().click();
+    expect(place(p)).toBe('start-plants');
+    const desk = make('desk');
+    desk.open();
+    desk.el.querySelector<HTMLElement>('.start-plant[data-species-id="iris"]')!.click();
+    expect(place(desk)).toBe('');
+    desk.panels.close();
+    desk.draft.link = { scheduleId: 's', date: '2026-12-25' };
+    desk.open();
+    expect(place(desk)).toBe('');
   });
 });

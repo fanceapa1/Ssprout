@@ -1,12 +1,11 @@
 /**
- * The land: sky, distant hills, the waterfall's stepping stones, the unpainted-paper margins. Painted
+ * The land: sky, the waterfall's stepping stones, the unpainted-paper margins. Painted
  * on white in world units (the painter's transform maps world → bitmap); the paper is multiplied last.
  */
 import type { Rng } from '../core/rng';
-import { PIGMENTS, createSimplex2D, lighten, mix, smoothPath, type Painter, type Pigment } from '../paint';
+import { PIGMENTS, createSimplex2D, lighten, mix, type Painter, type Pigment } from '../paint';
 import { WORLD_H, WORLD_W, type Pt } from '../render/viewport';
 import type { Stone } from './geometry';
-import { HILLS } from './layout';
 
 /**
  * A paint step's marks, painted lazily: the generator yields after each mark (or batch of marks)
@@ -55,56 +54,6 @@ export function* paintSky(p: Painter, rng: Rng): Strokes {
   });
 }
 
-/** Ridge polygon: smooth top through `ridge`, closed down to `baseY`. */
-function ridgePolygon(ridge: Pt[], baseY: number): Pt[] {
-  const top = smoothPath(ridge, 24);
-  return [...top, { x: top[top.length - 1]!.x, y: baseY }, { x: top[0]!.x, y: baseY }];
-}
-
-/** Two pale ridges of distant hills, cool and soft, dissolving downward into the far bank. */
-export function* paintHills(p: Painter, rng: Rng): Strokes {
-  for (const h of HILLS) {
-    const pig = h.distance >= 1 ? mix(PIGMENTS.bellflower, PIGMENTS.sageLight, 0.55) : mix(PIGMENTS.sage, PIGMENTS.celadon, 0.5);
-    yield* p.parts.wash(ridgePolygon(h.ridge, 470), atmos(pig, h.distance * 0.9), {
-      rng,
-      deform: 0.04,
-      spread: 0.06,
-      opacity: h.distance >= 1 ? 0.2 : 0.24,
-      edge: 0.28,
-      edgeWidth: 3,
-      sharpness: 0.55,
-      centreLift: 0.1,
-      granulation: 0.1,
-      flow: 0.5,
-      flowScale: 160,
-      fade: { angle: Math.PI / 2, start: 0.25, amount: 1, ragged: 0.5 },
-    });
-    yield;
-  }
-  // a far tree line on the second ridge: one soft wash with a scalloped (canopy) top
-  const noise = createSimplex2D(rng.fork('treeline'));
-  const top: Pt[] = [];
-  for (let x = 470; x <= 1180; x += 7) {
-    const env = Math.sin(((x - 470) / 710) * Math.PI) ** 0.6; // swells in the middle, dies at the ends
-    const canopy = 0.5 + 0.5 * noise(x / 26, 0.5) + 0.35 * Math.abs(noise(x / 9, 3.1));
-    top.push({ x, y: 398 - env * (6 + canopy * 16) });
-  }
-  const band = [...top, { x: 1180, y: 420 }, { x: 470, y: 420 }];
-  yield* p.parts.wash(band, atmos(mix(PIGMENTS.sage, PIGMENTS.celadon, 0.3), 0.7), {
-    rng,
-    deform: 0.02,
-    spread: 0.05,
-    opacity: 0.2,
-    edge: 0.3,
-    edgeWidth: 2,
-    sharpness: 0.6,
-    centreLift: 0.05,
-    flow: 0.5,
-    flowScale: 40,
-    fade: { angle: Math.PI / 2, start: 0.35, amount: 0.9 },
-  });
-}
-
 /**
  * The stepping stones themselves — painted after the paper margins so the near stones stay
  * crisp where the grass around them dissolves (the eye follows them in from the bottom edge).
@@ -141,18 +90,26 @@ export function* paintStones(p: Painter, rng: Rng, stones: readonly Stone[]): St
  * lift grows smoothly toward each edge (deepest at the bottom corners, lightest along the pale
  * sky), and its front wanders with world-anchored noise, so it reads as a soft ragged dissolve at
  * any zoom and the overview and a detail painting compute the same value for the same place.
+ * A picture that shows the world from over its top (`above`, ADR 0434) goes on that far and keeps its top.
  */
-export function* paintMargins(p: Painter, rng: Rng): Strokes {
-  const L = p.layer({ x: -10, y: -10, w: WORLD_W + 20, h: WORLD_H + 20 });
+export function* paintMargins(p: Painter, rng: Rng, above = 0): Strokes {
+  const sheet = { x: -10, y: -10, w: WORLD_W + 20, h: WORLD_H + 20 };
+  let L = p.layer(sheet);
   if (L.empty) {
     yield* L.dryParts(MARGIN_DRY);
     return;
   }
-  const field = marginField(createSimplex2D(rng.fork('margin')));
+  let inv = L.ctx.getTransform().inverse();
+  const over = above > 0 && inv.f < -0.5;
+  if (over) {
+    yield* L.dryParts(MARGIN_DRY);
+    L = p.layer({ ...sheet, y: sheet.y - above, h: sheet.h + above }, sheet);
+    inv = L.ctx.getTransform().inverse();
+  }
+  const field = marginField(createSimplex2D(rng.fork('margin')), !over);
   const c = L.ctx;
   const W = c.canvas.width;
   const H = c.canvas.height;
-  const inv = c.getTransform().inverse();
   // the field is smooth at the scale of a few buffer pixels: sample it every STEP px and
   // interpolate (a sixteenth of the noise evaluations)
   const STEP = 4;
@@ -206,9 +163,9 @@ export const MARGIN = { side: 200, sideBottom: 1.6, top: 77, bottom: 166, maxLif
 /**
  * The margins' lift (0..1) at a world point. Each edge contributes a ramp from 1 at the sheet's
  * edge to 0 at its width (plus a little), its front perturbed by two octaves of noise; the edges
- * combine as a soft maximum so the corners cut deeper, and the lift eases in without a kink.
+ * (all but the top without `top`) combine as a soft maximum so the corners cut deeper, and the lift eases in without a kink.
  */
-export function marginField(noise: (x: number, y: number) => number): (x: number, y: number) => number {
+export function marginField(noise: (x: number, y: number) => number, top = true): (x: number, y: number) => number {
   const reach = MARGIN.side * MARGIN.sideBottom + 40;
   return (x, y) => {
     const dl = x;
@@ -226,7 +183,7 @@ export function marginField(noise: (x: number, y: number) => number): (x: number
       return t <= 0 ? 0 : t >= 1 ? 1 : t;
     };
     const m = 2.6;
-    const s = ramp(dl, ws) ** m + ramp(dr, ws) ** m + ramp(dt, MARGIN.top) ** m + ramp(db, MARGIN.bottom) ** m;
+    const s = ramp(dl, ws) ** m + ramp(dr, ws) ** m + (top ? ramp(dt, MARGIN.top) ** m : 0) + ramp(db, MARGIN.bottom) ** m;
     if (s <= 0) return 0;
     const c = Math.min(1, s ** (1 / m));
     // nine stacked 20 % lifts became this curve: 1 − 0.8^(9c), eased in at c = 0

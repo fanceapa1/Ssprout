@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createLayout, layoutModeFor } from './layout';
 
@@ -26,6 +28,14 @@ describe('layoutModeFor', () => {
     [560, 499, 'rail'],
     [1440, 499, 'rail'],
   ])('%i×%i is %s', (w, h, mode) => expect(layoutModeFor(w, h)).toBe(mode));
+});
+
+describe('mount.css', () => {
+  it('changes the mount where the layout changes', () => {
+    const css = readFileSync(resolve(import.meta.dirname, 'mount.css'), 'utf8');
+    expect([...css.matchAll(/@media ([^{]+) \{/g)].map((m) => m[1])).toEqual(['(max-width: 719.98px)', '(max-height: 499.98px) and (min-width: 560px)']);
+    expect([layoutModeFor(719, 900), layoutModeFor(720, 900), layoutModeFor(560, 499), layoutModeFor(560, 500), layoutModeFor(559, 499)]).toEqual(['phone', 'desk', 'rail', 'phone', 'phone']);
+  });
 });
 
 describe('createLayout', () => {
