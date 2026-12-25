@@ -190,12 +190,6 @@
 }
 
 @media (max-width: 600px) {
-  /* three names and two counts in one line */
-  [data-dialog='friends'] .kit-tab {
-    padding-inline: 4px;
-    letter-spacing: 0;
-    white-space: nowrap;
-  }
   [data-dialog='friends'] .kit-tab-count:not(:empty) {
     margin-left: 4px;
   }
@@ -215,5 +209,14 @@
   }
   .friends-profile {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* large text: what can be done goes under the name */
+@container tabs (max-width: 14rem) {
+  .friends-line {
+    flex-wrap: wrap;
+  }
+  .friends-text {
+    flex-basis: calc(100% - 60px);
   }
 }

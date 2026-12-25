@@ -22,10 +22,10 @@ export interface StandPlant {
   frame: PlantFrame;
 }
 
-const PORTRAIT = { w: 256, h: 216 };
+const PORTRAIT = { w: 256, h: 288 };
 /** less room than this stays empty */
 const LEAST = 84;
-const TALLEST = 190;
+const TALLEST = 210;
 const GAP = 10;
 /** the picture of a plant that stands here, larger than its card's */
 const portraitOf = (id: string, dpr: number): PreviewOptions => ({ ...PORTRAIT, dpr, seed: `preview:${id}` });

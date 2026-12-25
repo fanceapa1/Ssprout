@@ -13,7 +13,9 @@ export type TipId =
   | 'placement'
   | 'swap'
   | 'notifications'
+  | 'keep-open'
   | 'widget'
+  | 'bell'
   | 'pressed'
   | 'sound'
   | 'switch'
@@ -26,8 +28,14 @@ export interface TipContext {
   swapAvailable?: boolean;
   /** The floating widget (Document PiP) is supported. Default true. */
   widgetSupported?: boolean;
+  /** The plan chosen for the next session has breaks. Default true. */
+  breaks?: boolean;
+  /** This browser can show notifications. Default true. */
+  notificationsSupported?: boolean;
   /** The account layer is on: its tips exist (listed behind the ⓘ). Default false. */
   accounts?: boolean;
+  /** The person has an account: the garden is not on this device alone. Default false. */
+  signedUp?: boolean;
   /** The account layer offers naming this garden (unnamed, not "this device only"). Default false. */
   naming?: boolean;
 }
@@ -35,6 +43,8 @@ export interface TipContext {
 interface ResolvedContext {
   swapAvailable: boolean;
   widgetSupported: boolean;
+  breaks: boolean;
+  notificationsSupported: boolean;
   accounts: boolean;
   naming: boolean;
 }
@@ -76,7 +86,7 @@ export const TIPS: readonly TipDef[] = [
     id: 'plan',
     anchor: 'plan',
     copy: 'Breaks start and end by themselves. Your plant is watered for you.',
-    relevant: idle,
+    relevant: (s, ctx) => idle(s) && ctx.breaks,
   },
   {
     id: 'placement',
@@ -92,15 +102,32 @@ export const TIPS: readonly TipDef[] = [
   },
   {
     id: 'notifications',
-    anchor: 'start',
+    // `length` is there once a time is chosen: the browser asks at Begin, soon after (ADR 0455)
+    anchor: 'length',
     copy: 'We will ask once if we may tell you about breaks and the end.',
     relevant: (s) => idle(s) && s.settings.notifications === 'unasked',
+    exists: (ctx) => ctx.notificationsSupported,
+  },
+  {
+    // an iPhone's Safari tab has no notifications: the note promises only what is true
+    id: 'keep-open',
+    anchor: 'length',
+    copy: 'Keep this page open to see when it ends.',
+    relevant: idle,
+    exists: (ctx) => !ctx.notificationsSupported,
   },
   {
     id: 'widget',
     anchor: 'widget',
     copy: 'Keep the timer on top of your other windows.',
     relevant: (s, ctx) => s.session !== null && ctx.widgetSupported,
+  },
+  {
+    // offered once: in the first session, while the bell is off
+    id: 'bell',
+    anchor: 'bell',
+    copy: 'A soft bell can ring at breaks and at the end. Turn it on in Sound.',
+    relevant: (s) => s.session !== null && s.log.length === 0 && s.waiting.length === 0 && !s.settings.bell,
   },
   {
     id: 'switch',
@@ -150,6 +177,8 @@ export function isRetired(state: Pick<GardenState, 'tips'>, id: string): boolean
 const resolve = (state: GardenState, ctx: TipContext = {}): ResolvedContext => ({
   swapAvailable: ctx.swapAvailable ?? state.plants.length > 0,
   widgetSupported: ctx.widgetSupported ?? true,
+  breaks: ctx.breaks ?? true,
+  notificationsSupported: ctx.notificationsSupported ?? true,
   accounts: ctx.accounts ?? false,
   naming: (ctx.accounts ?? false) && (ctx.naming ?? false),
 });
@@ -193,6 +222,7 @@ export function tipsRetiredBy(action: Action, prev: GardenState, next: GardenSta
       break;
     case 'settings/update':
       if (next.settings.muted !== prev.settings.muted) used.push('sound');
+      if (!!next.settings.bell !== !!prev.settings.bell) used.push('bell');
       if (prev.settings.notifications === 'unasked' && next.settings.notifications !== 'unasked') {
         used.push('notifications');
       }

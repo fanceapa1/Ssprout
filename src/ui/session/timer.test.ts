@@ -38,6 +38,27 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe('the next plan', () => {
+  it('is named at rest once it is within a day, and goes when its time has come', () => {
+    const p = open();
+    let tick = (): void => undefined;
+    p.schedules.setTicker({ start: (fn) => ((tick = fn), () => undefined) });
+    const line = p.timer.el.querySelector<HTMLElement>('.timer-next')!;
+    p.schedules.add({ name: 'Statistics ch. 5', date: '2026-12-25', time: '15:00' });
+    p.render();
+    expect(line.hidden).toBe(true);
+    p.clock.advance(30 * MINUTE_MS);
+    tick();
+    expect(line.hidden).toBe(false);
+    expect(line.textContent).toMatch(/^Next: Statistics ch\. 5, tomorrow (3|15):00/);
+    p.clock.advance(9 * 60 * MINUTE_MS);
+    tick();
+    expect(line.textContent).not.toContain('tomorrow');
+    p.advance(15 * 60);
+    expect([p.timer.state(), line.hidden]).toEqual(['due', true]);
+  });
+});
+
 describe('the states', () => {
   it('first visit, focus, break, paused, a long pause and done, each in its words', () => {
     const p = open();
@@ -46,7 +67,7 @@ describe('the states', () => {
 
     p.begin();
     expect([p.timer.state(), p.timer.el.dataset.kind, words()]).toEqual(['focus', 'session', 'Focus | Biology ch. 4 | 35:00']);
-    expect(acts()).toEqual(['Pause', 'End', 'Plant another']);
+    expect(acts()).toEqual(['Pause', 'End', 'Another subject']);
     const line = p.timer.el.querySelector('.plan-bar')!;
     expect(line.getAttribute('aria-label')).toBe('Block 1 of 2. 1 h 15 min left in all.');
     p.advance(17.5);
@@ -142,6 +163,25 @@ describe('the states', () => {
   });
 });
 
+describe('until', () => {
+  const until = (): string | null => page!.timer.el.querySelector('.timer-until:not([hidden])')?.textContent ?? null;
+  const clockAt = (minutes: number): string => `until ${new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(NOW + minutes * MINUTE_MS)}`;
+
+  it('stands still while you study and moves while paused', () => {
+    const p = open();
+    p.begin();
+    expect(until()).toBe(clockAt(75));
+    p.advance(10);
+    expect(until()).toBe(clockAt(75));
+    button('pause').click();
+    p.advance(5);
+    expect(until()).toBe(clockAt(80));
+    button('resume').click();
+    p.advance(25.1);
+    expect([p.timer.state(), until()]).toEqual(['break', null]);
+  });
+});
+
 describe('done after a reload', () => {
   const log = (p: SessionPage) => ({ state: p.store.get() });
 
@@ -159,6 +199,24 @@ describe('done after a reload', () => {
     // and once: it was seen
     expect(open({ state }).timer.state()).toBe('idle');
     p.dispose();
+  });
+
+  it('says when it ended, and what the day adds up to', () => {
+    const p = open();
+    p.begin('Kanji', 25);
+    p.advance(25);
+    expect(words()).toContain('Your Japanese Iris has bloomed.');
+    expect(words()).not.toMatch(/Ended|today/);
+    p.begin('Reading', 25, 'japanese-iris', 'b');
+    p.advance(25);
+    expect(words()).toContain('Your Japanese Iris has bloomed.\n50 min today.');
+    expect(p.said.at(-1)).toBe('Done. Your Japanese Iris has bloomed. 50 minutes today.');
+    // out of view, or asleep
+    p.begin('Reading', 25, 'japanese-iris', 'c');
+    p.advance(60);
+    expect(words()).toMatch(/bloomed\.\nEnded at .*50.*\. 1 h 15 min today\.$/);
+    localStorage.setItem('studysprout:running', p.store.get().log.at(-1)!.id);
+    expect(words(open(log(p)))).toMatch(/Ended/);
   });
 
   it('is not told again after it was seen live', () => {
@@ -227,14 +285,14 @@ describe('the buttons', () => {
   });
 
   it('show an icon alone where there is no room, with its name', () => {
-    const p = open({ mode: 'phone', widget: { supported: true, open: vi.fn(), isOpen: () => false } });
+    const p = open({ mode: 'rail', widget: { supported: true, open: vi.fn(), isOpen: () => false } });
     p.begin();
-    expect(acts()).toEqual(['Pause', 'End', 'Plant another']);
-    expect([button('another').textContent, button('another').className]).toEqual(['', 'btn btn-icon']);
+    expect(acts()).toEqual(['Pause', 'End', 'Another subject']);
+    expect([button('pause').textContent, button('pause').className]).toEqual(['', 'btn btn-icon']);
     p.setLayout('desk');
-    expect(acts()).toEqual(['Pause', 'End', 'Floating timer', 'Plant another']);
-    expect(button('another').textContent).toBe('Plant another');
-    expect(button('another').hasAttribute('aria-label')).toBe(false);
+    expect(acts()).toEqual(['Pause', 'End', 'Floating timer', 'Another subject']);
+    expect(button('pause').textContent).toBe('Pause');
+    expect(button('pause').hasAttribute('aria-label')).toBe(false);
   });
 
   it('the floating timer opens at once and retires its tip', () => {

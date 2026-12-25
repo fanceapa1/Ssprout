@@ -9,6 +9,7 @@ import { pathNormals } from '../paint/geometry';
 import type { Pt } from '../render/viewport';
 import type { ShrubSpec, TreeSpec } from './layout';
 import { atmos, type Strokes } from './paint-land';
+import { fillUnder } from './pavilion-kit';
 
 /** Spring-pale foliage greens pushed back by `distance`. */
 export function foliageFor(distance: number): FoliagePigments {
@@ -498,7 +499,7 @@ function domeShape(o: Dome, rng: Rng, k = 1): Pt[] {
 export function* paintShrub(p: Painter, rng: Rng, s: ShrubSpec): Strokes {
   const d = s.distance;
   const tones = ramp(AZALEA, d * 0.7);
-  yield* p.parts.glaze({ cx: s.x + s.r * 0.16, cy: s.y + s.r * 0.04, rx: s.r * 1.18, ry: s.r * 0.15 }, atmos(MOSS.deep, d), { rng, opacity: 0.42, edge: 0.06 });
+  yield* p.parts.glaze({ cx: s.x + s.r * 0.16, cy: s.y + s.r * 0.04, rx: s.r * 1.18, ry: s.r * 0.15 }, atmos(MOSS.deep, d), { rng, opacity: 0.32, edge: 0, deform: 0.4, spread: 0.6, sharpness: 0.05 });
   yield;
   const flip = rng.next() < 0.5 ? -1 : 1;
   const domes: Dome[] = [
@@ -509,6 +510,8 @@ export function* paintShrub(p: Painter, rng: Rng, s: ShrubSpec): Strokes {
   const L = p.layer({ x: s.x - s.r * 1.2, y: s.y - s.r * 1.1, w: s.r * 2.4, h: s.r * 1.35 });
   if (!L.empty) {
     for (const [k, o] of domes.entries()) {
+      // opaque first: a trunk behind must not show through the leaves
+      fillUnder(p, domeShape(o, rng.fork(`under-${k}`), 0.94).filter((q) => q.y < o.y - o.h * 0.2), tones[2]!);
       const r = rng.fork(`dome-${k}`);
       const drift = createSimplex2D(r.fork('drift'));
       const c = L.ctx;

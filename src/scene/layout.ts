@@ -231,6 +231,9 @@ const RIGHT_TREES: TreeSpec[] = [
 
 export const TREES: TreeSpec[] = [...LEFT_TREES, ...RIGHT_TREES];
 
+/** The seed of every mark in the garden's painting (same seed, same painting). */
+export const GARDEN_SEED = 7;
+
 /** A couple of rounded shrubs (barren but serene: no flowers). */
 export const SHRUBS: ShrubSpec[] = [
   { x: 146, y: 470, r: 50, distance: 0.4 },

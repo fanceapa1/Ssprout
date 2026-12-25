@@ -173,9 +173,12 @@ test.describe('friends', () => {
     await expect(invite(b)).toBeHidden();
     await expect(slip).toBeFocused();
     await expect(slip).toContainText('Friend invite');
-    // under the row, so the tools keep their place
+    // over the row and left of the garden's name, so the menu keeps its place
     const signUp = (await account(b).getByRole('button', { name: 'Sign up' }).boundingBox())!;
-    expect((await slip.boundingBox())!.y).toBeGreaterThanOrEqual(signUp.y + signUp.height);
+    const garden = (await b.page.locator('[data-ui="garden-name"]').boundingBox())!;
+    const at = (await slip.boundingBox())!;
+    expect(at.y + at.height).toBeLessThanOrEqual(signUp.y);
+    expect(at.x + at.width).toBeLessThanOrEqual(garden.x);
 
     await b.page.keyboard.press('Enter');
     await expect(invite(b)).toBeVisible();

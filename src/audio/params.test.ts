@@ -72,9 +72,23 @@ describe('mixParams', () => {
     expect(at({ hour: 22 }).rates.warbler).toBe(0);
   });
 
-  it('has crickets at night only', () => {
-    expect(at({ hour: 23 }).rates.cricket).toBeGreaterThan(0);
-    expect(at({ hour: 12 }).rates.cricket).toBe(0);
+  it('has crickets at night only, and each garden its own: bell crickets in Japan, tree crickets on the coast', () => {
+    for (const kind of ['cricket', 'bellcricket'] as const) {
+      expect(at({ hour: 23 }).rates[kind]).toBeGreaterThan(0);
+      expect(at({ hour: 12 }).rates[kind]).toBe(0);
+    }
+    expect(at({ hour: 23, scenery: 'waterfall' }).rates.bellcricket).toBeGreaterThan(0);
+    expect(at({ hour: 23, scenery: 'coast' }).rates.treecricket).toBeGreaterThan(0);
+    expect(at({ hour: 12, scenery: 'coast' }).rates.treecricket).toBe(0);
+    for (const scenery of ['oasis', 'coast'] as const) expect(at({ hour: 23, scenery }).rates.bellcricket).toBe(0);
+    for (const scenery of ['pond', 'waterfall', 'oasis'] as const) expect(at({ hour: 23, scenery }).rates.treecricket).toBe(0);
+  });
+
+  it('each garden has its own space and its own leaves in the wind', () => {
+    const places = (['pond', 'waterfall', 'oasis', 'coast'] as const).map((scenery) => at({ scenery }));
+    expect(places.map((m) => m.space)).toEqual(['pond', 'waterfall', 'oasis', 'coast']);
+    expect(new Set(places.map((m) => m.leaves)).size).toBe(4);
+    expect(places[0]!.leaves).toBe(1);
   });
 
   it('adds birds as fauna unlocks', () => {
@@ -99,14 +113,19 @@ describe('mixParams', () => {
     expect(at({ weather: 'mist' }).airHz).toBeLessThan(at({ weather: 'sun' }).airHz / 4);
   });
 
-  it('a running session is slightly fuller and warmer; paused thins the bed', () => {
+  it('focus holds the garden back a little, a break opens it, a pause thins it', () => {
     const idle = at({});
     const running = at({ activity: { sessionActive: true, paused: false } });
+    const rest = at({ activity: { sessionActive: true, paused: false, resting: true } });
     const paused = at({ activity: { sessionActive: true, paused: true } });
-    expect(running.bed).toBeGreaterThan(idle.bed);
-    expect(running.bed).toBeLessThan(idle.bed * 1.25); // "very slightly"
-    expect(running.warmthDb).toBeGreaterThan(0);
-    expect(paused.bed).toBeLessThan(idle.bed);
+    expect(20 * Math.log10(running.bed / idle.bed)).toBeLessThan(-1);
+    expect(20 * Math.log10(running.bed / idle.bed)).toBeGreaterThan(-3); // "a little"
+    expect(running.airHz).toBeLessThan(idle.airHz);
+    expect(running.rates.chirp).toBeLessThan(idle.rates.chirp);
+    expect(rest.bed).toBeGreaterThan(idle.bed);
+    expect(rest.airHz).toBe(idle.airHz);
+    expect(rest.rates.chirp).toBeGreaterThan(idle.rates.chirp);
+    expect(paused.bed).toBeLessThan(running.bed);
     expect(paused.rates.plip).toBeLessThan(idle.rates.plip);
   });
 

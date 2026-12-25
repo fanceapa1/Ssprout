@@ -1,6 +1,7 @@
 import { planMinutes, findPlan } from '../../core/plans';
 import type { OccurrenceView } from '../../core/schedule';
 import { MINUTE_MS } from '../../core/session';
+import { dayKey, dayRange } from '../../core/session-log';
 import { MAX_SESSIONS } from '../../core/state';
 import { formatTimer, inGarden, inSentence, spokenMinutes } from '../format';
 import type { IconName } from '../icons';
@@ -55,6 +56,8 @@ export interface TimerView {
   /** '' when the block opens with its total */
   label: string;
   detail: string | null;
+  /** "until 21:01": the clock time the whole session ends */
+  until: string | null;
   digits: string | null;
   /** stands in place of the digits */
   total: string | null;
@@ -62,6 +65,8 @@ export interface TimerView {
   /** the segments in words */
   planLabel: string | null;
   note: string | null;
+  /** at rest: the next plan, when it is within a day */
+  next: string | null;
   actions: TimerButton[];
 }
 
@@ -76,8 +81,20 @@ export interface TimerInput {
   waiting: readonly { taskName: string; totalRemainingMs: number }[];
   /** the planned session whose time has come */
   due: Pick<OccurrenceView, 'name' | 'at' | 'lengthMinutes' | 'planId'> | null;
+  /** the next planned session, within a day (default: none) */
+  next?: Pick<OccurrenceView, 'name' | 'at'> | null;
   /** the session that finished and has not been closed */
-  done: { taskName: string; blocks: readonly PlanBlockLike[]; plantName: string; placed: boolean; replaced: string | null } | null;
+  done: {
+    taskName: string;
+    blocks: readonly PlanBlockLike[];
+    plantName: string;
+    placed: boolean;
+    replaced: string | null;
+    /** when it ended, if nobody was looking */
+    endedAt: number | null;
+    /** minutes studied today, if there was more than this session */
+    today: number | null;
+  } | null;
   /** no session was ever started */
   firstVisit: boolean;
   today: { minutes: number; plants: number };
@@ -98,6 +115,21 @@ export function durationText(minutes: number): string {
   const m = Math.max(0, Math.round(minutes));
   const parts = [m >= 60 ? `${Math.floor(m / 60)} h` : '', m % 60 || m < 60 ? `${m % 60} min` : ''];
   return parts.filter(Boolean).join(' ');
+}
+
+/** The end question's note: the minutes stay in the log, only the plant is lost. */
+export function endingLine(minutes: number, plantName: string): string {
+  const plant = inSentence(plantName);
+  if (minutes < 1) return `Your ${plant} won’t bloom this time.`;
+  return `Your ${durationText(minutes)} still ${minutes === 1 || minutes === 60 ? 'counts' : 'count'}. The ${plant} won’t bloom this time.`;
+}
+
+/** "Ended at 21:54.", "Ended yesterday at 21:54.", "Ended on 21 December at 21:54." */
+export function endedLine(at: number, now: number, time: (at: number) => string): string {
+  const today = dayRange(now).from;
+  if (at >= today) return `Ended at ${time(at)}.`;
+  if (at >= dayRange(today - 1).from) return `Ended yesterday at ${time(at)}.`;
+  return `Ended on ${new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })} at ${time(at)}.`;
 }
 
 export const plantCount = (n: number): string => `${n} plant${n === 1 ? '' : 's'}`;
@@ -132,6 +164,8 @@ const RESUME: TimerButton = { id: 'resume', label: 'Resume', icon: 'play', prima
 const END: TimerButton = { id: 'end', label: 'End' };
 const END_SESSION: TimerButton = { id: 'end-session', label: 'End session' };
 
+const timeOf = (i: TimerInput) => i.time ?? ((at: number): string => clockTime.format(at));
+
 /** The rows of a running session; `timerView` adds what its state changes. */
 function sessionRows(i: TimerInput, v: SessionView, state: TimerState): TimerView {
   const plant = inSentence(v.plantName);
@@ -139,12 +173,15 @@ function sessionRows(i: TimerInput, v: SessionView, state: TimerState): TimerVie
   const base = {
     state,
     detail: null,
+    until: null,
     digits: formatTimer(v.blockRemainingMs),
     total: null,
     segments: planSegments(v.blocks, v.totalMinutes - v.totalRemainingMs / MINUTE_MS),
     planLabel: planLabel(v),
     note: v.away ? `Growing ${inGarden(v.away.name)}` : null,
+    next: null,
   };
+  const until = v.block.kind === 'focus' ? `until ${timeOf(i)(i.now + v.totalRemainingMs)}` : null;
   const go: TimerButton[] = v.away ? [{ id: 'go', label: 'Go there' }] : [];
   switch (state) {
     case 'still':
@@ -160,17 +197,17 @@ function sessionRows(i: TimerInput, v: SessionView, state: TimerState): TimerVie
         ...base,
         icon: v.paused ? 'pause' : v.block.kind === 'break' ? 'drops' : 'sprout',
         label: 'End this session?',
-        note: `Your ${plant} won’t bloom this time.`,
+        note: endingLine(v.focusedMinutes, v.plantName),
         actions: [{ id: 'keep', label: 'Keep studying', primary: true }, END_SESSION],
       };
     case 'paused':
-      return { ...base, icon: 'pause', label: 'Paused', detail: v.block.kind === 'break' ? 'Break' : v.taskName, actions: [RESUME, END, ...others, ...go] };
+      return { ...base, icon: 'pause', label: 'Paused', detail: v.block.kind === 'break' ? 'Break' : v.taskName, until, actions: [RESUME, END, ...others, ...go] };
     case 'break':
       return {
         ...base,
         icon: 'drops',
         label: 'Break',
-        detail: i.watering ? `Your ${plant} is being watered` : `Focus resumes at ${(i.time ?? ((at) => clockTime.format(at)))(i.now + v.blockRemainingMs)}`,
+        detail: i.watering ? `Your ${plant} is being watered` : `Focus resumes at ${timeOf(i)(i.now + v.blockRemainingMs)}`,
         actions: [
           { id: 'skip', label: 'Skip break' },
           { id: 'pause', label: 'Pause', icon: 'pause', iconOnly: EVERYWHERE },
@@ -185,31 +222,44 @@ function sessionRows(i: TimerInput, v: SessionView, state: TimerState): TimerVie
         icon: 'sprout',
         label: 'Focus',
         detail: v.taskName,
+        until,
         actions: [
           { id: 'pause', label: 'Pause', icon: 'pause', iconOnly: ['rail'] },
           END,
           ...(i.widget ? [{ id: 'widget', label: 'Floating timer', icon: 'floating', iconOnly: ['desk'], modes: ['desk'] } satisfies TimerButton] : []),
-          ...(others.length > 0 ? others : [{ id: 'another', label: 'Plant another', icon: 'plus', iconOnly: ['phone', 'rail'] } satisfies TimerButton]),
+          ...(others.length > 0 ? others : [{ id: 'another', label: 'Another subject' } satisfies TimerButton]),
           ...go,
         ],
       };
   }
 }
 
+/** "Next: Past papers, 20:00", "Next: Statistics ch. 5, tomorrow 9:00" */
+export function nextLine(i: Pick<TimerInput, 'next' | 'now' | 'time'>): string | null {
+  if (!i.next) return null;
+  const at = (i.time ?? ((t: number) => clockTime.format(t)))(i.next.at);
+  return `Next: ${i.next.name}, ${dayKey(i.next.at) === dayKey(i.now) ? '' : 'tomorrow '}${at}`;
+}
+
 export function timerView(i: TimerInput): TimerView {
   const state = timerState(i);
   if (i.session) return sessionRows(i, i.session, state);
 
-  const quiet = { state, icon: null, label: '', detail: null, digits: null, segments: null, planLabel: null };
+  const quiet = { state, icon: null, label: '', detail: null, until: null, digits: null, segments: null, planLabel: null, next: null };
+  const resting = { ...quiet, next: nextLine(i) };
   const start: TimerButton = { id: 'start', label: 'Start studying', primary: true };
   const next = i.waiting[0];
 
   if (state === 'done' && i.done) {
     const d = i.done;
-    const note = d.placed ? `Your ${d.plantName} has bloomed.` : `Your ${d.plantName} was pressed and kept.`;
+    const time = timeOf(i);
+    const grown = d.placed ? `Your ${d.plantName} has bloomed.` : `Your ${d.plantName} was pressed and kept.`;
     // a plan whose time has come is offered here, so it does not pass unseen behind Done
     const due = i.waiting.length < MAX_SESSIONS ? i.due : null;
-    const planned = due ? `${due.name} was planned for ${(i.time ?? ((at) => clockTime.format(at)))(due.at)}.` : null;
+    const planned = due ? `${due.name} was planned for ${time(due.at)}.` : null;
+    const ended = d.endedAt !== null ? endedLine(d.endedAt, i.now, time) : null;
+    const today = d.today !== null ? `${durationText(d.today)} today.` : null;
+    const lines = [[grown, d.replaced ? `${d.replaced} was pressed and kept.` : null], [ended, today, planned]];
     const first: TimerButton = due
       ? { id: 'start-due', label: `Start ${due.name}`, primary: true }
       : next
@@ -222,7 +272,7 @@ export function timerView(i: TimerInput): TimerView {
       detail: durationText(planMinutes({ blocks: [...d.blocks] })),
       total: 'Done',
       segments: d.blocks.map((b) => ({ ...b, filled: 1 })),
-      note: [note, d.replaced ? `${d.replaced} was pressed and kept.` : null, planned].filter(Boolean).join(' '),
+      note: lines.map((l) => l.filter(Boolean).join(' ')).filter(Boolean).join('\n'),
       actions: [first, { id: 'close', label: 'Close' }],
     };
   }
@@ -235,7 +285,7 @@ export function timerView(i: TimerInput): TimerView {
     return {
       ...quiet,
       icon: 'calendar',
-      label: `Planned for ${(i.time ?? ((at) => clockTime.format(at)))(o.at)}`,
+      label: `Planned for ${timeOf(i)(o.at)}`,
       total: o.name,
       note: full ? 'Three plants are growing. Finish one to start this.' : length,
       actions: full
@@ -260,13 +310,13 @@ export function timerView(i: TimerInput): TimerView {
   }
 
   if (state === 'first') {
-    return { ...quiet, total: 'Study Sprout', note: 'Start a session and put this aside. A plant grows here while you study.', actions: [start] };
+    return { ...resting, total: 'Study Sprout', note: 'Start a session and put this aside. A plant grows here while you study.', actions: [start] };
   }
   if (Math.round(i.today.minutes) > 0) {
     const grown = i.today.plants > 0 ? `, ${plantCount(i.today.plants)} grown` : '';
-    return { ...quiet, total: durationText(i.today.minutes), note: `studied today${grown}`, actions: [start] };
+    return { ...resting, total: durationText(i.today.minutes), note: `studied today${grown}`, actions: [start] };
   }
-  if (i.plants > 0) return { ...quiet, total: plantCount(i.plants), note: 'grown in this garden', actions: [start] };
+  if (i.plants > 0) return { ...resting, total: plantCount(i.plants), note: 'grown in this garden', actions: [start] };
   // nothing today and nothing here: a zero would read as a reproach
-  return { ...quiet, total: 'Study Sprout', note: 'A plant grows here while you study.', actions: [start] };
+  return { ...resting, total: 'Study Sprout', note: 'A plant grows here while you study.', actions: [start] };
 }

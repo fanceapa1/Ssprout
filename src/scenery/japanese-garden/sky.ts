@@ -6,7 +6,7 @@
 import type { SkyLayout } from '../../ambience/sky-layout';
 import { smoothPath } from '../../paint';
 import { WORLD_W, type Pt, type Rect } from '../../render/viewport';
-import { HILLS } from '../../scene/layout';
+import { HILLS, TREES } from '../../scene/layout';
 
 export const GARDEN_SKY_LAYOUT: SkyLayout = {
   // behind the far ridge (~y 300–352)
@@ -18,14 +18,18 @@ export const GARDEN_SKY_LAYOUT: SkyLayout = {
     { x: 806, y: 182 },
     { x: 708, y: 252 },
   ],
-  // none on the engawa: its roof and its wall
+  // none on the engawa (its roof, its wall, beside the lantern), nor on the crowns before the sky
   stars: {
     top: 30,
     depth: 270,
     gap: { x: 806, halfW: 130, y0: 140, y1: 300 },
     behind: [
-      { x: 1290, y: 150, w: 330, h: 125 },
+      { x: 1290, y: 150, w: 330, h: 200 },
       { x: 1478, y: 150, w: 142, h: 430 },
+      ...TREES.flatMap((t) => t.pads.map(([x, y, r]) => ({ x: x - r * 1.1, y: y - r * 0.8, w: r * 2.2, h: r * 1.6 }))),
+      // the two right-hand trunks below their crowns
+      { x: 1066, y: 150, w: 44, h: 220 },
+      { x: 1176, y: 220, w: 24, h: 150 },
     ],
   },
   // shadows fall left at sunrise and right at sunset; rims face the other way (ADR 0284)

@@ -27,6 +27,8 @@ const STATES = {
       p.advance(minutes);
     }
     press(p, 'close');
+    p.schedules.add({ name: 'Statistics ch. 5', date: '2026-12-25', time: '09:00' });
+    p.render();
   },
   due(p) {
     p.schedules.add({ name: 'Organic chemistry', date: dayKey(NOW), time: '14:35', repeat: 'none', lengthMinutes: 50, planId: 'pomodoro' });

@@ -563,6 +563,14 @@ describe('per-scenery gardens (schema v4, ADR 0240)', () => {
     });
   });
 
+  it('the bell is an optional key: absent is off, a wrong type is refused (ADR 0453, no schema bump)', () => {
+    const at = (settings: object) => validateState({ version: STATE_VERSION, settings });
+    const old = at({ muted: false }), on = at({ bell: true });
+    expect(old.ok && old.value.state.settings.bell).toBeUndefined();
+    expect(on.ok && on.value.state.settings.bell).toBe(true);
+    expect(at({ bell: 'yes' })).toMatchObject({ ok: false, error: { path: 'settings.bell' } });
+  });
+
   it('a sound mix missing a layer reads it as 0; present levels must still be valid', () => {
     const levels = { water: 70, wind: 45, birds: 40 }; // e.g. written before a layer existed
     const soundscape = { collection: 'scenery', volume: 90, standard: { rain: 55 }, sceneries: { pond: { mode: 'custom', levels } } };

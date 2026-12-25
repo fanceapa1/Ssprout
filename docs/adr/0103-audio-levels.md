@@ -1,6 +1,6 @@
 # ADR 0103 — Audio levels: a quiet, normalised mix with chimes outside the mist filter
 
-- Status: accepted
+- Status: accepted; amended by ADRs 0451, 0453
 - Date: 2026-10-21
 
 ## Context

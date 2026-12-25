@@ -122,8 +122,16 @@ dialog.sheet.kit-dialog:has(.kit-tablist),
 }
 
 /* ── tabs: the theme's segments, with counts ────────────────────────────────────────────── */
+.kit-tabs {
+  container: tabs / inline-size;
+}
+/* large text: the names take a second line before one is cut */
 .ui .kit-tablist {
+  flex-wrap: wrap;
   margin: 0 0 16px;
+}
+.ui .kit-tab {
+  white-space: nowrap;
 }
 .kit-tab-count:not(:empty) {
   margin-left: 6px;
@@ -196,6 +204,9 @@ dialog.sheet.kit-dialog:has(.kit-tablist),
 }
 
 @media (max-width: 600px) {
+  .ui .kit-tab {
+    padding-inline: 4px;
+  }
   dialog.sheet.kit-dialog {
     width: calc(100vw - 16px);
   }

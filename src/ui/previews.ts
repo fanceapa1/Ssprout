@@ -244,7 +244,12 @@ export function createPreviewCache(
     if (!ctx) return null;
     if (!opts.pressed) {
       // the shared PlantView (same renderer as the widget); dev fixtures aren't in its registry
-      const frame = renderPlantView(out, viewOptions(def.id, opts)) ? null : renderPlantPreview(out, def, opts.seed, opts.growth ?? 1);
+      let frame: PlantFrame | null = null;
+      if (renderPlantView(out, viewOptions(def.id, opts))) {
+        // its sprites are there now: drawn once more, it says where the plant is
+        const r = drawPlantView(out, viewOptions(def.id, opts));
+        if (r.state === 'drawn') frame = r.frame;
+      } else frame = renderPlantPreview(out, def, opts.seed, opts.growth ?? 1);
       if (frame) frames.set(previewKey(def.id, opts), frame);
       return out;
     }

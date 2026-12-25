@@ -5,7 +5,7 @@
 
 ## Stack
 - Vite + TypeScript (strict, ES2022, no framework). `npm run dev | build | preview | typecheck | test |
-  test:watch | e2e | shots`. Testing layers and conventions: `docs/TESTING.md`.
+  test:watch | e2e | shots | stills`. Testing layers and conventions: `docs/TESTING.md`.
 - Canvas 2D for the garden; plain DOM (+ CSS) for UI overlays.
 - Vitest (`src/**/*.test.ts`, jsdom where DOM needed), Playwright (`tests/e2e/*.spec.ts`, Chromium).
 - Vite `base: '/Ssprout/'` for GitHub Pages.
@@ -70,7 +70,7 @@ src/
                           scroll + scrollbar — docs/systems/ui.md, docs/systems/calendar.md
   widget/                 Document PiP widget, title/favicon fallback, notifications, timer worker,
                           the service worker's registration and preload recovery (service-worker.ts)
-  audio/                  procedural Web Audio ambience + chime
+  audio/                  procedural Web Audio ambience + cues; textures built in a worker
   dev/                    ?dev debug API (window.sprout) used by e2e tests: debug.ts (base), core-,
                           camera-, schedule- and ui-debug.ts; fixture species (fx-*, placeholder-sprout
                           for unit tests); fill-garden (addPlants), fill-history (past sessions),
@@ -79,7 +79,7 @@ src/
 tests/e2e/                Playwright specs + helpers (fixtures.ts, ui-helpers.ts) — docs/TESTING.md
   build/                  build-time only (Node, imported by vite.config.ts): sw-manifest.ts, the
                           service worker's precache manifest (ADR 0229)
-scripts/                  shots.ts — capture screenshots to artifacts/ (gitignored) for review
+scripts/                  shots.ts — capture screenshots to artifacts/ (gitignored) for review; stills.ts — the garden cards' shipped pictures
 public/sw.js              the service worker: notifications (ADR 0092) and caching (ADR 0230); the
                           build writes its precache list and version into two placeholder lines (ADR 0229)
 studio.html               second Vite entry (deployed at /Ssprout/studio.html)
@@ -523,6 +523,7 @@ export interface GardenState {
   faunaSeen: string[];          // creature ids already announced; outside the Japanese garden `<scenery>:<id>`
   tips: Record<string, 'seen'>; // retired tips
   settings: { muted: boolean; lastGoalMinutes: number; notifications: 'unasked' | 'granted' | 'denied';
+    bell?: boolean /* the session bell, ADR 0453; absent → off */;
     soundscape?: SoundscapeSettings /* core/soundscape.ts, ADR 0213; absent → original living-garden mix */ };
 }
 ```
@@ -612,13 +613,13 @@ whose `[at, end)` overlaps the half-open range, by start; local wall time, calen
 length (30 when open) + 30 min, ADR 0172), `viewOccurrences`, `dueOccurrences`, `nextOccurrence`,
 `startPrefill(o)` (ADR 0173), validation (`scheduleProblem`, `noteProblem`, `lengthPlanProblem`,
 `makeSchedule`), local-calendar helpers (`parseDate`, `localTime`, `addDays`, `weekdayOf`, `daysBetween`,
-`timeOfDay`). Edits: `planEdit(s, date, edit, 'this' | 'following', ids)` and `planRemove(s, date, scope)`
+`timeOfDay`), likely times for a new plan (`nextHalfHour`, `usualTime`). Edits: `planEdit(s, date, edit, 'this' | 'following', ids)` and `planRemove(s, date, scope)`
 return the `schedule/*` actions (`schedule-reducer.ts`, table in ADR 0171).
 
 **Scheduler** (`createScheduler({ store, clock, bus, ticker?, seed? })`, `schedule-controller.ts`) — the
 API the calendar, the waiting card and `?dev` use: `add(input) => Schedule | null`, `edit(ref, edit, scope)`,
 `remove(ref, scope)`, `dismiss(ref)`, `link(ref, sessionId)`, `get(ref)`, `occurrences(range)`, `due()`,
-`next()`, `check()`, `onChange(fn)` (the due set changed with time), `onTick(fn)`, `setTicker`, `setSeed`,
+`next(horizonDays?)`, `check()`, `onChange(fn)` (the due set changed with time), `onTick(fn)`, `setTicker`, `setSeed`,
 `dispose()` (`ref = { scheduleId, date }`). It ticks while any schedule exists (main gives it the widget's
 Web Worker ticker) and emits `schedule:due` once per occurrence per page.
 
@@ -760,12 +761,14 @@ Each scenery's `sky.layout` (= its `light.sky`) states its sun side: the garden 
 the waterfall `{ sunrise: 1, sunset: 1 }`. The shadows (plants, the light plates' boulders, shrubs and
 trees), the crown lights and the rims (plants, boulders) all read the viewed scenery's sky (ADR 0284).
 
-### Audio (`src/audio/`, ADRs 0100–0103, 0213, 0283, 0303, 0376)
+### Audio (`src/audio/`, ADRs 0100–0103, 0213, 0283, 0303, 0376, 0451–0454)
 `createGardenAudio({ bus, getState, clock, scenery? /* default pond */ })` → `{ unlock(), setMuted(), isMuted(), setWeather(),
 setActivity(), setFauna(), setTimeOfDay(), getScenery(), setScenery(id), onSceneryChange(fn),
-playBloom(), playComplete(), playPour(), dispose() }`. Muted by
+playBloom(), playComplete(), playPour(), playCue(cue), dispose() }`. Muted by
 default; it follows `settings:changed` and the session/plant/fauna events on the bus. The UI calls
 `unlock()` inside a user gesture. Details: `docs/systems/audio.md`.
+`settings.bell` (optional, absent: off) is the session bell, which rings on `session:break`,
+`session:focus` and `session:complete` even while muted (ADR 0453). `AudioActivity` is `{ sessionActive, paused, resting? }`.
 
 `core/soundscape.ts` owns `SoundLayer`, `SoundLevels` (0–100), `SoundSceneryId` (the audio sceneries
 `pond`/`coast`/`waterfall`/`oasis`, not a garden's `SceneryId`; ADR 0240, 0303, 0376), `SCENERIES` and

@@ -12,7 +12,7 @@ plant-and-spot pairs stood under 36 px from the next, and 295 under 24 px. A tap
 - With a finger no two targets are closer than 36 px, at any zoom but the closest, where every spot stands alone (at least 29 px, on a small phone on its side). The step opens as far out as keeps them 44 px apart, and no closer than 0.8 px per world unit.
 - Spots that are closer share one circle with their number. It opens and never chooses.
 - Spots out of view have a mark on the painting's edge, which brings them in.
-- With a mouse nothing changes.
+- With a mouse every spot keeps its own circle. One out of view is not shown, but Tab reaches it and brings it in.
 
 ### Rejected
 - **Always close enough for every pair.** The nearest two are 32 units apart: the view would show 270 of 1600 units.

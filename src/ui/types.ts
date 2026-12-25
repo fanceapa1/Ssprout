@@ -50,6 +50,8 @@ export interface AudioIntegration {
   unlock(): void;
   setMuted(muted: boolean): void;
   isMuted(): boolean;
+  /** Ring the session bell once (ADR 0453), after `unlock()`. */
+  playCue?(cue: 'rest'): void;
 }
 
 export type NotificationAnswer = 'granted' | 'denied' | 'default';
@@ -162,6 +164,8 @@ export interface PlantingDraft {
   taskName: string;
   goalMinutes: number;
   planId: string | null;
+  /** the plan the person pressed; without one, or where it is not offered, the time decides (ADR 0450) */
+  chosenPlan?: string | null;
   speciesId: string | null;
   slotId: string | null;
   /** the scheduled occurrence this start was prefilled from (linked on Begin, ADR 0173) */

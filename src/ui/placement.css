@@ -144,7 +144,7 @@
 .marker[data-away] {
   z-index: 0;
 }
-.marker[data-under] {
+.marker:is([data-under], [data-unseen]) {
   opacity: 0;
   pointer-events: none;
 }

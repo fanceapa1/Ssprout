@@ -3,7 +3,7 @@ import { createRng } from '../core/rng';
 import { EVENT_KINDS, type EventKind } from './params';
 import { RECIPE_FOR } from './garden-audio';
 import { RECIPES } from './recipes';
-import { createPlanner, EVENT_DURATION_S, MAX_VOICES, MIN_GAP_S, PAN_SPREAD, type PlannedEvent } from './planner';
+import { createPlanner, DISTANCE, EVENT_DURATION_S, MAX_VOICES, MIN_GAP_S, PAN_SPREAD, type PlannedEvent } from './planner';
 
 const rates = (patch: Partial<Record<EventKind, number>>): Record<EventKind, number> => ({
   ...(Object.fromEntries(EVENT_KINDS.map((k) => [k, 0])) as Record<EventKind, number>),
@@ -24,7 +24,7 @@ function simulate(r: Record<EventKind, number>, seconds: number, seed: number | 
 
 describe('planner', () => {
   it('is deterministic for a seed', () => {
-    const r = rates({ chirp: 10, plip: 5 });
+    const r = rates({ drip: 10, plip: 5 });
     expect(simulate(r, 120, 'a').events).toEqual(simulate(r, 120, 'a').events);
     expect(simulate(r, 120, 'a').events).not.toEqual(simulate(r, 120, 'b').events);
   });
@@ -44,8 +44,8 @@ describe('planner', () => {
   });
 
   it('does not depend on the step size (Poisson process)', () => {
-    const coarse = simulate(rates({ chirp: 4 }), 3600, 3, 1).events.length;
-    const fine = simulate(rates({ chirp: 4 }), 3600, 3, 0.1).events.length;
+    const coarse = simulate(rates({ plip: 4 }), 3600, 3, 1).events.length;
+    const fine = simulate(rates({ plip: 4 }), 3600, 3, 0.1).events.length;
     expect(Math.abs(coarse - fine)).toBeLessThan(40);
   });
 
@@ -60,7 +60,7 @@ describe('planner', () => {
   });
 
   it('never exceeds the concurrent voice budget', () => {
-    const { events } = simulate(rates({ plip: 200, chirp: 200, cricket: 200, swallow: 200, drip: 200 }), 120, 5);
+    const { events } = simulate(rates({ plip: 200, chirp: 200, cricket: 200, bellcricket: 200, treecricket: 200, wren: 200, swallow: 200, drip: 200 }), 120, 5);
     for (const e of events) {
       const sounding = events.filter((o) => o.kind !== 'gust' && o.abs <= e.abs && o.abs + o.duration > e.abs);
       expect(sounding.length).toBeLessThanOrEqual(MAX_VOICES);
@@ -89,6 +89,16 @@ describe('planner', () => {
     const { events } = simulate(rates({ plip: 20, chirp: 20 }), 600, 11);
     for (const e of events) expect(Math.abs(e.pan)).toBeLessThanOrEqual(PAN_SPREAD[e.kind]);
     expect(new Set(events.map((e) => e.seed)).size).toBe(events.length);
+  });
+
+  it('a singer sings a bout, then leaves a longer silence; it stands somewhere, near or far', () => {
+    const { events } = simulate(rates({ chirp: 30, wren: 30 }), 3600, 'song');
+    for (const kind of ['chirp', 'wren'] as const) {
+      const [near, far] = DISTANCE[kind]!, some = events.filter((e) => e.kind === kind);
+      expect(MIN_GAP_S[kind]).toBeGreaterThan(EVENT_DURATION_S[kind]);
+      for (const e of some) { expect(e.far).toBeGreaterThanOrEqual(near); expect(e.far).toBeLessThanOrEqual(far); }
+      expect(Math.max(...some.map((e) => e.far)) - Math.min(...some.map((e) => e.far))).toBeGreaterThan(0.3);
+    }
   });
 
   it('every voice stays within its planned length, so the voice budget holds (the oasis’s too)', () => {

@@ -33,7 +33,9 @@ describe('tip registry', () => {
       'placement',
       'swap',
       'notifications',
+      'keep-open',
       'widget',
+      'bell',
       'switch',
       'pressed',
       'schedule',
@@ -56,6 +58,11 @@ describe('activeTips', () => {
     expect(ids(idle())).toEqual(['task', 'duration', 'plan', 'placement', 'notifications', 'sound']);
   });
 
+  it('the breaks tip needs a chosen plan that has breaks', () => {
+    expect(ids(idle(), { breaks: false })).not.toContain('plan');
+    expect(ids(idle(), { breaks: true })).toContain('plan');
+  });
+
   it('swap appears once there are plants to replace (or when the UI says so)', () => {
     expect(ids({ ...idle(), plants: [makePlant()] })).toContain('swap');
     expect(ids({ ...idle(), plants: [makePlant()] }, { swapAvailable: false })).not.toContain('swap');
@@ -66,9 +73,23 @@ describe('activeTips', () => {
     expect(ids(s)).not.toContain('notifications');
   });
 
-  it('during focus: widget (when supported) and sound', () => {
-    expect(ids(inSession())).toEqual(['widget', 'sound']);
-    expect(ids(inSession(), { widgetSupported: false })).toEqual(['sound']);
+  it('a browser without notifications is promised none', () => {
+    const s = ids(idle(), { notificationsSupported: false });
+    expect(s).toContain('keep-open');
+    expect(s).not.toContain('notifications');
+    expect(ids(idle())).not.toContain('keep-open');
+  });
+
+  it('during focus: widget (when supported), the bell and sound', () => {
+    expect(ids(inSession())).toEqual(['widget', 'bell', 'sound']);
+    expect(ids(inSession(), { widgetSupported: false })).toEqual(['bell', 'sound']);
+  });
+
+  it('the bell is offered in the first session only, while it is off (ADR 0453)', () => {
+    expect(ids(idle())).not.toContain('bell');
+    expect(ids(run(inSession(), { type: 'settings/update', patch: { bell: true } }))).not.toContain('bell');
+    const ended = { id: 'a', outcome: 'cancelled', taskName: 't', speciesId: 'violet', sceneryId: 'japanese-garden', slotId: 'meadow-1', seed: 1, plan: null, goalMinutes: 25, focusedMinutes: 5, startedAt: T0, endedAt: T0 + 5 * MIN } as const;
+    expect(ids({ ...inSession(), log: [ended] })).not.toContain('bell');
   });
 
   it('a garden that learnt the old watering tip still loads, and the tip is gone (ADR 0441)', () => {
@@ -91,9 +112,9 @@ describe('activeTips', () => {
 
   it('allTips lists every tip with its retired flag', () => {
     const list = allTips(run(idle(), { type: 'tip/retire', id: 'swap' }));
-    expect(list.map((t) => t.id)).toEqual(TIP_IDS.filter((id) => id !== 'name-garden'));
+    expect(list.map((t) => t.id)).toEqual(TIP_IDS.filter((id) => id !== 'name-garden' && id !== 'keep-open'));
     expect(list.filter((t) => t.retired).map((t) => t.id)).toEqual(['swap']);
-    expect(allTips(idle(), { accounts: true }).map((t) => t.id)).toEqual(TIP_IDS);
+    expect(allTips(idle(), { accounts: true }).map((t) => t.id)).toEqual(TIP_IDS.filter((id) => id !== 'keep-open'));
   });
 });
 
@@ -149,6 +170,7 @@ describe('tipsRetiredBy', () => {
 
   it('toggling sound retires sound; answering permission retires notifications', () => {
     expect(step(idle(), { type: 'settings/update', patch: { muted: false } })).toEqual(['sound']);
+    expect(step(inSession(), { type: 'settings/update', patch: { bell: true } })).toEqual(['bell']);
     expect(step(idle(), { type: 'settings/update', patch: { notifications: 'granted' } })).toEqual(['notifications']);
   });
 

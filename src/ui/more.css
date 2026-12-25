@@ -11,9 +11,19 @@
 .ui .more-list .list-row {
   min-height: 62px;
 }
+.more-list .toggle {
+  display: flex;
+  justify-content: space-between;
+}
 .list-name {
   display: block;
   font: 400 1.0625rem / 1.35 var(--font-display);
+}
+
+.more-lives {
+  margin: 16px 0 0;
+  color: var(--ink-2);
+  font-size: var(--t-small);
 }
 
 /* notifications */

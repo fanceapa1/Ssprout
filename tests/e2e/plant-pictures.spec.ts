@@ -11,7 +11,7 @@ const GARDENS = ['japanese-garden', 'waterfall', 'oasis', 'coast'] as const;
 
 const PICTURES: Array<{ name: string; o: Omit<PictureFitOptions, 'speciesId' | 'seed'> & { seed: number | null }; grown: boolean }> = [
   { name: 'choice card and placement', o: { width: 264, height: 232, seed: null }, grown: true },
-  { name: 'the chosen plant on the start panel', o: { width: 256, height: 216, seed: null }, grown: true },
+  { name: 'the chosen plant on the start panel', o: { width: 256, height: 288, seed: null }, grown: true },
   { name: 'progress and calendar', o: { width: 88, height: 88, seed: 23 }, grown: true },
   { name: 'floating timer', o: { width: 184, height: 300, seed: 5, growth: 0.52 }, grown: false },
   { name: 'sessions, just planted', o: { width: 88, height: 88, seed: 5, growth: 0.12, framing: 'growth' }, grown: false },
@@ -60,6 +60,9 @@ test.describe('plant pictures', () => {
       if (await next.isVisible()) await next.click();
       await page.evaluate(() => window.sprout!.ui.previewsReady());
       await page.locator('button[data-species-id]:not([aria-disabled])').first().click();
+      // a shelf out of sight keeps the boxes it had before its plants landed: lay them all out
+      await page.addStyleTag({ content: '.start-group { content-visibility: visible !important; }' });
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
       const wrong = await page.evaluate(() => {
         const out: string[] = [];
         for (const box of document.querySelectorAll<HTMLElement>('section[data-panel-id="start"] .picture')) {
@@ -82,7 +85,7 @@ test.describe('plant pictures', () => {
             if (ink.left < a.left || ink.right > a.right || ink.top < a.top - 0.5 || ink.bottom > a.bottom + 0.5) out.push(`${id}: cut by ${el.className}`);
           }
           const own = box.getBoundingClientRect();
-          if (card && (ink.left < own.left - 1 || ink.right > own.right + 1)) out.push(`${id}: wider than its place`);
+          if (card && (ink.left < own.left - 1 || ink.right > own.right + 1)) out.push(`${id} (${box.dataset.preview}): paint ${Math.round(ink.left)}–${Math.round(ink.right)}, place ${Math.round(own.left)}–${Math.round(own.right)}`);
           for (const line of card?.querySelectorAll('.start-plant-name, .start-plant-native') ?? []) {
             const text = line.firstChild as Text;
             for (const m of text.data.matchAll(/[^\s-]+/g)) {
@@ -110,8 +113,8 @@ test.describe('plant pictures', () => {
     await page.locator('[data-ui="timer"] [data-act="start"]').click();
     const next = page.getByRole('button', { name: 'Choose a plant' });
     if (await next.isVisible()) await next.click();
-    // cards out of sight are laid out too
-    await page.addStyleTag({ content: '.start-grid > li { content-visibility: visible !important; }' });
+    // shelves out of sight are laid out too
+    await page.addStyleTag({ content: '.start-group { content-visibility: visible !important; }' });
     for (const width of [320, 340, 359, 360, 372, 373, 375, 384, 390, 393, 402, 412, 430, 440]) {
       await page.setViewportSize({ width, height: 740 });
       const { least, smallest, words } = await page.evaluate(() => {

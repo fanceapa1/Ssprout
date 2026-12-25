@@ -170,7 +170,7 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
     apart(of);
   }
 
-  const isAway = (o: Option): boolean => marks.some((m) => m.away && m.options.includes(o));
+  const isAway = (o: Option): boolean => buttons.get(o.slot.id)?.hasAttribute('data-away') ?? false;
 
   function bring(at: Pt): void {
     const camera = ctx.deps.camera?.camera;
@@ -314,8 +314,10 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
       if (!el) continue;
       const p = vp.worldToScreen(c);
       const away = !inView(vp, c, seen);
-      // with a mouse the wheel and a drag bring the rest in; a finger sees where they are
-      el.hidden = away && !touch;
+      // with a mouse a drag or the wheel brings the rest in, and Tab, which reaches them unseen; a finger sees where they are
+      const unseen = away && !touch;
+      el.hidden = false;
+      el.toggleAttribute('data-unseen', unseen);
       el.toggleAttribute('data-away', away);
       const at = away ? { x: inside(p.x, vp.cssW), y: inside(p.y, vp.cssH) } : p;
       el.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
@@ -323,7 +325,7 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
       // of marks that would lie on each other at the edge, one is seen and pressed
       const under = away && marks.some((m) => Math.hypot(m.at.x - at.x, m.at.y - at.y) < EDGE_APART);
       el.toggleAttribute('data-under', under);
-      if (!el.hidden && !under) marks.push({ at, world: { x: c.x, y: c.y }, options: optionsOf.get(ids)!, away });
+      if (!unseen && !under) marks.push({ at, world: { x: c.x, y: c.y }, options: optionsOf.get(ids)!, away });
     }
   }
 
@@ -381,7 +383,10 @@ export function createPlacement(ctx: UIContext, draft: PlantingDraft, actions: P
     const mid = { x: base.visible.x + base.visible.w / 2, y: base.visible.y + base.visible.h / 2 };
     const far = (s: Pt): number => Math.hypot(s.x - mid.x, s.y - mid.y);
     const to = chosen()?.slot ?? [...(free.length ? free : spots)].sort((a, b) => far(a) - far(b))[0]!;
-    camera.glideTo({ zoom: SPOT_ZOOM, x: to.x, y: to.y }, { reason: 'placement' });
+    const pose = { zoom: SPOT_ZOOM, x: to.x, y: to.y };
+    const view = composeView(base, clampPose(base, pose));
+    more = spots.some((s) => !inView(view, s, SEEN_MOUSE));
+    camera.glideTo(pose, { reason: 'placement' });
   }
 
   /** the keyboard starts at the chosen spot, or at the first one of the view the step opens on */
