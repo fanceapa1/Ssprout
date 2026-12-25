@@ -1233,6 +1233,7 @@ daylight › plantsReady waits for plants added just before it…).
 | AR5.2 | The moss is calm where a plant may stand; the path is bare under every stepping stone; each stone is cut inside the ellipse the slots are kept clear of | scene/ground-forms › is calm…, wears the path…, cuts each… | — | ✔ (looked at with 15 plants) |
 | AR5.3 | A boulder's shadow starts under its foot, turns with the sun and at midday stays clear of the engawa's post | ambience/cast (all) | — | ✔ |
 | AR5.4 | The ground's steps paint in parts within the work limits | scene/paint-slices (all) | scene › paints in parts… | ✔ |
+| AR6.1 | The garden's hills paint the same twice, in parts; the sky's plate leaves out every trunk before it; no star hangs on a crown | scene/paint-hills (all); scene/paint-slices (all) | — | ✔ (looked at in each light, devlog 293) |
 
 ### Friends dialogs (phase 16, A2, `tests/e2e/accounts-friends.spec.ts`, docs/systems/friends.md › The dialogs)
 | ID | Behaviour | Unit | E2E | Status |
