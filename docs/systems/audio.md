@@ -224,7 +224,35 @@ emits no session event, so the bed changes with the next one.
   "Live soundscape" to cycle off → sun → rain → mist → night through the real controller.
 
 ## Levels
-@@LEVELS@@
+Loudness is measured after ITU-R BS.1770 on offline renders at 44.1 kHz through the app's own graph.
+Before ADR 0451 → now:
+
+| | pond | waterfall | oasis | coast |
+|---|---|---|---|---|
+| beds by day, LUFS | −38.1 → −37.8 | −37.6 → −38.2 | −39.1 → −38.6 | −37.7 → −37.8 |
+| the same over 450 Hz (a phone's speaker) | −44.3 → −38.9 | −40.9 → −39.8 | −39.6 → −39.7 | −39.7 → −39.5 |
+| in rain | −34.0 → −35.5 | −33.5 → −35.2 | −33.9 → −35.4 | −33.3 → −34.7 |
+| focus against idle | +2.6 → −1.3 LU | +2.2 → −1.2 | +1.2 → −1.3 | +1.7 → −1.2 |
+| best match with itself in 5 min (1 = a loop) | 0.95 → 0.01 | 0.84 → 0.01 | 0.65 → 0.01 | 0.92 → 0.01 |
+| left and right alike (1 = mono) | 1.00 → 0.48 | 0.93 → 0.40 | 0.27 → 0.41 | 0.16 → 0.40 |
+| the end's cue over the bed | +15 → +10 LU | +14 → +11 | +16 → +11 | +14 → +10 |
+
+So the four gardens lie within 1 LU of each other, also on a phone. In a break the beds are 0.5 LU up. The
+bell with the garden off peaks at −22 LUFS (momentary), −16 dBTP. No bed renders a click: outside the splashes
+and plips themselves nothing above 9 kHz stands out of the texture.
+
+**Cost.** Seconds to render 40 s offline with voices, the lowest of three, on the same machine:
+
+| | pond day | pond night | coast day | oasis day | waterfall, rain | waterfall night |
+|---|---|---|---|---|---|---|
+| before | 0.87 | 1.04 | 0.93 | 1.11 | 1.14 | 0.61 |
+| now | 0.77 | 1.07 | 0.83 | 0.95 | 1.53 | 1.45 |
+
+The beds alone cost the same as before; the waterfall's nights cost more because they now have insects in a
+reverb, as the pond's always had. (Read before the spaces were shortened and the insects' strokes became a
+tremolo, which only lowered it.) The page builds only the noise and the reverb itself, in 10–70 ms, where it
+used to block for 45–550 ms; the textures take 0.1–0.75 s each in the worker. A garden's textures hold
+11 MB (pond) to 27 MB (coast), rain 5 MB more; they are let go when a bed rests.
 
 ## Tests
 `textures.test.ts` (determinism, one loudness, seams, width, spectra against the table above, slow

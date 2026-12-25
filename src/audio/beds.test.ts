@@ -82,8 +82,9 @@ describe('the beds (ADR 0451)', () => {
     expect(f.sources[0]!.to).toBe(Infinity);
     f.go(25); beds.advance();
     expect(f.sources.every((s) => s.to < Infinity)).toBe(true);
-    // and it comes back when the rain does
+    // and it comes back when the rain does, built anew: its samples were let go too
     beds.setLevel('rain', 1, 0.5); beds.advance();
+    expect(asked).toEqual(['rain', 'rain']);
     expect(f.sources[f.sources.length - 1]!.from).toBeGreaterThan(25);
   });
 
