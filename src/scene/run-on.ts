@@ -207,25 +207,64 @@ export function spreadOf(of: object, version: string | number, side: Side, w: nu
   return madeOf(of, side, version, () => spreadEdge(w, side, SPREAD_ROWS, edge));
 }
 
+/** What `drawSkyOn` needs of a sky (`SkyLight`). */
+interface SkyOn {
+  /** the sky, or its part from `top` down */
+  drawSky(ctx: Ctx, visible?: Rect, top?: number): void;
+  stats(): { composes: number };
+}
+
+/** The top of a sky plate dissolves over this much into the even wash above it (world units). */
+export const SKY_END = 120;
+/** The wash above a sky has the colours this far under the plate's top, where its washes are whole, blurred this often. */
+const SKY_ROW = { at: 50, halved: [8] } as const;
+/** Pixels per world unit of what is made of a sky. */
+const SKY_PX = 0.5;
+
+/** The top `SKY_END` units of a sky, dissolved into the wash above it: clouds do not end at a line there. */
+function skyEnd(rect: Rect, sky: SkyOn, wash: Picture): Picture | null {
+  const w = Math.ceil(rect.w * SKY_PX);
+  const h = SKY_END * SKY_PX;
+  const canvas = makeCanvas(w, h);
+  const ctx = canvas.getContext('2d') as Ctx | null;
+  if (!ctx) return null;
+  ctx.setTransform(SKY_PX, 0, 0, SKY_PX, -rect.x * SKY_PX, -rect.y * SKY_PX);
+  sky.drawSky(ctx);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  for (let i = 0; i <= 8; i++) g.addColorStop(i / 8, `rgba(0,0,0,${smooth(i / 7.5 - 0.05)})`);
+  ctx.globalCompositeOperation = 'destination-in';
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+  ctx.globalCompositeOperation = 'destination-over';
+  drawSpread(ctx, wash, 'above', 0, h, w);
+  return sealed(canvas);
+}
+
 /**
- * Draw a sky plate whose top is at `top`: where a very tall screen sees past it, the sky runs on,
- * mirrored there. The two meet on a whole device row, so no pale row is left between them.
+ * Draw a sky plate that covers `rect`. Where a view comes near its top or past it, the plate dissolves
+ * there into an even wash of its own colours that goes on above. The parts meet on whole device rows:
+ * no pale row between them, and no clip.
  */
-export function drawSkyOn(ctx: Ctx, top: number, visible: Rect | undefined, draw: (visible?: Rect) => void): void {
-  if (!visible || visible.y >= top) return draw(visible);
+export function drawSkyOn(ctx: Ctx, rect: Rect, visible: Rect | undefined, sky: SkyOn): void {
+  if (!visible || visible.y >= rect.y + SKY_END) return sky.drawSky(ctx, visible);
   const { d, f } = ctx.getTransform();
-  const axis = (Math.ceil(top * d + f - 1e-6) - f) / d;
-  const { x, y, w, h } = visible;
-  for (const above of [false, true]) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(x - 1, above ? y - 1 : axis, w + 2, above ? axis - y + 1 : h);
-    ctx.clip();
-    if (above) {
-      ctx.translate(0, 2 * axis);
-      ctx.scale(1, -1);
-    }
-    draw(above ? undefined : visible);
-    ctx.restore();
-  }
+  const row = (y: number) => (Math.round(y * d + f) - f) / d;
+  const [top, low] = [row(rect.y), row(rect.y + SKY_END)];
+  sky.drawSky(ctx, visible, low);
+  const version = sky.stats().composes;
+  const wash = madeOf(sky, 'above', version, () =>
+    spreadEdge(Math.ceil(rect.w * SKY_PX), 'above', SKY_ROW.halved, (c) => {
+      c.setTransform(SKY_PX, 0, 0, SKY_PX, -rect.x * SKY_PX, -(rect.y + SKY_ROW.at) * SKY_PX);
+      sky.drawSky(c, undefined, rect.y + SKY_ROW.at);
+    }),
+  );
+  const end = wash && madeOf(sky, 'end', version, () => skyEnd(rect, sky, wash));
+  if (!wash || !end) return;
+  ctx.save();
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(end as CanvasImageSource, rect.x, top, rect.w, low - top);
+  if (visible.y < top) drawSpread(ctx, wash, 'above', rect.x, top, rect.w);
+  ctx.restore();
 }

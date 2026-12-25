@@ -883,10 +883,7 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
           if (f.view && previous) drawRunOn(ctx, previous, f.view.visible, 1 - e);
           if (f.view) drawRunOn(ctx, current, f.view.visible, e);
         }
-        if (current && sky) {
-          const s = sky;
-          drawSkyOn(ctx, (skySpec ?? GARDEN_SKY).rect.y, f.view?.visible, (v) => s.drawSky(ctx, v));
-        }
+        if (current && sky) drawSkyOn(ctx, (skySpec ?? GARDEN_SKY).rect, f.view?.visible, sky);
       } else if (layer === 'waterSurface') {
         if (current && water) {
           ctx.globalAlpha = previous ? 1 : easeInOut(fade);

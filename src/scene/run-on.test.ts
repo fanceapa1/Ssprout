@@ -65,24 +65,13 @@ describe('pictures that meet past the world', () => {
     expect(Math.abs(r.y)).toBeLessThan(0.5);
   });
 
-  it('the sky is drawn once as it is, and mirrored above its top only where the view sees past it', () => {
-    const inside = recorder(1.3, 197);
-    const views: unknown[] = [];
-    const visible = { x: 500, y: -150, w: 600, h: 1300 };
-    drawSkyOn(inside.ctx, -240, visible, (v) => views.push(v));
-    expect(views).toEqual([visible]);
-    expect(inside.calls).toEqual([]);
-
-    const past = recorder(1.3, 400.3);
-    const tall = { x: 500, y: -300, w: 600, h: 1600 };
-    views.length = 0;
-    drawSkyOn(past.ctx, -240, tall, (v) => views.push(v));
-    expect(views).toEqual([tall, undefined]);
-    const [lower, upper] = past.calls.filter((c) => c[0] === 'rect') as Array<[string, number, number, number, number]>;
-    // the two parts share a whole device row
-    expect(upper![2] + upper![4]).toBeCloseTo(lower![2], 9);
-    expect(Math.abs(lower![2] * 1.3 + 400.3 - Math.round(lower![2] * 1.3 + 400.3))).toBeLessThan(1e-6);
-    expect(past.calls).toContainEqual(['scale', 1, -1]);
+  it('the sky is drawn once as it is, unless the view comes near its top', () => {
+    const { ctx, calls } = recorder(1.3, 197);
+    const drawn: unknown[][] = [];
+    const visible = { x: 500, y: -110, w: 600, h: 1300 };
+    drawSkyOn(ctx, { x: 0, y: -240, w: 1600, h: 740 }, visible, { drawSky: (_c, ...a) => void drawn.push(a), stats: () => ({ composes: 1 }) });
+    expect(drawn).toEqual([[visible]]);
+    expect(calls).toEqual([]);
   });
 
   it('a painting ends at its last whole pixel row (seam 11)', () => {
