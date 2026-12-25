@@ -18,6 +18,10 @@
   pointer-events: none !important;
   transition: opacity var(--m-fade);
 }
+/* the way out and back stands on the painting there, in its corner */
+#ui[data-layout='rail'] .stage-ui > .quiet-line.quiet-line {
+  max-width: max(150px, 100% - 132px);
+}
 #ui .stage-ui > .quiet-line.quiet-line.is-in {
   opacity: 1;
 }

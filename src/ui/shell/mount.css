@@ -27,10 +27,10 @@
   :root {
     --nav-h: calc(56px + var(--safe-b));
     --bare: calc(var(--win-h) - 54px - var(--safe-t) - var(--nav-h) - 208px);
-    --mount-w: calc(100vw - 24px);
-    --mount-h: min(var(--mount-w) * 1.09, var(--bare));
-    --mount-y: calc(54px + var(--safe-t) + (var(--bare) - var(--mount-h)) * 0.16);
-    --mount-x: 12px;
+    --mount-w: calc(100vw - 16px);
+    --mount-h: min(var(--mount-w) * 1.13, var(--bare));
+    --mount-y: calc(54px + var(--safe-t) + (var(--bare) - var(--mount-h)) * 0.3);
+    --mount-x: 8px;
   }
 }
 /* a phone on its side: the painting at the left, all the rest in a column beside it */

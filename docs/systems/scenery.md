@@ -36,8 +36,13 @@ wildlife progress belong to a scenery; the timeline, the weather and the dayligh
 | `waterfall/daylight.studio.ts` | studio `waterfall-daylight` (109): the four phases, dusk, and each phase's sky, water and light plates |
 | `waterfall/daylight.test.ts` | the lights in open sky per phase, the plate's lower edge, plate keys carry `waterfall` |
 | `waterfall/paint-rocks.ts` | the rock's painters (S6): `paintGorge`, `paintCliff`, `paintButtress`, `paintLedges`; `cliffBody`, `buttressShape`, `ROCK_LIGHT` and the rock pigments |
-| `waterfall/paint-water.ts` | the water's painters (S7): `paintPool`, `paintStream`, `paintFalls`; `sheetAt` (a point on the falling sheet) and the `WATER` pigments |
-| `waterfall/paint-veg.ts` | the ground painters (S8): `paintFarRidge`, `paintBanks`, `paintWaterfallMeadow`, `paintWaterfallGrass`, `paintForeground`; `WATERFALL_GROUND` (where the meadow's texture may go) |
+| `waterfall/water-form.ts` | the shores as data (PV2): `POOL_EDGE`, `STREAM_EDGE`, their shore points, `gravelAt`, the shore stones and sedge, `streamAt` |
+| `waterfall/paint-pool.ts` | the plunge pool and the banks (PV2): `paintPool`, `paintPoolShore`, `paintShore`, `stoneInto`; `DEEPS`, `SHORE` |
+| `waterfall/paint-stream.ts` | the stream and its banks (PV2): `paintStream`, `paintStreamShore` |
+| `waterfall/paint-water.ts` | the falls' painter (S7): `paintFalls`; `sheetAt` (a point on the falling sheet) and the `WATER` pigments |
+| `waterfall/land-forms.ts` | the ground as a solid (PV2): `BANKS`, `lightAt`, `waterDist`, `calmAt`, `bareAt`, `TUFTS`, `FIELD_STONES`, `THICKETS` |
+| `waterfall/paint-land.ts` | the ground's painters (PV2): `paintBanks`, `paintMoss`, `paintSprigs`, `paintTrail`, `paintTrailStones`, `paintBankTufts` |
+| `waterfall/paint-distance.ts` | right of the buttress (PV2): `paintDistance` (ridges, mist, cedars), `paintThickets` |
 | `waterfall/paint-woods.ts` | the woods (AW2): `paintCrownWoods`, `paintOverhang`, `paintFerns`; `WOODS_TREES`, `OVERHANG`, `FERN_SPOTS` |
 | `waterfall/veg.studio.ts` | studio `waterfall-veg` (108): `veg-banks`, `veg-woods`, `veg-ferns`, `veg-scene` |
 | `waterfall/veg.test.ts` | the vegetation's steps, ferns off the slots, hash pins, slice bounds, parts |
@@ -46,7 +51,7 @@ wildlife progress belong to a scenery; the timeline, the weather and the dayligh
 | `waterfall/falls.ts` | the falls in motion (S9, ADR 0282): `createFallsMotion` (`WATERFALL.motion`), `dropAt`, `FALL_TOP`, `FALL_FOOT`, `FALL_S`, `MOTION_BOUNDS` |
 | `waterfall/falls.studio.ts` | studio `waterfall-falls-motion` (107): `falls-sheet` and `falls-foot` (animated), `falls-sprites` |
 | `waterfall/falls.test.ts` | the motion: pure in `t`, frozen, nothing under reduced motion, skipped off screen, always falling, the fall's speed |
-| `waterfall/sprites.ts` | `WATERFALL_ROCKS` (`art.rockSprites`): `paintWaterfallRock`, `isWetRock` |
+| `waterfall/sprites.ts` | `WATERFALL_ROCKS` (`art.rockSprites`): `paintWaterfallRock`, `isWetRock`, `waterfallForm`, `turnedForm` |
 | `waterfall/rocks.studio.ts` | studio `waterfall-rocks` (104): `cliff`, `ledges`, `boulders`, `scene` |
 | `waterfall/rocks.test.ts` | the rock's steps, wet and mossy boulders, hash pins, slice bounds |
 | `waterfall/map.studio.ts` | studio `waterfall-map` (103): the composition map and the placeholder painting |
@@ -340,10 +345,12 @@ Steps, back to front (`only` filters by element):
 
 | Step | Element | Who | What |
 |---|---|---|---|
-| `far-ridge` | `ridge` | S8 | the far ridge, a nearer ridge and a far tree line (soft) |
-| `banks` | `banks` | S8 | the plain and the grassy banks, warm and cool passages, shade, lips (soft) |
-| `meadow` | `banks` | S8 | the garden's meadow patches, off the cliff, the pool, the stream and the edges |
-| `grass` | `banks` | S8 | the garden's sparse grass strokes, same mask |
+| `far-ridge` | `ridge` | S8, PV2 | two forested ridges, mist, stands of cedar |
+| `banks` | `banks` | S8, PV2 | the moss ground, one light field (soft) |
+| `meadow` | `banks` | S8, PV2 | the moss itself: short dabs, off the cliff and the water |
+| `grass` | `banks` | S8, PV2 | wisps of grass, young ferns, seedlings |
+| `thickets` | `ridge` | PV2 | azalea and dwarf bamboo on the far banks |
+| `trail` | `path` | PV2 | the trail's damp earth, litter and gravel |
 | `gorge` | `gorge` | S6 | the upper gorge behind the lip |
 | `cliff` | `cliff` | S6, AW1 | the cliff left of the falls, the alcove behind them, the crown's lip |
 | `buttress` | `cliff` | S6, AW1 | the buttress right of the falls |
@@ -351,12 +358,13 @@ Steps, back to front (`only` filters by element):
 | `crown-woods` | `woods` | S8, AW2 | fir, cedar and broadleaves along the cliff top, roots and turf over its lip |
 | `overhang` | `woods` | S8, AW2 | a pine and a maple leaning out over the cliff edge |
 | `ferns` | `ferns` | S8, AW2 | sword ferns at the ledges' ends, in clefts and at the cliff foot |
-| `pool` | `water` | S7 | the plunge pool: deep heart, shallows, reflections, churn |
-| `stream` | `water` | S7 | the outflow stream: channel, ripples, riffles |
+| `pool` | `water` | S7, PV2 | the plunge pool: shade, deep heart, bed, reflections, churn |
+| `stream` | `water` | S7, PV2 | the outflow stream: channel, cobbles, current, riffles |
+| `shore`, `stream-shore` | `water` | PV2 | the banks of pool and stream: moss lips, stones, gravel, sedge |
 | `falls` | `falls` | S7 | the falling sheet (still) and the foam at its foot |
-| `foreground` | `near` | S8 | deeper greens in the bottom corners, tall grass tufts |
+| `foreground` | `near` | S8, PV2 | stones lying in the moss, grass tufts |
 | `margins` | `near` | S8 | the garden's unpainted-paper margins (soft) |
-| `stones` | `path` | S6 | the trail's stepping stones (the garden's `paintStones`) |
+| `stones` | `path` | S6, PV2 | the trail's stepping stones (the garden's slabs, wetted and mossed) |
 
 **The rock (S6, repainted in AW1: `cliff-form.ts`, `paint-rocks.ts`).** Painted on white like the garden
 (ADR 0021), lit from the upper right (`ROCK_LIGHT`, −0.95: the sun sets and rises right of the
@@ -389,12 +397,14 @@ buttress), in parts.
   `rock-marks.ts`) and dry once. Those helpers copy the coast's `rock-kit.ts`: importing it would make
   every visitor of this garden load the coast's chunk (`prepaint.spec.ts`).
 
-**Boulders (`sprites.ts`).** `SceneArt.rockSprites` replaces the garden's boulder for this
-scenery (same `rockBox`, so the atlas layout is unchanged in shape). A boulder within 24 units of
-the pool or the stream is *wet*: a dark waterline instead of a cast shadow, a dark cool stone with
-little moss, a darker splashed lower half, a lifted sheen on the lit shoulder and green slime at
-the waterline. The others are *mossy*: a cast shadow, a warmer stone with a lot of moss, a moss
-cushion on top and grass at the foot.
+**Boulders (`sprites.ts`, PV2).** `SceneArt.rockSprites` replaces the garden's boulder for this
+scenery (same `rockBox`, so the atlas layout is unchanged in shape). The stones are cut and painted by
+the garden's `paintBoulder` (docs/systems/scene.md › Boulders) with a `BoulderLook`: this garden's nine
+forms, its volcanic stone (`bank`, warm grey; `river`, near slate) and a cooler moss. `paintBoulder`
+lights from the upper left and this garden from the upper right, so a form is turned over
+(`turnedForm`), painted, and the picture flipped. A boulder within 24 units of the pool or the stream
+is *wet* (`isWetRock`): its foot stands in the water, dark, with moss only on top. The others are mossy
+from foot to crown. Their reflections mirror the flipped outline.
 
 Studio: `waterfall-rocks/cliff`, `/ledges`, `/gorge`, `/buttress`, `/boulders` and `/scene` (the whole painting so far).
 
@@ -411,41 +421,36 @@ Boulders are sprites, drawn over the whole background, so every boulder sits on 
   faded at one end, leave white paper between them; thin lifts pull a few bright threads back
   out. The lip is a darker glassy roll with a lifted gleam. The foam at the foot is nine soft
   lifts in a flat mass, a cool shade under it and a misty lift up into the sheet's base.
-- *Pool*: the rim is reserved like the garden's pond (thin at the back, wider toward the viewer),
-  then the garden's `waterBody` recipe in the cooler palette. Over it, clipped to the pool: a deep
-  heart bled in under the falls (two soft glazes), warm shallows along the near edge fading toward
-  the deep, the cliff's dark wet reflection in broken pieces under the waterline (none under the
-  falls), soft dark reflections under the boulders in the pool, and the reserves: the falls' pale reflection as stacked short lifts below the foot, and
-  the sky band as a few long level lifts, where the garden reserves its own. Churn rings
-  (`ripple`) spread from the foot toward the outflow with foam flecks drifting on the current.
-- *Stream*: its rim is reserved outside the pool only (an even-odd clip), so no rim line crosses
-  the outflow. One wet-in-wet body, deeper upstream and paler toward the viewer, a deeper channel
-  ribbon swaying down the middle, warm shallows inside the bends. Ripples are short, nearly level
-  marks (the stream lies flat, seen from above), half dark strokes, half lifts. Each rock in or
-  at the stream (`rock-outflow`, `rock-stream`, `rock-stream-bank`) gets a pale collar at its
-  waterline (mostly under the sprite, it shows as a bright rim) and a broken wake either side.
+- *Pool* (PV2, `paint-pool.ts`): one wet layer, as in the garden's pond: shade from the cliff along the
+  back, thin under the falls; a deep green heart round the plunge; the warm bed rising toward the near
+  edge. Then the cliff's blocks as wavering upright passages, the boulders' reflections and the cobbles
+  of the bed; then light: the falls' broken white column, rings of churn, foam carried to the outflow. A
+  dark wet line closes the join where the cliff stands in the water. There is no pale rim: the reserve
+  is exactly `POOL_EDGE`, which water and shore share.
+- *Shores* (`water-form.ts`, `paintShore`): damp moss lost outward, a lip that overhangs where the bank
+  faces the viewer, gravel where the trail arrives and inside the stream's bend (`GRAVEL`), stones in
+  clusters, sedge. Stones and sedge keep clear of the slots; none where the cliff meets the pool.
+- *Stream* (PV2, `paint-stream.ts`): shallow water over cobbles, deepest on the outside of each bend.
+  Everything on it is drawn along the flow (`thread`, on the curve `streamAt`), white at four riffles
+  and round each standing stone. Its first water is lifted into the pool's in soft steps, so no line
+  crosses the outflow.
 
 Studio: `waterfall-water/water-falls`, `/water-pool`, `/water-stream` and `/water-scene`.
 
-**The ground (S8, `paint-veg.ts`).** On white, in parts, neutral daytime only. The
-land is painted first, under the cliff's reserved paper and the pool's rim reserve, so the rock
-and the water need nothing from it; the vegetation on the rock comes after the ledges; the near
-foreground and the margins come after the falls and before the stepping stones, as in the garden.
-`far-ridge`, `banks` and `margins` are `soft` (draft resolution), like the garden's big washes.
-- *Far ridge*: `FAR_RIDGE` in a cool blue-grey (bellflower and stone, through `atmos`), fading
-  down; a nearer, greener ridge under it; a scalloped tree line on that, broken into stands by
-  low-frequency noise.
-- *Banks*: a pale cool plain from y 452, then wet-in-wet banks far to near (the right bank up to
-  the plain, the left bank round the pool's rim, three warmer near mounds either side of the trail
-  and the stream), each with a lit lip bleeding into its body and a ragged fade toward its open
-  side. Soft warm (sap, gold, ochre) and cool (sage, celadon) passages with granulation, cool shade
-  glazes where the banks turn down to the water, dry-brush along the lips.
-- *Meadow and grass*: the garden's `paintMeadow` and `paintMeadowGrass` with `WATERFALL_GROUND`.
-  Its `pond` is the cliff and the pool as one shape plus a strip past the left edge, its `path`
-  the stream plus strips past the right and bottom edges, where the margins leave paper. That
-  keeps the work per row of cells under the slice bound and paints nothing under the cliff.
-- *Foreground*: deeper green glazes in the bottom corners and six tall grass tufts away from the
-  slots and the trail; the margins dissolve them toward the edge.
+**The ground (PV2, `land-forms.ts`, `paint-land.ts`).** Painted first, under the cliff and the water's
+reserve, neutral daytime only. As in the Japanese garden (docs/systems/scene.md › Ground), washes, dabs
+and grass all ask one function how light a place is (`lightAt`), so no bank has an outline.
+- *The light*: `BANKS` are low rises lit on the right; the hollow behind each crest is dark, and the edge
+  between them is found in places and lost in others. The cliff's foot is in shade and the soil darkens
+  within some 30 units of the water (`waterDist`). `calmAt` thins the marks where a plant may stand.
+- *Moss*: greener and cooler than the garden's (`MOSS`), paler with distance, thin toward the margins.
+- *Trail*: dark damp earth, needles and leaves trodden in, moss creeping over both edges (`bareAt`). The
+  stones are the garden's cut slabs with a wet glaze and moss on their shoulders.
+- *Small things*: `FIELD_STONES` sunk in moss, `TUFTS`, young ferns in the shade, all off the slots.
+
+**The distance (PV2, `paint-distance.ts`).** The far ridge keeps its line (the sky's edge) and gets spurs;
+a nearer ridge is crested with trees; stands of cedar (`STANDS`) rise from mist at the far meadow's edge,
+low behind `bank-17` and `bank-18`; thickets (`THICKETS`) sit on the far banks. All paler than a plant.
 
 **The woods (AW2, `paint-woods.ts`).** A cool-temperate edge: fir, cedar (sugi) and broadleaves (katsura,
 horse chestnut) on the lip, a pine and a maple over the drop, sword ferns by the ledges. Lit from the
@@ -469,9 +474,11 @@ Studio: `waterfall-veg/veg-banks`, `/veg-woods`, `/veg-ferns` and `/veg-scene`.
 ### Daylight (S10, ADR 0247)
 The painting is on white with no sky step; the sky is the daylight's plates (docs/systems/daylight.md
 › Waterfall). `sky.ts` paints the four skies in the garden's language, the glows and cloud banks
-over the far ridge on the right, clipped to `plateSky()` (4 units under the cliff, down the buttress's
+over the far ridge on the right, clipped to `plateSky()` (7 units under the cliff, down the buttress's
 right edge, 40 over the ridge; a longer hang tinted the flank, so it read see-through; each base
-wash covers `openSky(48)`, so its smoothed edge falls under the clip, not over the stepped rock), then the far ridge's distance glaze unclipped. The pool
+wash covers `openSky(48)`, so its smoothed edge falls under the clip, not over the stepped rock), its lower
+edge then taken off in one soft ramp (`softenEdge`: 5 units on the rock, 36 down the ridge; the clip alone showed
+the plate's pixels as a staircase), then the far ridge's distance glaze unclipped. The pool
 plate darkens toward the cliff's back edge. `light.ts` adds the rock's shadows (always to the left:
 both low suns are right of the buttress), warm light on the sun-facing rock and moonlight on the falls
 and their spray. Grades stay global. Studio `waterfall-daylight`.
