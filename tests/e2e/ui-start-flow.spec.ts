@@ -145,6 +145,18 @@ for (const [name, width, height] of [
   });
 }
 
+test('one seal at a time: the timer’s is gone while the start panel is open, and has the focus after it', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await openUi(page);
+  await openStart(page);
+  const start = timer(page).locator('[data-act="start"]');
+  await expect(start).toBeHidden();
+  await expect(timer(page).locator('.timer-block')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(start).toBeVisible();
+  await expect(start).toBeFocused();
+});
+
 test('five presses begin a session, and Begin answers at once', async ({ page }) => {
   await openUi(page);
   let presses = 0;
