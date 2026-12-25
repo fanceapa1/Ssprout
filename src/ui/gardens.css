@@ -67,6 +67,7 @@
   margin-top: 3px;
   color: var(--ink-2);
   font-size: var(--t-small);
+  text-wrap: balance;
 }
 .garden-card[data-state='failed'] .garden-line {
   color: var(--danger);

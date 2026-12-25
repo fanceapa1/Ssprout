@@ -136,6 +136,22 @@ describe('previews without painting on the main thread', () => {
     expect(draw).toHaveBeenCalledTimes(2); // small, to measure it, then at its size
   });
 
+  it('says where the plant is in its picture, whichever way it was painted', async () => {
+    const { previews, worker } = setup();
+    expect(previews.frame(SP, OPTS)).toBeNull();
+    void previews.prewarm(SP, OPTS);
+    await worker.doneAll();
+    await flush();
+    const frame = previews.frame(SP, OPTS)!;
+    expect(frame.left).toBeGreaterThan(0);
+    expect(frame.right).toBeLessThan(192);
+    // painted on this thread instead, as after a failed worker
+    setPlantViewCacheOptions({ createWorker: null });
+    const slow = createPreviewCache((id) => (id === SP ? placeholderSprout : undefined), factory);
+    expect(slow.get(SP, OPTS)).not.toBeNull();
+    expect(slow.frame(SP, OPTS)).not.toBeNull();
+  });
+
   it('the waiting plot is a pale wash painted once per pixel size', () => {
     const { previews } = setup();
     const a = canvas();
