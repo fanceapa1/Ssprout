@@ -147,7 +147,7 @@ export function progressPanel(ctx: ProgressContext, opts: ProgressOptions = {}):
           .filter((b) => b.entries.length)
           .map((b) => h('tr', {}, cell('row', b.name.split(', ')[0]!), h('td', {}, b.minutes > 0 ? durationText(b.minutes) : ''), h('td', {}, b.plants > 0 ? String(b.plants) : '')));
         return [
-          h('div.progress-chart', { role: 'group', 'aria-label': caption, 'data-range': m.range, style: { '--rows': String(Math.min(DAY_PLANTS, Math.max(...m.bars.map((b) => b.plants)))) } }, ...m.bars.map((b) => column(b, max))),
+          h('div.progress-chart', { role: 'group', 'aria-label': caption, 'data-range': m.range, 'data-empty': m.bars.some((b) => b.minutes > 0) ? undefined : 'true', style: { '--rows': String(Math.min(DAY_PLANTS, Math.max(...m.bars.map((b) => b.plants)))) } }, ...m.bars.map((b) => column(b, max))),
           h(
             'div.visually-hidden',
             {},

@@ -430,9 +430,17 @@ export function createCalendar(ctx: UIContext, deps: CalendarDeps): Calendar {
       'data-occurrence-status': i.occurrence && i.kind !== 'scheduled' ? i.occurrence.status : undefined,
     };
     // the spaces and commas are for the spoken name; the layout does not show them
-    const text = h('span.list-text', {}, i.title, h('span.visually-hidden', {}, ', '), h('span.list-line', {}, lineOf(i)));
     const length = lengthOf(i);
-    const content = [picture(i), text, length ? h('span.cal-row-length', {}, h('span.visually-hidden', {}, ', '), length) : null];
+    const text = h(
+      'span.list-text',
+      {},
+      h('span.cal-row-name', {}, i.title),
+      h('span.visually-hidden', {}, ', '),
+      h('span.list-line', {}, lineOf(i)),
+      length ? h('span.leader', { 'aria-hidden': 'true' }) : null,
+      length ? h('span.cal-row-length', {}, h('span.visually-hidden', {}, ', '), length) : null,
+    );
+    const content = [picture(i), text];
     if (i.kind !== 'scheduled') return h('li', {}, h('div.list-row.cal-row', attrs, ...content));
     const b = h('button.list-row.cal-row', { ...attrs, type: 'button' }, ...content);
     b.addEventListener('click', () => deps.edit({ occurrence: i.occurrence! }, b));

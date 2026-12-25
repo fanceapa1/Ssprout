@@ -1,7 +1,7 @@
 # Progress
 
 `src/ui/progress/`: what studying added up to (ADR 0440, docs/research/ui-revamp.md §8.2). A panel of the shell
-(docs/systems/ui.md › The shell). Built and tested, **not on the page yet**: the orchestrator wires it.
+(docs/systems/ui.md › The shell), drawn as a page of a record book (ADR 0447).
 
 | File | What |
 |---|---|
@@ -24,12 +24,20 @@
 - **Plants grown** is counted from the log. The grid shows those that still stand in a garden; the rest are the
   pressed flowers.
 
+## The page
+- One column up to 560 px of its own width (a container query, not the window). Wider, it is an open book: the days on the left, *What you
+  studied* on the right of a fine rule, the plants across the foot. The panel is `wide` on desk for that.
+- **What you studied** is a line per task: its name, a dotted leader (`.leader`, docs/systems/ui.md › Recipes), its time, and under them an ink
+  stroke as long as its share of the longest.
+- **Plants** stand on ruled shelves, the newest first. **Pressed flowers** are held down with a strip of paper, a label under each.
+- Red is only today's mark: the small seal between the ground line and the day's, week's or month's name.
+
 ## The chart
 One colour, one series, no axis: the time stands over each bar. A column with a session is one button, named
 *Wednesday 23 December, 2 h 5 min, 3 plants*. An empty one is a label and its base line, with no button and no zero.
 A visually hidden table holds the same numbers.
 - **Week**: a press lists that day's sessions under the chart; another press closes it. Up to four plants stand under
-  a day; with more, three and *+N*.
+  a day, each row of them on a line across the week; with more, three and *+N*.
 - **Month** and **All time**: a press goes into that week or month.
 - **All time** has 44 px columns, so a finger can hit one, and scrolls sideways. It opens on the latest month.
 

@@ -40,6 +40,7 @@
 }
 .ui .cal-tab {
   flex: none;
+  min-width: 44px;
   padding-inline: 2px;
 }
 .cal-nav {
@@ -112,7 +113,7 @@
 .cal-now {
   position: absolute;
   z-index: 0;
-  right: 0;
+  right: 2px;
   left: -4px;
   height: 2px;
   margin-top: -1px;
@@ -189,7 +190,7 @@
   overflow: hidden;
   border: 0;
   container: cal-block / inline-size;
-  background: var(--washi), var(--surface);
+  background: var(--surface);
   color: var(--ink);
   font: 500 var(--t-micro) / 0.9375rem var(--font-text);
   text-align: start;
@@ -395,7 +396,7 @@
   border: 0;
   background: none;
   color: var(--ink);
-  font: 400 1.125rem / 1.35 var(--font-display);
+  font: 400 min(1.125rem, 6.6vw) / 1.35 var(--font-display);
   cursor: pointer;
 }
 .cal-chip-name {
@@ -411,9 +412,9 @@
   box-sizing: border-box;
   display: grid;
   place-items: center;
-  width: 44px;
+  width: calc(1.35em + 20px);
   max-width: 100%;
-  height: 40px;
+  height: calc(1.35em + 16px);
 }
 /* the chosen day: once round with the brush */
 :is(.cal-chip-num, .pick-day)::after {
@@ -442,15 +443,46 @@ td[aria-selected='true'] > .pick-day::after {
   padding-inline: 8px;
   background: var(--well);
 }
+/* the name, dots, its length; under them when it was */
 .cal-row .list-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(14px, 1fr) auto;
+  align-items: last baseline;
+  column-gap: 8px;
+  text-decoration: none;
+}
+.cal-row-name {
+  overflow-wrap: break-word;
+}
+.cal-list > li {
+  container: cal-row / inline-size;
+}
+.cal-row .list-line {
+  grid-area: 2 / 1 / auto / -1;
+}
+.cal-row .leader {
+  grid-area: 1 / 2;
 }
 .cal-row .cal-plant,
 .cal-row-plan {
   flex: none;
   width: 46px;
   height: 46px;
+}
+/* little room, or large text: the name has its line for itself */
+@container cal-row (max-width: 16em) {
+  .cal-row .leader {
+    display: none;
+  }
+  .cal-row-name {
+    grid-area: 1 / 1 / auto / -1;
+  }
+  .cal-row .list-line {
+    grid-area: 2 / 1 / auto / 3;
+  }
+  .cal-row .cal-row-length {
+    grid-area: 2 / 3;
+  }
 }
 /* not done yet: an empty square, to be stamped */
 .cal-row-plan {
@@ -469,9 +501,7 @@ td[aria-selected='true'] > .pick-day::after {
   border-color: var(--ink);
 }
 .cal-row-length {
-  flex: none;
-  align-self: flex-start;
-  padding-top: 3px;
+  grid-area: 1 / 3;
   font: 400 var(--t-body) / 1.467 var(--font-display);
 }
 .cal-row[data-status='cancelled'] .cal-plant {
@@ -491,7 +521,7 @@ td[aria-selected='true'] > .pick-day::after {
 /* a week: the date in the margin, its sessions beside it */
 .cal-weekday {
   display: grid;
-  grid-template-columns: 3rem minmax(0, 1fr);
+  grid-template-columns: min(3rem, 56px) minmax(0, 1fr);
   column-gap: 8px;
 }
 .cal-weekday + .cal-weekday {
@@ -543,7 +573,18 @@ td[aria-selected='true'] > .pick-day::after {
   background: var(--washi), var(--surface);
   box-shadow: 0 1px 0 var(--ink);
 }
-/* within the thumb's reach under a long week; nothing shows below it */
+/* the page's foot, in the thumb's reach whatever stands above it */
+#ui[data-layout='phone'] .calendar {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+#ui[data-layout='phone'] .cal-body {
+  flex: 1 0 auto;
+}
+#ui[data-layout='phone'] .calendar[data-view='month'] .cal-body {
+  display: flex;
+}
 #ui[data-layout='phone'] .calendar > .cal-add {
   position: sticky;
   z-index: 1;
@@ -598,9 +639,6 @@ td[aria-selected='true'] > .pick-day::after {
 .ui .cal-day[data-other='true'] {
   color: var(--ink-2);
 }
-.cal-day[data-other='true'] .cal-daynum {
-  opacity: 0.75;
-}
 .ui :is(.cal-day, .cal-daytitle, .cal-dayhead):focus-visible {
   outline-offset: -2px;
 }
@@ -613,18 +651,33 @@ td[aria-selected='true'] > .pick-day::after {
   max-width: 100%;
 }
 .cal-signs .cal-plant {
-  width: 32px;
-  height: 32px;
-  margin: 0 -3px;
+  width: 38px;
+  height: 38px;
+  margin: 0 -5px;
 }
 .cal-growing .icon {
   width: 18px;
   height: 18px;
 }
+/* to do: a box to tick, beside the date */
 .cal-planned {
+  position: absolute;
+  top: 17px;
+  right: calc(50% - 22px);
   width: 9px;
   height: 9px;
-  margin-bottom: 4px;
+}
+.calendar[data-lists='true'] .cal-signs {
+  gap: 1px;
+}
+.calendar[data-lists='true'] .cal-signs .cal-plant {
+  width: 32px;
+  height: 32px;
+  margin: 0 -4px;
+}
+.calendar[data-lists='true'] .cal-growing .icon {
+  width: 15px;
+  height: 15px;
 }
 .cal-count,
 .cal-mins {
@@ -645,7 +698,7 @@ td[aria-selected='true'] > .pick-day::after {
   td:not([aria-selected='true']) > .pick-day:hover::after {
     opacity: 0.28;
   }
-  button.cal-block:hover .cal-block-title {
+  :is(button.cal-block:hover .cal-block-title, button.cal-row:hover .cal-row-name) {
     text-decoration: underline;
     text-decoration-thickness: 1px;
     text-underline-offset: 3px;
@@ -693,11 +746,14 @@ td[aria-selected='true'] > .pick-day::after {
 .sched-choices {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 8px;
+  gap: 4px;
 }
-/* the words stand on the page's margin, the ring reaches a little past it */
+/* the words stand on the page's margin, the ring goes round them outside it */
+.ui .sched-choices > .shortcut {
+  padding-inline: 14px;
+}
 .sched-choices > .shortcut:first-child {
-  margin-left: -10px;
+  margin-left: -14px;
 }
 .ui .sched-minutes {
   flex: 0 1 4.25rem;
@@ -796,17 +852,20 @@ td[aria-selected='true'] > .pick-day::after {
   isolation: isolate;
   display: block;
   width: 100%;
-  height: 44px;
+  height: 48px;
   margin: 0;
-  padding: 0;
+  padding: 8px 0 0;
   border: 0;
   background: none;
   color: var(--ink);
   font: 400 1.0625rem / 1.35 var(--font-display);
   cursor: pointer;
 }
+.ui .pick-day::before {
+  top: 1px;
+}
 .pick-day::after {
-  inset: 1px calc(50% - 22px);
+  inset: 9px calc(50% - 21px) 1px;
 }
 .ui .pick-day:is([data-other='true'], [data-past='true']) {
   color: var(--ink-2);

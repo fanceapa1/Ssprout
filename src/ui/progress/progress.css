@@ -53,6 +53,10 @@
 .progress-chart[data-range='all'] {
   padding-bottom: 8px;
 }
+/* nothing in it: the days on their line, without a hole over them */
+.progress .progress-chart[data-empty] {
+  --plot: 28px;
+}
 .progress-col {
   appearance: none;
   box-sizing: border-box;
@@ -177,27 +181,25 @@ button.progress-col {
   border: 0;
 }
 .progress-task {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(14px, 1fr) auto;
+  align-items: end;
   align-items: last baseline;
-  gap: 0 8px;
+  column-gap: 8px;
   padding: 8px 0 5px;
 }
 .progress-task-name {
-  max-width: calc(100% - 6.5rem);
   text-wrap: pretty;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .progress-task-time {
-  flex: none;
   font: 400 var(--t-body) / 1.467 var(--font-display);
 }
 .progress-share {
-  flex: none;
+  grid-column: 1 / -1;
   width: calc(100% * var(--v));
   height: 3px;
-  margin: 4px calc(100% * (1 - var(--v))) 0 0;
+  margin-top: 4px;
   background: var(--ink);
 }
 .progress-more {
@@ -248,6 +250,16 @@ button.progress-col {
   margin: 0 -4px;
 }
 
+/* large text on a phone: the name has its line for itself */
+@container progress (max-width: 16em) {
+  .progress-task-name {
+    grid-column: 1 / -1;
+  }
+  .progress-task .leader {
+    grid-column: 1 / 3;
+  }
+}
+
 /* ── wide enough for an open book: the days on the left, what was studied on the right ── */
 @container progress (min-width: 560px) {
   .progress .seg {
@@ -277,6 +289,10 @@ button.progress-col {
     --plot: 148px;
     --bar: 20px;
     grid-area: chart;
+  }
+  /* no shelves under these */
+  .progress-chart:not([data-range='week']) {
+    --plot: 236px;
   }
   .progress-day {
     grid-area: day;
@@ -308,7 +324,7 @@ button.progress-col {
   overflow-wrap: anywhere;
   color: var(--ink-2);
 }
-.pressed-sheet {
+.ui .pressed-sheet {
   position: relative;
   display: grid;
   place-items: center;
@@ -318,7 +334,7 @@ button.progress-col {
 .pressed-sheet::after {
   content: '';
   position: absolute;
-  bottom: 17%;
+  bottom: 30%;
   left: calc(50% - 21px);
   width: 42px;
   height: 9px;
@@ -344,6 +360,9 @@ button.progress-col {
 }
 .pressed-task {
   margin-top: 6px;
+}
+.pressed-flower > .t-small {
+  text-wrap: balance;
 }
 
 @media (hover: hover) {
