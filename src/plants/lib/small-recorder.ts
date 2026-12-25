@@ -99,7 +99,8 @@ export function recordingPainter(w = 300, h = 400): { painter: Painter; calls: P
       return {
         id,
         marks,
-        ctx: nullContext(w, h),
+        // no pixels: what holds paint inside a shape (paint/cut.ts) then has nothing to copy
+        ctx: nullContext(0, 0),
         scale: 1,
         empty: false,
         fill: (...a: unknown[]) => log('layer.fill', [id, ...a]),
