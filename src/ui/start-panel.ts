@@ -500,8 +500,9 @@ export function createStartPanel(ctx: UIContext, draft: PlantingDraft, layout: L
   function showPlants(): void {
     if (!panel || paged || layout.mode() !== 'phone') return;
     paged = true;
+    // left as it was: the note stands here instead
+    if (!length.dataset.anchor) plants.dataset.anchor = 'length';
     settleLength();
-    plants.dataset.anchor = 'length';
     page.append(plants);
     panel.push({
       id: PLANT_VIEW,
