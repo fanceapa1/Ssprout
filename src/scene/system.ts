@@ -43,7 +43,7 @@ import {
 } from './background';
 import { drawSlotOverlay } from './overlay';
 import { PaintJobCancelled, URGENCY, paintWorkers, type PaintTask, type PaintWorkers } from './paint-workers';
-import { drawRunOn, drawSkyOn, laidDown, pastWorld } from './run-on';
+import { drawRunOn, drawSkyOn, laidDown, pastSides, pastWorld } from './run-on';
 import type { Sprite } from './sprites';
 import { createWaterSurface, type WaterSurface } from './water';
 import { pinnedSource, type DaylightSource } from '../ambience/daylight-source';
@@ -881,19 +881,22 @@ export function createSceneSystem(opts: SceneSystemOptions = {}): SceneSystem {
     },
     draw(layer: LayerId, ctx: CanvasRenderingContext2D, f) {
       if (layer === 'background') {
-        if (detailCovers(f.view) && detail) {
-          // the detail painting cross-fades in over the overview painting
-          const e = easeInOut(detailFade);
-          crossFade(ctx, current, detail, e, f.view?.visible);
-          if (current && f.view) drawRunOn(ctx, current, f.view.visible, 1 - e);
-          if (current && f.view) drawRunOn(ctx, current, f.view.visible, e, detail);
-        } else if (current) {
-          const e = easeInOut(fade);
-          crossFade(ctx, previous, current, e, f.view?.visible);
-          if (f.view && previous) drawRunOn(ctx, previous, f.view.visible, 1 - e);
-          if (f.view) drawRunOn(ctx, current, f.view.visible, e);
-        }
-        if (current && sky) drawSkyOn(ctx, (skySpec ?? GARDEN_SKY).rect, f.view?.visible, sky);
+        const closer = detailCovers(f.view) ? detail : null;
+        pastSides(ctx, f.view?.visible, (visible) => {
+          if (closer) {
+            // the detail painting cross-fades in over the overview painting
+            const e = easeInOut(detailFade);
+            crossFade(ctx, current, closer, e, visible);
+            if (current && visible) drawRunOn(ctx, current, visible, 1 - e);
+            if (current && visible) drawRunOn(ctx, current, visible, e, closer);
+          } else if (current) {
+            const e = easeInOut(fade);
+            crossFade(ctx, previous, current, e, visible);
+            if (visible && previous) drawRunOn(ctx, previous, visible, 1 - e);
+            if (visible) drawRunOn(ctx, current, visible, e);
+          }
+          if (current && sky) drawSkyOn(ctx, (skySpec ?? GARDEN_SKY).rect, visible, sky);
+        });
       } else if (layer === 'waterSurface') {
         if (current && water) {
           ctx.globalAlpha = previous ? 1 : easeInOut(fade);

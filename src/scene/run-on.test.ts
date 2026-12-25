@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { WORLD_H } from '../render/viewport';
-import { drawRunOn, drawSkyOn, laidDown, onPixelRows, pastWorld, RUN_ON, runOnFade, runOnNoise, runOnPixels } from './run-on';
+import { drawRunOn, drawSkyOn, laidDown, onPixelRows, pastSides, pastWorld, RUN_ON, runOnFade, runOnNoise, runOnPixels } from './run-on';
 
 describe('the wash past the world (ADR 0432)', () => {
   const noise = runOnNoise();
@@ -52,7 +52,7 @@ describe('the wash past the world (ADR 0432)', () => {
 /** A context that records what it is asked, with a device transform of `d` px per unit, moved by `f`. */
 function recorder(d: number, f: number) {
   const calls: Array<[string, ...unknown[]]> = [];
-  const own: Record<string, unknown> = { getTransform: () => ({ d, f }) };
+  const own: Record<string, unknown> = { getTransform: () => ({ a: d, d, e: 130.4, f }) };
   const ctx = new Proxy(own, { get: (t, k) => t[k as string] ?? ((...a: unknown[]) => void calls.push([k as string, ...a])) });
   return { ctx: ctx as unknown as CanvasRenderingContext2D, calls };
 }
@@ -92,5 +92,22 @@ describe('pictures that meet past the world', () => {
     expect(phone.rows).toBe(709);
     expect(Math.abs(phone.y + phone.h - (709 / 710) * WORLD_H)).toBeLessThan(0.5 / 3.545 + 1e-9);
     for (const y of [phone.y, phone.y + phone.h]) expect(Math.abs(y * 3.545 + 200.4 - Math.round(y * 3.545 + 200.4))).toBeLessThan(1e-6);
+  });
+
+  it('beside the world a pulled view gets the mirror image, any other view one drawing as it is (seam 10)', () => {
+    const inside = recorder(1.3, 0);
+    const got: unknown[] = [];
+    const rest = { x: 0, y: 0, w: 1600, h: 1000 };
+    pastSides(inside.ctx, rest, (v) => got.push(v));
+    pastSides(inside.ctx, undefined, (v) => got.push(v));
+    expect(got).toEqual([rest, undefined]);
+    expect(inside.calls).toEqual([]);
+
+    got.length = 0;
+    const pulled = recorder(1.3, 0);
+    pastSides(pulled.ctx, { x: -100, y: 0, w: 1100, h: 2000 }, (v) => got.push(v));
+    expect(got).toEqual([{ x: -100, y: 0, w: 1100, h: 2000 }, { x: -1000, y: 0, w: 1100, h: 2000 }]);
+    expect(pulled.calls).toContainEqual(['translate', 0, 0]);
+    expect(pulled.calls).toContainEqual(['scale', -1, 1]);
   });
 });

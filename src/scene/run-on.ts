@@ -7,7 +7,7 @@ import { createSimplex2D, makeCanvas, PAINTED_ON, type PaintImage } from '../pai
 import { gpuEpoch } from '../paint/gpu-loss';
 import type { Noise2D } from '../paint/noise';
 import { sealed, type Picture } from '../paint/seal';
-import { WORLD_H, type Rect } from '../render/viewport';
+import { WORLD_H, WORLD_W, type Rect } from '../render/viewport';
 import type { PaintView } from './background';
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -44,6 +44,28 @@ export function runOnFade(noise: Noise2D, x: number, d: number, side: Side): num
 
 /** Whether a view shows anything above or below the world. */
 export const pastWorld = (v: Rect): { above: boolean; below: boolean } => ({ above: v.y < -0.01, below: v.y + v.h > WORLD_H + 0.01 });
+
+/**
+ * Draw what covers the world's width, and where a finger pulls the view past a side, its mirror image
+ * beside it until the view springs back. The side is moved onto a whole device column (less than a pixel).
+ */
+export function pastSides(ctx: Ctx, visible: Rect | undefined, draw: (visible?: Rect) => void): void {
+  const sides = visible ? [visible.x < -0.01 && 0, visible.x + visible.w > WORLD_W + 0.01 && WORLD_W].filter((x) => x !== false) : [];
+  if (!visible || !sides.length) return draw(visible);
+  const { a, e } = ctx.getTransform();
+  const at = sides[0]! * a + e;
+  ctx.save();
+  ctx.translate((Math.round(at) - at) / a, 0);
+  draw(visible);
+  for (const x of sides) {
+    ctx.save();
+    ctx.translate(2 * x, 0);
+    ctx.scale(-1, 1);
+    draw({ ...visible, x: 2 * x - visible.x - visible.w });
+    ctx.restore();
+  }
+  ctx.restore();
+}
 
 /** `r` with its top and bottom on whole device rows, so two pictures that meet there leave no pale row between them. */
 export function onPixelRows(ctx: Ctx, r: Rect): Rect {
