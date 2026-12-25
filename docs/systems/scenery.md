@@ -105,7 +105,9 @@ A scenery is consistent with itself: `art.scenery === id`, `art.scene === geomet
 `light.sky === sky.layout` (`registry.test.ts` checks every registered one).
 
 **Thumbnails** are not part of the contract: `thumbnail.ts` makes them from the renderer's overview,
-the paint cache or the garden's pre-painted overview (S5b, ADRs 0285, 0339). The
+the paint cache or the garden's pre-painted overview (S5b, ADRs 0285, 0339). The shipped one
+(`thumb.webp`, ADR 0446) is taken with `npm run stills -- <garden>`: run it after changing how a garden's
+overview looks, or `garden-stills.spec.ts` fails. The
 sound profile became `sound` (S15, ADR 0283; `coast` is a profile without a scenery yet), and the
 per-frame water animator became `motion?` (S9, ADR 0282).
 
