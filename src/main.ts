@@ -25,8 +25,9 @@ import { createPlantSystem } from './plants/system';
 import { setPlantViewSpecies } from './plants/view';
 import { createFauna, installFaunaDebug, prefetchCreatures } from './fauna';
 import { createRenderer } from './render/renderer';
+import { strays } from './render/stray';
 import { createGardenView } from './render/view-store';
-import { createViewport, WORLD_H, WORLD_W } from './render/viewport';
+import { createViewport, WORLD_H, WORLD_W, type Viewport } from './render/viewport';
 import { getScenery, hasScenery, sceneries } from './scenery/registry';
 import { createSceneryHost } from './scenery/host';
 import { installSceneryDebug } from './dev/scenery-debug';
@@ -142,7 +143,10 @@ async function boot(): Promise<void> {
   const view = createGardenView(store, bus);
   // the UI and the dev hooks read the garden on view at each use (ADR 0244)
   const viewedSlots = () => pickScenery(view.store.get().scenery).geometry.slots;
-  const renderer = createRenderer({ canvas, store: view.store, bus: view.bus, clock, scene, scenery: initialScenery, reducedMotion });
+  let fauna: ReturnType<typeof createFauna> | null = null;
+  // the creatures judge their pace at the overview: one beside it, in a dragged or close view, may be fast (ADR 0427)
+  const restless = (v: Viewport) => strays(fauna?.sim?.list() ?? [], v.visible, renderer.baseViewport.visible);
+  const renderer = createRenderer({ canvas, store: view.store, bus: view.bus, clock, scene, scenery: initialScenery, reducedMotion, restless });
   const sceneryHost = createSceneryHost({ store, view, renderer, getScenery: pickScenery });
   // one daylight for every system that paints or behaves with it (docs/systems/daylight.md)
   const daylight = createDaylightSource();
@@ -232,6 +236,8 @@ async function boot(): Promise<void> {
     covered = now;
     renderer.setVisible(!now);
   });
+  // the page has stepped back during a session: the garden may too (ADR 0427)
+  ui.quiet.onChange(() => renderer.ease(ui.quiet.state() === 'faded'));
   mark('ui');
 
   // what stacks on the landscape, a task each, once it is painted
@@ -241,7 +247,7 @@ async function boot(): Promise<void> {
   void renderer.add(plants);
   mark('plants');
   await afterPaint();
-  const fauna = createFauna({ species: getSpecies, daylight });
+  fauna = createFauna({ species: getSpecies, daylight });
   void renderer.add(fauna);
   mark('fauna');
   await afterPaint();

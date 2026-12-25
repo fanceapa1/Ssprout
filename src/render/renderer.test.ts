@@ -5,7 +5,7 @@ import { createDefaultState, createStore, reducer } from '../core/state';
 import { gardenScene } from '../scene/geometry';
 import { getScenery } from '../scenery/registry';
 import type { Camera } from './camera';
-import { CALM_FRAME_MS, createRenderer, PATCH_MAX, patchBoxes, SCENERY_FADE_S, type RendererOptions } from './renderer';
+import { CALM_FRAME_MS, CALM_SCALE, createRenderer, EASED_SCALE, PATCH_MAX, patchBoxes, SCENERY_FADE_S, type RendererOptions } from './renderer';
 import type { LayerId, System } from './types';
 import type { Rect } from './viewport';
 
@@ -773,9 +773,58 @@ describe('calm frames (ADR 0427)', () => {
     expect(patchBoxes(far.slice(1), stage)).toHaveLength(PATCH_MAX);
   });
 
-  it('draws every frame of a view closer than the overview', async () => {
-    const r = await drawn([], 10, 1000 / 60, (renderer) => void renderer.camera.zoomTo(2, { x: 400, y: 250 }, { animate: false }));
-    expect(r.frames).toBe(10);
+  describe('a close view, as in focus', () => {
+    const large = { measure: () => ({ w: 1600, h: 1000, dpr: 2 }) }; // 1 CSS px a world unit
+    const closer = (zoom: number) => (r: ReturnType<typeof setup>['renderer']) => void r.camera.zoomTo(zoom, { x: 800, y: 500 }, { animate: false });
+
+    it('rests at half rate up to CALM_SCALE and gets every frame past it', async () => {
+      // the first frame paints the background for the new view
+      expect((await drawn([], 21, 1000 / 60, closer(CALM_SCALE - 0.1), large)).frames).toBe(11);
+      expect((await drawn([], 21, 1000 / 60, closer(CALM_SCALE + 0.1), large)).frames).toBe(21);
+      expect((await drawn([{ calm: () => false }], 21, 1000 / 60, closer(2), large)).frames).toBe(21);
+    });
+
+    it('is drawn in part round a fast thing, and not at all between whole frames for one out of the view', async () => {
+      const run = async (x: number) => {
+        const { renderer, tick, main } = setup(large);
+        await renderer.add({ id: 'fast', calm: () => false, patch: () => [{ x, y: 500, w: 40, h: 20 }] });
+        renderer.start();
+        await renderer.whenReady();
+        tick(0);
+        closer(2)(renderer);
+        tick(16);
+        renderer.resetFrameStats();
+        main.log.length = 0;
+        for (let i = 2; i <= 7; i++) tick(i * 16);
+        return { ...renderer.frameStats(), clip: main.log.find((l) => l.startsWith('rect')) };
+      };
+      const near = await run(700);
+      expect(near).toMatchObject({ frames: 6, patches: 3, why: { fast: 3 } });
+      // 700 is 100 left of the middle, at 4 device px a unit: 1600 − 400, two to spare
+      expect(near.clip).toMatch(/1198/);
+      expect(await run(100)).toMatchObject({ frames: 3, patches: 0, why: { fast: 3 } });
+    });
+
+    it('draws every third frame once the page has stepped back, and every other one again after', async () => {
+      const eased = (zoom: number) => (r: ReturnType<typeof setup>['renderer']) => {
+        closer(zoom)(r);
+        r.ease(true);
+      };
+      const r = await drawn([], 31, 1000 / 60, eased(EASED_SCALE - 0.1), large);
+      expect(r.frames).toBe(11);
+      expect(r.total).toBeCloseTo(31 / 60, 5);
+      expect((await drawn([], 21, 1000 / 60, eased(EASED_SCALE + 0.1), large)).frames).toBe(11);
+      expect((await drawn([{ calm: () => false }], 21, 1000 / 60, eased(1.5), large)).frames).toBe(21);
+      const back = (r: ReturnType<typeof setup>['renderer']) => (r.ease(true), r.ease(false));
+      expect((await drawn([], 20, 1000 / 60, back)).frames).toBe(10);
+    });
+  });
+
+  it('draws every frame of a view past the overview while something may be restless there', async () => {
+    const phone = { measure: () => ({ w: 390, h: 844, dpr: 2 }), restless: () => true };
+    const aside = (r: ReturnType<typeof setup>['renderer']) => r.camera.glideTo({ ...r.camera.pose(), x: r.camera.pose().x - 50 }, { animate: false });
+    expect((await drawn([], 20, 1000 / 60, aside, phone)).frames).toBe(20);
+    expect((await drawn([], 20, 1000 / 60, () => {}, phone)).frames).toBe(10);
   });
 
   describe('a phone moved off its resting view', () => {
@@ -810,7 +859,7 @@ describe('calm frames (ADR 0427)', () => {
       expect(frames).toBe(6);
     });
 
-    it('never redraws only a part: parts are measured in the overview', async () => {
+    it('redraws only the parts round a fast thing, as at rest', async () => {
       const { renderer, tick } = setup(phone);
       await renderer.add({ id: 'fast', calm: () => false, patch: () => [{ x: 700, y: 500, w: 40, h: 20 }] });
       renderer.start();
@@ -819,7 +868,7 @@ describe('calm frames (ADR 0427)', () => {
       moves['dragged a little'](renderer.camera);
       renderer.resetFrameStats();
       for (let i = 1; i <= 6; i++) tick(i * 16);
-      expect(renderer.frameStats()).toMatchObject({ frames: 6, patches: 0 });
+      expect(renderer.frameStats()).toMatchObject({ frames: 6, patches: 3 });
     });
   });
 

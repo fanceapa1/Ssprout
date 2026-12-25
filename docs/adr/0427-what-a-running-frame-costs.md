@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-23
-- Amended: 2026-12-24 (devlog 272): what counts as calm, and frames drawn in part; 2026-12-25 (devlog 316): a phone moved off its resting view
+- Amended: 2026-12-24 (devlog 272): what counts as calm, and frames drawn in part; 2026-12-25 (devlog 316): a phone moved off its resting view; 2026-12-25 (devlog 336): focus, and the faded page
 - Amends: ADR 0391 and 0392 (creature sprites in pieces), 0184 and 0350 (the night edge), cost only
 
 ## Context
@@ -62,7 +62,16 @@ a crab's claw 2–4, a leaping frog 36, and a closer view multiplied everything 
   round the fast creatures are composited again, every layer inside a clip, the rest of the stage as the last whole
   frame had it. More than four parts, or a quarter of the stage: the whole stage.
 
+### Amended 2026-12-25 (devlog 336)
+In focus the camera frames the plant closer than the overview, so the rule above drew every frame, whole, for the whole session.
+- **Closeness is measured in CSS px a world unit, not against the overview**: half rate up to `CALM_SCALE` = 2.3. A phone in focus
+  (1.0–1.9) is about as close as a desktop overview (0.75–1). The creatures already judge themselves in the view's px.
+- **Parts work in every view**, and one outside it costs nothing.
+- **While the controls are faded, every third frame** (`EASED_FRAME_MS`), up to `EASED_SCALE` = 1.9. Soft things then step about one CSS px at most.
+- A view that reaches past the overview is calm only when no creature stands out there (`restless`): the fauna does not judge those.
+
 ### Rejected
+- **Falling water at half rate while the page is faded.** 100–150 units a second is 3–5 CSS px a step in focus.
 - **A layer of its own for the flyers** (a second canvas over the stage). The light plate and the paper multiply
   what is under them, and plants stand in front of birds: over the finished picture they would look pasted on.
 - **One clip of several rects.** It is a mask, and each layer is then blended over their whole bounding box.

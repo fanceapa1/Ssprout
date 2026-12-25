@@ -55,7 +55,7 @@ async function fly(page: Page, kind: string): Promise<{ parts: number; moved: nu
     s.fauna.clear();
     let [parts, moved, off] = [0, 0, 0];
     for (let i = 0; i < 300 && parts < 10; i++) {
-      const v = s.fauna.view();
+      const v = s.camera.state().view.visible;
       const here = s.fauna.list().filter((f) => f.kind === kind);
       if (!here.length) s.fauna.spawn(kind);
       if (!here.some((f) => f.x > v.x + 60 && f.x < v.x + v.w - 60 && f.y > v.y + 30 && f.y < v.y + v.h - 30)) {
@@ -90,27 +90,34 @@ test.describe('a frame drawn in part (ADR 0427)', () => {
   // the owner's window: at a smaller scale a tick moves nothing past the spare pixels round a part
   test.use({ viewport: { width: 1470, height: 752 }, deviceScaleFactor: 2 });
 
-  test('looks like the whole stage while a swallow crosses the plants', async ({ page }) => {
-    test.slow();
-    // plants, water and air hold still: what differs is the creature
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.addInitScript(holdFrames);
-    await openDev(page);
-    await page.evaluate(async () => {
-      const s = window.sprout!;
-      s.addPlants(30);
-      s.setTime('sunset'); // long shadows
-      s.camera.autoFocus(false);
-      s.camera.overview({ animate: false });
-      await s.plantsReady();
-      s.plants.settle();
-      s.settleAmbience();
-      await __hold();
+  // the whole garden, and closer, as in focus: the parts are cut out in the view on screen
+  // (a swallow flies above the closer one; a dragonfly is thin and hovers, so it changes fewer pixels)
+  for (const [zoom, kind, least] of [[1, 'swallow', 500], [1.6, 'dragonfly', 200]] as const) {
+    test(`looks like the whole stage while a ${kind} crosses the plants, at ${zoom}×`, async ({ page }) => {
+      test.slow();
+      // plants, water and air hold still: what differs is the creature
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.addInitScript(holdFrames);
+      await openDev(page);
+      await page.evaluate(async (zoom) => {
+        const s = window.sprout!;
+        s.addPlants(30);
+        s.setTime('sunset'); // long shadows
+        s.camera.autoFocus(false);
+        if (zoom > 1) s.camera.glideTo({ zoom, x: 800, y: 500 }, { animate: false });
+        else s.camera.overview({ animate: false });
+        await s.camera.settle();
+        await s.plantsReady();
+        s.plants.settle();
+        s.settleAmbience();
+        await __hold();
+      }, zoom);
+      const r = await fly(page, kind);
+      expect(r.parts, 'frames drawn in part').toBeGreaterThan(4);
+      expect(r.moved, 'pixels it changed').toBeGreaterThan(least);
+      // residents moving less than a pixel wait for the next whole frame
+      expect(r.off, 'pixels off').toBeLessThan(r.moved * 0.05);
+      console.log(`parts at ${zoom}×: ${r.parts} frames, ${r.off} px off of ${r.moved}`);
     });
-    const r = await fly(page, 'swallow');
-    expect(r.parts, 'frames drawn in part').toBeGreaterThan(4);
-    expect(r.moved, 'pixels it changed').toBeGreaterThan(500);
-    // residents moving less than a pixel wait for the next whole frame
-    expect(r.off, 'pixels off').toBeLessThan(r.moved * 0.05);
-  });
+  }
 });

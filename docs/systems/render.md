@@ -50,8 +50,8 @@ Back → front: `background`, `underwater`, `waterSurface`, `entities`, `air`, `
   advance while frozen), `dt` is clamped to `maxDt` (0.1 s) so a background tab doesn't jump,
   `now` comes from the injected `Clock` (accelerated in `?dev&speed=N`).
 - Each frame: `update(f)` for every ready system, then compositing.
-- **Calm frames** (ADR 0427): when every ready system says it is `calm()`, the camera rests no closer than the
-  overview (a closer view magnifies every step; a phone dragged aside or pinched out does not) and no switch is under way, a frame closer than `CALM_FRAME_MS` (24 ms) to the last drawn one is skipped,
+- **Calm frames** (ADR 0427): when every ready system says it is `calm()`, the camera rests, the view is no closer
+  than `CALM_SCALE` (2.3 CSS px a world unit: a closer one magnifies every step past what the eye misses) and no switch is under way, a frame closer than `CALM_FRAME_MS` (24 ms) to the last drawn one is skipped,
   so a 60 Hz display gets every other frame and a sway or a slow swell costs half. The next frame's
   `dt` covers both. The question is asked at every display frame, so a glide, a gesture, rain, a
   bird taking off or a plant fading in is back at full rate at once. A system without `calm` never is.
@@ -60,12 +60,19 @@ Back → front: `background`, `underwater`, `waterSurface`, `entities`, `air`, `
   change something and wait one browser frame keep working.
 - **A frame in part** (ADR 0427): when the only systems that are not calm have a `patch()`, the frame between
   two whole ones updates just those and redraws just the rects they return, each round one fast creature,
-  where it was drawn and where it is now. Only at the overview itself, whose px the rects are measured in. Every layer is composited again inside the clip, so the paper, the
+  where it was drawn and where it is now. The rects are measured in the view on screen, at any zoom; when all of them lie outside it, nothing is drawn. Every layer is composited again inside the clip, so the paper, the
   light and the plants in front come out right. The other systems are drawn with the last whole frame's
   `FrameInfo` and get the time they missed as `dt` at the next one. `patchBoxes` joins rects that lie close
   together; more than four, or a quarter of the stage, and the whole stage is drawn. `FrameInfo.area` is
   the rect a pass redraws: a system may leave out what cannot touch it (the plants do, with their shadows).
   `frameStats().patches` counts these frames. A resize, a camera cut or a new painting forces a whole one.
+- **Eased frames** (ADR 0427): `ease(true)`, called by `main.ts` while the controls are faded, lengthens the gap to
+  `EASED_FRAME_MS` (42 ms, every third frame at 60 Hz) in views up to `EASED_SCALE` (1.9). Fast creatures still move at
+  every display frame, in parts. The first real input ends it.
+- **Beside the overview** the creatures' own judgement does not count: `FaunaSim` looks at the overview's part of the world only.
+  `RendererOptions.restless(view)` (`strays` in `stray.ts`) keeps every frame while one may show out there.
+- **Why was a frame drawn?** `frameStats().why` counts what stood in the way of leaving frames out since the last reset: system ids,
+  `camera`, `close`, `painting`, `restless`, `switch`. `frames` counts partial frames too: subtract `patches` for whole ones.
 - A system is only called (update/draw/entities) after its `init` has resolved. `init` runs on
   `add()` (if sized) and again on every resize (debounced 200 ms, window `resize` +
   `ResizeObserver`); systems keep drawing with their old caches until re-init completes.

@@ -40,6 +40,8 @@ export interface RendererOptions {
   createCanvas?: () => HTMLCanvasElement;
   requestFrame?: (cb: FrameRequestCallback) => number;
   cancelFrame?: (id: number) => void;
+  /** something may move fast in a view that reaches past the overview, where its system does not look (ADR 0427) */
+  restless?: (view: Viewport) => boolean;
   /** called when a system throws; default logs once per system+phase */
   onSystemError?: (systemId: string, phase: string, err: unknown) => void;
 }
@@ -96,6 +98,8 @@ export interface Renderer {
    * air or the light plate. False while not sized, switching or a system is not ready.
    */
   drawOverview(target: HTMLCanvasElement): boolean;
+  /** The page has stepped back during a session: a calm garden may be drawn less often still (ADR 0427). */
+  ease(on: boolean): void;
   /** Re-measure and re-initialise immediately (resize events call this debounced). */
   resize(): Promise<void>;
   /** Rebuild a cached layer before the next frame (e.g. when the scene changes). */
@@ -117,11 +121,18 @@ export interface FrameStats {
   intervalP95: number;
   /** backing pixels of the layer caches (the resting close view's background is freed at the overview) */
   cachePixels: number;
+  /** why display frames were drawn that a calm garden would have left out: the systems that moved, or `camera`, `close`, `painting`, `restless`, `switch` */
+  why: Record<string, number>;
 }
 
 const STAT_FRAMES = 600;
 /** Shortest gap (ms) between drawn frames while everything is calm: every other frame at 60 Hz (ADR 0427). */
 export const CALM_FRAME_MS = 24;
+/** The same while nobody touches the page in a session (`ease`): every third frame at 60 Hz. */
+export const EASED_FRAME_MS = 42;
+/** The closest views (CSS px a world unit) that rest at the calm and at the eased rate: closer, foam and motes step over a CSS px. */
+export const CALM_SCALE = 2.3;
+export const EASED_SCALE = 1.9;
 /** Between two calm frames the parts redrawn are at most this share of the stage and this many; past it the whole stage is (ADR 0427). */
 export const PATCH_SHARE = 0.25;
 export const PATCH_MAX = 4;
@@ -468,6 +479,8 @@ export function createRenderer(opts: RendererOptions): Renderer {
   };
 
   let patches = 0;
+  let eased = false;
+  let why: Record<string, number> = {};
   const work: number[] = [];
   const intervals: number[] = [];
   const perfNow = () => (typeof performance !== 'undefined' ? performance.now() : 0);
@@ -499,8 +512,7 @@ export function createRenderer(opts: RendererOptions): Renderer {
   };
 
   /** the device px `r` covers in the view, two to spare all round */
-  const boxOf = (r: Rect): Rect => {
-    const v = viewport;
+  const boxOf = (r: Rect, v: Viewport): Rect => {
     const at = (n: number, off: number) => (n * v.scale + off) * v.dpr;
     const x = Math.max(0, Math.floor(at(r.x, v.offsetX)) - 2);
     const y = Math.max(0, Math.floor(at(r.y, v.offsetY)) - 2);
@@ -511,9 +523,10 @@ export function createRenderer(opts: RendererOptions): Renderer {
   const patchFrame = (dt: number, moved: ReadonlySet<Entry>) => {
     const t0 = perfNow();
     const f = frameInfo(dt);
+    const v = f.view!;
     for (const e of moved) update(e, f);
     const areas = [...moved].map((e) => guard(e.system.id, 'patch', () => e.system.patch!()) ?? null);
-    const boxes = areas.every((a) => a !== null) ? patchBoxes(areas.flat().map(boxOf), viewport.pixelW * viewport.pixelH) : null;
+    const boxes = areas.every((a) => a !== null) ? patchBoxes(areas.flat().map((r) => boxOf(r, v)), v.pixelW * v.pixelH) : null;
     if (!boxes) {
       for (const e of entries) if (!moved.has(e)) update(e, f);
       behind.clear();
@@ -522,7 +535,7 @@ export function createRenderer(opts: RendererOptions): Renderer {
       return record(t0, dt);
     }
     for (const e of entries) if (!moved.has(e)) behind.set(e, (behind.get(e) ?? 0) + dt);
-    const v = viewport;
+    if (!boxes.length) return; // what moves is out of the view
     for (const box of boxes) {
       const area = { x: (box.x / v.dpr - v.offsetX) / v.scale, y: (box.y / v.dpr - v.offsetY) / v.scale, w: box.w / v.pixelScale, h: box.h / v.pixelScale };
       patching = { moved, f: { ...f, area } };
@@ -539,12 +552,17 @@ export function createRenderer(opts: RendererOptions): Renderer {
     record(t0, dt);
   };
 
-  /** the view rests no closer than the overview (closer, every step is larger) and no painting waits to be shown */
-  const atRest = () => {
-    const view = camera.view();
-    if (snapshot || camera.moving() || view.scale > viewport.scale * 1.001) return false;
-    return view === viewport ? dirty.size === 0 : !dirty.has('paper') && !viewCacheDirty && viewCacheFor === view;
+  /** the shortest gap between whole frames in `view` while everything is calm: 0, every frame */
+  const calmGap = (view: Viewport) => (view.scale > CALM_SCALE ? 0 : eased && view.scale <= EASED_SCALE ? EASED_FRAME_MS : CALM_FRAME_MS);
+  /** what keeps the stage itself from resting: a switch, the camera, or a painting that waits to be shown */
+  const unrest = (view: Viewport): string | null => {
+    if (snapshot) return 'switch';
+    if (camera.moving() || whole?.f.view !== view) return 'camera';
+    const shown = view === viewport ? dirty.size === 0 : !dirty.has('paper') && !viewCacheDirty && viewCacheFor === view;
+    if (!shown) return 'painting';
+    return !insideOverview(view) && opts.restless?.(view) ? 'restless' : null;
   };
+  const note = (reason: string) => void (why[reason] = (why[reason] ?? 0) + 1);
 
   const loop = (ts: number) => {
     rafId = null;
@@ -552,14 +570,20 @@ export function createRenderer(opts: RendererOptions): Renderer {
     rafId = requestFrame(loop);
     regain();
     const dt = lastTs === null ? 0 : Math.min(maxDt, Math.max(0, (ts - lastTs) / 1000));
-    if (whole && whole.f.view === camera.view() && ts - whole.ts < CALM_FRAME_MS && atRest()) {
-      const moved = new Set(entries.filter((e) => e.ready && e.system.calm?.() !== true));
-      if (moved.size === 0) return;
-      // a part is measured and cut out in the overview's px
-      if (camera.view() === viewport && [...moved].every((e) => e.system.patch)) {
-        lastTs = ts;
-        t += dt;
-        return patchFrame(dt, moved);
+    const view = camera.view();
+    const gap = calmGap(view);
+    if (whole && ts - whole.ts < (gap || CALM_FRAME_MS)) {
+      const reason = unrest(view) ?? (gap ? null : 'close');
+      if (reason) note(reason);
+      else {
+        const moved = new Set(entries.filter((e) => e.ready && e.system.calm?.() !== true));
+        if (moved.size === 0) return;
+        for (const e of moved) note(e.system.id);
+        if ([...moved].every((e) => e.system.patch)) {
+          lastTs = ts;
+          t += dt;
+          return patchFrame(dt, moved);
+        }
       }
     }
     lastTs = ts;
@@ -803,10 +827,15 @@ export function createRenderer(opts: RendererOptions): Renderer {
       intervalAvg: r2(avg(intervals)),
       intervalP95: r2(percentile(intervals, 0.95)),
       cachePixels: [...caches.values()].reduce((n, c) => n + c.canvas.width * c.canvas.height, 0),
+      why: { ...why },
     }),
+    ease(on) {
+      eased = on;
+    },
     resetFrameStats() {
       work.length = 0;
       patches = 0;
+      why = {};
       intervals.length = 0;
     },
     invalidate(layer) {
